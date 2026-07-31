@@ -177,6 +177,9 @@ struct SidebarView: View {
                 renamingPlaylist = playlist
                 renamingName = playlist.name
             }
+            Button("Duplicate") {
+                library.duplicatePlaylist(id: playlist.id)
+            }
             Button("Move tracks to folder…") {
                 consolidatePlaylist(id: playlist.id)
             }

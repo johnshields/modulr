@@ -68,6 +68,16 @@ final class Library: ObservableObject {
         }
     }
 
+    @discardableResult
+    func duplicatePlaylist(id: String) -> Playlist? {
+        guard let original = playlists.first(where: { $0.id == id }) else { return nil }
+        let copy = Playlist(name: "\(original.name) copy", trackURLs: original.trackURLs)
+        playlists.append(copy)
+        playlists.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        playlistStore.save(copy)
+        return copy
+    }
+
     func removeFromPlaylist(_ playlistID: String, trackURL: URL) {
         guard let idx = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
         playlists[idx].trackURLs.removeAll { $0 == trackURL }
