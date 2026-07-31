@@ -31,7 +31,7 @@ Builds `dist/Modulr-<version>.dmg` and prints its `sha256` for `Casks/modulr.rb`
 Set `DEVELOPER_ID` and `NOTARY_PROFILE` to sign and notarise.
 
 ## User guide
-See [_docs/user-guide.md](_docs/user-guide.md) for a walkthrough with screenshots.
+See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screenshots.
 
 ## Features
 - BPM + key detection (Essentia edmm key profile and madmom CNN/RNN, with librosa fallback)
