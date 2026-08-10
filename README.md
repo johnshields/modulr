@@ -7,9 +7,9 @@ Audio analysis runs through a Python toolkit invoked as a subprocess; playlists,
 
 ## Components
 
-- **Modulr.app**: entry point to the system. SwiftUI interface for browsing folders, playlists and favourites, tagging tracks, playback with waveform/spectrogram, and triggering analysis. Talks to the Python toolkit as a subprocess and to SQLite for persistence.
-- **scripts/analyze.py + scripts/modulr**: Python analysis toolkit invoked by the app per track. Runs Essentia (edmm key profile) and madmom (CNN/RNN), with librosa as fallback, to detect BPM and key, and ffmpeg `volumedetect` to measure loudness.
-- **TagEditor / TagService**: reads and writes ID3/MP4 tags, renames files into `title_KEY_BPM` format, and finds artwork via the iTunes API.
+- **Modulr.app**: entry point to the system. SwiftUI interface for browsing folders, playlists and favourites, tagging tracks and playback. Calls the Python toolkit for analysis and SQLite for persistence.
+- **scripts/analyze.py**: detects BPM and key (Essentia, madmom, librosa fallback) and measures loudness (ffmpeg `volumedetect`).
+- **TagEditor / TagService**: reads and writes tags, renames files to `title_KEY_BPM`, fetches artwork via the iTunes API.
 - **PlaylistStore / RecentsStore**: SQLite persistence for playlists, favourites and recents.
 
 All app-to-toolkit communication runs through subprocess calls to `analyze.py`.
@@ -20,7 +20,6 @@ Local SQLite database, no server, no network calls beyond the iTunes artwork loo
 
 - `playlists` + `playlist_tracks`: ordered track URLs per playlist, soft-deleted via `deleted_at`
 - Recents and favourite folders/tracks persisted the same way
-- Tags and renames are written directly to the audio files themselves, not just the database
 
 ## Running the Project
 
@@ -68,20 +67,12 @@ See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screensh
 
 ## Features
 
-- BPM + key detection (Essentia edmm key profile and madmom CNN/RNN, with librosa fallback)
-- Camelot-compatible key highlighting on the active track
-- Search by title, key or BPM
-- Tag editor with iTunes artwork finder
-- Loudness measure and match (ffmpeg volumedetect)
-- Tempo + pitch bake (`asetrate` + `atempo`)
-- DJ-format rename `title_KEY_BPM` with edit-order drag reorder
+- BPM + key detection, Camelot-compatible key highlighting, search by title, key or BPM
+- Tag editor with iTunes artwork finder, DJ-format rename `title_KEY_BPM`
+- Loudness measure and match, tempo + pitch bake
 - Bulk move, add and re-analyse tracks via sortable track-picker sheets
 - Playlists, favourites and recents in a local SQLite database
-- Rekordbox-style RGB waveform (low/mid/high mapped to red/green/blue)
-- Spectrogram with frequency-energy colourmap and cutoff quality verdict
-- Stereo meters, hover-scrub timer
-- Follows the macOS system accent colour
-- Folders sort newest-added first; playlists by track number
+- Rekordbox-style RGB waveform and spectrogram with cutoff quality verdict
 - Open With integration (single-instance window)
 
 ## License
