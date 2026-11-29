@@ -41,6 +41,24 @@ final class SoulseekClient: ObservableObject {
         case waiting, searching, downloading, complete, failed, cancelled
     }
 
+    /// One downloaded file in the history table.
+    struct HistoryRow: Identifiable, Hashable {
+        let entry: SockseekHistoryStore.Entry
+        let track: Track
+        /// Position in newest-first order; the table's default sort.
+        let order: Int
+
+        var id: String { entry.id }
+        var title: String { track.title }
+        var artist: String { track.artistSort }
+        var bpm: Int { track.bpmSort }
+        var key: String { track.keySort }
+        var duration: TimeInterval { track.duration }
+        var fileType: String { track.fileType }
+        var username: String { entry.username }
+        var added: Date { track.dateAddedSort }
+    }
+
     struct Download: Identifiable {
         let id: String
         let title: String
@@ -72,6 +90,8 @@ final class SoulseekClient: ObservableObject {
     @Published private(set) var lastError: String?
     @Published private(set) var hasSavedPassword = false
     @Published private(set) var recentSearches: [String]
+    /// Files fetched through Sockseek, newest first, with their track metadata.
+    @Published private(set) var history: [HistoryRow] = []
     @Published var editingAccount = false
     @Published var username: String {
         didSet {
@@ -111,6 +131,52 @@ final class SoulseekClient: ObservableObject {
         username = UserDefaults.standard.string(forKey: kUsername) ?? ""
         downloadFolder = UserDefaults.standard.string(forKey: kFolder).map { URL(fileURLWithPath: $0) }
         recentSearches = UserDefaults.standard.stringArray(forKey: kRecent) ?? []
+        reloadHistory()
+    }
+
+    /**
+     * History
+     * Persisted in SQLite. Rows whose file has gone are skipped, not deleted,
+     * so they return if the file does.
+     */
+    private let historyStore = SockseekHistoryStore()
+
+    /// Records a finished (and post-processed) download. The tray row goes
+    /// unless `keepInTray`, used when a post-download step has something to say.
+    func recordDownload(id: String, file: URL, keepInTray: Bool) {
+        let d = downloads.first { $0.id == id }
+        historyStore.record(file: file, username: d?.username ?? "", query: d?.title ?? "")
+        if !keepInTray { downloads.removeAll { $0.id == id } }
+        reloadHistory()
+    }
+
+    func removeFromHistory(_ ids: Set<String>) {
+        ids.forEach { historyStore.remove(id: $0) }
+        reloadHistory()
+    }
+
+    func reloadHistory() {
+        let entries = historyStore.loadAll()
+        Task { [weak self] in
+            let tracks = await LibraryScanner.scanURLs(entries.map(\.url))
+            let byURL = Dictionary(tracks.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
+            let rows = entries.enumerated().compactMap { index, entry in
+                // Added shows when Sockseek fetched the file, not the file's own date.
+                byURL[entry.url].map {
+                    HistoryRow(entry: entry,
+                               track: $0.with(dateAdded: .some(entry.downloadedAt ?? $0.dateAdded)),
+                               order: index)
+                }
+            }
+            await MainActor.run { self?.history = rows }
+        }
+    }
+
+    /// Back to the history table.
+    func clearSearch() {
+        queue.removeAll { if case .search = $0 { return true } else { return false } }
+        searching = nil
+        hits = []
     }
 
     /**

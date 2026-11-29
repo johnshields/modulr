@@ -133,8 +133,18 @@ struct SidebarView: View {
             library.openSoulseek()
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "bird.fill")
-                    .foregroundStyle(Theme.soulseek)
+                if let logo = Theme.sockseekLogo {
+                    // Template-tinted so it matches the other sidebar icons.
+                    Image(nsImage: logo)
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 18, height: 18)
+                        .foregroundStyle(Theme.accent)
+                } else {
+                    Image(systemName: "bird.fill")
+                        .foregroundStyle(Theme.accent)
+                }
                 Text("Get Tracks")
                     .fontWeight(library.showingSoulseek ? .semibold : .regular)
                 Spacer()
@@ -191,8 +201,13 @@ struct SidebarView: View {
         Button {
             library.openPlaylist(playlist)
         } label: {
-            Label(playlist.name, systemImage: "music.note.list")
-                .foregroundStyle(active ? Theme.playlist : .primary)
+            // HStack like the folder rows: a sidebar Label's icon takes the
+            // accent colour on newer SDKs and ignores the foreground style.
+            HStack(spacing: 6) {
+                Image(systemName: "music.note.list")
+                Text(playlist.name)
+            }
+            .foregroundStyle(active ? Theme.playlist : .primary)
         }
         .buttonStyle(.plain)
         .help("\(playlist.trackURLs.count) tracks")

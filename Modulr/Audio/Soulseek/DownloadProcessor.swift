@@ -42,7 +42,7 @@ final class DownloadProcessor: ObservableObject {
     @Published var artwork: Bool { didSet { defaults.set(artwork, forKey: kArtwork) } }
 
     /// Called on the main queue with the file's final URL (after any rename).
-    var onFinished: ((URL) -> Void)?
+    var onFinished: ((_ id: String, _ file: URL) -> Void)?
     /// Writes artwork through Library so open views refresh their thumbnails.
     var applyArtwork: ((URL, Data, String) -> Void)?
 
@@ -63,7 +63,7 @@ final class DownloadProcessor: ObservableObject {
     }
 
     func enqueue(id: String, file: URL) {
-        guard anyEnabled else { onFinished?(file); return }
+        guard anyEnabled else { onFinished?(id, file); return }
         stages[id] = .waiting
         queue.append((id, file))
         next()
@@ -81,7 +81,7 @@ final class DownloadProcessor: ObservableObject {
             stages[item.id] = stage
             finalURLs[item.id] = url
             busy = false
-            onFinished?(url)
+            onFinished?(item.id, url)
             next()
         }
     }
