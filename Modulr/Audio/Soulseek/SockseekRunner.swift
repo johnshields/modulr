@@ -59,6 +59,16 @@ enum SockseekRunner {
     private static let ownedKeys: Set<String> = ["username", "password", "user", "pass", "output-dir"]
 
     /**
+     * Log
+     * Every run is recorded in ~/Library/Logs/Modulr/sockseek.log: the input
+     * and flags, all of Sockseek's stderr, its progress events and the exit
+     * status. Credentials never appear; the password is redacted from any
+     * line that happens to contain it.
+     */
+    static let log = FileLog(filename: "sockseek.log")
+    private static var runCounter = 0
+
+    /**
      * Run
      * Returns the process for cancellation, or nil with `onExit` already
      * called when Sockseek cannot start.
@@ -72,14 +82,26 @@ enum SockseekRunner {
         onLine: @escaping (String) -> Void,
         onExit: @escaping (_ status: Int32, _ error: String?, _ detail: String?) -> Void
     ) -> Process? {
+        runCounter += 1
+        let tag = "[run \(runCounter)]"
+        func record(_ line: String) {
+            log.write("\(tag) " + line.replacingOccurrences(of: credentials.password, with: "<redacted>"))
+        }
+        record("start input=\(input) flags=\(flags.joined(separator: " ")) user=\(credentials.username) out=\(outputDir.path)")
+
         guard let binary = binaryPath else {
+            record("abort: sockseek binary not found")
             onExit(-1, "Sockseek not found. Install it to /usr/local/bin or set its path.", nil)
             return nil
         }
         guard let config = writeConfig(credentials: credentials, outputDir: outputDir) else {
+            record("abort: could not write config")
             onExit(-1, "Could not write the Sockseek config file.", nil)
             return nil
         }
+        // Search results arrive as one large JSON document; log its size, not its body.
+        let logStdout = !flags.contains("--print")
+        var stdoutLines = 0
 
         let task = Process()
         task.executableURL = URL(fileURLWithPath: binary)
@@ -91,11 +113,16 @@ enum SockseekRunner {
         task.standardError = err
 
         var lastError: String?
-        ProcessLines.stream(from: out, to: onLine)
+        ProcessLines.stream(from: out) { line in
+            stdoutLines += 1
+            if logStdout { record("out: \(line)") }
+            onLine(line)
+        }
         // "[error] ..." is fatal for the run; an indented "Error: ..." line is
         // Sockseek's own explanation of why a job failed.
         var lastDetail: String?
         ProcessLines.stream(from: err) { line in
+            record("err: \(line)")
             if let range = line.range(of: "[error]") {
                 lastError = cleanError(String(line[range.upperBound...]))
             } else if line.trimmingCharacters(in: .whitespaces).hasPrefix(detailPrefix) {
@@ -109,6 +136,7 @@ enum SockseekRunner {
                 out.fileHandleForReading.readabilityHandler = nil
                 err.fileHandleForReading.readabilityHandler = nil
                 try? FileManager.default.removeItem(at: config)
+                record("exit status=\(proc.terminationStatus) stdoutLines=\(stdoutLines) error=\(lastError ?? "-") detail=\(lastDetail ?? "-")")
                 onExit(proc.terminationStatus, lastError, lastDetail)
             }
         }
@@ -118,6 +146,7 @@ enum SockseekRunner {
             return task
         } catch {
             try? FileManager.default.removeItem(at: config)
+            record("abort: could not start: \(error.localizedDescription)")
             onExit(-1, "Could not start Sockseek: \(error.localizedDescription)", nil)
             return nil
         }

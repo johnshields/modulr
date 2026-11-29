@@ -423,6 +423,11 @@ struct SoulseekView: View {
                 }
                 .buttonStyle(.plain)
                 Spacer()
+                Button("Show Log") {
+                    NSWorkspace.shared.activateFileViewerSelecting([SockseekRunner.log.url])
+                }
+                .buttonStyle(.borderless)
+                .help("Every Sockseek run is recorded in \(SockseekRunner.log.url.path)")
                 if client.downloads.contains(where: \.isFinished) {
                     Button("Clear Finished") { client.clearFinished() }
                         .buttonStyle(.borderless)
@@ -450,12 +455,20 @@ struct SoulseekView: View {
                 .frame(width: 14)
             Text(d.title).font(.caption).lineLimit(1)
                 .frame(minWidth: 200, maxWidth: 360, alignment: .leading)
-            Text(detail(for: d))
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                .frame(width: 220, alignment: .leading)
-                .help(d.detail ?? detail(for: d))
-            ProgressView(value: d.progress)
-                .progressViewStyle(.linear)
+            // A finished row has no progress to show, so its status takes the width.
+            if d.isFinished {
+                Text(detail(for: d))
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(d.detail ?? detail(for: d))
+            } else {
+                Text(detail(for: d))
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    .frame(width: 220, alignment: .leading)
+                ProgressView(value: d.progress)
+                    .progressViewStyle(.linear)
+            }
             if !d.isFinished {
                 Button { client.cancel(d) } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
