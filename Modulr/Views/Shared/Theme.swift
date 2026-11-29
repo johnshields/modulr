@@ -8,8 +8,9 @@ enum Theme {
     static let playlist   = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
     static let favourites = Color(red: 0xff/255, green: 0x3b/255, blue: 0x3b/255)
     static let keyMatch   = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
-    static let soulseek     = Color(red: 0x7a/255, green: 0xb6/255, blue: 0xf8/255)
-    static let soulseekDeep = Color(red: 0x16/255, green: 0x29/255, blue: 0x4a/255)
+    // Taken from the Sockseek logo: its periwinkle-to-indigo gradient.
+    static let soulseek     = Color(red: 0x7c/255, green: 0x88/255, blue: 0xf7/255)
+    static let soulseekDeep = Color(red: 0x1c/255, green: 0x1c/255, blue: 0x6e/255)
 
     /// Sockseek's logo (github.com/fiso64/sockseek, AGPL-3.0), copied into
     /// the app bundle by run.sh. Nil when running outside the bundle.

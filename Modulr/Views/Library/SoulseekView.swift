@@ -6,6 +6,7 @@ import AppKit
  * Main-pane Sockseek screen: a navy-to-sky banner with
  * serif title, then the TrackListView-style header bar (search, Get, folder)
  * over Sockseek's ranked results, with a downloads panel along the bottom.
+ * With no search the table lists everything Sockseek has downloaded.
  * Without an account it shows the account panel. State lives in
  * SoulseekClient so downloads continue when the pane switches away.
  */
@@ -13,6 +14,8 @@ struct SoulseekView: View {
     @ObservedObject var client: SoulseekClient
     @ObservedObject var processor: DownloadProcessor
     var defaultFolder: URL?
+    let onPlay: (URL) -> Void
+    let onOpenFolder: (URL) -> Void
 
     @AppStorage("modulr.soulseek.downloads.open") private var downloadsOpen = true
     @AppStorage("modulr.soulseek.audioOnly") private var audioOnly = true
@@ -20,6 +23,9 @@ struct SoulseekView: View {
     @State private var password = ""
     @State private var query = ""
     @State private var selection: Set<SoulseekClient.Hit.ID> = []
+    @State private var historySelection: Set<SoulseekClient.HistoryRow.ID> = []
+    /// Newest download first.
+    @State private var historySort: [KeyPathComparator<SoulseekClient.HistoryRow>] = [.init(\.order)]
     /// Sockseek's own ranking first.
     @State private var sortOrder: [KeyPathComparator<SoulseekClient.Hit>] = [.init(\.rank)]
 
@@ -39,7 +45,7 @@ struct SoulseekView: View {
                 accountPanel
             } else {
                 header
-                resultsTable
+                if client.searching == nil { historyTable } else { resultsTable }
                 if !client.downloads.isEmpty { downloadsStrip }
             }
         }
@@ -47,6 +53,11 @@ struct SoulseekView: View {
         .onAppear {
             if client.downloadFolder == nil { client.downloadFolder = defaultFolder }
             if password.isEmpty { password = client.loadSavedPassword() ?? "" }
+            client.reloadHistory()
+        }
+        // Emptying the search field returns to the download history.
+        .onChange(of: query) { _, new in
+            if new.trimmingCharacters(in: .whitespaces).isEmpty { client.clearSearch() }
         }
     }
 
@@ -142,7 +153,10 @@ struct SoulseekView: View {
      */
     private var header: some View {
         HStack(spacing: 10) {
-            if client.searching != nil {
+            if client.searching == nil {
+                Text("\(client.history.count) downloaded")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
                 HStack(spacing: 6) {
                     if client.isSearching {
                         ProgressView().controlSize(.mini)
@@ -345,6 +359,58 @@ struct SoulseekView: View {
                 .font(.system(size: 15, weight: .bold, design: .serif))
                 .foregroundStyle(.primary)
             Rectangle().fill(Theme.soulseek.opacity(0.35)).frame(height: 1)
+        }
+    }
+
+    /**
+     * History
+     * Shown when there is no search: every file Sockseek has fetched, in the
+     * track list's columns. Double-click plays.
+     */
+    private var historyTable: some View {
+        Table(client.history.sorted(using: historySort), selection: $historySelection, sortOrder: $historySort) {
+            TableColumn("Name", value: \.title) { r in
+                Text(r.title).lineLimit(1).help(r.entry.url.path)
+            }
+            .width(min: 220, ideal: 360)
+            TableColumn("Artist", value: \.artist) { r in
+                Text(r.track.artistDisplay).lineLimit(1).foregroundStyle(.secondary)
+            }
+            .width(min: 100, ideal: 160)
+            TableColumn("BPM", value: \.bpm) { r in Text(r.track.bpmDisplay) }
+                .width(min: 40, ideal: 50, max: 60)
+            TableColumn("Key", value: \.key) { r in Text(r.track.keyDisplay) }
+                .width(min: 40, ideal: 50, max: 60)
+            TableColumn("Duration", value: \.duration) { r in Text(Formatters.mmss(r.duration)) }
+                .width(min: 50, ideal: 60, max: 70)
+            TableColumn("Type", value: \.fileType) { r in
+                Text(r.fileType).font(.caption).foregroundStyle(.secondary)
+            }
+            .width(min: 36, ideal: 44, max: 60)
+            TableColumn("From", value: \.username) { r in
+                Text(r.username).lineLimit(1).foregroundStyle(.secondary)
+            }
+            .width(min: 80, ideal: 120)
+            TableColumn("Added", value: \.added) { r in
+                Text(r.track.dateAddedDisplay).foregroundStyle(.secondary)
+            }
+            .width(min: 100, ideal: 120, max: 150)
+        }
+        .contextMenu(forSelectionType: SoulseekClient.HistoryRow.ID.self) { ids in
+            let rows = client.history.filter { ids.contains($0.id) }
+            if let first = rows.first {
+                Button("Play") { onPlay(first.entry.url) }
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(rows.map(\.entry.url))
+                }
+                Button("Open Folder in Library") {
+                    onOpenFolder(first.entry.url.deletingLastPathComponent())
+                }
+                Divider()
+                Button("Remove from History") { client.removeFromHistory(ids) }
+            }
+        } primaryAction: { ids in
+            if let row = client.history.first(where: { ids.contains($0.id) }) { onPlay(row.entry.url) }
         }
     }
 

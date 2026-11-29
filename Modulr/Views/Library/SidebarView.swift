@@ -133,8 +133,15 @@ struct SidebarView: View {
             library.openSoulseek()
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "bird.fill")
-                    .foregroundStyle(Theme.soulseek)
+                if let logo = Theme.sockseekLogo {
+                    Image(nsImage: logo)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 18, height: 18)
+                } else {
+                    Image(systemName: "bird.fill")
+                        .foregroundStyle(Theme.soulseek)
+                }
                 Text("Get Tracks")
                     .fontWeight(library.showingSoulseek ? .semibold : .regular)
                 Spacer()

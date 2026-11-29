@@ -39,8 +39,15 @@ struct ContentView: View {
                     Divider()
                 }
                 if library.showingSoulseek {
-                    SoulseekView(client: soulseek, processor: downloadProcessor,
-                                 defaultFolder: library.currentFolder)
+                    SoulseekView(
+                        client: soulseek, processor: downloadProcessor,
+                        defaultFolder: library.currentFolder,
+                        onPlay: { url in
+                            player.load(url)
+                            player.play()
+                        },
+                        onOpenFolder: { library.openFolder($0) }
+                    )
                 } else {
                     TrackListView(
                         showAnalyze: $showAnalyze,
@@ -68,7 +75,17 @@ struct ContentView: View {
             soulseek.onDownloadComplete = { id, file in
                 downloadProcessor.enqueue(id: id, file: file)
             }
-            downloadProcessor.onFinished = refreshAfterDownload
+            downloadProcessor.onFinished = { id, file in
+                // A skipped or failed post-download step stays visible in the tray.
+                let stage = downloadProcessor.stages[id]
+                let clean: Bool
+                switch stage {
+                case .none, .done: clean = true
+                default: clean = false
+                }
+                soulseek.recordDownload(id: id, file: file, keepInTray: !clean)
+                refreshAfterDownload(file)
+            }
             downloadProcessor.applyArtwork = { url, data, mime in
                 library.setArtwork(url, imageData: data, mime: mime)
             }
