@@ -152,7 +152,7 @@ struct SoulseekView: View {
 
             HStack(spacing: 5) {
                     recentSearchesMenu
-                    TextField("Search Soulseek…", text: $query)
+                    TextField("Search Sockseek…", text: $query)
                         .textFieldStyle(.plain)
                         .font(.system(size: 11))
                         .frame(minWidth: 180, maxWidth: 240)
@@ -251,7 +251,7 @@ struct SoulseekView: View {
         guard client.accountReady else { return "No account" }
         if client.isSearching { return "Searching as \(client.username)" }
         if client.activeDownloadID != nil { return "Downloading as \(client.username)" }
-        return "Ready as \(client.username) · Soulseek network"
+        return "Ready as \(client.username)"
     }
 
     private var statusColour: Color {
@@ -268,7 +268,7 @@ struct SoulseekView: View {
         VStack(spacing: 14) {
             Spacer()
             VStack(alignment: .leading, spacing: 10) {
-                panelHeading(client.sockseekPath == nil ? "Sockseek not found" : "Soulseek account")
+                panelHeading(client.sockseekPath == nil ? "Sockseek not found" : "Sockseek account")
                 Text(client.sockseekPath == nil
                      ? "Install the sockseek binary to /usr/local/bin or /opt/homebrew/bin, then reopen this screen."
                      : "Sockseek logs in with this account for each search and download.")
@@ -578,7 +578,7 @@ struct SoulseekView: View {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
-        panel.message = "Choose where Soulseek downloads are saved"
+        panel.message = "Choose where Sockseek downloads are saved"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         client.downloadFolder = url
     }
