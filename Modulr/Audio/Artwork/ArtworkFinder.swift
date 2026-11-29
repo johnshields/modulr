@@ -12,6 +12,11 @@ struct ArtworkCandidate: Identifiable {
     let collection: String
     let thumbURL: URL
     let highResURL: URL
+
+    /// Image type of the high-res file, for the APIC/covr frame.
+    var mime: String {
+        highResURL.absoluteString.lowercased().hasSuffix(".png") ? "image/png" : "image/jpeg"
+    }
 }
 
 enum ArtworkFinder {

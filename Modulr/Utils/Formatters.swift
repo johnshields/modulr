@@ -26,6 +26,11 @@ enum Formatters {
         hz >= 1_000 ? "\(Int(hz / 1_000)) kHz" : "\(Int(hz)) Hz"
     }
 
+    /// "9.6 MB" file-style byte count for sizes and transfer rates.
+    static func bytes(_ count: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
+    }
+
     /// "1h 30m 27s" total duration. Hours segment dropped when under one hour.
     static func hms(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0m 0s" }

@@ -61,16 +61,19 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
-# Strip quarantine + ad-hoc sign so Gatekeeper trusts the app for handling files.
+# Strip quarantine + sign so Gatekeeper trusts the app for handling files.
+# Ad-hoc by default; set MODULR_SIGN_IDENTITY to a local code-signing
+# certificate so Keychain access survives rebuilds.
+SIGN_ID="${MODULR_SIGN_IDENTITY:--}"
 xattr -cr "$APP" 2>/dev/null || true
-codesign --force --deep --sign - "$APP" 2>/dev/null || true
+codesign --force --deep --sign "$SIGN_ID" "$APP" 2>/dev/null || true
 
 case "${1:-}" in
   --install)
     rm -rf /Applications/Modulr.app
     cp -R "$APP" /Applications/Modulr.app
     xattr -cr /Applications/Modulr.app 2>/dev/null || true
-    codesign --force --deep --sign - /Applications/Modulr.app 2>/dev/null || true
+    codesign --force --deep --sign "$SIGN_ID" /Applications/Modulr.app 2>/dev/null || true
     open /Applications/Modulr.app
     ;;
   --package)

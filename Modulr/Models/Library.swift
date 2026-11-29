@@ -24,6 +24,9 @@ final class Library: ObservableObject {
     @Published var playlists: [Playlist] = []
     @Published var currentPlaylist: Playlist?
     @Published var source: LibrarySource = .folder
+    /// Main pane shows the Soulseek screen instead of the track list. Any
+    /// folder, playlist or favourites open switches back.
+    @Published var showingSoulseek = false
 
     private let store = RecentsStore()
     private let playlistStore = PlaylistStore()
@@ -230,7 +233,12 @@ final class Library: ObservableObject {
         }
     }
 
+    func openSoulseek() {
+        showingSoulseek = true
+    }
+
     func openPlaylist(_ playlist: Playlist) {
+        showingSoulseek = false
         currentPlaylist = playlist
         source = .playlist
         tracks = []
@@ -261,6 +269,7 @@ final class Library: ObservableObject {
     }
 
     func openFolder(_ url: URL) {
+        showingSoulseek = false
         source = .folder
         currentPlaylist = nil
         currentFolder = url
@@ -291,6 +300,7 @@ final class Library: ObservableObject {
     }
 
     func openFavourites() {
+        showingSoulseek = false
         source = .favourites
         currentPlaylist = nil
         tracks = []
