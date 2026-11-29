@@ -38,7 +38,7 @@ struct SoulseekView: View {
         .tint(Theme.soulseek)
         .onAppear {
             if client.downloadFolder == nil { client.downloadFolder = defaultFolder }
-            if password.isEmpty { password = client.savedPassword ?? "" }
+            if password.isEmpty { password = client.loadSavedPassword() ?? "" }
         }
     }
 
@@ -176,7 +176,7 @@ struct SoulseekView: View {
                 Text(client.downloadFolder == nil
                      ? "Choose a download folder to connect."
                      : "New usernames are registered on first login. Sharing is off.")
-                if client.savedPassword != nil {
+                if client.hasSavedPassword {
                     Text("|").foregroundStyle(.tertiary)
                     Button("Forget Password") {
                         client.forgetPassword()

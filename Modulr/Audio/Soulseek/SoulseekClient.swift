@@ -65,8 +65,12 @@ final class SoulseekClient: ObservableObject {
     @Published private(set) var searching: String?
     @Published private(set) var hits: [Hit] = []
     @Published private(set) var downloads: [Download] = []
+    @Published private(set) var hasSavedPassword = false
     @Published var username: String {
-        didSet { defaults.set(username, forKey: kUsername) }
+        didSet {
+            defaults.set(username, forKey: kUsername)
+            if username != oldValue { resetPasswordCache() }
+        }
     }
     @Published var downloadFolder: URL? {
         didSet {
@@ -91,8 +95,29 @@ final class SoulseekClient: ObservableObject {
         downloadFolder = UserDefaults.standard.string(forKey: kFolder).map { URL(fileURLWithPath: $0) }
     }
 
-    var savedPassword: String? {
-        username.isEmpty ? nil : Keychain.read(service: keychainService, account: username)
+    /**
+     * Saved password
+     * The Keychain is read at most once per username per launch. Each read can
+     * raise a macOS access prompt, so views must use hasSavedPassword and the
+     * cached value, never query the Keychain while rendering.
+     */
+    private var passwordCheckedFor: String?
+    private var cachedPassword: String?
+
+    func loadSavedPassword() -> String? {
+        guard !username.isEmpty else { return nil }
+        if passwordCheckedFor != username {
+            cachedPassword = Keychain.read(service: keychainService, account: username)
+            passwordCheckedFor = username
+            hasSavedPassword = cachedPassword != nil
+        }
+        return cachedPassword
+    }
+
+    private func resetPasswordCache() {
+        passwordCheckedFor = nil
+        cachedPassword = nil
+        hasSavedPassword = false
     }
 
     /**
@@ -124,7 +149,9 @@ final class SoulseekClient: ObservableObject {
     func forgetPassword() {
         guard !username.isEmpty else { return }
         Keychain.delete(service: keychainService, account: username)
-        objectWillChange.send()
+        cachedPassword = nil
+        passwordCheckedFor = username
+        hasSavedPassword = false
     }
 
     /**
@@ -209,7 +236,11 @@ final class SoulseekClient: ObservableObject {
         connection = state
         statusMessage = message
         if state == .online, let pw = pendingPassword {
-            Keychain.save(pw, service: keychainService, account: username)
+            if Keychain.save(pw, service: keychainService, account: username) {
+                cachedPassword = pw
+                passwordCheckedFor = username
+                hasSavedPassword = true
+            }
             pendingPassword = nil
         } else if state == .offline {
             pendingPassword = nil
