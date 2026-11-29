@@ -3,85 +3,74 @@ import Combine
 
 /**
  * SoulseekClient
- * Owns the Soulseek session subprocess (analyze.py --soulseek-session) and the
- * state the sheet renders: connection, search hits and downloads. Lives above
- * the sheet so downloads keep running when it closes.
+ * Drives Sockseek (SockseekRunner) for the Soulseek screen: ranked search
+ * results, Get downloads with Sockseek's own source ranking and fallback, and
+ * the Soulseek account. Each Sockseek run logs in, and a second login on the
+ * same account would drop the first, so jobs run strictly one at a time.
+ * Lives above the view so downloads continue when the pane switches.
  */
 final class SoulseekClient: ObservableObject {
-    enum Connection: String {
-        case offline, connecting, online
-    }
-
     struct Hit: Identifiable, Hashable {
         let id: String
+        let rank: Int
         let username: String
         let path: String
         let name: String
         let ext: String
         let size: Int
-        let bitrate: Int?
         let duration: Int?
+        let bitrate: Int?
         let sampleRate: Int?
-        let bitDepth: Int?
         let freeSlot: Bool
-        let speed: Int
-        let queue: Int
 
         var bitrateSort: Int { bitrate ?? 0 }
         var durationSort: Int { duration ?? 0 }
         var freeSlotSort: Int { freeSlot ? 1 : 0 }
 
-        /// "320 kbps" for lossy, "16/44.1k" for lossless, "" when the peer sent nothing.
+        /// "320 kbps" when the peer reports a bitrate, else "44.1k" from the sample rate.
         var quality: String {
             if let bitrate { return "\(bitrate) kbps" }
-            if let bitDepth, let sampleRate {
-                return "\(bitDepth)/\(String(format: "%g", Double(sampleRate) / 1000))k"
-            }
+            if let sampleRate { return "\(String(format: "%g", Double(sampleRate) / 1000))k" }
             return ""
         }
     }
 
-    /// Mirrors aioslsk TransferState names as sent by serialise.transfer_dict.
-    enum TransferState: String {
-        case unset, virgin, queued, initializing, incomplete, downloading
-        case uploading, complete, failed, aborted, paused
-        case unknown
-
-        init(wire: String?) { self = TransferState(rawValue: wire ?? "") ?? .unknown }
-
-        var title: String { rawValue.capitalized }
+    enum DownloadState: Equatable {
+        case waiting, searching, downloading, complete, failed, cancelled
     }
 
     struct Download: Identifiable {
         let id: String
-        let username: String
-        let path: String
-        let name: String
-        var state: TransferState
-        var bytes: Int
-        var size: Int?
-        var speed: Double
+        let title: String
+        let input: String
+        var state: DownloadState = .waiting
+        var username: String?
+        var sourcePath: String?
+        var bytes = 0
+        var total = 0
+        var percent = 0
+        /// Sources Sockseek has started on; above one means it fell back.
+        var sourcesTried = 0
         var localPath: String?
         var reason: String?
-        /// Peer accepted the request; the download waits in its upload queue.
-        var remoteQueued: Bool
-        /// Position in the peer's queue, when the peer has answered.
-        var place: Int?
 
-        var progress: Double {
-            guard let size, size > 0 else { return 0 }
-            return min(1, Double(bytes) / Double(size))
-        }
-        var isFinished: Bool { state == .complete || canRetry }
-        var canRetry: Bool { state == .failed || state == .aborted }
+        var progress: Double { Double(percent) / 100 }
+        var isFinished: Bool { [.complete, .failed, .cancelled].contains(state) }
+        var canRetry: Bool { state == .failed || state == .cancelled }
     }
 
-    @Published private(set) var connection: Connection = .offline
-    @Published private(set) var lastError: String?
-    @Published private(set) var searching: String?
+    private enum Job {
+        case search(String)
+        case get(String)
+    }
+
     @Published private(set) var hits: [Hit] = []
+    @Published private(set) var searching: String?
+    @Published private(set) var isSearching = false
     @Published private(set) var downloads: [Download] = []
+    @Published private(set) var lastError: String?
     @Published private(set) var hasSavedPassword = false
+    @Published var editingAccount = false
     @Published var username: String {
         didSet {
             defaults.set(username, forKey: kUsername)
@@ -89,50 +78,44 @@ final class SoulseekClient: ObservableObject {
         }
     }
     @Published var downloadFolder: URL? {
-        didSet {
-            defaults.set(downloadFolder?.path, forKey: kFolder)
-            if let downloadFolder { send(["cmd": "set_download_dir", "path": downloadFolder.path]) }
-            if shareDownloads { sendShares() }
-        }
+        didSet { defaults.set(downloadFolder?.path, forKey: kFolder) }
     }
-    /// Share the download folder read-only. Off by default; many peers
-    /// refuse uploads to users who share nothing.
-    @Published var shareDownloads: Bool {
-        didSet {
-            defaults.set(shareDownloads, forKey: kShare)
-            sharedFiles = nil
-            sendShares()
-        }
-    }
-    @Published private(set) var sharedFiles: Int?
 
     /// Called on the main queue with the download id and local file once a download completes.
     var onDownloadComplete: ((String, URL) -> Void)?
 
-    private var session: PythonSession?
-    private var ticket: Int?
-    private var seenHits: Set<String> = []
+    var sockseekPath: String? { SockseekRunner.binaryPath }
+    var accountReady: Bool { !username.isEmpty && cachedPassword != nil }
+    var isBusy: Bool { running != nil }
+    var activeDownloadID: String? {
+        if case .get(let id) = running?.job { return id }
+        return nil
+    }
+
+    private var queue: [Job] = []
+    private var running: (job: Job, process: Process?)?
     private let defaults = UserDefaults.standard
     private let kUsername = "modulr.soulseek.username"
     private let kFolder = "modulr.soulseek.downloadFolder"
-    private let kShare = "modulr.soulseek.shareDownloads"
     private let keychainService = (Bundle.main.bundleIdentifier ?? "modulr") + ".soulseek"
+    private let jobFlags = ["-s"]
+    private let getFlags = ["--progress-json", "--no-write-index"]
 
     init() {
         username = UserDefaults.standard.string(forKey: kUsername) ?? ""
         downloadFolder = UserDefaults.standard.string(forKey: kFolder).map { URL(fileURLWithPath: $0) }
-        shareDownloads = UserDefaults.standard.bool(forKey: kShare)
     }
 
     /**
-     * Saved password
+     * Account
      * The Keychain is read at most once per username per launch. Each read can
-     * raise a macOS access prompt, so views must use hasSavedPassword and the
-     * cached value, never query the Keychain while rendering.
+     * raise a macOS access prompt, so views use hasSavedPassword and the
+     * cached value, never the Keychain while rendering.
      */
     private var passwordCheckedFor: String?
     private var cachedPassword: String?
 
+    @discardableResult
     func loadSavedPassword() -> String? {
         guard !username.isEmpty else { return nil }
         if passwordCheckedFor != username {
@@ -143,39 +126,19 @@ final class SoulseekClient: ObservableObject {
         return cachedPassword
     }
 
-    private func resetPasswordCache() {
-        passwordCheckedFor = nil
-        cachedPassword = nil
-        hasSavedPassword = false
-    }
-
-    /**
-     * Connection
-     * Starts the subprocess on first use, then logs in. Password is saved to
-     * the Keychain only after a successful login.
-     */
-    func connect(password: String) {
-        guard !username.isEmpty, !password.isEmpty, let folder = downloadFolder else { return }
-        lastError = nil
-        if session == nil { startSession() }
-        guard session != nil else {
-            lastError = "Could not start the Soulseek session. Check the Python path and that aioslsk is installed."
-            return
+    /// Saves the password unless it is unchanged; rewriting raises a Keychain prompt.
+    func saveAccount(password: String) {
+        guard !username.isEmpty, !password.isEmpty else { return }
+        let unchanged = passwordCheckedFor == username && cachedPassword == password
+        if unchanged || Keychain.save(password, service: keychainService, account: username) {
+            cachedPassword = password
+            passwordCheckedFor = username
+            hasSavedPassword = true
+            lastError = nil
+            editingAccount = false
+        } else {
+            lastError = "Could not save the password to the Keychain."
         }
-        pendingPassword = password
-        connection = .connecting
-        send([
-            "cmd": "login", "username": username, "password": password,
-            "download_dir": folder.path, "share_dirs": sharePaths,
-        ])
-    }
-
-    func disconnect() {
-        session?.stop()
-        session = nil
-        connection = .offline
-        searching = nil
-        sharedFiles = nil
     }
 
     func forgetPassword() {
@@ -186,41 +149,58 @@ final class SoulseekClient: ObservableObject {
         hasSavedPassword = false
     }
 
+    private func resetPasswordCache() {
+        passwordCheckedFor = nil
+        cachedPassword = nil
+        hasSavedPassword = false
+    }
+
     /**
-     * Search + transfers
+     * Search
+     * Replaces any queued search; the newest query is the one that matters.
      */
     func search(_ query: String) {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard connection == .online, !q.isEmpty else { return }
-        hits = []
-        seenHits = []
-        ticket = nil
+        guard accountReady, !q.isEmpty else { return }
+        queue.removeAll { if case .search = $0 { return true } else { return false } }
         searching = q
-        send(["cmd": "search", "query": q])
+        hits = []
+        queue.append(.search(q))
+        next()
     }
 
-    func download(_ hit: Hit) {
-        guard connection == .online else { return }
-        send(["cmd": "download", "username": hit.username, "path": hit.path])
+    /**
+     * Get
+     * A query lets Sockseek pick and fall back between sources; a hit pins
+     * the exact file via its slsk:// link.
+     */
+    func getBest(_ query: String) {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard accountReady, !q.isEmpty else { return }
+        enqueueGet(title: q, input: q)
     }
 
-    func abort(_ download: Download) {
-        send(["cmd": "abort", "id": download.id])
+    func get(_ hit: Hit) {
+        guard accountReady else { return }
+        enqueueGet(title: hit.name, input: SockseekRunner.link(username: hit.username, path: hit.path))
+    }
+
+    func cancel(_ download: Download) {
+        if activeDownloadID == download.id {
+            running?.process?.terminate()
+        } else {
+            queue.removeAll { if case .get(let id) = $0 { return id == download.id } else { return false } }
+        }
+        update(download.id) { $0.state = .cancelled }
     }
 
     func retry(_ download: Download) {
-        guard connection == .online, download.canRetry else { return }
-        send(["cmd": "retry", "id": download.id])
-    }
-
-    private var sharePaths: [String] {
-        guard shareDownloads, let folder = downloadFolder else { return [] }
-        return [folder.path]
-    }
-
-    private func sendShares() {
-        guard connection == .online else { return }
-        send(["cmd": "set_shares", "paths": sharePaths])
+        guard download.canRetry else { return }
+        update(download.id) {
+            $0 = Download(id: $0.id, title: $0.title, input: $0.input)
+        }
+        queue.append(.get(download.id))
+        next()
     }
 
     func clearFinished() {
@@ -228,130 +208,129 @@ final class SoulseekClient: ObservableObject {
     }
 
     func isQueued(_ hit: Hit) -> Bool {
-        downloads.contains { $0.id == Self.transferID(hit.username, hit.path) && !$0.canRetry }
+        let link = SockseekRunner.link(username: hit.username, path: hit.path)
+        return downloads.contains { $0.input == link && !$0.isFinished }
     }
 
-    /// Mirrors serialise.transfer_id in scripts/modulr/soulseek/serialise.py.
-    static func transferID(_ username: String, _ path: String) -> String {
-        "\(username)\n\(path)"
+    private func enqueueGet(title: String, input: String) {
+        let d = Download(id: UUID().uuidString, title: title, input: input)
+        downloads.insert(d, at: 0)
+        queue.append(.get(d.id))
+        next()
     }
 
     /**
-     * Session plumbing
+     * Job runner
+     * One Sockseek process at a time.
      */
-    private var pendingPassword: String?
+    private func next() {
+        guard running == nil, !queue.isEmpty,
+              let password = cachedPassword, let folder = downloadFolder else { return }
+        let job = queue.removeFirst()
+        let creds = SockseekRunner.Credentials(username: username, password: password)
+        lastError = nil
 
-    private func startSession() {
-        session = PythonRunner.shared.runSession(
-            ["--soulseek-session"],
-            onLine: { [weak self] line in self?.handle(line) },
-            onExit: { [weak self] in
-                guard let self else { return }
-                self.session = nil
-                if self.connection != .offline {
-                    self.connection = .offline
-                    self.lastError = "Soulseek session ended unexpectedly."
+        switch job {
+        case .search(let q):
+            isSearching = true
+            var output = Data()
+            running = (job, nil)
+            let process = SockseekRunner.run(
+                input: q, flags: jobFlags + ["--print", "json-all"],
+                credentials: creds, outputDir: folder,
+                onLine: { line in output.append(Data((line + "\n").utf8)) },
+                onExit: { [weak self] status, error in
+                    guard let self else { return }
+                    if self.searching == q {
+                        self.hits = SockseekRunner.parseResults(output).map(Self.hit)
+                    }
+                    self.isSearching = false
+                    self.finishJob(status: status, error: error)
                 }
+            )
+            if running != nil { running?.process = process }
+
+        case .get(let id):
+            guard let d = downloads.first(where: { $0.id == id }), d.state == .waiting else {
+                next(); return
             }
-        )
+            update(id) { $0.state = .searching }
+            running = (job, nil)
+            let isLink = d.input.hasPrefix("slsk://")
+            let process = SockseekRunner.run(
+                input: d.input, flags: (isLink ? [] : jobFlags) + getFlags,
+                credentials: creds, outputDir: folder,
+                onLine: { [weak self] line in self?.handle(line, for: id) },
+                onExit: { [weak self] status, error in
+                    guard let self else { return }
+                    self.update(id) { d in
+                        guard !d.isFinished else { return }
+                        d.state = .failed
+                        d.reason = error ?? "Sockseek exited (\(status))"
+                    }
+                    self.finishJob(status: status, error: error)
+                }
+            )
+            if running != nil { running?.process = process }
+        }
     }
 
-    private func send(_ payload: [String: Any]) {
-        guard let session,
-              let data = try? JSONSerialization.data(withJSONObject: payload),
-              let line = String(data: data, encoding: .utf8) else { return }
-        session.send(line)
+    private func finishJob(status: Int32, error: String?) {
+        running = nil
+        if let error {
+            lastError = error
+            if error.localizedCaseInsensitiveContains("login failed") { editingAccount = true }
+        }
+        next()
     }
 
-    private func handle(_ line: String) {
-        guard let data = line.data(using: .utf8),
-              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let event = obj["event"] as? String else { return }
+    private func handle(_ line: String, for id: String) {
+        guard let event = SockseekRunner.parseEvent(line) else { return }
         switch event {
-        case "state": handleState(obj)
-        case "search": ticket = obj["ticket"] as? Int
-        case "result": handleResult(obj)
-        case "transfer": handleTransfer(obj)
-        case "shares": sharedFiles = obj["files"] as? Int
-        case "error": lastError = obj["message"] as? String
-        default: break
-        }
-    }
-
-    private func handleState(_ obj: [String: Any]) {
-        let state = Connection(rawValue: obj["state"] as? String ?? "") ?? .offline
-        let message = obj["message"] as? String ?? ""
-        connection = state
-        if state == .online, let pw = pendingPassword {
-            // Rewriting an unchanged item still raises a Keychain prompt.
-            let unchanged = passwordCheckedFor == username && cachedPassword == pw
-            if unchanged || Keychain.save(pw, service: keychainService, account: username) {
-                cachedPassword = pw
-                passwordCheckedFor = username
-                hasSavedPassword = true
+        case .searchStart:
+            update(id) { $0.state = .searching }
+        case .downloadStart(let user, let path, let size):
+            update(id) {
+                $0.state = .downloading
+                $0.username = user
+                $0.sourcePath = path
+                $0.total = size ?? 0
+                $0.bytes = 0
+                $0.percent = 0
+                $0.sourcesTried += 1
             }
-            pendingPassword = nil
-        } else if state == .offline {
-            pendingPassword = nil
-            searching = nil
-            sharedFiles = nil
-            if !message.isEmpty { lastError = message }
+        case .progress(let bytes, let total, let percent):
+            update(id) {
+                $0.bytes = bytes
+                if total > 0 { $0.total = total }
+                $0.percent = percent
+            }
+        case .finished(let succeeded, let path, let outcome, let reason):
+            update(id) {
+                $0.state = succeeded ? .complete : .failed
+                $0.localPath = path
+                $0.percent = succeeded ? 100 : $0.percent
+                $0.reason = succeeded ? nil : SockseekRunner.humanise(reason ?? outcome)
+            }
+            if succeeded, let path {
+                onDownloadComplete?(id, URL(fileURLWithPath: path))
+            }
         }
     }
 
-    private func handleResult(_ obj: [String: Any]) {
-        guard let t = obj["ticket"] as? Int, t == ticket,
-              let user = obj["username"] as? String,
-              let files = obj["files"] as? [[String: Any]] else { return }
-        let freeSlot = obj["free_slot"] as? Bool ?? false
-        let speed = obj["speed"] as? Int ?? 0
-        let queue = obj["queue"] as? Int ?? 0
-        var batch: [Hit] = []
-        for f in files {
-            guard let path = f["path"] as? String else { continue }
-            let id = Self.transferID(user, path)
-            guard seenHits.insert(id).inserted else { continue }
-            batch.append(Hit(
-                id: id, username: user, path: path,
-                name: f["name"] as? String ?? path,
-                ext: f["ext"] as? String ?? "",
-                size: f["size"] as? Int ?? 0,
-                bitrate: f["bitrate"] as? Int,
-                duration: f["duration"] as? Int,
-                sampleRate: f["sample_rate"] as? Int,
-                bitDepth: f["bit_depth"] as? Int,
-                freeSlot: freeSlot, speed: speed, queue: queue
-            ))
-        }
-        hits.append(contentsOf: batch)
+    private func update(_ id: String, _ change: (inout Download) -> Void) {
+        guard let i = downloads.firstIndex(where: { $0.id == id }) else { return }
+        change(&downloads[i])
     }
 
-    private func handleTransfer(_ obj: [String: Any]) {
-        guard let id = obj["id"] as? String else { return }
-        let update = Download(
-            id: id,
-            username: obj["username"] as? String ?? "",
-            path: obj["path"] as? String ?? "",
-            name: obj["name"] as? String ?? "",
-            state: TransferState(wire: obj["state"] as? String),
-            bytes: obj["bytes"] as? Int ?? 0,
-            size: obj["size"] as? Int,
-            speed: obj["speed"] as? Double ?? 0,
-            localPath: obj["local_path"] as? String,
-            reason: obj["reason"] as? String,
-            remoteQueued: obj["remote_queued"] as? Bool ?? false,
-            place: obj["place"] as? Int
+    private static func hit(_ r: SockseekRunner.Result) -> Hit {
+        let name = r.path.replacingOccurrences(of: "\\", with: "/").components(separatedBy: "/").last ?? r.path
+        let ext = name.contains(".") ? (name.components(separatedBy: ".").last ?? "").lowercased() : ""
+        return Hit(
+            id: SockseekRunner.link(username: r.username, path: r.path),
+            rank: r.rank, username: r.username, path: r.path, name: name, ext: ext,
+            size: r.size, duration: r.length, bitrate: r.bitrate, sampleRate: r.sampleRate,
+            freeSlot: r.freeSlot
         )
-        let wasComplete: Bool
-        if let i = downloads.firstIndex(where: { $0.id == id }) {
-            wasComplete = downloads[i].state == .complete
-            downloads[i] = update
-        } else {
-            wasComplete = false
-            downloads.insert(update, at: 0)
-        }
-        if update.state == .complete, !wasComplete, let path = update.localPath {
-            onDownloadComplete?(id, URL(fileURLWithPath: path))
-        }
     }
 }

@@ -26,6 +26,6 @@ fi
 
 PIP="$PY -m pip install --break-system-packages"
 $PIP cython numpy
-$PIP madmom librosa mutagen essentia aioslsk
+$PIP madmom librosa mutagen essentia
 
 echo "Dependencies installed into $PY. Run: bash scripts/run.sh --install"

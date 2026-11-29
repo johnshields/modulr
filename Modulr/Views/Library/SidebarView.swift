@@ -142,7 +142,7 @@ struct SidebarView: View {
                 if active > 0 {
                     Text("\(active)")
                         .font(.caption2).foregroundStyle(.secondary)
-                } else if soulseek.connection == .online {
+                } else if soulseek.accountReady {
                     Circle().fill(Theme.keyMatch).frame(width: 6, height: 6)
                 }
             }

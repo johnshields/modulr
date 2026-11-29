@@ -1,0 +1,222 @@
+import Foundation
+
+/**
+ * SockseekRunner
+ * Runs the sockseek CLI for one job at a time: ranked search results via
+ * `--print json-all`, downloads via `--progress-json`. Credentials go in a
+ * per-run 0600 config file, never on the command line, and the user's own
+ * ~/.config/sockseek/sockseek.conf preferences are carried over.
+ */
+enum SockseekRunner {
+    struct Credentials {
+        let username: String
+        let password: String
+    }
+
+    /// One row of `--print json-all`, in Sockseek's ranked order.
+    struct Result {
+        let rank: Int
+        let username: String
+        let uploadSpeed: Double
+        let freeSlot: Bool
+        let path: String
+        let size: Int
+        let length: Int?
+        let bitrate: Int?
+        let sampleRate: Int?
+    }
+
+    /// The `--progress-json` events Modulr acts on.
+    enum Event {
+        case searchStart
+        case downloadStart(username: String, path: String, size: Int?)
+        case progress(bytes: Int, total: Int, percent: Int)
+        case finished(succeeded: Bool, path: String?, outcome: String, reason: String?)
+    }
+
+    /**
+     * Binary
+     * A saved path wins; otherwise the Homebrew bin folders, which include
+     * /usr/local/bin. Apps launched from the Dock do not inherit the shell PATH.
+     */
+    static let pathKey = "modulr.sockseekPath"
+
+    static var binaryPath: String? {
+        let fm = FileManager.default
+        if let saved = UserDefaults.standard.string(forKey: pathKey), fm.isExecutableFile(atPath: saved) {
+            return saved
+        }
+        return PythonRunner.brewPrefixes
+            .map { "\($0)/bin/sockseek" }
+            .first { fm.isExecutableFile(atPath: $0) }
+    }
+
+    /// The user's terminal config; its preferences are copied into each run.
+    static let userConfig = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".config/sockseek/sockseek.conf")
+
+    /// Keys Modulr supplies itself; never copied from the user's config.
+    private static let ownedKeys: Set<String> = ["username", "password", "user", "pass", "output-dir"]
+
+    /**
+     * Run
+     * Returns the process for cancellation, or nil with `onExit` already
+     * called when Sockseek cannot start.
+     */
+    @discardableResult
+    static func run(
+        input: String,
+        flags: [String],
+        credentials: Credentials,
+        outputDir: URL,
+        onLine: @escaping (String) -> Void,
+        onExit: @escaping (_ status: Int32, _ error: String?) -> Void
+    ) -> Process? {
+        guard let binary = binaryPath else {
+            onExit(-1, "Sockseek not found. Install it to /usr/local/bin or set its path.")
+            return nil
+        }
+        guard let config = writeConfig(credentials: credentials, outputDir: outputDir) else {
+            onExit(-1, "Could not write the Sockseek config file.")
+            return nil
+        }
+
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: binary)
+        task.arguments = [input] + flags + ["-c", config.path]
+        task.currentDirectoryURL = outputDir
+        let out = Pipe()
+        let err = Pipe()
+        task.standardOutput = out
+        task.standardError = err
+
+        var lastError: String?
+        ProcessLines.stream(from: out, to: onLine)
+        ProcessLines.stream(from: err) { line in
+            if let range = line.range(of: "[error]") {
+                lastError = cleanError(String(line[range.upperBound...]))
+            }
+        }
+
+        task.terminationHandler = { proc in
+            DispatchQueue.main.async {
+                out.fileHandleForReading.readabilityHandler = nil
+                err.fileHandleForReading.readabilityHandler = nil
+                try? FileManager.default.removeItem(at: config)
+                onExit(proc.terminationStatus, lastError)
+            }
+        }
+
+        do {
+            try task.run()
+            return task
+        } catch {
+            try? FileManager.default.removeItem(at: config)
+            onExit(-1, "Could not start Sockseek: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// "[cli] Soulseek login failed: …" → "Soulseek login failed: …"
+    private static func cleanError(_ raw: String) -> String {
+        var s = raw.trimmingCharacters(in: .whitespaces)
+        while s.hasPrefix("["), let close = s.firstIndex(of: "]") {
+            s = String(s[s.index(after: close)...]).trimmingCharacters(in: .whitespaces)
+        }
+        return s
+    }
+
+    /**
+     * Per-run config
+     * username, password and output-dir from Modulr, every other key from the
+     * user's sockseek.conf. Owner-only permissions; deleted when the run ends.
+     */
+    private static func writeConfig(credentials: Credentials, outputDir: URL) -> URL? {
+        var lines = [
+            "username = \(credentials.username)",
+            "password = \(credentials.password)",
+            "output-dir = \(outputDir.path)",
+        ]
+        if let text = try? String(contentsOf: userConfig, encoding: .utf8) {
+            for line in text.components(separatedBy: .newlines) {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty, !trimmed.hasPrefix("#"),
+                      let eq = trimmed.firstIndex(of: "=") else { continue }
+                let key = trimmed[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
+                if !ownedKeys.contains(key) { lines.append(trimmed) }
+            }
+        }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("modulr-sockseek-\(UUID().uuidString).conf")
+        let created = FileManager.default.createFile(
+            atPath: url.path,
+            contents: Data((lines.joined(separator: "\n") + "\n").utf8),
+            attributes: [.posixPermissions: 0o600]
+        )
+        return created ? url : nil
+    }
+
+    /**
+     * Parsing
+     */
+    static func parseResults(_ data: Data) -> [Result] {
+        guard let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [] }
+        return rows.enumerated().compactMap { index, row in
+            guard let user = row["User"] as? [String: Any],
+                  let file = row["File"] as? [String: Any],
+                  let username = user["Username"] as? String,
+                  let path = file["Filename"] as? String else { return nil }
+            return Result(
+                rank: index + 1,
+                username: username,
+                uploadSpeed: (user["UploadSpeed"] as? NSNumber)?.doubleValue ?? 0,
+                freeSlot: user["HasFreeUploadSlot"] as? Bool ?? false,
+                path: path,
+                size: (file["Size"] as? NSNumber)?.intValue ?? 0,
+                length: (file["Length"] as? NSNumber)?.intValue,
+                bitrate: (file["Bitrate"] as? NSNumber)?.intValue,
+                sampleRate: (file["SampleRate"] as? NSNumber)?.intValue
+            )
+        }
+    }
+
+    static func parseEvent(_ line: String) -> Event? {
+        guard let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+              let type = obj["type"] as? String,
+              let d = obj["data"] as? [String: Any] else { return nil }
+        switch type {
+        case "search_start":
+            return .searchStart
+        case "download_start":
+            guard let user = d["username"] as? String, let path = d["filename"] as? String else { return nil }
+            return .downloadStart(username: user, path: path, size: (d["size"] as? NSNumber)?.intValue)
+        case "download_progress":
+            return .progress(
+                bytes: (d["bytesTransferred"] as? NSNumber)?.intValue ?? 0,
+                total: (d["totalBytes"] as? NSNumber)?.intValue ?? 0,
+                percent: (d["percent"] as? NSNumber)?.intValue ?? 0
+            )
+        case "track_state":
+            guard d["lifecycleState"] as? String == "Terminal" else { return nil }
+            let outcome = d["terminalOutcome"] as? String ?? ""
+            let reason = (d["failureReason"] as? String).flatMap { $0 == "None" ? nil : $0 }
+                ?? (d["skipReason"] as? String).flatMap { $0 == "None" ? nil : $0 }
+            return .finished(succeeded: outcome == "Succeeded",
+                             path: d["downloadPath"] as? String,
+                             outcome: outcome, reason: reason)
+        default:
+            return nil
+        }
+    }
+
+    /// slsk:// link for one exact file; Sockseek accepts forward slashes.
+    static func link(username: String, path: String) -> String {
+        "slsk://\(username)/" + path.replacingOccurrences(of: "\\", with: "/")
+    }
+
+    /// "AllDownloadsFailed" → "All downloads failed"
+    static func humanise(_ code: String) -> String {
+        let spaced = code.replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
+        return spaced.prefix(1).uppercased() + spaced.dropFirst().lowercased()
+    }
+}

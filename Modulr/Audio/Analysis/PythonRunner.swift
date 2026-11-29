@@ -22,7 +22,8 @@ final class PythonRunner {
      * analysis wheels. Picks the newest Homebrew python@3.x that can import the
      * analysis engine, falling back to `python3`. Resolved once per launch.
      */
-    private static let brewPrefixes = ["/opt/homebrew", "/usr/local"]
+    /// Homebrew prefixes on Apple silicon and Intel; shared with other tool lookups.
+    static let brewPrefixes = ["/opt/homebrew", "/usr/local"]
     private static let requiredModule = "essentia"
 
     private static let discoveredPython: String = {
@@ -117,7 +118,7 @@ final class PythonRunner {
         task.standardOutput = pipe
         task.standardError = pipe
 
-        streamLines(from: pipe, to: onLine)
+        ProcessLines.stream(from: pipe, to: onLine)
 
         task.terminationHandler = { _ in
             DispatchQueue.main.async {
@@ -132,95 +133,6 @@ final class PythonRunner {
         } catch {
             DispatchQueue.main.async { onExit() }
             return nil
-        }
-    }
-
-    /**
-     * Delivers each non-empty stdout line on the main queue, buffering partial
-     * chunks until their newline arrives.
-     */
-    private func streamLines(from pipe: Pipe, to onLine: @escaping (String) -> Void) {
-        var buffer = ""
-        pipe.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-            DispatchQueue.main.async {
-                buffer += chunk
-                while let nl = buffer.firstIndex(of: "\n") {
-                    let line = String(buffer[..<nl])
-                    buffer.removeSubrange(...nl)
-                    if !line.isEmpty { onLine(line) }
-                }
-            }
-        }
-    }
-
-    /**
-     * Long-lived subprocess with an open stdin. Stdout lines arrive on the main
-     * queue; stderr is drained separately so it never mixes into the protocol.
-     */
-    func runSession(_ args: [String], onLine: @escaping (String) -> Void, onExit: @escaping () -> Void) -> PythonSession? {
-        guard let script = scriptURL() else { return nil }
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: pythonPath)
-        task.arguments = [script.path] + args
-        let inPipe = Pipe()
-        let outPipe = Pipe()
-        let errPipe = Pipe()
-        task.standardInput = inPipe
-        task.standardOutput = outPipe
-        task.standardError = errPipe
-
-        streamLines(from: outPipe, to: onLine)
-        errPipe.fileHandleForReading.readabilityHandler = { handle in
-            _ = handle.availableData
-        }
-
-        task.terminationHandler = { _ in
-            DispatchQueue.main.async {
-                outPipe.fileHandleForReading.readabilityHandler = nil
-                errPipe.fileHandleForReading.readabilityHandler = nil
-                onExit()
-            }
-        }
-
-        do {
-            try task.run()
-            return PythonSession(process: task, input: inPipe.fileHandleForWriting)
-        } catch {
-            DispatchQueue.main.async { onExit() }
-            return nil
-        }
-    }
-}
-
-/**
- * PythonSession
- * Handle for a runSession subprocess: write newline-delimited commands, stop.
- */
-final class PythonSession {
-    let process: Process
-    private let input: FileHandle
-
-    init(process: Process, input: FileHandle) {
-        self.process = process
-        self.input = input
-    }
-
-    func send(_ line: String) {
-        guard process.isRunning, let data = (line + "\n").data(using: .utf8) else { return }
-        try? input.write(contentsOf: data)
-    }
-
-    /**
-     * Closing stdin lets the script shut down cleanly; terminate only if it
-     * is still running after the grace period.
-     */
-    func stop(grace: TimeInterval = 3) {
-        try? input.close()
-        let process = self.process
-        DispatchQueue.main.asyncAfter(deadline: .now() + grace) {
-            if process.isRunning { process.terminate() }
         }
     }
 }
