@@ -3,9 +3,9 @@ import AppKit
 
 /**
  * SoulseekView
- * Main-pane Sockseek screen: a navy-to-sky banner with serif title, a command
- * bar (track field + Get), an optional ranked Sources preview, and the
- * download queue as the main list.
+ * Main-pane Sockseek screen: a navy-to-sky banner with
+ * serif title, then the TrackListView-style header bar (search, Get, folder)
+ * over Sockseek's ranked results, with a downloads panel along the bottom.
  * Without an account it shows the account panel. State lives in
  * SoulseekClient so downloads continue when the pane switches away.
  */
@@ -14,11 +14,11 @@ struct SoulseekView: View {
     @ObservedObject var processor: DownloadProcessor
     var defaultFolder: URL?
 
+    @AppStorage("modulr.soulseek.downloads.open") private var downloadsOpen = true
     @AppStorage("modulr.soulseek.audioOnly") private var audioOnly = true
 
     @State private var password = ""
     @State private var query = ""
-    @State private var showSources = false
     @State private var selection: Set<SoulseekClient.Hit.ID> = []
     /// Sockseek's own ranking first.
     @State private var sortOrder: [KeyPathComparator<SoulseekClient.Hit>] = [.init(\.rank)]
@@ -38,11 +38,9 @@ struct SoulseekView: View {
             if showAccount {
                 accountPanel
             } else {
-                commandBar
-                optionsBar
-                Divider()
-                if showSources { sourcesSection }
-                queueSection
+                header
+                resultsTable
+                if !client.downloads.isEmpty { downloadsStrip }
             }
         }
         .tint(Theme.soulseek)
@@ -130,85 +128,97 @@ struct SoulseekView: View {
     }
 
     /**
-     * Command bar
-     * The main action: name a track, Sockseek fetches the best source and
-     * falls back by itself. Return triggers Get.
+     * Header
+     * Mirrors TrackListView.header: caption count, search pill, trailing
+     * small bordered actions.
      */
-    private var commandBar: some View {
+    private var header: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                TextField("Artist - Title", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 14))
-                    .onSubmit(getBest)
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+            if client.searching != nil {
+                HStack(spacing: 6) {
+                    if client.isSearching {
+                        ProgressView().controlSize(.mini)
+                        Text("Searching…")
+                    } else {
+                        Text("\(visibleHits.count) results")
                     }
-                    .buttonStyle(.borderless)
+                    if hiddenCount > 0 {
+                        Text("|").foregroundStyle(.tertiary)
+                        Text("\(hiddenCount) hidden")
+                    }
                 }
+                .font(.caption).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(Color.white.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
 
-            Button(action: getBest) {
-                Label("Get", systemImage: "arrow.down.circle.fill")
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(trimmedQuery.isEmpty)
-            .help("Sockseek picks the best source and moves to the next if one stalls or fails")
+            HStack(spacing: 5) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                        .font(.system(size: 10))
+                    TextField("Search Soulseek…", text: $query)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11))
+                        .frame(minWidth: 180, maxWidth: 240)
+                        .onSubmit { client.search(query) }
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                                .font(.system(size: 10))
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(Color.white.opacity(0.06))
+                .cornerRadius(5)
 
-            Button(action: previewSources) {
-                Label("Preview Sources", systemImage: "list.number")
-                    .padding(.vertical, 3)
-            }
-            .buttonStyle(.bordered)
-            .disabled(trimmedQuery.isEmpty)
-            .help("Show Sockseek's ranked sources without downloading")
-        }
-        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
-    }
-
-    /**
-     * Options bar
-     * Sockseek's ranking preferences (from sockseek.conf), post-download
-     * steps and the download folder.
-     */
-    private var optionsBar: some View {
-        HStack(spacing: 10) {
             if let err = client.lastError {
                 Label(err, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.red)
                     .lineLimit(1)
-            } else {
-                Text(preferenceLine)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .help("Ranking preferences from \(SockseekRunner.userConfig.path)")
             }
+
             Spacer()
+
+            Toggle(isOn: $audioOnly) {
+                Label("Audio Only", systemImage: "waveform")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))")
+
             afterDownloadMenu
+
             Button { chooseFolder() } label: {
                 Label(client.downloadFolder?.lastPathComponent ?? "Download Folder…", systemImage: "folder")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .help(client.downloadFolder.map { "Downloads save to \($0.path)" } ?? "Choose where downloads are saved")
+
+            if selection.isEmpty {
+                Button {
+                    client.getBest(query)
+                } label: {
+                    Label("Get Best", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
+                .help("Sockseek picks the best source for this search and falls back if it stalls")
+            } else {
+                Button {
+                    download(selection)
+                } label: {
+                    Label("Get \(selection.count)", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .help("Download exactly these files")
+            }
         }
-        .padding(.horizontal, 12).padding(.bottom, 8)
+        .padding(.horizontal, 12).padding(.vertical, 6)
     }
-
-    private var preferenceLine: String {
-        let prefs = SockseekRunner.userPreferences
-        guard !prefs.isEmpty else { return "Sockseek defaults" }
-        return "Prefers " + prefs.map { "\($0.key) \($0.value)" }.joined(separator: " · ")
-    }
-
-    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }
 
     private var statusLine: String {
         guard client.sockseekPath != nil else { return "Sockseek not found" }
@@ -305,63 +315,12 @@ struct SoulseekView: View {
     }
 
     /**
-     * Sources
-     * Optional preview of Sockseek's ranked candidates for the current query.
-     * Double-click or Get Selected pins an exact file instead of the best one.
+     * Results
+     * Same Table treatment as the track list. Double-click or the context
+     * menu downloads the selection.
      */
-    private var sourcesSection: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                sectionHeading("Sources")
-                if client.isSearching {
-                    ProgressView().controlSize(.mini)
-                } else if client.searching != nil {
-                    Text(hiddenCount > 0 ? "\(visibleHits.count) ranked · \(hiddenCount) hidden"
-                                         : "\(visibleHits.count) ranked")
-                        .foregroundStyle(.tertiary)
-                }
-                Spacer()
-                Toggle(isOn: $audioOnly) {
-                    Label("Audio Only", systemImage: "waveform")
-                }
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .help("Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))")
-                Button {
-                    download(selection)
-                } label: {
-                    Label(selection.isEmpty ? "Get Selected" : "Get \(selection.count)", systemImage: "arrow.down.circle")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(selection.isEmpty)
-                Button { showSources = false; selection = [] } label: {
-                    Image(systemName: "xmark")
-                }
-                .buttonStyle(.borderless)
-                .help("Close preview")
-            }
-            .font(.caption).foregroundStyle(.secondary)
-            .padding(.horizontal, 12).padding(.vertical, 5)
-
-            resultsTable
-                .frame(minHeight: 120, idealHeight: 220, maxHeight: 280)
-            Divider()
-        }
-    }
-
-    private func sectionHeading(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 13, weight: .bold, design: .serif))
-            .foregroundStyle(.primary)
-    }
-
     private var resultsTable: some View {
         Table(sortedHits, selection: $selection, sortOrder: $sortOrder) {
-            TableColumn("#", value: \.rank) { h in
-                Text("\(h.rank)").font(.caption.monospaced()).foregroundStyle(.secondary)
-            }
-            .width(min: 28, ideal: 34, max: 44)
             TableColumn("Name", value: \.name) { h in
                 HStack(spacing: 4) {
                     if client.isQueued(h) {
@@ -399,16 +358,22 @@ struct SoulseekView: View {
                     .help(h.freeSlot ? "Free upload slot" : "No free slot")
             }
             .width(min: 32, ideal: 36, max: 44)
+            TableColumn("Speed", value: \.uploadSpeed) { h in
+                Text(h.uploadSpeed > 0 ? String(format: "%.1f MB/s", h.uploadSpeed) : "")
+                    .foregroundStyle(.secondary)
+            }
+            .width(min: 56, ideal: 64, max: 80)
         }
+        // Each new search starts in Sockseek's ranked order.
+        .onChange(of: client.searching) { _, _ in sortOrder = [.init(\.rank)] }
         .contextMenu(forSelectionType: SoulseekClient.Hit.ID.self) { ids in
             Button("Get") { download(ids) }
         } primaryAction: { ids in
             download(ids)
         }
         .overlay {
-            if visibleHits.isEmpty {
-                Text(client.searching == nil ? "No preview yet."
-                     : client.isSearching ? (client.activeDownloadID != nil ? "Waiting for the current download…" : "Searching…")
+            if visibleHits.isEmpty, client.searching != nil {
+                Text(client.isSearching ? (client.activeDownloadID != nil ? "Waiting for the current download…" : "Searching…")
                      : hiddenCount > 0 ? "\(hiddenCount) results, none of them audio. Turn off Audio Only to see them."
                      : "No results.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -417,16 +382,28 @@ struct SoulseekView: View {
     }
 
     /**
-     * Queue
-     * The main list: every Get, newest first, with the source Sockseek is on.
+     * Downloads strip
+     * Collapsible tray under the table, styled like the edit-order body.
      */
-    private var queueSection: some View {
+    private var downloadsStrip: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                sectionHeading("Queue")
-                if activeCount > 0 {
-                    Text("\(activeCount) active").foregroundStyle(.tertiary)
+            Divider()
+            HStack(spacing: 6) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) { downloadsOpen.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: downloadsOpen ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                        Text("Downloads")
+                            .font(.system(size: 13, weight: .bold, design: .serif))
+                            .foregroundStyle(.primary)
+                        if activeCount > 0 {
+                            Text("\(activeCount) active").foregroundStyle(.tertiary)
+                        }
+                    }
                 }
+                .buttonStyle(.plain)
                 Spacer()
                 if client.downloads.contains(where: \.isFinished) {
                     Button("Clear Finished") { client.clearFinished() }
@@ -436,27 +413,15 @@ struct SoulseekView: View {
             .font(.caption).foregroundStyle(.secondary)
             .padding(.horizontal, 12).padding(.vertical, 5)
 
-            if client.downloads.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "arrow.down.circle")
-                        .font(.system(size: 28))
-                        .foregroundStyle(Theme.soulseek.opacity(0.6))
-                    Text("Type a track and press Return.")
-                        .font(.system(.callout, design: .serif))
-                    Text("Sockseek finds the best source and switches if one stalls.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.soulseek.opacity(0.04))
-            } else {
+            if downloadsOpen {
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         ForEach(client.downloads) { d in downloadRow(d) }
                     }
                     .padding(8)
                 }
-                .frame(maxHeight: .infinity)
-                .background(Theme.soulseek.opacity(0.04))
+                .frame(height: 140)
+                .background(Theme.soulseek.opacity(0.06))
             }
         }
     }
@@ -469,7 +434,7 @@ struct SoulseekView: View {
                 .frame(minWidth: 200, maxWidth: 360, alignment: .leading)
             Text(detail(for: d))
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                .frame(width: 260, alignment: .leading)
+                .frame(width: 220, alignment: .leading)
             ProgressView(value: d.progress)
                 .progressViewStyle(.linear)
             if !d.isFinished {
@@ -565,18 +530,6 @@ struct SoulseekView: View {
     private func saveAccount() {
         guard canSave else { return }
         client.saveAccount(password: password)
-    }
-
-    private func getBest() {
-        guard !trimmedQuery.isEmpty else { return }
-        client.getBest(trimmedQuery)
-        query = ""
-    }
-
-    private func previewSources() {
-        guard !trimmedQuery.isEmpty else { return }
-        showSources = true
-        client.search(trimmedQuery)
     }
 
     private func download(_ ids: Set<SoulseekClient.Hit.ID>) {

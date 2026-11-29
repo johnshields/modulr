@@ -22,6 +22,8 @@ final class SoulseekClient: ObservableObject {
         let bitrate: Int?
         let sampleRate: Int?
         let freeSlot: Bool
+        /// Peer's reported upload speed in MB/s, as Sockseek prints it.
+        let uploadSpeed: Double
 
         var bitrateSort: Int { bitrate ?? 0 }
         var durationSort: Int { duration ?? 0 }
@@ -330,7 +332,7 @@ final class SoulseekClient: ObservableObject {
             id: SockseekRunner.link(username: r.username, path: r.path),
             rank: r.rank, username: r.username, path: r.path, name: name, ext: ext,
             size: r.size, duration: r.length, bitrate: r.bitrate, sampleRate: r.sampleRate,
-            freeSlot: r.freeSlot
+            freeSlot: r.freeSlot, uploadSpeed: r.uploadSpeed
         )
     }
 }
