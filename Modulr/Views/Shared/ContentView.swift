@@ -10,6 +10,7 @@ struct ContentView: View {
     @StateObject private var library = Library()
     @StateObject private var analyzer = Analyzer()
     @StateObject private var quality = QualityCache()
+    @StateObject private var soulseek = SoulseekClient()
     @State private var showAnalyze = false
     @State private var artwork: NSImage?
     @State private var editingOrder = false
@@ -25,6 +26,7 @@ struct ContentView: View {
             SidebarView(showAnalyze: $showAnalyze)
                 .environmentObject(library)
                 .environmentObject(analyzer)
+                .environmentObject(soulseek)
         } detail: {
             VStack(spacing: 0) {
                 if !editingOrder {
@@ -35,17 +37,21 @@ struct ContentView: View {
                         .environmentObject(analyzer)
                     Divider()
                 }
-                TrackListView(
-                    showAnalyze: $showAnalyze,
-                    editingOrder: $editingOrder,
-                    onPlay: { url in
-                        player.load(url)
-                        player.play()
-                    }
-                )
-                    .environmentObject(library)
-                    .environmentObject(analyzer)
-                    .environmentObject(quality)
+                if library.showingSoulseek {
+                    SoulseekView(client: soulseek, defaultFolder: library.currentFolder)
+                } else {
+                    TrackListView(
+                        showAnalyze: $showAnalyze,
+                        editingOrder: $editingOrder,
+                        onPlay: { url in
+                            player.load(url)
+                            player.play()
+                        }
+                    )
+                        .environmentObject(library)
+                        .environmentObject(analyzer)
+                        .environmentObject(quality)
+                }
             }
         }
         .sheet(isPresented: $showAnalyze) {
@@ -57,6 +63,7 @@ struct ContentView: View {
         .navigationTitle(windowTitle)
         .onAppear {
             NowPlaying.shared.setup(player: player, onNext: nextTrack, onPrev: prevTrack)
+            soulseek.onDownloadComplete = refreshAfterDownload
             installSpacebarMonitor(player: player)
             player.onPlaybackFinished = { [weak player] in
                 guard let _ = player else { return }
@@ -72,6 +79,17 @@ struct ContentView: View {
         .onChange(of: player.isPlaying) { _, _ in
             NowPlaying.shared.updatePlaybackState()
         }
+    }
+
+    /**
+     * Rescan the open folder when a finished download landed in it. Skipped
+     * while the Soulseek screen is up; reopening the folder rescans anyway.
+     */
+    private func refreshAfterDownload(_ file: URL) {
+        let folder = file.deletingLastPathComponent().standardizedFileURL
+        guard !library.showingSoulseek, library.source == .folder,
+              library.currentFolder?.standardizedFileURL == folder else { return }
+        library.openFolder(folder)
     }
 
     private func handleOpenedFile(_ url: URL) {

@@ -3,18 +3,20 @@ import AppKit
 
 /**
  * SidebarView
- * Sidebar listing favourite folders, the current folder + star toggle, recents
- * and a Playlists placeholder. Section expansion state persists per section via
+ * Sidebar listing favourite folders, the current folder + star toggle, recents,
+ * playlists and the Soulseek entry point. Section expansion state persists per section via
  * `@AppStorage` so the layout survives relaunches.
  */
 struct SidebarView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var analyzer: Analyzer
+    @EnvironmentObject var soulseek: SoulseekClient
     @Binding var showAnalyze: Bool
 
     @AppStorage("modulr.sidebar.favourites.open")  private var favouritesOpen  = true
     @AppStorage("modulr.sidebar.folder.open")      private var folderOpen      = true
     @AppStorage("modulr.sidebar.playlists.open")   private var playlistsOpen   = true
+    @AppStorage("modulr.sidebar.soulseek.open")    private var soulseekOpen    = true
 
     @State private var newPlaylistName = ""
     @State private var showNewPlaylistAlert = false
@@ -66,6 +68,10 @@ struct SidebarView: View {
                         }
                     }
                 } label: { sectionLabel("Playlists") }
+
+                DisclosureGroup(isExpanded: $soulseekOpen) {
+                    soulseekRow
+                } label: { sectionLabel("Soulseek") }
             }
             .listStyle(.sidebar)
         }
@@ -120,6 +126,28 @@ struct SidebarView: View {
             } message: {
                 Text(consolidateSummary ?? "")
             }
+    }
+
+    private var soulseekRow: some View {
+        Button {
+            library.openSoulseek()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "antenna.radiowaves.left.and.right")
+                    .foregroundStyle(Theme.soulseek)
+                Text("Search")
+                    .fontWeight(library.showingSoulseek ? .semibold : .regular)
+                Spacer()
+                let active = soulseek.downloads.filter { !$0.isFinished }.count
+                if active > 0 {
+                    Text("\(active)")
+                        .font(.caption2).foregroundStyle(.secondary)
+                } else if soulseek.connection == .online {
+                    Circle().fill(Theme.keyMatch).frame(width: 6, height: 6)
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private func sectionLabel(_ title: String) -> some View {

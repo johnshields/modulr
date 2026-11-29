@@ -8,6 +8,7 @@ enum Theme {
     static let playlist   = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
     static let favourites = Color(red: 0xff/255, green: 0x3b/255, blue: 0x3b/255)
     static let keyMatch   = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
+    static let soulseek   = Color(red: 0xff/255, green: 0xa6/255, blue: 0x2b/255)
 
     static func color(for source: LibrarySource) -> Color {
         switch source {
