@@ -71,7 +71,7 @@ struct SidebarView: View {
 
                 DisclosureGroup(isExpanded: $soulseekOpen) {
                     soulseekRow
-                } label: { sectionLabel("Soulseek") }
+                } label: { sectionLabel("Sockseek") }
             }
             .listStyle(.sidebar)
         }
@@ -135,14 +135,14 @@ struct SidebarView: View {
             HStack(spacing: 6) {
                 Image(systemName: "bird.fill")
                     .foregroundStyle(Theme.soulseek)
-                Text("Search")
+                Text("Get Tracks")
                     .fontWeight(library.showingSoulseek ? .semibold : .regular)
                 Spacer()
                 let active = soulseek.downloads.filter { !$0.isFinished }.count
                 if active > 0 {
                     Text("\(active)")
                         .font(.caption2).foregroundStyle(.secondary)
-                } else if soulseek.connection == .online {
+                } else if soulseek.accountReady {
                     Circle().fill(Theme.keyMatch).frame(width: 6, height: 6)
                 }
             }

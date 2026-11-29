@@ -11,12 +11,13 @@ Audio analysis runs through a Python toolkit invoked as a subprocess; playlists,
 - **scripts/analyze.py**: detects BPM and key (Essentia, madmom, librosa fallback) and measures loudness (ffmpeg `volumedetect`).
 - **TagEditor / TagService**: reads and writes tags, renames files to `title_KEY_BPM`, fetches artwork via the iTunes API.
 - **PlaylistStore / RecentsStore**: SQLite persistence for playlists, favourites and recents.
+- **SockseekRunner / SoulseekClient**: drives the `sockseek` CLI to find and download tracks from Soulseek, one job at a time, with the password kept in an owner-only file.
 
-All app-to-toolkit communication runs through subprocess calls to `analyze.py`.
+All app-to-toolkit communication runs through subprocess calls to `analyze.py`; Soulseek downloads run through subprocess calls to `sockseek`.
 
 ## Storage
 
-Local SQLite database, no server, no network calls beyond the iTunes artwork lookup:
+Local SQLite database, no server, no network calls beyond the iTunes artwork lookup and Sockseek downloads:
 
 - `playlists` + `playlist_tracks`: ordered track URLs per playlist, soft-deleted via `deleted_at`
 - Recents and favourite folders/tracks persisted the same way
@@ -28,6 +29,7 @@ Local SQLite database, no server, no network calls beyond the iTunes artwork loo
 - Swift + SwiftUI, AVFoundation, Accelerate
 - Python (essentia, madmom, librosa, ffmpeg, mutagen)
 - macOS 14 (Sonoma) or later, Xcode command line tools, Homebrew
+- Optional: `sockseek` in `/usr/local/bin` or `/opt/homebrew/bin` for Soulseek downloads
 
 ### 1. Set up dependencies
 
@@ -74,6 +76,7 @@ See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screensh
 - Playlists, favourites and recents in a local SQLite database
 - Rekordbox-style RGB waveform and spectrogram with cutoff quality verdict
 - Open With integration (single-instance window)
+- Sockseek screen: get a track by `Artist - Title`, preview ranked sources, optional auto analyse, rename and artwork on each download
 
 ## License
 

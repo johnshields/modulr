@@ -69,8 +69,6 @@ def _build_parser():
                    help="Trim trailing silence over 10s from every track in FOLDER")
     p.add_argument("--boost-file-sibling", metavar="FILE",
                    help="Measure peak + write a _loud sibling lifted to ~ -0.3 dBFS")
-    p.add_argument("--soulseek-session", action="store_true",
-                   help="Run a Soulseek session speaking JSON lines on stdin/stdout")
     return p
 
 
@@ -109,9 +107,6 @@ def _dispatch_bake(args):
 
 def main():
     args = _build_parser().parse_args()
-    if args.soulseek_session:
-        from modulr.soulseek.bridge import run_session
-        run_session(); return
     tag_io = TagIO()
 
     if args.prepare_files:

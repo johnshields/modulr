@@ -3,11 +3,11 @@ import AppKit
 
 /**
  * SoulseekView
- * Main-pane Soulseek screen: a navy-to-sky banner with serif title, then the
- * TrackListView-style header bar (search, folder, actions) over a full-width
- * results table, with a downloads panel along the bottom. Offline it shows the sign-in panel.
- * Session state lives in SoulseekClient so downloads continue when the pane
- * switches back to a folder or playlist.
+ * Main-pane Sockseek screen: a navy-to-sky banner with
+ * serif title, then the TrackListView-style header bar (search, Get, folder)
+ * over Sockseek's ranked results, with a downloads panel along the bottom.
+ * Without an account it shows the account panel. State lives in
+ * SoulseekClient so downloads continue when the pane switches away.
  */
 struct SoulseekView: View {
     @ObservedObject var client: SoulseekClient
@@ -20,9 +20,8 @@ struct SoulseekView: View {
     @State private var password = ""
     @State private var query = ""
     @State private var selection: Set<SoulseekClient.Hit.ID> = []
-    @State private var sortOrder: [KeyPathComparator<SoulseekClient.Hit>] = [
-        .init(\.freeSlotSort, order: .reverse), .init(\.speed, order: .reverse),
-    ]
+    /// Sockseek's own ranking first.
+    @State private var sortOrder: [KeyPathComparator<SoulseekClient.Hit>] = [.init(\.rank)]
 
     /// Audio-only keeps the formats the library itself lists.
     private var visibleHits: [SoulseekClient.Hit] {
@@ -36,12 +35,12 @@ struct SoulseekView: View {
     var body: some View {
         VStack(spacing: 0) {
             banner
-            header
-            if client.connection == .online {
+            if showAccount {
+                accountPanel
+            } else {
+                header
                 resultsTable
                 if !client.downloads.isEmpty { downloadsStrip }
-            } else {
-                signInPanel
             }
         }
         .tint(Theme.soulseek)
@@ -49,6 +48,10 @@ struct SoulseekView: View {
             if client.downloadFolder == nil { client.downloadFolder = defaultFolder }
             if password.isEmpty { password = client.loadSavedPassword() ?? "" }
         }
+    }
+
+    private var showAccount: Bool {
+        client.sockseekPath == nil || !client.accountReady || client.editingAccount
     }
 
     /**
@@ -69,7 +72,7 @@ struct SoulseekView: View {
             .overlay(Rectangle().stroke(.black, lineWidth: 3))
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("Soulseek")
+                Text("Sockseek")
                     .font(.system(size: 26, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
                 HStack(spacing: 6) {
@@ -80,7 +83,11 @@ struct SoulseekView: View {
                 .foregroundStyle(.white.opacity(0.75))
             }
             Spacer()
-            if client.connection == .online { sharePanel }
+            if client.accountReady && !client.editingAccount {
+                Button("Account") { client.editingAccount = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(
@@ -121,33 +128,6 @@ struct SoulseekView: View {
     }
 
     /**
-     * Share panel
-     * Banner-side switch to share the download folder read-only.
-     */
-    private var sharePanel: some View {
-        VStack(alignment: .trailing, spacing: 3) {
-            Toggle(isOn: $client.shareDownloads) {
-                Text("Share download folder")
-                    .font(.system(.caption, design: .serif))
-                    .foregroundStyle(.white.opacity(0.85))
-            }
-            .toggleStyle(.switch)
-            .controlSize(.mini)
-            .disabled(client.downloadFolder == nil)
-            Text(shareStatus)
-                .font(.system(.caption2, design: .serif))
-                .foregroundStyle(.white.opacity(0.6))
-        }
-        .help("Read-only. Peers can browse and download files in this folder. Many users only upload to people who share.")
-    }
-
-    private var shareStatus: String {
-        guard client.shareDownloads else { return "Not sharing" }
-        guard let n = client.sharedFiles else { return "Scanning…" }
-        return n == 1 ? "1 file shared" : "\(n) files shared"
-    }
-
-    /**
      * Header
      * Mirrors TrackListView.header: caption count, search pill, trailing
      * small bordered actions.
@@ -156,7 +136,12 @@ struct SoulseekView: View {
         HStack(spacing: 10) {
             if client.searching != nil {
                 HStack(spacing: 6) {
-                    Text("\(visibleHits.count) results")
+                    if client.isSearching {
+                        ProgressView().controlSize(.mini)
+                        Text("Searching…")
+                    } else {
+                        Text("\(visibleHits.count) results")
+                    }
                     if hiddenCount > 0 {
                         Text("|").foregroundStyle(.tertiary)
                         Text("\(hiddenCount) hidden")
@@ -165,8 +150,7 @@ struct SoulseekView: View {
                 .font(.caption).foregroundStyle(.secondary)
             }
 
-            if client.connection == .online {
-                HStack(spacing: 5) {
+            HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
                         .font(.system(size: 10))
@@ -187,9 +171,8 @@ struct SoulseekView: View {
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Color.white.opacity(0.06))
                 .cornerRadius(5)
-            }
 
-            if let err = client.lastError, client.connection == .online {
+            if let err = client.lastError {
                 Label(err, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.red)
                     .lineLimit(1)
@@ -197,16 +180,14 @@ struct SoulseekView: View {
 
             Spacer()
 
-            if client.connection == .online {
-                Toggle(isOn: $audioOnly) {
-                    Label("Audio Only", systemImage: "waveform")
-                }
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .help("Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))")
+            Toggle(isOn: $audioOnly) {
+                Label("Audio Only", systemImage: "waveform")
             }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))")
 
-            if client.connection == .online { afterDownloadMenu }
+            afterDownloadMenu
 
             Button { chooseFolder() } label: {
                 Label(client.downloadFolder?.lastPathComponent ?? "Download Folder…", systemImage: "folder")
@@ -215,54 +196,59 @@ struct SoulseekView: View {
             .controlSize(.small)
             .help(client.downloadFolder.map { "Downloads save to \($0.path)" } ?? "Choose where downloads are saved")
 
-            if client.connection == .online {
+            if selection.isEmpty {
                 Button {
-                    download(selection)
+                    client.getBest(query)
                 } label: {
-                    Label(selection.isEmpty ? "Download" : "Download \(selection.count)",
-                          systemImage: "arrow.down.circle")
+                    Label("Get Best", systemImage: "arrow.down.circle")
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .disabled(selection.isEmpty)
-
-                Button("Disconnect") { client.disconnect() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
+                .help("Sockseek picks the best source for this search and falls back if it stalls")
+            } else {
+                Button {
+                    download(selection)
+                } label: {
+                    Label("Get \(selection.count)", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .help("Download exactly these files")
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
 
     private var statusLine: String {
-        switch client.connection {
-        case .online: return "Online as \(client.username)"
-        case .connecting: return "Connecting…"
-        case .offline: return "Offline"
-        }
+        guard client.sockseekPath != nil else { return "Sockseek not found" }
+        guard client.accountReady else { return "No account" }
+        if client.isSearching { return "Searching as \(client.username)" }
+        if client.activeDownloadID != nil { return "Downloading as \(client.username)" }
+        return "Ready as \(client.username) · Soulseek network"
     }
 
     private var statusColour: Color {
-        switch client.connection {
-        case .online: return Theme.keyMatch
-        case .connecting: return Theme.soulseek
-        case .offline: return .secondary
-        }
+        guard client.sockseekPath != nil, client.accountReady else { return .secondary }
+        return client.isBusy ? Theme.soulseek : Theme.keyMatch
     }
 
     /**
-     * Sign in
-     * Fills the pane while offline. Password is prefilled from the Keychain.
+     * Account
+     * Shown until Sockseek is found and an account is saved, or when editing.
+     * Password is prefilled from the saved account.
      */
-    private var signInPanel: some View {
+    private var accountPanel: some View {
         VStack(spacing: 14) {
             Spacer()
             VStack(alignment: .leading, spacing: 10) {
-                panelHeading("Sign in")
-                Text("Search the Soulseek network and download straight into a folder.")
+                panelHeading(client.sockseekPath == nil ? "Sockseek not found" : "Soulseek account")
+                Text(client.sockseekPath == nil
+                     ? "Install the sockseek binary to /usr/local/bin or /opt/homebrew/bin, then reopen this screen."
+                     : "Sockseek logs in with this account for each search and download.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                signInFields
+                if client.sockseekPath != nil { signInFields }
             }
             .padding(16)
             .frame(width: 320)
@@ -278,8 +264,8 @@ struct SoulseekView: View {
 
             HStack(spacing: 6) {
                 Text(client.downloadFolder == nil
-                     ? "Choose a download folder to connect."
-                     : "New usernames are registered on first login. Sharing is opt-in.")
+                     ? "Choose a download folder first."
+                     : "New usernames are registered on first login.")
                 if client.hasSavedPassword {
                     Text("|").foregroundStyle(.tertiary)
                     Button("Forget Password") {
@@ -301,14 +287,18 @@ struct SoulseekView: View {
                 .textFieldStyle(.roundedBorder)
             SecureField("Password", text: $password)
                 .textFieldStyle(.roundedBorder)
-                .onSubmit(connect)
-            Button(action: connect) {
-                Text(client.connection == .connecting ? "Connecting…" : "Connect")
-                    .frame(maxWidth: .infinity)
+                .onSubmit(saveAccount)
+            HStack {
+                if client.editingAccount {
+                    Button("Cancel") { client.editingAccount = false }
+                }
+                Button(action: saveAccount) {
+                    Text("Save").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canSave)
+                .keyboardShortcut(.defaultAction)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(!canConnect)
-            .keyboardShortcut(.defaultAction)
         }
     }
 
@@ -365,26 +355,21 @@ struct SoulseekView: View {
             TableColumn("Slot", value: \.freeSlotSort) { h in
                 Image(systemName: h.freeSlot ? "checkmark.circle.fill" : "hourglass")
                     .foregroundStyle(h.freeSlot ? Theme.keyMatch : .secondary)
-                    .help(h.freeSlot ? "Free upload slot" : "Queued behind \(h.queue)")
+                    .help(h.freeSlot ? "Free upload slot" : "No free slot")
             }
             .width(min: 32, ideal: 36, max: 44)
-            TableColumn("Queue", value: \.queue) { h in
-                Text("\(h.queue)").foregroundStyle(.secondary)
+            TableColumn("Speed", value: \.uploadSpeed) { h in
+                Text(h.uploadSpeed > 0 ? String(format: "%.1f MB/s", h.uploadSpeed) : "")
+                    .foregroundStyle(.secondary)
             }
-            .width(min: 40, ideal: 48, max: 60)
+            .width(min: 56, ideal: 64, max: 80)
         }
+        // Each new search starts in Sockseek's ranked order.
+        .onChange(of: client.searching) { _, _ in sortOrder = [.init(\.rank)] }
         .contextMenu(forSelectionType: SoulseekClient.Hit.ID.self) { ids in
-            Button("Download") { download(ids) }
+            Button("Get") { download(ids) }
         } primaryAction: { ids in
             download(ids)
-        }
-        .overlay {
-            if visibleHits.isEmpty {
-                Text(client.searching == nil ? "Search the Soulseek network."
-                     : hiddenCount > 0 ? "\(hiddenCount) results, none of them audio. Turn off Audio Only to see them."
-                     : "Waiting for results…")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
         }
     }
 
@@ -437,7 +422,7 @@ struct SoulseekView: View {
         HStack(spacing: 8) {
             rowIcon(d)
                 .frame(width: 14)
-            Text(d.name).font(.caption).lineLimit(1)
+            Text(d.title).font(.caption).lineLimit(1)
                 .frame(minWidth: 200, maxWidth: 360, alignment: .leading)
             Text(detail(for: d))
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -445,7 +430,7 @@ struct SoulseekView: View {
             ProgressView(value: d.progress)
                 .progressViewStyle(.linear)
             if !d.isFinished {
-                Button { client.abort(d) } label: {
+                Button { client.cancel(d) } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
@@ -487,62 +472,61 @@ struct SoulseekView: View {
         }
     }
 
-    private func icon(for state: SoulseekClient.TransferState) -> String {
+    private func icon(for state: SoulseekClient.DownloadState) -> String {
         switch state {
         case .complete: return "checkmark.circle.fill"
-        case .failed, .aborted: return "xmark.octagon.fill"
+        case .failed, .cancelled: return "xmark.octagon.fill"
         case .downloading: return "arrow.down.circle.fill"
-        default: return "clock"
+        case .searching: return "magnifyingglass.circle"
+        case .waiting: return "clock"
         }
     }
 
-    private func tint(for state: SoulseekClient.TransferState) -> Color {
+    private func tint(for state: SoulseekClient.DownloadState) -> Color {
         switch state {
         case .complete: return Theme.keyMatch
-        case .failed, .aborted: return .red
-        case .downloading: return Theme.soulseek
-        default: return .secondary
+        case .failed, .cancelled: return .red
+        case .downloading, .searching: return Theme.soulseek
+        case .waiting: return .secondary
         }
-    }
-
-    /// "Queued · #6,709" once the peer reports a place, else who is waiting on whom.
-    private func queueLine(for d: SoulseekClient.Download) -> String {
-        guard d.remoteQueued else { return "Waiting for peer to accept" }
-        guard let place = d.place else { return "Queued by peer" }
-        return "Queued · #\(place.formatted())"
     }
 
     private func detail(for d: SoulseekClient.Download) -> String {
         if d.state == .complete, let stage = processor.stages[d.id] {
-            return [d.username, stage.label].joined(separator: " · ")
+            return [d.username ?? "", stage.label].filter { !$0.isEmpty }.joined(separator: " · ")
         }
-        if d.state == .queued {
-            return [d.username, queueLine(for: d)].joined(separator: " · ")
+        switch d.state {
+        case .waiting:
+            return "Waiting for Sockseek"
+        case .searching:
+            return d.sourcesTried > 0 ? "Trying next source" : "Searching"
+        case .downloading:
+            var parts = [d.username ?? "", "\(d.percent)%"]
+            if d.sourcesTried > 1 { parts.append("source \(d.sourcesTried)") }
+            return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+        case .complete:
+            return [d.username ?? "", "Complete"].filter { !$0.isEmpty }.joined(separator: " · ")
+        case .failed, .cancelled:
+            let head = d.state == .cancelled ? "Cancelled" : "Failed"
+            return [d.username ?? "", head, d.reason ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         }
-        var parts = [d.username, d.state.title]
-        if d.state == .downloading, d.speed > 0 {
-            parts.append(Formatters.bytes(Int(d.speed)) + "/s")
-        }
-        if let r = d.reason, !r.isEmpty, d.state != .complete { parts.append(r) }
-        return parts.joined(separator: " · ")
     }
 
     /**
      * Actions
      */
-    private var canConnect: Bool {
-        client.connection == .offline && !client.username.isEmpty && !password.isEmpty
-            && client.downloadFolder != nil
+    private var canSave: Bool {
+        !client.username.isEmpty && !password.isEmpty && client.downloadFolder != nil
     }
 
-    private func connect() {
-        guard canConnect else { return }
-        client.connect(password: password)
+    private func saveAccount() {
+        guard canSave else { return }
+        client.saveAccount(password: password)
     }
 
     private func download(_ ids: Set<SoulseekClient.Hit.ID>) {
         for hit in client.hits where ids.contains(hit.id) && !client.isQueued(hit) {
-            client.download(hit)
+            client.get(hit)
         }
         selection = []
     }
