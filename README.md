@@ -11,7 +11,7 @@ Audio analysis runs through a Python toolkit invoked as a subprocess; playlists,
 - **scripts/analyze.py**: detects BPM and key (Essentia, madmom, librosa fallback) and measures loudness (ffmpeg `volumedetect`).
 - **TagEditor / TagService**: reads and writes tags, renames files to `title_KEY_BPM`, fetches artwork via the iTunes API.
 - **PlaylistStore / RecentsStore**: SQLite persistence for playlists, favourites and recents.
-- **SockseekRunner / SoulseekClient**: drives the `sockseek` CLI to find and download tracks from Soulseek, one job at a time, with the password kept in an owner-only file.
+- **SockseekRunner / SoulseekClient**: drives the [`sockseek`](https://github.com/fiso64/sockseek) CLI to find and download tracks from Soulseek, one job at a time, with the password kept in an owner-only file.
 
 All app-to-toolkit communication runs through subprocess calls to `analyze.py`; Soulseek downloads run through subprocess calls to `sockseek`.
 
@@ -29,7 +29,7 @@ Local SQLite database, no server, no network calls beyond the iTunes artwork loo
 - Swift + SwiftUI, AVFoundation, Accelerate
 - Python (essentia, madmom, librosa, ffmpeg, mutagen)
 - macOS 14 (Sonoma) or later, Xcode command line tools, Homebrew
-- Optional: `sockseek` in `/usr/local/bin` or `/opt/homebrew/bin` for Soulseek downloads
+- Optional: [Sockseek](https://github.com/fiso64/sockseek) installed as `sockseek` in `/usr/local/bin` or `/opt/homebrew/bin` for Soulseek downloads
 
 ### 1. Set up dependencies
 
@@ -81,3 +81,5 @@ See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screensh
 ## License
 
 [MIT](LICENSE)
+
+The Sockseek logo in `Modulr/Resources/sockseek-logo.svg` is from [fiso64/sockseek](https://github.com/fiso64/sockseek) and stays under that project's AGPL-3.0 licence.

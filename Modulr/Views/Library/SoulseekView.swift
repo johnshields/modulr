@@ -56,17 +56,25 @@ struct SoulseekView: View {
 
     /**
      * Banner
-     * Gradient band with framed bird tile and serif title, dark-mode tuned:
+     * Gradient band with the framed Sockseek logo and serif title, dark-mode tuned:
      * deep navy fading into the sky-blue accent.
      */
     private var banner: some View {
         HStack(alignment: .center, spacing: 14) {
             ZStack {
-                LinearGradient(colors: [Theme.soulseek.opacity(0.9), Theme.soulseek.opacity(0.35)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                Image(systemName: "bird.fill")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.black.opacity(0.85))
+                if let logo = Theme.sockseekLogo {
+                    Color.black.opacity(0.55)
+                    Image(nsImage: logo)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(3)
+                } else {
+                    LinearGradient(colors: [Theme.soulseek.opacity(0.9), Theme.soulseek.opacity(0.35)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Image(systemName: "bird.fill")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(.black.opacity(0.85))
+                }
             }
             .frame(width: 46, height: 46)
             .overlay(Rectangle().stroke(.black, lineWidth: 3))

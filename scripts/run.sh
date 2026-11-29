@@ -12,6 +12,7 @@ if [ ! -f "$ICON_SRC" ] || [ "Modulr/Resources/modulr.svg" -nt "$ICON_SRC" ]; th
   ./scripts/make-icon.swift Modulr/Resources/modulr.svg "$ICON_SRC"
 fi
 cp "$ICON_SRC" "$APP/Contents/Resources/Modulr.icns"
+cp Modulr/Resources/sockseek-logo.svg "$APP/Contents/Resources/sockseek-logo.svg"
 
 # Bundle Python toolkit (analyze.py + modulr/ package) for runtime discovery.
 mkdir -p "$APP/Contents/Resources/scripts"
