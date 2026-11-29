@@ -1,4 +1,4 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
@@ -8,7 +8,7 @@ let package = Package(
         .executable(name: "Modulr", targets: ["Modulr"])
     ],
     dependencies: [
-        .package(url: "https://github.com/chicio/ID3TagEditor.git", from: "4.0.0")
+        .package(url: "https://github.com/chicio/ID3TagEditor.git", from: "5.0.0")
     ],
     targets: [
         .executableTarget(
@@ -20,5 +20,6 @@ let package = Package(
             resources: [.process("Resources")],
             linkerSettings: [.linkedLibrary("sqlite3")]
         )
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )
