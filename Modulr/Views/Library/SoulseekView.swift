@@ -371,14 +371,6 @@ struct SoulseekView: View {
         } primaryAction: { ids in
             download(ids)
         }
-        .overlay {
-            if visibleHits.isEmpty, client.searching != nil {
-                Text(client.isSearching ? (client.activeDownloadID != nil ? "Waiting for the current download…" : "Searching…")
-                     : hiddenCount > 0 ? "\(hiddenCount) results, none of them audio. Turn off Audio Only to see them."
-                     : "No results.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
     }
 
     /**
