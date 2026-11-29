@@ -102,6 +102,8 @@ final class SoulseekClient: ObservableObject {
     private let kRecent = "modulr.soulseek.recentSearches"
     private let maxRecentSearches = 10
     private let keychainService = (Bundle.main.bundleIdentifier ?? "modulr") + ".soulseek"
+    /// Sockseek's wording when the server refuses the username or password.
+    private static let rejectedLoginMarker = "rejected login"
     private let jobFlags = ["-s"]
     private let getFlags = ["--progress-json", "--no-write-index"]
 
@@ -312,7 +314,9 @@ final class SoulseekClient: ObservableObject {
         running = nil
         if let error {
             lastError = error
-            if error.localizedCaseInsensitiveContains("login failed") { editingAccount = true }
+            // Only a rejected login means the account needs editing; Sockseek
+            // also says "login failed" when its listen port is busy.
+            if error.localizedCaseInsensitiveContains(Self.rejectedLoginMarker) { editingAccount = true }
         }
         next()
     }
