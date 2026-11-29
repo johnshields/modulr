@@ -18,14 +18,23 @@ Protocol (one JSON object per line):
 
 Sharing is opt-in: share_dirs / set_shares, scanned after each change.
 aioslsk logging goes to stderr so stdout stays pure JSON.
+
+aioslsk's progress events skip queue changes and it never asks peers for a
+queue position, so a watcher re-emits queued downloads when either changes.
 """
 import asyncio
 import json
 import logging
 import os
 import sys
+import time
 
-from .serialise import result_dict, transfer_dict, transfer_id
+from .serialise import queue_key, result_dict, transfer_dict, transfer_id
+
+# Local check for the remotely-queued flag; no network traffic.
+QUEUE_WATCH_SECONDS = 5
+# Place-in-queue requests go to the peer; clients poll in minutes, not seconds.
+PLACE_REQUEST_SECONDS = 300
 
 
 def emit(payload):
@@ -45,6 +54,9 @@ class Bridge:
     def __init__(self):
         self.client = None
         self._stopping = None
+        self._queue_watch = None
+        self._queue_seen = {}
+        self._place_asked = {}
 
     async def run(self):
         while True:
@@ -140,11 +152,17 @@ class Bridge:
             return
         self.client = client
         emit_state("online", username)
+        self._queue_watch = asyncio.create_task(self.watch_queue())
 
     async def shutdown(self):
         if self.client is None:
             return
         client, self.client = self.client, None
+        if self._queue_watch is not None:
+            self._queue_watch.cancel()
+            self._queue_watch = None
+        self._queue_seen.clear()
+        self._place_asked.clear()
         try:
             await client.stop()
         except Exception as exc:
@@ -166,6 +184,31 @@ class Bridge:
         else:
             await shares.report_shares()
             emit({"event": "shares", "folders": 0, "files": 0})
+
+    async def watch_queue(self):
+        """Re-emit queued downloads when the remote flag or place changes,
+        asking the peer for the place every PLACE_REQUEST_SECONDS."""
+        from aioslsk.exceptions import NetworkError, RequestPlaceFailedError
+        from aioslsk.transfer.state import TransferState
+        while self.client is not None:
+            await asyncio.sleep(QUEUE_WATCH_SECONDS)
+            client = self.client
+            if client is None:
+                return
+            now = time.monotonic()
+            for t in list(client.transfers.transfers):
+                if not t.is_download() or t.state.VALUE != TransferState.QUEUED:
+                    continue
+                key = transfer_id(t.username, t.remote_path)
+                if t.remotely_queued and now - self._place_asked.get(key, 0) >= PLACE_REQUEST_SECONDS:
+                    self._place_asked[key] = now
+                    try:
+                        await client.transfers.request_place_in_queue(t)
+                    except (RequestPlaceFailedError, NetworkError) as exc:  # peer offline or slow; next cycle
+                        logging.getLogger(__name__).info("place request failed: %s", exc)
+                if self._queue_seen.get(key) != queue_key(t):
+                    self._queue_seen[key] = queue_key(t)
+                    self.emit_transfer(t)
 
     def find_transfer(self, key):
         for t in self.client.transfers.transfers:

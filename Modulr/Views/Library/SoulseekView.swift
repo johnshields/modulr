@@ -505,9 +505,19 @@ struct SoulseekView: View {
         }
     }
 
+    /// "Queued · #6,709" once the peer reports a place, else who is waiting on whom.
+    private func queueLine(for d: SoulseekClient.Download) -> String {
+        guard d.remoteQueued else { return "Waiting for peer to accept" }
+        guard let place = d.place else { return "Queued by peer" }
+        return "Queued · #\(place.formatted())"
+    }
+
     private func detail(for d: SoulseekClient.Download) -> String {
         if d.state == .complete, let stage = processor.stages[d.id] {
             return [d.username, stage.label].joined(separator: " · ")
+        }
+        if d.state == .queued {
+            return [d.username, queueLine(for: d)].joined(separator: " · ")
         }
         var parts = [d.username, d.state.title]
         if d.state == .downloading, d.speed > 0 {
