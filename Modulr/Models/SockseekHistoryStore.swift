@@ -11,7 +11,16 @@ final class SockseekHistoryStore {
         let url: URL
         let username: String
         let query: String
+        /// When Sockseek last downloaded this file.
+        let downloadedAt: Date?
     }
+
+    /// Matches the schema's strftime('%Y-%m-%dT%H:%M:%fZ') timestamps.
+    private static let timestamp: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
 
     private let db: Database
 
@@ -30,7 +39,8 @@ final class SockseekHistoryStore {
             guard let uid = row["uid"] as? String, let path = row["path"] as? String else { return nil }
             return Entry(id: uid, url: URL(fileURLWithPath: path),
                          username: row["username"] as? String ?? "",
-                         query: row["query"] as? String ?? "")
+                         query: row["query"] as? String ?? "",
+                         downloadedAt: (row["updated_at"] as? String).flatMap(Self.timestamp.date(from:)))
         }
     }
 

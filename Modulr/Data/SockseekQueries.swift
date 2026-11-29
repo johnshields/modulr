@@ -7,7 +7,7 @@ import Foundation
  */
 enum SockseekQueries {
     static let findAll = """
-        SELECT uid, path, username, query FROM sockseek_downloads
+        SELECT uid, path, username, query, updated_at FROM sockseek_downloads
         WHERE deleted_at IS NULL
         ORDER BY updated_at DESC, id DESC
     """

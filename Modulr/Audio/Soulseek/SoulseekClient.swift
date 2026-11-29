@@ -161,7 +161,12 @@ final class SoulseekClient: ObservableObject {
             let tracks = await LibraryScanner.scanURLs(entries.map(\.url))
             let byURL = Dictionary(tracks.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
             let rows = entries.enumerated().compactMap { index, entry in
-                byURL[entry.url].map { HistoryRow(entry: entry, track: $0, order: index) }
+                // Added shows when Sockseek fetched the file, not the file's own date.
+                byURL[entry.url].map {
+                    HistoryRow(entry: entry,
+                               track: $0.with(dateAdded: .some(entry.downloadedAt ?? $0.dateAdded)),
+                               order: index)
+                }
             }
             await MainActor.run { self?.history = rows }
         }
