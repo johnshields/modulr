@@ -3,9 +3,9 @@ import AppKit
 
 /**
  * SoulseekView
- * Main-pane Soulseek screen, laid out like TrackListView: a compact header
- * bar (status, search, folder, actions) over a full-width results table, with
- * a downloads strip along the bottom. Offline it shows the sign-in panel.
+ * Main-pane Soulseek screen: a navy-to-sky banner with serif title, then the
+ * TrackListView-style header bar (search, folder, actions) over a full-width
+ * results table, with a downloads panel along the bottom. Offline it shows the sign-in panel.
  * Session state lives in SoulseekClient so downloads continue when the pane
  * switches back to a folder or playlist.
  */
@@ -27,6 +27,7 @@ struct SoulseekView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            banner
             header
             if client.connection == .online {
                 resultsTable
@@ -43,23 +44,56 @@ struct SoulseekView: View {
     }
 
     /**
+     * Banner
+     * Gradient band with framed bird tile and serif title, dark-mode tuned:
+     * deep navy fading into the sky-blue accent.
+     */
+    private var banner: some View {
+        HStack(alignment: .center, spacing: 14) {
+            ZStack {
+                LinearGradient(colors: [Theme.soulseek.opacity(0.9), Theme.soulseek.opacity(0.35)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(systemName: "bird.fill")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.black.opacity(0.85))
+            }
+            .frame(width: 46, height: 46)
+            .overlay(Rectangle().stroke(.black, lineWidth: 3))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Soulseek")
+                    .font(.system(size: 26, weight: .bold, design: .serif))
+                    .foregroundStyle(.white)
+                HStack(spacing: 6) {
+                    Circle().fill(statusColour).frame(width: 6, height: 6)
+                    Text(statusLine)
+                }
+                .font(.system(.caption, design: .serif))
+                .foregroundStyle(.white.opacity(0.75))
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(
+            LinearGradient(colors: [Theme.soulseekDeep, Theme.soulseek.opacity(0.55)],
+                           startPoint: .leading, endPoint: .trailing)
+        )
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(.black.opacity(0.6)).frame(height: 1)
+        }
+    }
+
+    /**
      * Header
-     * Mirrors TrackListView.header: caption status, search pill, trailing
+     * Mirrors TrackListView.header: caption count, search pill, trailing
      * small bordered actions.
      */
     private var header: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(statusColour)
-                    .frame(width: 6, height: 6)
-                Text(statusLine)
-                if client.searching != nil {
-                    Text("|").foregroundStyle(.tertiary)
-                    Text("\(client.hits.count) results")
-                }
+            if client.searching != nil {
+                Text("\(client.hits.count) results")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            .font(.caption).foregroundStyle(.secondary)
 
             if client.connection == .online {
                 HStack(spacing: 5) {
@@ -142,28 +176,17 @@ struct SoulseekView: View {
     private var signInPanel: some View {
         VStack(spacing: 14) {
             Spacer()
-            Image(systemName: "antenna.radiowaves.left.and.right")
-                .font(.system(size: 34))
-                .foregroundStyle(Theme.soulseek)
-            Text("Soulseek").font(.title3.weight(.semibold))
-            Text("Search the Soulseek network and download straight into a folder.")
-                .font(.caption).foregroundStyle(.secondary)
-
-            VStack(spacing: 8) {
-                TextField("Username", text: $client.username)
-                    .textFieldStyle(.roundedBorder)
-                SecureField("Password", text: $password)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(connect)
-                Button(action: connect) {
-                    Text(client.connection == .connecting ? "Connecting…" : "Connect")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!canConnect)
-                .keyboardShortcut(.defaultAction)
+            VStack(alignment: .leading, spacing: 10) {
+                panelHeading("Sign in")
+                Text("Search the Soulseek network and download straight into a folder.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                signInFields
             }
-            .frame(width: 260)
+            .padding(16)
+            .frame(width: 320)
+            .background(Theme.soulseek.opacity(0.08))
+            .overlay(Rectangle().stroke(Theme.soulseek.opacity(0.25), lineWidth: 1))
 
             if let err = client.lastError {
                 Label(err, systemImage: "exclamationmark.triangle.fill")
@@ -189,6 +212,35 @@ struct SoulseekView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var signInFields: some View {
+        VStack(spacing: 8) {
+            TextField("Username", text: $client.username)
+                .textFieldStyle(.roundedBorder)
+            SecureField("Password", text: $password)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(connect)
+            Button(action: connect) {
+                Text(client.connection == .connecting ? "Connecting…" : "Connect")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!canConnect)
+            .keyboardShortcut(.defaultAction)
+        }
+    }
+
+    /**
+     * Panel heading in the serif style of the banner, ruled underneath.
+     */
+    private func panelHeading(_ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 15, weight: .bold, design: .serif))
+                .foregroundStyle(.primary)
+            Rectangle().fill(Theme.soulseek.opacity(0.35)).frame(height: 1)
+        }
     }
 
     /**
@@ -266,10 +318,12 @@ struct SoulseekView: View {
                 Button {
                     withAnimation(.easeInOut(duration: 0.15)) { downloadsOpen.toggle() }
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 6) {
                         Image(systemName: downloadsOpen ? "chevron.down" : "chevron.right")
                             .font(.system(size: 9, weight: .semibold))
                         Text("Downloads")
+                            .font(.system(size: 13, weight: .bold, design: .serif))
+                            .foregroundStyle(.primary)
                         if activeCount > 0 {
                             Text("\(activeCount) active").foregroundStyle(.tertiary)
                         }
@@ -293,7 +347,7 @@ struct SoulseekView: View {
                     .padding(8)
                 }
                 .frame(height: 140)
-                .background(Color.black.opacity(0.2))
+                .background(Theme.soulseek.opacity(0.06))
             }
         }
     }

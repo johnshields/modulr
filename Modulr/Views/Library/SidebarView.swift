@@ -133,7 +133,7 @@ struct SidebarView: View {
             library.openSoulseek()
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "antenna.radiowaves.left.and.right")
+                Image(systemName: "bird.fill")
                     .foregroundStyle(Theme.soulseek)
                 Text("Search")
                     .fontWeight(library.showingSoulseek ? .semibold : .regular)
