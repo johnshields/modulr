@@ -11,6 +11,7 @@ import AppKit
  */
 struct SoulseekView: View {
     @ObservedObject var client: SoulseekClient
+    @ObservedObject var processor: DownloadProcessor
     var defaultFolder: URL?
 
     @AppStorage("modulr.soulseek.downloads.open") private var downloadsOpen = true
@@ -89,6 +90,34 @@ struct SoulseekView: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(.black.opacity(0.6)).frame(height: 1)
         }
+    }
+
+    /**
+     * After-download menu
+     * Opt-in steps run on each finished download, as for a library track.
+     */
+    private var afterDownloadMenu: some View {
+        Menu {
+            Toggle("Analyse BPM + Key", isOn: $processor.analyse)
+            Toggle("Rename to DJ Format", isOn: $processor.rename)
+                .disabled(!processor.analyse)
+            Divider()
+            Toggle("Find Artwork", isOn: $processor.artwork)
+        } label: {
+            Label(processor.anyEnabled ? "Auto: \(autoSummary)" : "After Download",
+                  systemImage: "wand.and.stars")
+        }
+        .menuStyle(.borderedButton)
+        .controlSize(.small)
+        .fixedSize()
+        .help("Run Modulr's analyse, rename and artwork steps on each finished download")
+    }
+
+    private var autoSummary: String {
+        var parts: [String] = []
+        if processor.analyse { parts.append(processor.rename ? "Analyse + Rename" : "Analyse") }
+        if processor.artwork { parts.append("Art") }
+        return parts.joined(separator: ", ")
     }
 
     /**
@@ -176,6 +205,8 @@ struct SoulseekView: View {
                 .controlSize(.small)
                 .help("Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))")
             }
+
+            if client.connection == .online { afterDownloadMenu }
 
             Button { chooseFolder() } label: {
                 Label(client.downloadFolder?.lastPathComponent ?? "Download Folder…", systemImage: "folder")
@@ -404,8 +435,7 @@ struct SoulseekView: View {
 
     private func downloadRow(_ d: SoulseekClient.Download) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: icon(for: d.state))
-                .foregroundStyle(tint(for: d.state))
+            rowIcon(d)
                 .frame(width: 14)
             Text(d.name).font(.caption).lineLimit(1)
                 .frame(minWidth: 200, maxWidth: 360, alignment: .leading)
@@ -426,9 +456,10 @@ struct SoulseekView: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Retry")
-            } else if d.state == "complete", let p = d.localPath {
+            } else if d.state == "complete", let file = processor.finalURLs[d.id]
+                        ?? d.localPath.map({ URL(fileURLWithPath: $0) }) {
                 Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)])
+                    NSWorkspace.shared.activateFileViewerSelecting([file])
                 } label: {
                     Image(systemName: "magnifyingglass.circle.fill").foregroundStyle(.secondary)
                 }
@@ -439,6 +470,21 @@ struct SoulseekView: View {
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(Color.white.opacity(0.04))
         .clipShape(RoundedRectangle(cornerRadius: 5))
+    }
+
+    /// Download state, or the post-download stage once the file has landed.
+    @ViewBuilder
+    private func rowIcon(_ d: SoulseekClient.Download) -> some View {
+        switch d.state == "complete" ? processor.stages[d.id] : nil {
+        case .some(let stage) where stage.isActive:
+            Image(systemName: "wand.and.stars").foregroundStyle(Theme.soulseek)
+        case .some(.failed):
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .some(.skipped):
+            Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+        default:
+            Image(systemName: icon(for: d.state)).foregroundStyle(tint(for: d.state))
+        }
     }
 
     private func icon(for state: String) -> String {
@@ -460,6 +506,9 @@ struct SoulseekView: View {
     }
 
     private func detail(for d: SoulseekClient.Download) -> String {
+        if d.state == "complete", let stage = processor.stages[d.id] {
+            return [d.username, stage.label].joined(separator: " · ")
+        }
         var parts = [d.username, d.state.capitalized]
         if d.state == "downloading", d.speed > 0 {
             parts.append(ByteCountFormatter.string(fromByteCount: Int64(d.speed), countStyle: .file) + "/s")

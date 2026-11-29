@@ -11,6 +11,7 @@ struct ContentView: View {
     @StateObject private var analyzer = Analyzer()
     @StateObject private var quality = QualityCache()
     @StateObject private var soulseek = SoulseekClient()
+    @StateObject private var downloadProcessor = DownloadProcessor()
     @State private var showAnalyze = false
     @State private var artwork: NSImage?
     @State private var editingOrder = false
@@ -38,7 +39,8 @@ struct ContentView: View {
                     Divider()
                 }
                 if library.showingSoulseek {
-                    SoulseekView(client: soulseek, defaultFolder: library.currentFolder)
+                    SoulseekView(client: soulseek, processor: downloadProcessor,
+                                 defaultFolder: library.currentFolder)
                 } else {
                     TrackListView(
                         showAnalyze: $showAnalyze,
@@ -63,7 +65,13 @@ struct ContentView: View {
         .navigationTitle(windowTitle)
         .onAppear {
             NowPlaying.shared.setup(player: player, onNext: nextTrack, onPrev: prevTrack)
-            soulseek.onDownloadComplete = refreshAfterDownload
+            soulseek.onDownloadComplete = { id, file in
+                downloadProcessor.enqueue(id: id, file: file)
+            }
+            downloadProcessor.onFinished = refreshAfterDownload
+            downloadProcessor.applyArtwork = { url, data, mime in
+                library.setArtwork(url, imageData: data, mime: mime)
+            }
             installSpacebarMonitor(player: player)
             player.onPlaybackFinished = { [weak player] in
                 guard let _ = player else { return }

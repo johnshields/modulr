@@ -92,8 +92,8 @@ final class SoulseekClient: ObservableObject {
     }
     @Published private(set) var sharedFiles: Int?
 
-    /// Called on the main queue with the local file once a download completes.
-    var onDownloadComplete: ((URL) -> Void)?
+    /// Called on the main queue with the download id and local file once a download completes.
+    var onDownloadComplete: ((String, URL) -> Void)?
 
     private var session: PythonSession?
     private var ticket: Int?
@@ -335,7 +335,7 @@ final class SoulseekClient: ObservableObject {
             downloads.insert(update, at: 0)
         }
         if update.state == "complete", !wasComplete, let path = update.localPath {
-            onDownloadComplete?(URL(fileURLWithPath: path))
+            onDownloadComplete?(id, URL(fileURLWithPath: path))
         }
     }
 }
