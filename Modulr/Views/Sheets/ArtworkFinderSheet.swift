@@ -128,8 +128,7 @@ struct ArtworkFinderSheet: View {
 
     private func pick(_ c: ArtworkCandidate) async {
         guard let data = await ArtworkFinder.download(c.highResURL) else { return }
-        let mime = c.highResURL.absoluteString.lowercased().hasSuffix(".png") ? "image/png" : "image/jpeg"
-        onPicked(data, mime)
+        onPicked(data, c.mime)
         dismiss()
     }
 }

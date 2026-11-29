@@ -351,7 +351,7 @@ struct SoulseekView: View {
             }
             .width(min: 36, ideal: 44, max: 60)
             TableColumn("Size", value: \.size) { h in
-                Text(ByteCountFormatter.string(fromByteCount: Int64(h.size), countStyle: .file))
+                Text(Formatters.bytes(h.size))
             }
             .width(min: 56, ideal: 64, max: 80)
             TableColumn("Duration", value: \.durationSort) { h in
@@ -456,7 +456,7 @@ struct SoulseekView: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Retry")
-            } else if d.state == "complete", let file = processor.finalURLs[d.id]
+            } else if d.state == .complete, let file = processor.finalURLs[d.id]
                         ?? d.localPath.map({ URL(fileURLWithPath: $0) }) {
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([file])
@@ -475,7 +475,7 @@ struct SoulseekView: View {
     /// Download state, or the post-download stage once the file has landed.
     @ViewBuilder
     private func rowIcon(_ d: SoulseekClient.Download) -> some View {
-        switch d.state == "complete" ? processor.stages[d.id] : nil {
+        switch d.state == .complete ? processor.stages[d.id] : nil {
         case .some(let stage) where stage.isActive:
             Image(systemName: "wand.and.stars").foregroundStyle(Theme.soulseek)
         case .some(.failed):
@@ -487,33 +487,33 @@ struct SoulseekView: View {
         }
     }
 
-    private func icon(for state: String) -> String {
+    private func icon(for state: SoulseekClient.TransferState) -> String {
         switch state {
-        case "complete": return "checkmark.circle.fill"
-        case "failed", "aborted": return "xmark.octagon.fill"
-        case "downloading": return "arrow.down.circle.fill"
+        case .complete: return "checkmark.circle.fill"
+        case .failed, .aborted: return "xmark.octagon.fill"
+        case .downloading: return "arrow.down.circle.fill"
         default: return "clock"
         }
     }
 
-    private func tint(for state: String) -> Color {
+    private func tint(for state: SoulseekClient.TransferState) -> Color {
         switch state {
-        case "complete": return Theme.keyMatch
-        case "failed", "aborted": return .red
-        case "downloading": return Theme.soulseek
+        case .complete: return Theme.keyMatch
+        case .failed, .aborted: return .red
+        case .downloading: return Theme.soulseek
         default: return .secondary
         }
     }
 
     private func detail(for d: SoulseekClient.Download) -> String {
-        if d.state == "complete", let stage = processor.stages[d.id] {
+        if d.state == .complete, let stage = processor.stages[d.id] {
             return [d.username, stage.label].joined(separator: " · ")
         }
-        var parts = [d.username, d.state.capitalized]
-        if d.state == "downloading", d.speed > 0 {
-            parts.append(ByteCountFormatter.string(fromByteCount: Int64(d.speed), countStyle: .file) + "/s")
+        var parts = [d.username, d.state.title]
+        if d.state == .downloading, d.speed > 0 {
+            parts.append(Formatters.bytes(Int(d.speed)) + "/s")
         }
-        if let r = d.reason, !r.isEmpty, d.state != "complete" { parts.append(r) }
+        if let r = d.reason, !r.isEmpty, d.state != .complete { parts.append(r) }
         return parts.joined(separator: " · ")
     }
 

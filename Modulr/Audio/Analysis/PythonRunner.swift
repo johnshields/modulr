@@ -117,19 +117,7 @@ final class PythonRunner {
         task.standardOutput = pipe
         task.standardError = pipe
 
-        var buffer = ""
-        pipe.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-            DispatchQueue.main.async {
-                buffer += chunk
-                while let nl = buffer.firstIndex(of: "\n") {
-                    let line = String(buffer[..<nl])
-                    buffer.removeSubrange(...nl)
-                    if !line.isEmpty { onLine(line) }
-                }
-            }
-        }
+        streamLines(from: pipe, to: onLine)
 
         task.terminationHandler = { _ in
             DispatchQueue.main.async {
@@ -144,6 +132,26 @@ final class PythonRunner {
         } catch {
             DispatchQueue.main.async { onExit() }
             return nil
+        }
+    }
+
+    /**
+     * Delivers each non-empty stdout line on the main queue, buffering partial
+     * chunks until their newline arrives.
+     */
+    private func streamLines(from pipe: Pipe, to onLine: @escaping (String) -> Void) {
+        var buffer = ""
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
+            DispatchQueue.main.async {
+                buffer += chunk
+                while let nl = buffer.firstIndex(of: "\n") {
+                    let line = String(buffer[..<nl])
+                    buffer.removeSubrange(...nl)
+                    if !line.isEmpty { onLine(line) }
+                }
+            }
         }
     }
 
@@ -163,19 +171,7 @@ final class PythonRunner {
         task.standardOutput = outPipe
         task.standardError = errPipe
 
-        var buffer = ""
-        outPipe.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-            DispatchQueue.main.async {
-                buffer += chunk
-                while let nl = buffer.firstIndex(of: "\n") {
-                    let line = String(buffer[..<nl])
-                    buffer.removeSubrange(...nl)
-                    if !line.isEmpty { onLine(line) }
-                }
-            }
-        }
+        streamLines(from: outPipe, to: onLine)
         errPipe.fileHandleForReading.readabilityHandler = { handle in
             _ = handle.availableData
         }

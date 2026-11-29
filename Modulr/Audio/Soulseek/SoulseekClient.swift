@@ -41,12 +41,23 @@ final class SoulseekClient: ObservableObject {
         }
     }
 
+    /// Mirrors aioslsk TransferState names as sent by serialise.transfer_dict.
+    enum TransferState: String {
+        case unset, virgin, queued, initializing, incomplete, downloading
+        case uploading, complete, failed, aborted, paused
+        case unknown
+
+        init(wire: String?) { self = TransferState(rawValue: wire ?? "") ?? .unknown }
+
+        var title: String { rawValue.capitalized }
+    }
+
     struct Download: Identifiable {
         let id: String
         let username: String
         let path: String
         let name: String
-        var state: String
+        var state: TransferState
         var bytes: Int
         var size: Int?
         var speed: Double
@@ -57,12 +68,11 @@ final class SoulseekClient: ObservableObject {
             guard let size, size > 0 else { return 0 }
             return min(1, Double(bytes) / Double(size))
         }
-        var isFinished: Bool { ["complete", "failed", "aborted"].contains(state) }
-        var canRetry: Bool { state == "failed" || state == "aborted" }
+        var isFinished: Bool { state == .complete || canRetry }
+        var canRetry: Bool { state == .failed || state == .aborted }
     }
 
     @Published private(set) var connection: Connection = .offline
-    @Published private(set) var statusMessage = ""
     @Published private(set) var lastError: String?
     @Published private(set) var searching: String?
     @Published private(set) var hits: [Hit] = []
@@ -102,7 +112,7 @@ final class SoulseekClient: ObservableObject {
     private let kUsername = "modulr.soulseek.username"
     private let kFolder = "modulr.soulseek.downloadFolder"
     private let kShare = "modulr.soulseek.shareDownloads"
-    private let keychainService = "com.fromlost.modulr.soulseek"
+    private let keychainService = (Bundle.main.bundleIdentifier ?? "modulr") + ".soulseek"
 
     init() {
         username = UserDefaults.standard.string(forKey: kUsername) ?? ""
@@ -160,7 +170,6 @@ final class SoulseekClient: ObservableObject {
         session?.stop()
         session = nil
         connection = .offline
-        statusMessage = ""
         searching = nil
         sharedFiles = nil
     }
@@ -215,7 +224,7 @@ final class SoulseekClient: ObservableObject {
     }
 
     func isQueued(_ hit: Hit) -> Bool {
-        downloads.contains { $0.id == Self.transferID(hit.username, hit.path) && $0.state != "aborted" && $0.state != "failed" }
+        downloads.contains { $0.id == Self.transferID(hit.username, hit.path) && !$0.canRetry }
     }
 
     /// Mirrors serialise.transfer_id in scripts/modulr/soulseek/serialise.py.
@@ -269,7 +278,6 @@ final class SoulseekClient: ObservableObject {
         let state = Connection(rawValue: obj["state"] as? String ?? "") ?? .offline
         let message = obj["message"] as? String ?? ""
         connection = state
-        statusMessage = message
         if state == .online, let pw = pendingPassword {
             // Rewriting an unchanged item still raises a Keychain prompt.
             let unchanged = passwordCheckedFor == username && cachedPassword == pw
@@ -321,7 +329,7 @@ final class SoulseekClient: ObservableObject {
             username: obj["username"] as? String ?? "",
             path: obj["path"] as? String ?? "",
             name: obj["name"] as? String ?? "",
-            state: obj["state"] as? String ?? "",
+            state: TransferState(wire: obj["state"] as? String),
             bytes: obj["bytes"] as? Int ?? 0,
             size: obj["size"] as? Int,
             speed: obj["speed"] as? Double ?? 0,
@@ -330,13 +338,13 @@ final class SoulseekClient: ObservableObject {
         )
         let wasComplete: Bool
         if let i = downloads.firstIndex(where: { $0.id == id }) {
-            wasComplete = downloads[i].state == "complete"
+            wasComplete = downloads[i].state == .complete
             downloads[i] = update
         } else {
             wasComplete = false
             downloads.insert(update, at: 0)
         }
-        if update.state == "complete", !wasComplete, let path = update.localPath {
+        if update.state == .complete, !wasComplete, let path = update.localPath {
             onDownloadComplete?(id, URL(fileURLWithPath: path))
         }
     }

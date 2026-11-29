@@ -168,8 +168,7 @@ final class DownloadProcessor: ObservableObject {
         guard let track = await LibraryScanner.scanURLs([url]).first,
               let match = await ArtworkFinder.search(title: track.title, artist: track.artist).first,
               let data = await ArtworkFinder.download(match.highResURL) else { return .notFound }
-        let mime = match.highResURL.absoluteString.lowercased().hasSuffix(".png") ? "image/png" : "image/jpeg"
-        applyArtwork?(url, data, mime)
+        applyArtwork?(url, data, match.mime)
         return .added
     }
 }
