@@ -192,12 +192,7 @@ struct SoulseekView: View {
 
             Spacer()
 
-            Toggle(isOn: $audioOnly) {
-                Label("Audio Only", systemImage: "waveform")
-            }
-            .toggleStyle(.button)
-            .controlSize(.small)
-            .help("Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))")
+            audioOnlyButton
 
             afterDownloadMenu
 
@@ -260,6 +255,29 @@ struct SoulseekView: View {
         .help("Recent searches")
     }
 
+    /**
+     * Audio Only
+     * A plain button in two styles: a button-style Toggle draws its on state
+     * in the system accent colour and ignores the Sockseek tint.
+     */
+    @ViewBuilder
+    private var audioOnlyButton: some View {
+        let label = Label("Audio Only", systemImage: "waveform")
+        let help = "Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))"
+        if audioOnly {
+            Button { audioOnly = false } label: { label }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.soulseek)
+                .controlSize(.small)
+                .help(help)
+        } else {
+            Button { audioOnly = true } label: { label }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(help)
+        }
+    }
+
     private var statusLine: String {
         guard client.sockseekPath != nil else { return "Sockseek not found" }
         guard client.accountReady else { return "No account" }
@@ -292,7 +310,6 @@ struct SoulseekView: View {
             }
             .padding(16)
             .frame(width: 320)
-            .background(Theme.soulseek.opacity(0.08))
             .overlay(Rectangle().stroke(Theme.soulseek.opacity(0.25), lineWidth: 1))
 
             if let err = client.lastError {
@@ -319,6 +336,7 @@ struct SoulseekView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.soulseekDeep)
     }
 
     private var signInFields: some View {
@@ -510,9 +528,9 @@ struct SoulseekView: View {
                     .padding(8)
                 }
                 .frame(height: 140)
-                .background(Theme.soulseek.opacity(0.06))
             }
         }
+        .background(Theme.soulseekDeep)
     }
 
     private func downloadRow(_ d: SoulseekClient.Download) -> some View {
