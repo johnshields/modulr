@@ -67,6 +67,8 @@ enum SockseekRunner {
      */
     static let log = FileLog(filename: "sockseek.log")
     private static var runCounter = 0
+    /// How much of a search's JSON output the log keeps; "[]" means no results.
+    private static let stdoutHeadLength = 60
 
     /**
      * Run
@@ -102,6 +104,8 @@ enum SockseekRunner {
         // Search results arrive as one large JSON document; log its size, not its body.
         let logStdout = !flags.contains("--print")
         var stdoutLines = 0
+        var stdoutBytes = 0
+        var stdoutHead = ""
 
         let task = Process()
         task.executableURL = URL(fileURLWithPath: binary)
@@ -115,6 +119,8 @@ enum SockseekRunner {
         var lastError: String?
         ProcessLines.stream(from: out) { line in
             stdoutLines += 1
+            stdoutBytes += line.utf8.count
+            if stdoutHead.isEmpty { stdoutHead = String(line.prefix(stdoutHeadLength)) }
             if logStdout { record("out: \(line)") }
             onLine(line)
         }
@@ -136,7 +142,9 @@ enum SockseekRunner {
                 out.fileHandleForReading.readabilityHandler = nil
                 err.fileHandleForReading.readabilityHandler = nil
                 try? FileManager.default.removeItem(at: config)
-                record("exit status=\(proc.terminationStatus) stdoutLines=\(stdoutLines) error=\(lastError ?? "-") detail=\(lastDetail ?? "-")")
+                record("exit status=\(proc.terminationStatus) stdoutLines=\(stdoutLines) stdoutBytes=\(stdoutBytes)"
+                       + (logStdout ? "" : " head=\(stdoutHead)")
+                       + " error=\(lastError ?? "-") detail=\(lastDetail ?? "-")")
                 onExit(proc.terminationStatus, lastError, lastDetail)
             }
         }
