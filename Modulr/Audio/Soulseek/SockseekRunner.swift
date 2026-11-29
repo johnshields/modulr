@@ -70,14 +70,14 @@ enum SockseekRunner {
         credentials: Credentials,
         outputDir: URL,
         onLine: @escaping (String) -> Void,
-        onExit: @escaping (_ status: Int32, _ error: String?) -> Void
+        onExit: @escaping (_ status: Int32, _ error: String?, _ detail: String?) -> Void
     ) -> Process? {
         guard let binary = binaryPath else {
-            onExit(-1, "Sockseek not found. Install it to /usr/local/bin or set its path.")
+            onExit(-1, "Sockseek not found. Install it to /usr/local/bin or set its path.", nil)
             return nil
         }
         guard let config = writeConfig(credentials: credentials, outputDir: outputDir) else {
-            onExit(-1, "Could not write the Sockseek config file.")
+            onExit(-1, "Could not write the Sockseek config file.", nil)
             return nil
         }
 
@@ -92,9 +92,15 @@ enum SockseekRunner {
 
         var lastError: String?
         ProcessLines.stream(from: out, to: onLine)
+        // "[error] ..." is fatal for the run; an indented "Error: ..." line is
+        // Sockseek's own explanation of why a job failed.
+        var lastDetail: String?
         ProcessLines.stream(from: err) { line in
             if let range = line.range(of: "[error]") {
                 lastError = cleanError(String(line[range.upperBound...]))
+            } else if line.trimmingCharacters(in: .whitespaces).hasPrefix(detailPrefix) {
+                lastDetail = String(line.trimmingCharacters(in: .whitespaces).dropFirst(detailPrefix.count))
+                    .trimmingCharacters(in: .whitespaces)
             }
         }
 
@@ -103,7 +109,7 @@ enum SockseekRunner {
                 out.fileHandleForReading.readabilityHandler = nil
                 err.fileHandleForReading.readabilityHandler = nil
                 try? FileManager.default.removeItem(at: config)
-                onExit(proc.terminationStatus, lastError)
+                onExit(proc.terminationStatus, lastError, lastDetail)
             }
         }
 
@@ -112,10 +118,12 @@ enum SockseekRunner {
             return task
         } catch {
             try? FileManager.default.removeItem(at: config)
-            onExit(-1, "Could not start Sockseek: \(error.localizedDescription)")
+            onExit(-1, "Could not start Sockseek: \(error.localizedDescription)", nil)
             return nil
         }
     }
+
+    private static let detailPrefix = "Error:"
 
     /// "[cli] Soulseek login failed: …" → "Soulseek login failed: …"
     private static func cleanError(_ raw: String) -> String {

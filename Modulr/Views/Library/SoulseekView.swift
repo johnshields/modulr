@@ -151,9 +151,7 @@ struct SoulseekView: View {
             }
 
             HStack(spacing: 5) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                        .font(.system(size: 10))
+                    recentSearchesMenu
                     TextField("Search Soulseek…", text: $query)
                         .textFieldStyle(.plain)
                         .font(.system(size: 11))
@@ -218,6 +216,34 @@ struct SoulseekView: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+
+    /**
+     * Recent searches
+     * The magnifying glass doubles as a drop-down of past queries.
+     */
+    private var recentSearchesMenu: some View {
+        Menu {
+            if client.recentSearches.isEmpty {
+                Text("No Recent Searches")
+            } else {
+                ForEach(client.recentSearches, id: \.self) { q in
+                    Button(q) {
+                        query = q
+                        client.search(q)
+                    }
+                }
+                Divider()
+                Button("Clear Recent Searches") { client.clearRecentSearches() }
+            }
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .font(.system(size: 10))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Recent searches")
     }
 
     private var statusLine: String {
@@ -427,6 +453,7 @@ struct SoulseekView: View {
             Text(detail(for: d))
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 .frame(width: 220, alignment: .leading)
+                .help(d.detail ?? detail(for: d))
             ProgressView(value: d.progress)
                 .progressViewStyle(.linear)
             if !d.isFinished {
@@ -508,7 +535,7 @@ struct SoulseekView: View {
             return [d.username ?? "", "Complete"].filter { !$0.isEmpty }.joined(separator: " · ")
         case .failed, .cancelled:
             let head = d.state == .cancelled ? "Cancelled" : "Failed"
-            return [d.username ?? "", head, d.reason ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            return [d.username ?? "", head, d.detail ?? d.reason ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         }
     }
 
