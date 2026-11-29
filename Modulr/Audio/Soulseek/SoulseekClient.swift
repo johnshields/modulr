@@ -271,7 +271,9 @@ final class SoulseekClient: ObservableObject {
         connection = state
         statusMessage = message
         if state == .online, let pw = pendingPassword {
-            if Keychain.save(pw, service: keychainService, account: username) {
+            // Rewriting an unchanged item still raises a Keychain prompt.
+            let unchanged = passwordCheckedFor == username && cachedPassword == pw
+            if unchanged || Keychain.save(pw, service: keychainService, account: username) {
                 cachedPassword = pw
                 passwordCheckedFor = username
                 hasSavedPassword = true
