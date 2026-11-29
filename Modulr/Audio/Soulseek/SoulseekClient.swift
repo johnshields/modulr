@@ -47,9 +47,6 @@ final class SoulseekClient: ObservableObject {
         let input: String
         var state: DownloadState = .waiting
         var username: String?
-        var sourcePath: String?
-        var bytes = 0
-        var total = 0
         var percent = 0
         /// Sources Sockseek has started on; above one means it fell back.
         var sourcesTried = 0
@@ -291,22 +288,15 @@ final class SoulseekClient: ObservableObject {
         switch event {
         case .searchStart:
             update(id) { $0.state = .searching }
-        case .downloadStart(let user, let path, let size):
+        case .downloadStart(let user):
             update(id) {
                 $0.state = .downloading
                 $0.username = user
-                $0.sourcePath = path
-                $0.total = size ?? 0
-                $0.bytes = 0
                 $0.percent = 0
                 $0.sourcesTried += 1
             }
-        case .progress(let bytes, let total, let percent):
-            update(id) {
-                $0.bytes = bytes
-                if total > 0 { $0.total = total }
-                $0.percent = percent
-            }
+        case .progress(let percent):
+            update(id) { $0.percent = percent }
         case .finished(let succeeded, let path, let outcome, let reason):
             update(id) {
                 $0.state = succeeded ? .complete : .failed

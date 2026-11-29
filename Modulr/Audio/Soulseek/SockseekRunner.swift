@@ -29,8 +29,8 @@ enum SockseekRunner {
     /// The `--progress-json` events Modulr acts on.
     enum Event {
         case searchStart
-        case downloadStart(username: String, path: String, size: Int?)
-        case progress(bytes: Int, total: Int, percent: Int)
+        case downloadStart(username: String)
+        case progress(percent: Int)
         case finished(succeeded: Bool, path: String?, outcome: String, reason: String?)
     }
 
@@ -193,14 +193,10 @@ enum SockseekRunner {
         case "search_start":
             return .searchStart
         case "download_start":
-            guard let user = d["username"] as? String, let path = d["filename"] as? String else { return nil }
-            return .downloadStart(username: user, path: path, size: (d["size"] as? NSNumber)?.intValue)
+            guard let user = d["username"] as? String else { return nil }
+            return .downloadStart(username: user)
         case "download_progress":
-            return .progress(
-                bytes: (d["bytesTransferred"] as? NSNumber)?.intValue ?? 0,
-                total: (d["totalBytes"] as? NSNumber)?.intValue ?? 0,
-                percent: (d["percent"] as? NSNumber)?.intValue ?? 0
-            )
+            return .progress(percent: (d["percent"] as? NSNumber)?.intValue ?? 0)
         case "track_state":
             guard d["lifecycleState"] as? String == "Terminal" else { return nil }
             let outcome = d["terminalOutcome"] as? String ?? ""
