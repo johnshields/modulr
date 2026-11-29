@@ -51,6 +51,7 @@ def result_dict(ticket, result):
 
 
 def transfer_dict(transfer, state, bytes_done, speed):
+    remote_queued, place = queue_key(transfer)
     return {
         "event": "transfer",
         "id": transfer_id(transfer.username, transfer.remote_path),
@@ -63,8 +64,8 @@ def transfer_dict(transfer, state, bytes_done, speed):
         "speed": speed,
         "local_path": transfer.local_path,
         "reason": transfer.fail_reason or transfer.abort_reason,
-        "remote_queued": bool(getattr(transfer, "remotely_queued", False)),
-        "place": getattr(transfer, "place_in_queue", None),
+        "remote_queued": remote_queued,
+        "place": place,
     }
 
 

@@ -188,6 +188,7 @@ class Bridge:
     async def watch_queue(self):
         """Re-emit queued downloads when the remote flag or place changes,
         asking the peer for the place every PLACE_REQUEST_SECONDS."""
+        from aioslsk.exceptions import NetworkError, RequestPlaceFailedError
         from aioslsk.transfer.state import TransferState
         while self.client is not None:
             await asyncio.sleep(QUEUE_WATCH_SECONDS)
@@ -203,7 +204,7 @@ class Bridge:
                     self._place_asked[key] = now
                     try:
                         await client.transfers.request_place_in_queue(t)
-                    except Exception as exc:  # peer offline or slow; try next cycle
+                    except (RequestPlaceFailedError, NetworkError) as exc:  # peer offline or slow; next cycle
                         logging.getLogger(__name__).info("place request failed: %s", exc)
                 if self._queue_seen.get(key) != queue_key(t):
                     self._queue_seen[key] = queue_key(t)
