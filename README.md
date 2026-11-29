@@ -11,7 +11,7 @@ Audio analysis runs through a Python toolkit invoked as a subprocess; playlists,
 - **scripts/analyze.py**: detects BPM and key (Essentia, madmom, librosa fallback) and measures loudness (ffmpeg `volumedetect`).
 - **TagEditor / TagService**: reads and writes tags, renames files to `title_KEY_BPM`, fetches artwork via the iTunes API.
 - **PlaylistStore / RecentsStore**: SQLite persistence for playlists, favourites and recents.
-- **SockseekRunner / SoulseekClient**: drives the `sockseek` CLI to find and download tracks from Soulseek, one job at a time, with the password kept in the Keychain.
+- **SockseekRunner / SoulseekClient**: drives the `sockseek` CLI to find and download tracks from Soulseek, one job at a time, with the password kept in an owner-only file.
 
 All app-to-toolkit communication runs through subprocess calls to `analyze.py`; Soulseek downloads run through subprocess calls to `sockseek`.
 

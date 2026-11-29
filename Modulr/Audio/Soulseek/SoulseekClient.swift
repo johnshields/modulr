@@ -107,10 +107,11 @@ final class SoulseekClient: ObservableObject {
 
     /**
      * Account
-     * The Keychain is read at most once per username per launch. Each read can
-     * raise a macOS access prompt, so views use hasSavedPassword and the
-     * cached value, never the Keychain while rendering.
+     * The password lives in an owner-only file (PrivateFileStore): without a
+     * Developer ID the Keychain re-prompts for every new build. A password
+     * saved to the Keychain by an earlier build is moved across once.
      */
+    private let passwordStore = PrivateFileStore(filename: "soulseek-account.json")
     private var passwordCheckedFor: String?
     private var cachedPassword: String?
 
@@ -118,31 +119,38 @@ final class SoulseekClient: ObservableObject {
     func loadSavedPassword() -> String? {
         guard !username.isEmpty else { return nil }
         if passwordCheckedFor != username {
-            cachedPassword = Keychain.read(service: keychainService, account: username)
+            cachedPassword = passwordStore.read(username) ?? migrateKeychainPassword()
             passwordCheckedFor = username
             hasSavedPassword = cachedPassword != nil
         }
         return cachedPassword
     }
 
-    /// Saves the password unless it is unchanged; rewriting raises a Keychain prompt.
+    /// One-off move out of the Keychain; the read may raise a final access prompt.
+    private func migrateKeychainPassword() -> String? {
+        guard let old = Keychain.read(service: keychainService, account: username),
+              passwordStore.save(old, for: username) else { return nil }
+        Keychain.delete(service: keychainService, account: username)
+        return old
+    }
+
     func saveAccount(password: String) {
         guard !username.isEmpty, !password.isEmpty else { return }
         let unchanged = passwordCheckedFor == username && cachedPassword == password
-        if unchanged || Keychain.save(password, service: keychainService, account: username) {
+        if unchanged || passwordStore.save(password, for: username) {
             cachedPassword = password
             passwordCheckedFor = username
             hasSavedPassword = true
             lastError = nil
             editingAccount = false
         } else {
-            lastError = "Could not save the password to the Keychain."
+            lastError = "Could not save the password."
         }
     }
 
     func forgetPassword() {
         guard !username.isEmpty else { return }
-        Keychain.delete(service: keychainService, account: username)
+        passwordStore.delete(username)
         cachedPassword = nil
         passwordCheckedFor = username
         hasSavedPassword = false

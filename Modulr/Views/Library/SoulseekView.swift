@@ -236,7 +236,7 @@ struct SoulseekView: View {
     /**
      * Account
      * Shown until Sockseek is found and an account is saved, or when editing.
-     * Password is prefilled from the Keychain.
+     * Password is prefilled from the saved account.
      */
     private var accountPanel: some View {
         VStack(spacing: 14) {
