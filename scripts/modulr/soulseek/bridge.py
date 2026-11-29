@@ -1,24 +1,28 @@
 """Long-lived Soulseek session over aioslsk.
 
 Protocol (one JSON object per line):
-  stdin   {"cmd": "login", "username", "password", "download_dir"}
+  stdin   {"cmd": "login", "username", "password", "download_dir", "share_dirs"?}
           {"cmd": "search", "query"}
           {"cmd": "download", "username", "path"}
           {"cmd": "abort", "id"}
+          {"cmd": "retry", "id"}
           {"cmd": "set_download_dir", "path"}
+          {"cmd": "set_shares", "paths"}
           {"cmd": "quit"}
   stdout  {"event": "state", "state": "connecting|online|offline", "message"}
           {"event": "search", "ticket", "query"}
           {"event": "result", ...}     see serialise.result_dict
-          {"event": "transfer", ...}   see serialise.transfer_dict
+          {"event": "transfer", ...}   see serialise.transfer_dict (downloads only)
+          {"event": "shares", "folders", "files"}
           {"event": "error", "message"}
 
-Sharing is off: no shared directories and no share scan.
+Sharing is opt-in: share_dirs / set_shares, scanned after each change.
 aioslsk logging goes to stderr so stdout stays pure JSON.
 """
 import asyncio
 import json
 import logging
+import os
 import sys
 
 from .serialise import result_dict, transfer_dict, transfer_id
@@ -67,6 +71,8 @@ class Bridge:
         cmd = msg.get("cmd")
         if cmd == "login":
             await self.login(msg["username"], msg["password"], msg["download_dir"])
+            if self.client is not None and msg.get("share_dirs"):
+                await self.apply_shares(msg["share_dirs"])
             return
         if self.client is None:
             emit_error(f"{cmd}: not logged in")
@@ -84,14 +90,24 @@ class Bridge:
             else:
                 await self.client.transfers.abort(transfer)
                 self.emit_transfer(transfer)
+        elif cmd == "retry":
+            transfer = self.find_transfer(msg["id"])
+            if transfer is None:
+                emit_error("retry: transfer not found")
+            else:
+                await self.client.transfers.queue(transfer)
+                self.emit_transfer(transfer)
         elif cmd == "set_download_dir":
             self.client.settings.shares.download = msg["path"]
+        elif cmd == "set_shares":
+            await self.apply_shares(msg.get("paths") or [])
         else:
             emit_error(f"unknown command: {cmd}")
 
     async def login(self, username, password, download_dir):
         from aioslsk.client import SoulSeekClient
         from aioslsk.events import (
+            ScanCompleteEvent,
             SearchResultEvent,
             SessionDestroyedEvent,
             TransferProgressEvent,
@@ -110,6 +126,7 @@ class Bridge:
         client.events.register(SearchResultEvent, self.on_result)
         client.events.register(TransferProgressEvent, self.on_progress)
         client.events.register(SessionDestroyedEvent, self.on_session_destroyed)
+        client.events.register(ScanCompleteEvent, self.on_scan_complete)
         try:
             await client.start()
             await client.login()
@@ -134,6 +151,22 @@ class Bridge:
             logging.getLogger(__name__).warning("stop failed: %s", exc)
         emit_state("offline")
 
+    async def apply_shares(self, paths):
+        """Make the shared set exactly `paths`, then rescan and report it."""
+        shares = self.client.shares
+        wanted = {os.path.normpath(os.path.abspath(p)) for p in paths}
+        for d in list(shares.shared_directories):
+            if d.absolute_path not in wanted:
+                shares.remove_shared_directory(d)
+        for p in wanted:
+            if not shares.is_directory_shared(p):
+                shares.add_shared_directory(p)
+        if shares.shared_directories:
+            await shares.scan()
+        else:
+            await shares.report_shares()
+            emit({"event": "shares", "folders": 0, "files": 0})
+
     def find_transfer(self, key):
         for t in self.client.transfers.transfers:
             if transfer_id(t.username, t.remote_path) == key:
@@ -149,7 +182,12 @@ class Bridge:
 
     async def on_progress(self, event):
         for transfer, _previous, current in event.updates:
+            if transfer.is_upload():
+                continue
             emit(transfer_dict(transfer, current.state, current.bytes_transfered, current.speed))
+
+    async def on_scan_complete(self, event):
+        emit({"event": "shares", "folders": event.folder_count, "files": event.file_count})
 
     async def on_session_destroyed(self, event):
         # Fires on server-side drops; own shutdown clears self.client first.

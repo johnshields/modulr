@@ -14,6 +14,7 @@ struct SoulseekView: View {
     var defaultFolder: URL?
 
     @AppStorage("modulr.soulseek.downloads.open") private var downloadsOpen = true
+    @AppStorage("modulr.soulseek.audioOnly") private var audioOnly = true
 
     @State private var password = ""
     @State private var query = ""
@@ -22,7 +23,13 @@ struct SoulseekView: View {
         .init(\.freeSlotSort, order: .reverse), .init(\.speed, order: .reverse),
     ]
 
-    private var sortedHits: [SoulseekClient.Hit] { client.hits.sorted(using: sortOrder) }
+    /// Audio-only keeps the formats the library itself lists.
+    private var visibleHits: [SoulseekClient.Hit] {
+        guard audioOnly else { return client.hits }
+        return client.hits.filter { LibraryScanner.supportedExtensions.contains($0.ext) }
+    }
+    private var hiddenCount: Int { client.hits.count - visibleHits.count }
+    private var sortedHits: [SoulseekClient.Hit] { visibleHits.sorted(using: sortOrder) }
     private var activeCount: Int { client.downloads.filter { !$0.isFinished }.count }
 
     var body: some View {
@@ -72,6 +79,7 @@ struct SoulseekView: View {
                 .foregroundStyle(.white.opacity(0.75))
             }
             Spacer()
+            if client.connection == .online { sharePanel }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(
@@ -84,6 +92,33 @@ struct SoulseekView: View {
     }
 
     /**
+     * Share panel
+     * Banner-side switch to share the download folder read-only.
+     */
+    private var sharePanel: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            Toggle(isOn: $client.shareDownloads) {
+                Text("Share download folder")
+                    .font(.system(.caption, design: .serif))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+            .disabled(client.downloadFolder == nil)
+            Text(shareStatus)
+                .font(.system(.caption2, design: .serif))
+                .foregroundStyle(.white.opacity(0.6))
+        }
+        .help("Read-only. Peers can browse and download files in this folder. Many users only upload to people who share.")
+    }
+
+    private var shareStatus: String {
+        guard client.shareDownloads else { return "Not sharing" }
+        guard let n = client.sharedFiles else { return "Scanning…" }
+        return n == 1 ? "1 file shared" : "\(n) files shared"
+    }
+
+    /**
      * Header
      * Mirrors TrackListView.header: caption count, search pill, trailing
      * small bordered actions.
@@ -91,8 +126,14 @@ struct SoulseekView: View {
     private var header: some View {
         HStack(spacing: 10) {
             if client.searching != nil {
-                Text("\(client.hits.count) results")
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text("\(visibleHits.count) results")
+                    if hiddenCount > 0 {
+                        Text("|").foregroundStyle(.tertiary)
+                        Text("\(hiddenCount) hidden")
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
 
             if client.connection == .online {
@@ -126,6 +167,15 @@ struct SoulseekView: View {
             }
 
             Spacer()
+
+            if client.connection == .online {
+                Toggle(isOn: $audioOnly) {
+                    Label("Audio Only", systemImage: "waveform")
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .help("Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))")
+            }
 
             Button { chooseFolder() } label: {
                 Label(client.downloadFolder?.lastPathComponent ?? "Download Folder…", systemImage: "folder")
@@ -198,7 +248,7 @@ struct SoulseekView: View {
             HStack(spacing: 6) {
                 Text(client.downloadFolder == nil
                      ? "Choose a download folder to connect."
-                     : "New usernames are registered on first login. Sharing is off.")
+                     : "New usernames are registered on first login. Sharing is opt-in.")
                 if client.hasSavedPassword {
                     Text("|").foregroundStyle(.tertiary)
                     Button("Forget Password") {
@@ -298,9 +348,9 @@ struct SoulseekView: View {
             download(ids)
         }
         .overlay {
-            if client.hits.isEmpty {
-                Text(client.searching == nil
-                     ? "Search the Soulseek network."
+            if visibleHits.isEmpty {
+                Text(client.searching == nil ? "Search the Soulseek network."
+                     : hiddenCount > 0 ? "\(hiddenCount) results, none of them audio. Turn off Audio Only to see them."
                      : "Waiting for results…")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -370,6 +420,12 @@ struct SoulseekView: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Cancel")
+            } else if d.canRetry {
+                Button { client.retry(d) } label: {
+                    Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(Theme.soulseek)
+                }
+                .buttonStyle(.borderless)
+                .help("Retry")
             } else if d.state == "complete", let p = d.localPath {
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)])

@@ -44,6 +44,7 @@ final class SoulseekClient: ObservableObject {
     struct Download: Identifiable {
         let id: String
         let username: String
+        let path: String
         let name: String
         var state: String
         var bytes: Int
@@ -57,6 +58,7 @@ final class SoulseekClient: ObservableObject {
             return min(1, Double(bytes) / Double(size))
         }
         var isFinished: Bool { ["complete", "failed", "aborted"].contains(state) }
+        var canRetry: Bool { state == "failed" || state == "aborted" }
     }
 
     @Published private(set) var connection: Connection = .offline
@@ -76,8 +78,19 @@ final class SoulseekClient: ObservableObject {
         didSet {
             defaults.set(downloadFolder?.path, forKey: kFolder)
             if let downloadFolder { send(["cmd": "set_download_dir", "path": downloadFolder.path]) }
+            if shareDownloads { sendShares() }
         }
     }
+    /// Share the download folder read-only. Off by default; many peers
+    /// refuse uploads to users who share nothing.
+    @Published var shareDownloads: Bool {
+        didSet {
+            defaults.set(shareDownloads, forKey: kShare)
+            sharedFiles = nil
+            sendShares()
+        }
+    }
+    @Published private(set) var sharedFiles: Int?
 
     /// Called on the main queue with the local file once a download completes.
     var onDownloadComplete: ((URL) -> Void)?
@@ -88,11 +101,13 @@ final class SoulseekClient: ObservableObject {
     private let defaults = UserDefaults.standard
     private let kUsername = "modulr.soulseek.username"
     private let kFolder = "modulr.soulseek.downloadFolder"
+    private let kShare = "modulr.soulseek.shareDownloads"
     private let keychainService = "com.fromlost.modulr.soulseek"
 
     init() {
         username = UserDefaults.standard.string(forKey: kUsername) ?? ""
         downloadFolder = UserDefaults.standard.string(forKey: kFolder).map { URL(fileURLWithPath: $0) }
+        shareDownloads = UserDefaults.standard.bool(forKey: kShare)
     }
 
     /**
@@ -135,7 +150,10 @@ final class SoulseekClient: ObservableObject {
         }
         pendingPassword = password
         connection = .connecting
-        send(["cmd": "login", "username": username, "password": password, "download_dir": folder.path])
+        send([
+            "cmd": "login", "username": username, "password": password,
+            "download_dir": folder.path, "share_dirs": sharePaths,
+        ])
     }
 
     func disconnect() {
@@ -144,6 +162,7 @@ final class SoulseekClient: ObservableObject {
         connection = .offline
         statusMessage = ""
         searching = nil
+        sharedFiles = nil
     }
 
     func forgetPassword() {
@@ -174,6 +193,21 @@ final class SoulseekClient: ObservableObject {
 
     func abort(_ download: Download) {
         send(["cmd": "abort", "id": download.id])
+    }
+
+    func retry(_ download: Download) {
+        guard connection == .online, download.canRetry else { return }
+        send(["cmd": "retry", "id": download.id])
+    }
+
+    private var sharePaths: [String] {
+        guard shareDownloads, let folder = downloadFolder else { return [] }
+        return [folder.path]
+    }
+
+    private func sendShares() {
+        guard connection == .online else { return }
+        send(["cmd": "set_shares", "paths": sharePaths])
     }
 
     func clearFinished() {
@@ -225,6 +259,7 @@ final class SoulseekClient: ObservableObject {
         case "search": ticket = obj["ticket"] as? Int
         case "result": handleResult(obj)
         case "transfer": handleTransfer(obj)
+        case "shares": sharedFiles = obj["files"] as? Int
         case "error": lastError = obj["message"] as? String
         default: break
         }
@@ -245,6 +280,7 @@ final class SoulseekClient: ObservableObject {
         } else if state == .offline {
             pendingPassword = nil
             searching = nil
+            sharedFiles = nil
             if !message.isEmpty { lastError = message }
         }
     }
@@ -281,6 +317,7 @@ final class SoulseekClient: ObservableObject {
         let update = Download(
             id: id,
             username: obj["username"] as? String ?? "",
+            path: obj["path"] as? String ?? "",
             name: obj["name"] as? String ?? "",
             state: obj["state"] as? String ?? "",
             bytes: obj["bytes"] as? Int ?? 0,
