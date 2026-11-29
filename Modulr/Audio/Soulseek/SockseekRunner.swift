@@ -126,6 +126,19 @@ enum SockseekRunner {
         return s
     }
 
+    /// Non-credential settings from the user's sockseek.conf, in file order.
+    static var userPreferences: [(key: String, value: String)] {
+        guard let text = try? String(contentsOf: userConfig, encoding: .utf8) else { return [] }
+        return text.components(separatedBy: .newlines).compactMap { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty, !trimmed.hasPrefix("#"),
+                  let eq = trimmed.firstIndex(of: "=") else { return nil }
+            let key = trimmed[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
+            guard !ownedKeys.contains(key) else { return nil }
+            return (key, trimmed[trimmed.index(after: eq)...].trimmingCharacters(in: .whitespaces))
+        }
+    }
+
     /**
      * Per-run config
      * username, password and output-dir from Modulr, every other key from the
@@ -137,15 +150,7 @@ enum SockseekRunner {
             "password = \(credentials.password)",
             "output-dir = \(outputDir.path)",
         ]
-        if let text = try? String(contentsOf: userConfig, encoding: .utf8) {
-            for line in text.components(separatedBy: .newlines) {
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.isEmpty, !trimmed.hasPrefix("#"),
-                      let eq = trimmed.firstIndex(of: "=") else { continue }
-                let key = trimmed[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
-                if !ownedKeys.contains(key) { lines.append(trimmed) }
-            }
-        }
+        lines += userPreferences.map { "\($0.key) = \($0.value)" }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("modulr-sockseek-\(UUID().uuidString).conf")
         let created = FileManager.default.createFile(
