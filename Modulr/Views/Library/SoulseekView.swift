@@ -151,10 +151,8 @@ struct SoulseekView: View {
             }
 
             HStack(spacing: 5) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                        .font(.system(size: 10))
-                    TextField("Search Soulseek…", text: $query)
+                    recentSearchesMenu
+                    TextField("Search Sockseek…", text: $query)
                         .textFieldStyle(.plain)
                         .font(.system(size: 11))
                         .frame(minWidth: 180, maxWidth: 240)
@@ -220,12 +218,40 @@ struct SoulseekView: View {
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
 
+    /**
+     * Recent searches
+     * The magnifying glass doubles as a drop-down of past queries.
+     */
+    private var recentSearchesMenu: some View {
+        Menu {
+            if client.recentSearches.isEmpty {
+                Text("No Recent Searches")
+            } else {
+                ForEach(client.recentSearches, id: \.self) { q in
+                    Button(q) {
+                        query = q
+                        client.search(q)
+                    }
+                }
+                Divider()
+                Button("Clear Recent Searches") { client.clearRecentSearches() }
+            }
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .font(.system(size: 10))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Recent searches")
+    }
+
     private var statusLine: String {
         guard client.sockseekPath != nil else { return "Sockseek not found" }
         guard client.accountReady else { return "No account" }
         if client.isSearching { return "Searching as \(client.username)" }
         if client.activeDownloadID != nil { return "Downloading as \(client.username)" }
-        return "Ready as \(client.username) · Soulseek network"
+        return "Ready as \(client.username)"
     }
 
     private var statusColour: Color {
@@ -242,7 +268,7 @@ struct SoulseekView: View {
         VStack(spacing: 14) {
             Spacer()
             VStack(alignment: .leading, spacing: 10) {
-                panelHeading(client.sockseekPath == nil ? "Sockseek not found" : "Soulseek account")
+                panelHeading(client.sockseekPath == nil ? "Sockseek not found" : "Sockseek account")
                 Text(client.sockseekPath == nil
                      ? "Install the sockseek binary to /usr/local/bin or /opt/homebrew/bin, then reopen this screen."
                      : "Sockseek logs in with this account for each search and download.")
@@ -397,6 +423,11 @@ struct SoulseekView: View {
                 }
                 .buttonStyle(.plain)
                 Spacer()
+                Button("Show Log") {
+                    NSWorkspace.shared.activateFileViewerSelecting([SockseekRunner.log.url])
+                }
+                .buttonStyle(.borderless)
+                .help("Every Sockseek run is recorded in \(SockseekRunner.log.url.path)")
                 if client.downloads.contains(where: \.isFinished) {
                     Button("Clear Finished") { client.clearFinished() }
                         .buttonStyle(.borderless)
@@ -424,11 +455,20 @@ struct SoulseekView: View {
                 .frame(width: 14)
             Text(d.title).font(.caption).lineLimit(1)
                 .frame(minWidth: 200, maxWidth: 360, alignment: .leading)
-            Text(detail(for: d))
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                .frame(width: 220, alignment: .leading)
-            ProgressView(value: d.progress)
-                .progressViewStyle(.linear)
+            // A finished row has no progress to show, so its status takes the width.
+            if d.isFinished {
+                Text(detail(for: d))
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(d.detail ?? detail(for: d))
+            } else {
+                Text(detail(for: d))
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    .frame(width: 220, alignment: .leading)
+                ProgressView(value: d.progress)
+                    .progressViewStyle(.linear)
+            }
             if !d.isFinished {
                 Button { client.cancel(d) } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -508,7 +548,7 @@ struct SoulseekView: View {
             return [d.username ?? "", "Complete"].filter { !$0.isEmpty }.joined(separator: " · ")
         case .failed, .cancelled:
             let head = d.state == .cancelled ? "Cancelled" : "Failed"
-            return [d.username ?? "", head, d.reason ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            return [d.username ?? "", head, d.detail ?? d.reason ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         }
     }
 
@@ -538,7 +578,7 @@ struct SoulseekView: View {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
-        panel.message = "Choose where Soulseek downloads are saved"
+        panel.message = "Choose where Sockseek downloads are saved"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         client.downloadFolder = url
     }

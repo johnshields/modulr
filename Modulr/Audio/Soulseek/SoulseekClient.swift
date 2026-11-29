@@ -52,6 +52,8 @@ final class SoulseekClient: ObservableObject {
         var sourcesTried = 0
         var localPath: String?
         var reason: String?
+        /// Sockseek's own explanation of a failure, when it printed one.
+        var detail: String?
 
         var progress: Double { Double(percent) / 100 }
         var isFinished: Bool { [.complete, .failed, .cancelled].contains(state) }
@@ -69,6 +71,7 @@ final class SoulseekClient: ObservableObject {
     @Published private(set) var downloads: [Download] = []
     @Published private(set) var lastError: String?
     @Published private(set) var hasSavedPassword = false
+    @Published private(set) var recentSearches: [String]
     @Published var editingAccount = false
     @Published var username: String {
         didSet {
@@ -96,13 +99,34 @@ final class SoulseekClient: ObservableObject {
     private let defaults = UserDefaults.standard
     private let kUsername = "modulr.soulseek.username"
     private let kFolder = "modulr.soulseek.downloadFolder"
+    private let kRecent = "modulr.soulseek.recentSearches"
+    private let maxRecentSearches = 10
     private let keychainService = (Bundle.main.bundleIdentifier ?? "modulr") + ".soulseek"
+    /// Sockseek's wording when the server refuses the username or password.
+    private static let rejectedLoginMarker = "rejected login"
     private let jobFlags = ["-s"]
     private let getFlags = ["--progress-json", "--no-write-index"]
 
     init() {
         username = UserDefaults.standard.string(forKey: kUsername) ?? ""
         downloadFolder = UserDefaults.standard.string(forKey: kFolder).map { URL(fileURLWithPath: $0) }
+        recentSearches = UserDefaults.standard.stringArray(forKey: kRecent) ?? []
+    }
+
+    /**
+     * Recent searches
+     * Newest first, de-duplicated ignoring case, capped at maxRecentSearches.
+     */
+    private func remember(_ query: String) {
+        var list = recentSearches.filter { $0.caseInsensitiveCompare(query) != .orderedSame }
+        list.insert(query, at: 0)
+        recentSearches = Array(list.prefix(maxRecentSearches))
+        defaults.set(recentSearches, forKey: kRecent)
+    }
+
+    func clearRecentSearches() {
+        recentSearches = []
+        defaults.removeObject(forKey: kRecent)
     }
 
     /**
@@ -170,6 +194,7 @@ final class SoulseekClient: ObservableObject {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard accountReady, !q.isEmpty else { return }
         queue.removeAll { if case .search = $0 { return true } else { return false } }
+        remember(q)
         searching = q
         hits = []
         queue.append(.search(q))
@@ -184,6 +209,7 @@ final class SoulseekClient: ObservableObject {
     func getBest(_ query: String) {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard accountReady, !q.isEmpty else { return }
+        remember(q)
         enqueueGet(title: q, input: q)
     }
 
@@ -246,7 +272,7 @@ final class SoulseekClient: ObservableObject {
                 input: q, flags: jobFlags + ["--print", "json-all"],
                 credentials: creds, outputDir: folder,
                 onLine: { line in output.append(Data((line + "\n").utf8)) },
-                onExit: { [weak self] status, error in
+                onExit: { [weak self] status, error, _ in
                     guard let self else { return }
                     if self.searching == q {
                         self.hits = SockseekRunner.parseResults(output).map(Self.hit)
@@ -268,12 +294,14 @@ final class SoulseekClient: ObservableObject {
                 input: d.input, flags: (isLink ? [] : jobFlags) + getFlags,
                 credentials: creds, outputDir: folder,
                 onLine: { [weak self] line in self?.handle(line, for: id) },
-                onExit: { [weak self] status, error in
+                onExit: { [weak self] status, error, detail in
                     guard let self else { return }
                     self.update(id) { d in
+                        if d.state == .failed { d.detail = detail }
                         guard !d.isFinished else { return }
                         d.state = .failed
                         d.reason = error ?? "Sockseek exited (\(status))"
+                        d.detail = detail
                     }
                     self.finishJob(status: status, error: error)
                 }
@@ -286,7 +314,9 @@ final class SoulseekClient: ObservableObject {
         running = nil
         if let error {
             lastError = error
-            if error.localizedCaseInsensitiveContains("login failed") { editingAccount = true }
+            // Only a rejected login means the account needs editing; Sockseek
+            // also says "login failed" when its listen port is busy.
+            if error.localizedCaseInsensitiveContains(Self.rejectedLoginMarker) { editingAccount = true }
         }
         next()
     }
