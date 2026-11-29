@@ -63,6 +63,10 @@ final class SoulseekClient: ObservableObject {
         var speed: Double
         var localPath: String?
         var reason: String?
+        /// Peer accepted the request; the download waits in its upload queue.
+        var remoteQueued: Bool
+        /// Position in the peer's queue, when the peer has answered.
+        var place: Int?
 
         var progress: Double {
             guard let size, size > 0 else { return 0 }
@@ -334,7 +338,9 @@ final class SoulseekClient: ObservableObject {
             size: obj["size"] as? Int,
             speed: obj["speed"] as? Double ?? 0,
             localPath: obj["local_path"] as? String,
-            reason: obj["reason"] as? String
+            reason: obj["reason"] as? String,
+            remoteQueued: obj["remote_queued"] as? Bool ?? false,
+            place: obj["place"] as? Int
         )
         let wasComplete: Bool
         if let i = downloads.firstIndex(where: { $0.id == id }) {

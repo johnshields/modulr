@@ -17,6 +17,7 @@ from modulr.soulseek.serialise import (
     ATTR_VBR,
     basename,
     file_dict,
+    queue_key,
     result_dict,
     transfer_dict,
     transfer_id,
@@ -107,6 +108,23 @@ class TransferDictTests(unittest.TestCase):
     def test_reason_prefers_fail(self):
         t = self.transfer(fail_reason="refused", abort_reason="x")
         self.assertEqual(transfer_dict(t, State.COMPLETE, 0, 0)["reason"], "refused")
+
+    def test_queue_fields_default_when_absent(self):
+        out = transfer_dict(self.transfer(), State.DOWNLOADING, 0, 0)
+        self.assertIs(out["remote_queued"], False)
+        self.assertIsNone(out["place"])
+
+    def test_queue_fields_from_transfer(self):
+        t = self.transfer(remotely_queued=True, place_in_queue=6709)
+        out = transfer_dict(t, State.DOWNLOADING, 0, 0)
+        self.assertIs(out["remote_queued"], True)
+        self.assertEqual(out["place"], 6709)
+
+    def test_queue_key_changes_with_place(self):
+        a = queue_key(self.transfer(remotely_queued=True, place_in_queue=10))
+        b = queue_key(self.transfer(remotely_queued=True, place_in_queue=9))
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, queue_key(self.transfer(remotely_queued=True, place_in_queue=10)))
 
     def test_id_distinguishes_users(self):
         self.assertNotEqual(transfer_id("a", "p"), transfer_id("b", "p"))
