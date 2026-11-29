@@ -51,7 +51,7 @@ struct SidebarView: View {
                             folderRow(url, icon: "clock", tint: Theme.folder)
                         }
                     }
-                } label: { sectionLabel("Folder") }
+                } label: { sectionLabel("Crate") }
 
                 DisclosureGroup(isExpanded: $playlistsOpen) {
                     Button("New Playlist…") {
@@ -71,7 +71,7 @@ struct SidebarView: View {
 
                 DisclosureGroup(isExpanded: $soulseekOpen) {
                     soulseekRow
-                } label: { sectionLabel("Sockseek") }
+                } label: { sectionLabel("Seek") }
             }
             .listStyle(.sidebar)
         }
@@ -145,7 +145,7 @@ struct SidebarView: View {
                     Image(systemName: "bird.fill")
                         .foregroundStyle(Theme.accent)
                 }
-                Text("Get Tracks")
+                Text("Sockseek")
                     .fontWeight(library.showingSoulseek ? .semibold : .regular)
                 Spacer()
                 let active = soulseek.downloads.filter { !$0.isFinished }.count
