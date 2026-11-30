@@ -22,6 +22,7 @@ struct SoulseekView: View {
 
     @State private var password = ""
     @State private var query = ""
+    @State private var showBulk = false
     @State private var selection: Set<SoulseekClient.Hit.ID> = []
     @State private var historySelection: Set<SoulseekClient.HistoryRow.ID> = []
     /// Newest download first.
@@ -194,6 +195,16 @@ struct SoulseekView: View {
 
             audioOnlyButton
 
+            Button { showBulk = true } label: {
+                Label("Bulk…", systemImage: "square.and.arrow.down.on.square")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Download a list of tracks in one Sockseek run")
+            .sheet(isPresented: $showBulk) {
+                BulkDownloadSheet(client: client)
+            }
+
             afterDownloadMenu
 
             Button { chooseFolder() } label: {
@@ -282,7 +293,7 @@ struct SoulseekView: View {
         guard client.sockseekPath != nil else { return "Sockseek not found" }
         guard client.accountReady else { return "No account" }
         if client.isSearching { return "Searching as \(client.username)" }
-        if client.activeDownloadID != nil { return "Downloading as \(client.username)" }
+        if client.isDownloading { return "Downloading as \(client.username)" }
         return "Ready as \(client.username)"
     }
 
@@ -550,15 +561,20 @@ struct SoulseekView: View {
                 Text(detail(for: d))
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     .frame(width: 220, alignment: .leading)
-                ProgressView(value: d.progress)
-                    .progressViewStyle(.linear)
+                // A bulk run reports no per-track percentage.
+                if d.batch != nil && d.state == .downloading {
+                    ProgressView().progressViewStyle(.linear)
+                } else {
+                    ProgressView(value: d.progress)
+                        .progressViewStyle(.linear)
+                }
             }
             if !d.isFinished {
                 Button { client.cancel(d) } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
-                .help("Cancel")
+                .help(d.batch == nil ? "Cancel" : "Cancel the whole bulk run")
             } else if d.canRetry {
                 Button { client.retry(d) } label: {
                     Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(Theme.soulseek)
@@ -625,7 +641,7 @@ struct SoulseekView: View {
         case .searching:
             return d.sourcesTried > 0 ? "Trying next source" : "Searching"
         case .downloading:
-            var parts = [d.username ?? "", "\(d.percent)%"]
+            var parts = [d.username ?? "", d.batch == nil ? "\(d.percent)%" : "Downloading"]
             if d.sourcesTried > 1 { parts.append("source \(d.sourcesTried)") }
             return parts.filter { !$0.isEmpty }.joined(separator: " · ")
         case .complete:

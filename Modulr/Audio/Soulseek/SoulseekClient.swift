@@ -72,6 +72,9 @@ final class SoulseekClient: ObservableObject {
         var reason: String?
         /// Sockseek's own explanation of a failure, when it printed one.
         var detail: String?
+        /// Set for rows of a bulk run, which share one Sockseek process and
+        /// report no per-track percentage.
+        var batch: String?
 
         var progress: Double { Double(percent) / 100 }
         var isFinished: Bool { [.complete, .failed, .cancelled].contains(state) }
@@ -81,6 +84,8 @@ final class SoulseekClient: ObservableObject {
     private enum Job {
         case search(String)
         case get(String)
+        case bulk(String)
+        case trackList(String)
     }
 
     @Published private(set) var hits: [Hit] = []
@@ -113,6 +118,11 @@ final class SoulseekClient: ObservableObject {
         if case .get(let id) = running?.job { return id }
         return nil
     }
+    var activeBatch: String? {
+        if case .bulk(let batch) = running?.job { return batch }
+        return nil
+    }
+    var isDownloading: Bool { activeDownloadID != nil || activeBatch != nil }
 
     private var queue: [Job] = []
     private var running: (job: Job, process: Process?)?
@@ -132,6 +142,8 @@ final class SoulseekClient: ObservableObject {
         downloadFolder = UserDefaults.standard.string(forKey: kFolder).map { URL(fileURLWithPath: $0) }
         recentSearches = UserDefaults.standard.stringArray(forKey: kRecent) ?? []
         reloadHistory()
+        SockseekRunner.removeStaleConfigs()
+        loadSpotifyApp()
     }
 
     /**
@@ -284,7 +296,106 @@ final class SoulseekClient: ObservableObject {
         enqueueGet(title: hit.name, input: SockseekRunner.link(username: hit.username, path: hit.path))
     }
 
+    /**
+     * Bulk
+     * One Sockseek list run for all lines: a single login, searches and
+     * downloads in parallel, one tray row per track. Blank and repeated
+     * lines are dropped.
+     */
+    static func bulkLines(_ text: String) -> [String] {
+        var seen: Set<String> = []
+        return text.components(separatedBy: .newlines)
+            // Double quotes delimit a list line, so they become single quotes
+            // here and the row, its key and the list file all agree.
+            .map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\"", with: "'") }
+            .filter { !$0.isEmpty && seen.insert(SockseekRunner.trackKey(line: $0)).inserted }
+    }
+
+    /**
+     * Track list import
+     * Asks Sockseek to read a CSV file or a Spotify link and returns its
+     * tracks as "Artist - Title" lines for the bulk sheet. Nothing downloads.
+     */
+    @Published private(set) var importing = false
+    @Published private(set) var importError: String?
+    @Published private(set) var hasSpotifyApp = false
+    private var imports: [String: (input: String, spotify: Bool, done: ([String]) -> Void)] = [:]
+    /// Spotify app credentials live in the settings table, under the same
+    /// keys Sockseek's config uses.
+    private let spotifyStore = SettingsStore()
+    /// Reading a track list is quick; a run still going after this is stuck,
+    /// typically waiting on a Spotify browser sign-in.
+    private let importTimeout: TimeInterval = 45
+
+    static func isSpotifyLink(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespaces).lowercased()
+        return t.hasPrefix("https://open.spotify.com/") || t.hasPrefix("spotify:")
+    }
+
+    func loadSpotifyApp() {
+        hasSpotifyApp = savedSpotifyApp() != nil
+    }
+
+    /// The saved credentials, for the masked fields in the Bulk sheet.
+    func savedSpotifyApp() -> (id: String, secret: String)? {
+        guard let id = spotifyStore.read(SockseekRunner.spotifyID),
+              let secret = spotifyStore.read(SockseekRunner.spotifySecret) else { return nil }
+        return (id, secret)
+    }
+
+    func saveSpotifyApp(id: String, secret: String) {
+        let id = id.trimmingCharacters(in: .whitespaces), secret = secret.trimmingCharacters(in: .whitespaces)
+        guard !id.isEmpty, !secret.isEmpty else { return }
+        spotifyStore.save(id, for: SockseekRunner.spotifyID)
+        spotifyStore.save(secret, for: SockseekRunner.spotifySecret)
+        loadSpotifyApp()
+    }
+
+    func forgetSpotifyApp() {
+        [SockseekRunner.spotifyID, SockseekRunner.spotifySecret].forEach(spotifyStore.delete)
+        loadSpotifyApp()
+    }
+
+    func importTracks(from input: String, completion: @escaping ([String]) -> Void) {
+        let input = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard accountReady, !input.isEmpty else { return }
+        let id = UUID().uuidString
+        imports[id] = (input, Self.isSpotifyLink(input), completion)
+        importing = true
+        importError = nil
+        queue.append(.trackList(id))
+        next()
+    }
+
+    private var spotifyConfig: [String: String] {
+        guard let app = savedSpotifyApp() else { return [:] }
+        return [SockseekRunner.spotifyID: app.id, SockseekRunner.spotifySecret: app.secret]
+    }
+
+    func getBulk(_ text: String) {
+        let lines = Self.bulkLines(text)
+        guard accountReady, !lines.isEmpty else { return }
+        let batch = UUID().uuidString
+        let rows = lines.map { Download(id: UUID().uuidString, title: $0, input: $0, batch: batch) }
+        downloads.insert(contentsOf: rows, at: 0)
+        queue.append(.bulk(batch))
+        next()
+    }
+
+    /// A bulk run is one process, so cancelling any of its rows stops them all.
+    private func cancelBatch(_ batch: String) {
+        if activeBatch == batch {
+            running?.process?.terminate()
+        } else {
+            queue.removeAll { if case .bulk(let b) = $0 { return b == batch } else { return false } }
+        }
+        for d in downloads where d.batch == batch && !d.isFinished {
+            update(d.id) { $0.state = .cancelled }
+        }
+    }
+
     func cancel(_ download: Download) {
+        if let batch = download.batch { cancelBatch(batch); return }
         if activeDownloadID == download.id {
             running?.process?.terminate()
         } else {
@@ -373,6 +484,100 @@ final class SoulseekClient: ObservableObject {
                 }
             )
             if running != nil { running?.process = process }
+
+        case .trackList(let id):
+            guard let request = imports.removeValue(forKey: id) else { next(); return }
+            var output = ""
+            var timedOut = false
+            running = (job, nil)
+            let process = SockseekRunner.run(
+                input: request.input, flags: SockseekRunner.trackListFlags,
+                credentials: creds, outputDir: folder,
+                secretConfig: request.spotify ? spotifyConfig : [:],
+                onLine: { line in output += line + "\n" },
+                onExit: { [weak self] status, error, detail in
+                    guard let self else { return }
+                    let tracks = SockseekRunner.parseTrackList(output)
+                    self.importing = !self.imports.isEmpty
+                    if tracks.isEmpty {
+                        // In print mode Sockseek writes its messages to stdout.
+                        let printed = output.components(separatedBy: .newlines)
+                            .last { $0.localizedCaseInsensitiveContains("error") }?
+                            .trimmingCharacters(in: .whitespaces)
+                        if timedOut {
+                            self.importError = "Sockseek could not read that source in time. Private playlists and Spotify's own playlists need a browser sign-in, which is not supported here yet."
+                        } else if request.spotify && request.input.contains("/album/") {
+                            self.importError = "That is an album link. Bulk reads playlists; albums are not supported yet."
+                        } else {
+                            self.importError = error ?? detail ?? printed ?? "Sockseek found no tracks in that source."
+                        }
+                    }
+                    request.done(tracks)
+                    // A failed import is reported in the sheet, not the header.
+                    self.finishJob(status: status, error: tracks.isEmpty ? nil : error)
+                }
+            )
+            if running != nil { running?.process = process }
+            DispatchQueue.main.asyncAfter(deadline: .now() + importTimeout) {
+                guard let process, process.isRunning else { return }
+                timedOut = true
+                process.terminate()
+            }
+
+        case .bulk(let batch):
+            let rows = downloads.filter { $0.batch == batch && $0.state == .waiting }
+            guard !rows.isEmpty, let list = SockseekRunner.writeList(rows.map(\.input)) else {
+                next(); return
+            }
+            let ids = Dictionary(rows.map { (SockseekRunner.trackKey(line: $0.input), $0.id) },
+                                 uniquingKeysWith: { first, _ in first })
+            running = (job, nil)
+            let process = SockseekRunner.run(
+                input: list.path, flags: SockseekRunner.listFlags + getFlags,
+                credentials: creds, outputDir: folder,
+                onLine: { [weak self] line in self?.handleBulk(line, ids: ids) },
+                onExit: { [weak self] status, error, detail in
+                    guard let self else { return }
+                    try? FileManager.default.removeItem(at: list)
+                    for id in ids.values {
+                        self.update(id) { d in
+                            guard !d.isFinished else { return }
+                            d.state = .failed
+                            d.reason = error ?? "No result from Sockseek"
+                            d.detail = error == nil ? nil : detail
+                        }
+                    }
+                    self.finishJob(status: status, error: error)
+                }
+            )
+            if running != nil { running?.process = process }
+        }
+    }
+
+    /// Bulk events carry the track they belong to; progress events do not.
+    private func handleBulk(_ line: String, ids: [String: String]) {
+        guard let event = SockseekRunner.parseEvent(line) else { return }
+        switch event {
+        case .searchStart(let track):
+            if let id = ids[track] { update(id) { $0.state = .searching } }
+        case .downloadStart(let user, let track):
+            if let id = ids[track] {
+                update(id) {
+                    $0.state = .downloading
+                    $0.username = user
+                    $0.sourcesTried += 1
+                }
+            }
+        case .progress:
+            break
+        case .finished(let succeeded, let path, let outcome, let reason, let track):
+            guard let id = ids[track] else { return }
+            update(id) {
+                $0.state = succeeded ? .complete : .failed
+                $0.localPath = path
+                $0.reason = succeeded ? nil : SockseekRunner.humanise(reason ?? outcome)
+            }
+            if succeeded, let path { onDownloadComplete?(id, URL(fileURLWithPath: path)) }
         }
     }
 
@@ -392,7 +597,7 @@ final class SoulseekClient: ObservableObject {
         switch event {
         case .searchStart:
             update(id) { $0.state = .searching }
-        case .downloadStart(let user):
+        case .downloadStart(let user, _):
             update(id) {
                 $0.state = .downloading
                 $0.username = user
@@ -401,7 +606,7 @@ final class SoulseekClient: ObservableObject {
             }
         case .progress(let percent):
             update(id) { $0.percent = percent }
-        case .finished(let succeeded, let path, let outcome, let reason):
+        case .finished(let succeeded, let path, let outcome, let reason, _):
             update(id) {
                 $0.state = succeeded ? .complete : .failed
                 $0.localPath = path
