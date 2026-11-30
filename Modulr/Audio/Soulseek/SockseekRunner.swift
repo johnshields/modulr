@@ -81,13 +81,15 @@ enum SockseekRunner {
         flags: [String],
         credentials: Credentials,
         outputDir: URL,
+        secretConfig: [String: String] = [:],
         onLine: @escaping (String) -> Void,
         onExit: @escaping (_ status: Int32, _ error: String?, _ detail: String?) -> Void
     ) -> Process? {
         runCounter += 1
         let tag = "[run \(runCounter)]"
+        let secrets = ([credentials.password] + secretConfig.values).filter { !$0.isEmpty }
         func record(_ line: String) {
-            log.write("\(tag) " + line.replacingOccurrences(of: credentials.password, with: "<redacted>"))
+            log.write("\(tag) " + secrets.reduce(line) { $0.replacingOccurrences(of: $1, with: "<redacted>") })
         }
         record("start input=\(input) flags=\(flags.joined(separator: " ")) user=\(credentials.username) out=\(outputDir.path)")
 
@@ -96,7 +98,7 @@ enum SockseekRunner {
             onExit(-1, "Sockseek not found. Install it to /usr/local/bin or set its path.", nil)
             return nil
         }
-        guard let config = writeConfig(credentials: credentials, outputDir: outputDir) else {
+        guard let config = writeConfig(credentials: credentials, outputDir: outputDir, extra: secretConfig) else {
             record("abort: could not write config")
             onExit(-1, "Could not write the Sockseek config file.", nil)
             return nil
@@ -161,6 +163,18 @@ enum SockseekRunner {
     }
 
     private static let detailPrefix = "Error:"
+    private static let configPrefix = "modulr-sockseek-"
+
+    /// Per-run configs hold credentials. One survives only if Modulr was
+    /// killed mid-run, so they are swept at launch.
+    static func removeStaleConfigs() {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+        for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+        where name.hasPrefix(configPrefix) && name.hasSuffix(".conf") {
+            try? fm.removeItem(at: dir.appendingPathComponent(name))
+        }
+    }
 
     /// "[cli] Soulseek login failed: …" → "Soulseek login failed: …"
     private static func cleanError(_ raw: String) -> String {
@@ -186,18 +200,20 @@ enum SockseekRunner {
 
     /**
      * Per-run config
-     * username, password and output-dir from Modulr, every other key from the
-     * user's sockseek.conf. Owner-only permissions; deleted when the run ends.
+     * username, password and output-dir from Modulr, per-run secrets such as
+     * Spotify credentials, and every other key from the user's sockseek.conf. Owner-only permissions; deleted when the run ends.
      */
-    private static func writeConfig(credentials: Credentials, outputDir: URL) -> URL? {
+    private static func writeConfig(credentials: Credentials, outputDir: URL, extra: [String: String]) -> URL? {
         var lines = [
             "username = \(credentials.username)",
             "password = \(credentials.password)",
             "output-dir = \(outputDir.path)",
         ]
-        lines += userPreferences.map { "\($0.key) = \($0.value)" }
+        // Keys Modulr passes for this run win over the same key in sockseek.conf.
+        lines += userPreferences.filter { extra[$0.key] == nil }.map { "\($0.key) = \($0.value)" }
+        lines += extra.filter { !$0.value.isEmpty }.map { "\($0.key) = \($0.value)" }
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("modulr-sockseek-\(UUID().uuidString).conf")
+            .appendingPathComponent("\(configPrefix)\(UUID().uuidString).conf")
         let created = FileManager.default.createFile(
             atPath: url.path,
             contents: Data((lines.joined(separator: "\n") + "\n").utf8),
@@ -254,6 +270,35 @@ enum SockseekRunner {
         default:
             return nil
         }
+    }
+
+    /**
+     * Track lists
+     * `--print tracks-full` on a CSV file or playlist link prints one block
+     * per track with Artist and Title lines. Returned as "Artist - Title".
+     */
+    static let trackListFlags = ["--print", "tracks-full"]
+    static let spotifyID = "spotify-id"
+    static let spotifySecret = "spotify-secret"
+    static let spotifyRefresh = "spotify-refresh"
+
+    static func parseTrackList(_ output: String) -> [String] {
+        var tracks: [String] = []
+        var artist = ""
+        func value(_ line: String, _ label: String) -> String? {
+            guard line.hasPrefix(label) else { return nil }
+            return String(line.dropFirst(label.count)).trimmingCharacters(in: .whitespaces)
+        }
+        for raw in output.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if let a = value(line, "Artist:") {
+                artist = a
+            } else if let title = value(line, "Title:"), !title.isEmpty {
+                tracks.append(artist.isEmpty ? title : artist + artistTitleSeparator + title)
+                artist = ""
+            }
+        }
+        return tracks
     }
 
     /**

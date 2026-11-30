@@ -85,6 +85,7 @@ final class SoulseekClient: ObservableObject {
         case search(String)
         case get(String)
         case bulk(String)
+        case trackList(String)
     }
 
     @Published private(set) var hits: [Hit] = []
@@ -141,6 +142,7 @@ final class SoulseekClient: ObservableObject {
         downloadFolder = UserDefaults.standard.string(forKey: kFolder).map { URL(fileURLWithPath: $0) }
         recentSearches = UserDefaults.standard.stringArray(forKey: kRecent) ?? []
         reloadHistory()
+        SockseekRunner.removeStaleConfigs()
     }
 
     /**
@@ -308,6 +310,63 @@ final class SoulseekClient: ObservableObject {
             .filter { !$0.isEmpty && seen.insert(SockseekRunner.trackKey(line: $0)).inserted }
     }
 
+    /**
+     * Track list import
+     * Asks Sockseek to read a CSV file or a Spotify link and returns its
+     * tracks as "Artist - Title" lines for the bulk sheet. Nothing downloads.
+     */
+    @Published private(set) var importing = false
+    @Published private(set) var importError: String?
+    @Published private(set) var hasSpotifyApp = false
+    private var imports: [String: (input: String, spotify: Bool, done: ([String]) -> Void)] = [:]
+    private let spotifyStore = PrivateFileStore(filename: "spotify-app.json")
+    /// Reading a track list is quick; a run still going after this is stuck,
+    /// typically waiting on a Spotify browser sign-in.
+    private let importTimeout: TimeInterval = 45
+
+    static func isSpotifyLink(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespaces).lowercased()
+        return t.hasPrefix("https://open.spotify.com/") || t.hasPrefix("spotify:")
+    }
+
+    func loadSpotifyApp() {
+        hasSpotifyApp = spotifyStore.read(SockseekRunner.spotifyID) != nil
+            && spotifyStore.read(SockseekRunner.spotifySecret) != nil
+    }
+
+    func saveSpotifyApp(id: String, secret: String) {
+        let id = id.trimmingCharacters(in: .whitespaces), secret = secret.trimmingCharacters(in: .whitespaces)
+        guard !id.isEmpty, !secret.isEmpty else { return }
+        spotifyStore.save(id, for: SockseekRunner.spotifyID)
+        spotifyStore.save(secret, for: SockseekRunner.spotifySecret)
+        loadSpotifyApp()
+    }
+
+    func forgetSpotifyApp() {
+        [SockseekRunner.spotifyID, SockseekRunner.spotifySecret, SockseekRunner.spotifyRefresh]
+            .forEach(spotifyStore.delete)
+        loadSpotifyApp()
+    }
+
+    func importTracks(from input: String, completion: @escaping ([String]) -> Void) {
+        let input = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard accountReady, !input.isEmpty else { return }
+        let id = UUID().uuidString
+        imports[id] = (input, Self.isSpotifyLink(input), completion)
+        importing = true
+        importError = nil
+        queue.append(.trackList(id))
+        next()
+    }
+
+    private var spotifyConfig: [String: String] {
+        var config: [String: String] = [:]
+        for key in [SockseekRunner.spotifyID, SockseekRunner.spotifySecret, SockseekRunner.spotifyRefresh] {
+            if let value = spotifyStore.read(key) { config[key] = value }
+        }
+        return config
+    }
+
     func getBulk(_ text: String) {
         let lines = Self.bulkLines(text)
         guard accountReady, !lines.isEmpty else { return }
@@ -420,6 +479,45 @@ final class SoulseekClient: ObservableObject {
                 }
             )
             if running != nil { running?.process = process }
+
+        case .trackList(let id):
+            guard let request = imports.removeValue(forKey: id) else { next(); return }
+            var output = ""
+            var timedOut = false
+            running = (job, nil)
+            let process = SockseekRunner.run(
+                input: request.input, flags: SockseekRunner.trackListFlags,
+                credentials: creds, outputDir: folder,
+                secretConfig: request.spotify ? spotifyConfig : [:],
+                onLine: { line in output += line + "\n" },
+                onExit: { [weak self] status, error, detail in
+                    guard let self else { return }
+                    let tracks = SockseekRunner.parseTrackList(output)
+                    self.importing = !self.imports.isEmpty
+                    if tracks.isEmpty {
+                        // In print mode Sockseek writes its messages to stdout.
+                        let printed = output.components(separatedBy: .newlines)
+                            .last { $0.localizedCaseInsensitiveContains("error") }?
+                            .trimmingCharacters(in: .whitespaces)
+                        if timedOut {
+                            self.importError = "Sockseek could not read that source in time. Private playlists and Spotify's own playlists need a browser sign-in, which is not supported here yet."
+                        } else if request.spotify && request.input.contains("/album/") {
+                            self.importError = "That is an album link. Bulk reads playlists; albums are not supported yet."
+                        } else {
+                            self.importError = error ?? detail ?? printed ?? "Sockseek found no tracks in that source."
+                        }
+                    }
+                    request.done(tracks)
+                    // A failed import is reported in the sheet, not the header.
+                    self.finishJob(status: status, error: tracks.isEmpty ? nil : error)
+                }
+            )
+            if running != nil { running?.process = process }
+            DispatchQueue.main.asyncAfter(deadline: .now() + importTimeout) {
+                guard let process, process.isRunning else { return }
+                timedOut = true
+                process.terminate()
+            }
 
         case .bulk(let batch):
             let rows = downloads.filter { $0.batch == batch && $0.state == .waiting }

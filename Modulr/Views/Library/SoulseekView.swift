@@ -202,9 +202,7 @@ struct SoulseekView: View {
             .controlSize(.small)
             .help("Download a list of tracks in one Sockseek run")
             .sheet(isPresented: $showBulk) {
-                BulkDownloadSheet(folderName: client.downloadFolder?.lastPathComponent ?? "the download folder") {
-                    client.getBulk($0)
-                }
+                BulkDownloadSheet(client: client)
             }
 
             afterDownloadMenu
