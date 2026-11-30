@@ -28,10 +28,10 @@ enum SockseekRunner {
 
     /// The `--progress-json` events Modulr acts on.
     enum Event {
-        case searchStart
-        case downloadStart(username: String)
+        case searchStart(track: String)
+        case downloadStart(username: String, track: String)
         case progress(percent: Int)
-        case finished(succeeded: Bool, path: String?, outcome: String, reason: String?)
+        case finished(succeeded: Bool, path: String?, outcome: String, reason: String?, track: String)
     }
 
     /**
@@ -234,12 +234,13 @@ enum SockseekRunner {
         guard let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
               let type = obj["type"] as? String,
               let d = obj["data"] as? [String: Any] else { return nil }
+        let track = trackKey(artist: d["artist"] as? String, title: d["title"] as? String)
         switch type {
         case "search_start":
-            return .searchStart
+            return .searchStart(track: track)
         case "download_start":
             guard let user = d["username"] as? String else { return nil }
-            return .downloadStart(username: user)
+            return .downloadStart(username: user, track: track)
         case "download_progress":
             return .progress(percent: (d["percent"] as? NSNumber)?.intValue ?? 0)
         case "track_state":
@@ -249,10 +250,40 @@ enum SockseekRunner {
                 ?? (d["skipReason"] as? String).flatMap { $0 == "None" ? nil : $0 }
             return .finished(succeeded: outcome == "Succeeded",
                              path: d["downloadPath"] as? String,
-                             outcome: outcome, reason: reason)
+                             outcome: outcome, reason: reason, track: track)
         default:
             return nil
         }
+    }
+
+    /**
+     * Bulk lists
+     * Sockseek's list input, one song per line. In a list run its events name
+     * each track by artist and title, so rows are matched on trackKey.
+     */
+    static let listFlags = ["--input-type", "list", "-s", "--name-format", "{slsk-filename}"]
+    private static let artistTitleSeparator = " - "
+
+    /// Identity of a track within one run: Sockseek splits "Artist - Title"
+    /// on the first separator.
+    static func trackKey(artist: String?, title: String?) -> String {
+        "\(artist ?? "")\n\(title ?? "")".lowercased()
+    }
+
+    static func trackKey(line: String) -> String {
+        guard let sep = line.range(of: artistTitleSeparator) else { return trackKey(artist: nil, title: line) }
+        return trackKey(artist: String(line[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces),
+                        title: String(line[sep.upperBound...]).trimmingCharacters(in: .whitespaces))
+    }
+
+    /// Writes a list file for `lines`; the caller deletes it when the run ends.
+    static func writeList(_ lines: [String]) -> URL? {
+        let body = lines
+            .map { "s:\"" + $0.replacingOccurrences(of: "\"", with: "'") + "\"" }
+            .joined(separator: "\n") + "\n"
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("modulr-bulk-\(UUID().uuidString).txt")
+        return (try? body.write(to: url, atomically: true, encoding: .utf8)) != nil ? url : nil
     }
 
     /// slsk:// link for one exact file; Sockseek accepts forward slashes.
