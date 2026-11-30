@@ -323,7 +323,6 @@ final class SoulseekClient: ObservableObject {
     /// Spotify app credentials live in the settings table, under the same
     /// keys Sockseek's config uses.
     private let spotifyStore = SettingsStore()
-    private let legacySpotifyFile = PrivateFileStore(filename: "spotify-app.json")
     /// Reading a track list is quick; a run still going after this is stuck,
     /// typically waiting on a Spotify browser sign-in.
     private let importTimeout: TimeInterval = 45
@@ -334,20 +333,7 @@ final class SoulseekClient: ObservableObject {
     }
 
     func loadSpotifyApp() {
-        migrateSpotifyFile()
-        hasSpotifyApp = spotifyStore.read(SockseekRunner.spotifyID) != nil
-            && spotifyStore.read(SockseekRunner.spotifySecret) != nil
-    }
-
-    /// One-off move of credentials saved to a file by an earlier build.
-    private func migrateSpotifyFile() {
-        guard FileManager.default.fileExists(atPath: legacySpotifyFile.url.path) else { return }
-        for key in [SockseekRunner.spotifyID, SockseekRunner.spotifySecret, SockseekRunner.spotifyRefresh] {
-            if let value = legacySpotifyFile.read(key), spotifyStore.read(key) == nil {
-                spotifyStore.save(value, for: key)
-            }
-        }
-        try? FileManager.default.removeItem(at: legacySpotifyFile.url)
+        hasSpotifyApp = savedSpotifyApp() != nil
     }
 
     /// The saved credentials, for the masked fields in the Bulk sheet.
@@ -366,8 +352,7 @@ final class SoulseekClient: ObservableObject {
     }
 
     func forgetSpotifyApp() {
-        [SockseekRunner.spotifyID, SockseekRunner.spotifySecret, SockseekRunner.spotifyRefresh]
-            .forEach(spotifyStore.delete)
+        [SockseekRunner.spotifyID, SockseekRunner.spotifySecret].forEach(spotifyStore.delete)
         loadSpotifyApp()
     }
 
@@ -383,11 +368,8 @@ final class SoulseekClient: ObservableObject {
     }
 
     private var spotifyConfig: [String: String] {
-        var config: [String: String] = [:]
-        for key in [SockseekRunner.spotifyID, SockseekRunner.spotifySecret, SockseekRunner.spotifyRefresh] {
-            if let value = spotifyStore.read(key) { config[key] = value }
-        }
-        return config
+        guard let app = savedSpotifyApp() else { return [:] }
+        return [SockseekRunner.spotifyID: app.id, SockseekRunner.spotifySecret: app.secret]
     }
 
     func getBulk(_ text: String) {

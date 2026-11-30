@@ -280,7 +280,6 @@ enum SockseekRunner {
     static let trackListFlags = ["--print", "tracks-full"]
     static let spotifyID = "spotify-id"
     static let spotifySecret = "spotify-secret"
-    static let spotifyRefresh = "spotify-refresh"
 
     static func parseTrackList(_ output: String) -> [String] {
         var tracks: [String] = []
