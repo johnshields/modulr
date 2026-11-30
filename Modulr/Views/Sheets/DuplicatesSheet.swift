@@ -158,7 +158,7 @@ struct DuplicatesSheet: View {
             Text(track.bitrate.map(String.init) ?? "")
                 .font(.caption.monospaced())
                 .frame(width: Column.kbps, alignment: .trailing)
-            QualityBadge(url: track.url, placeholder: "…")
+            QualityBadge(url: track.url, quality: quality, placeholder: "…")
                 .frame(width: Column.quality, alignment: .leading)
             Text(Formatters.mmss(track.duration))
                 .frame(width: Column.length, alignment: .leading)

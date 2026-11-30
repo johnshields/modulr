@@ -376,7 +376,7 @@ struct TrackListView: View {
                 .width(min: 70, ideal: 80, max: 100)
 
             TableColumn("Type", value: \.fileType) { t in
-                TypeQualityCell(track: t)
+                TypeQualityCell(track: t, quality: quality)
             }
             .width(min: 130, ideal: 170, max: 220)
 

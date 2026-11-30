@@ -4,12 +4,13 @@ import SwiftUI
  * QualityBadge
  * The spectral quality verdict for a file (CRISP, PUNCHY, MUDDY, COOKED) in
  * its colour, with the detail on hover. Requests the verdict when it appears;
- * shows `placeholder` until it arrives.
+ * shows `placeholder` until it arrives. The cache is passed in, not read
+ * from the environment: Table cells do not inherit environment objects.
  */
 struct QualityBadge: View {
     let url: URL
+    @ObservedObject var quality: QualityCache
     var placeholder: String = ""
-    @EnvironmentObject private var quality: QualityCache
 
     var body: some View {
         Group {
@@ -33,6 +34,7 @@ struct QualityBadge: View {
  */
 struct TypeQualityCell: View {
     let track: Track
+    let quality: QualityCache
 
     var body: some View {
         HStack(spacing: 6) {
@@ -42,7 +44,7 @@ struct TypeQualityCell: View {
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
             }
-            QualityBadge(url: track.url)
+            QualityBadge(url: track.url, quality: quality)
         }
     }
 }

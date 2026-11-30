@@ -13,6 +13,7 @@ import AppKit
 struct SoulseekView: View {
     @ObservedObject var client: SoulseekClient
     @ObservedObject var processor: DownloadProcessor
+    @EnvironmentObject var quality: QualityCache
     var defaultFolder: URL?
     let onPlay: (URL) -> Void
     let onOpenFolder: (URL) -> Void
@@ -406,7 +407,7 @@ struct SoulseekView: View {
                 .width(min: 50, ideal: 60, max: 70)
             // Type, bitrate and quality verdict, as in the track list.
             TableColumn("Type", value: \.fileType) { r in
-                TypeQualityCell(track: r.track)
+                TypeQualityCell(track: r.track, quality: quality)
             }
             .width(min: 130, ideal: 170, max: 220)
             TableColumn("From", value: \.username) { r in
