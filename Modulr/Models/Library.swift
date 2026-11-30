@@ -159,6 +159,42 @@ final class Library: ObservableObject {
         }
     }
 
+    /**
+     * Duplicates
+     * Moves each extra copy into `_duplicates` inside its own folder and
+     * repoints playlists and favourites at the copy that stays. Nothing is
+     * deleted, and the kept copy is never moved or renamed.
+     */
+    static let duplicatesFolderName = "_duplicates"
+
+    @discardableResult
+    func moveDuplicates(_ moves: [(extra: URL, kept: URL)]) -> (moved: Int, failed: [String]) {
+        let fm = FileManager.default
+        var moved = 0
+        var failed: [String] = []
+        for move in moves {
+            let folder = move.extra.deletingLastPathComponent()
+                .appendingPathComponent(Self.duplicatesFolderName, isDirectory: true)
+            do {
+                try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+                var target = folder.appendingPathComponent(move.extra.lastPathComponent)
+                var n = 2
+                while fm.fileExists(atPath: target.path) {
+                    let stem = move.extra.deletingPathExtension().lastPathComponent
+                    target = folder.appendingPathComponent("\(stem)-\(n).\(move.extra.pathExtension)")
+                    n += 1
+                }
+                try fm.moveItem(at: move.extra, to: target)
+                updatePlaylistURL(from: move.extra, to: move.kept)
+                tracks.removeAll { $0.url == move.extra }
+                moved += 1
+            } catch {
+                failed.append("\(move.extra.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        return (moved, failed)
+    }
+
     func reorderCurrentPlaylist(orderedURLs: [URL]) {
         guard let cur = currentPlaylist,
               let idx = playlists.firstIndex(where: { $0.id == cur.id }) else { return }

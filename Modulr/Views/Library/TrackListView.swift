@@ -24,6 +24,7 @@ struct TrackListView: View {
     @State private var showMove = false
     @State private var showAddTracks = false
     @State private var showReanalyse = false
+    @State private var showDuplicates = false
 
     @State private var editItems: [Track] = []
     @State private var dragID: UUID?
@@ -251,6 +252,22 @@ struct TrackListView: View {
                         MoveSheet(playlistID: p.id, playlistName: p.name, tracks: sorted)
                             .environmentObject(library)
                     }
+                }
+            }
+
+            if !editingOrder && library.source == .folder && !library.tracks.isEmpty {
+                Button {
+                    showDuplicates = true
+                } label: {
+                    Label("Duplicates…", systemImage: "square.on.square")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Find duplicate tracks in this crate without touching files rekordbox uses")
+                .sheet(isPresented: $showDuplicates) {
+                    DuplicatesSheet()
+                        .environmentObject(library)
+                        .environmentObject(quality)
                 }
             }
 
