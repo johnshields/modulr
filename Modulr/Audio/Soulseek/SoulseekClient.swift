@@ -143,6 +143,7 @@ final class SoulseekClient: ObservableObject {
         recentSearches = UserDefaults.standard.stringArray(forKey: kRecent) ?? []
         reloadHistory()
         SockseekRunner.removeStaleConfigs()
+        loadSpotifyApp()
     }
 
     /**
@@ -319,7 +320,10 @@ final class SoulseekClient: ObservableObject {
     @Published private(set) var importError: String?
     @Published private(set) var hasSpotifyApp = false
     private var imports: [String: (input: String, spotify: Bool, done: ([String]) -> Void)] = [:]
-    private let spotifyStore = PrivateFileStore(filename: "spotify-app.json")
+    /// Spotify app credentials live in the settings table, under the same
+    /// keys Sockseek's config uses.
+    private let spotifyStore = SettingsStore()
+    private let legacySpotifyFile = PrivateFileStore(filename: "spotify-app.json")
     /// Reading a track list is quick; a run still going after this is stuck,
     /// typically waiting on a Spotify browser sign-in.
     private let importTimeout: TimeInterval = 45
@@ -330,8 +334,27 @@ final class SoulseekClient: ObservableObject {
     }
 
     func loadSpotifyApp() {
+        migrateSpotifyFile()
         hasSpotifyApp = spotifyStore.read(SockseekRunner.spotifyID) != nil
             && spotifyStore.read(SockseekRunner.spotifySecret) != nil
+    }
+
+    /// One-off move of credentials saved to a file by an earlier build.
+    private func migrateSpotifyFile() {
+        guard FileManager.default.fileExists(atPath: legacySpotifyFile.url.path) else { return }
+        for key in [SockseekRunner.spotifyID, SockseekRunner.spotifySecret, SockseekRunner.spotifyRefresh] {
+            if let value = legacySpotifyFile.read(key), spotifyStore.read(key) == nil {
+                spotifyStore.save(value, for: key)
+            }
+        }
+        try? FileManager.default.removeItem(at: legacySpotifyFile.url)
+    }
+
+    /// The saved credentials, for the masked fields in the Bulk sheet.
+    func savedSpotifyApp() -> (id: String, secret: String)? {
+        guard let id = spotifyStore.read(SockseekRunner.spotifyID),
+              let secret = spotifyStore.read(SockseekRunner.spotifySecret) else { return nil }
+        return (id, secret)
     }
 
     func saveSpotifyApp(id: String, secret: String) {

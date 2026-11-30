@@ -13,6 +13,8 @@ enum LibraryQueries {
         ON CONFLICT(key) DO UPDATE SET value = excluded.value
     """
 
+    static let deleteSetting = "DELETE FROM settings WHERE key = ?"
+
     static let recentsAll = "SELECT path FROM recents ORDER BY updated_at DESC LIMIT ?"
 
     static let recentUpsert = """

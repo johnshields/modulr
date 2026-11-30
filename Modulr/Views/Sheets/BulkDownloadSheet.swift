@@ -19,6 +19,7 @@ struct BulkDownloadSheet: View {
     @State private var spotifyID = ""
     @State private var spotifySecret = ""
     @State private var editingSpotifyApp = false
+    @State private var revealSpotifyApp = false
 
     private var lines: [String] { SoulseekClient.bulkLines(text) }
     private var folderName: String { client.downloadFolder?.lastPathComponent ?? "the download folder" }
@@ -66,33 +67,36 @@ struct BulkDownloadSheet: View {
                             .onSubmit(addFromSpotify)
                         Button("Add Tracks", action: addFromSpotify)
                             .disabled(!SoulseekClient.isSpotifyLink(spotifyLink) || client.importing)
-                        Button("App…") { editingSpotifyApp = true }
+                        Button("App…") { openSpotifyApp() }
                             .controlSize(.small)
                             .help("Change or remove the Spotify developer app")
                     }
                 } else {
-                    Text("Reading Spotify needs your own Spotify developer app, owned by a Premium account. Create one at developer.spotify.com/dashboard and paste its Client ID and Client Secret.")
+                    Text(client.hasSpotifyApp
+                         ? "Your saved Spotify app. Use the eye to check the values, or edit them and press Save."
+                         : "Reading Spotify needs your own Spotify developer app, owned by a Premium account. Create one at developer.spotify.com/dashboard and paste its Client ID and Client Secret.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
-                        TextField("Client ID", text: $spotifyID)
-                            .textFieldStyle(.roundedBorder)
-                        SecureField("Client Secret", text: $spotifySecret)
-                            .textFieldStyle(.roundedBorder)
+                        maskedField("Client ID", text: $spotifyID)
+                        maskedField("Client Secret", text: $spotifySecret)
+                        Button { revealSpotifyApp.toggle() } label: {
+                            Image(systemName: revealSpotifyApp ? "eye.slash" : "eye")
+                        }
+                        .buttonStyle(.borderless)
+                        .help(revealSpotifyApp ? "Hide" : "Show")
                         Button("Save") {
                             client.saveSpotifyApp(id: spotifyID, secret: spotifySecret)
-                            spotifyID = ""
-                            spotifySecret = ""
-                            editingSpotifyApp = false
+                            closeSpotifyApp()
                         }
                         .disabled(spotifyID.trimmingCharacters(in: .whitespaces).isEmpty
                                   || spotifySecret.trimmingCharacters(in: .whitespaces).isEmpty)
                         if client.hasSpotifyApp {
                             Button("Remove") {
                                 client.forgetSpotifyApp()
-                                editingSpotifyApp = false
+                                closeSpotifyApp()
                             }
-                            Button("Cancel") { editingSpotifyApp = false }
+                            Button("Cancel") { closeSpotifyApp() }
                         }
                     }
                 }
@@ -165,6 +169,36 @@ struct BulkDownloadSheet: View {
             .disabled(lines.isEmpty)
             .keyboardShortcut(.defaultAction)
         }
+    }
+
+    /// Dots until the eye is on, plain text after.
+    @ViewBuilder
+    private func maskedField(_ title: String, text: Binding<String>) -> some View {
+        if revealSpotifyApp {
+            TextField(title, text: text)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(.body, design: .monospaced))
+        } else {
+            SecureField(title, text: text)
+                .textFieldStyle(.roundedBorder)
+        }
+    }
+
+    /// Loads the saved values into the masked fields.
+    private func openSpotifyApp() {
+        let saved = client.savedSpotifyApp()
+        spotifyID = saved?.id ?? ""
+        spotifySecret = saved?.secret ?? ""
+        revealSpotifyApp = false
+        editingSpotifyApp = true
+    }
+
+    /// Clears the fields so the values do not linger in view state.
+    private func closeSpotifyApp() {
+        spotifyID = ""
+        spotifySecret = ""
+        revealSpotifyApp = false
+        editingSpotifyApp = false
     }
 
     private func sectionLabel(_ label: String) -> some View {
