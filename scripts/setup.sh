@@ -26,6 +26,6 @@ fi
 
 PIP="$PY -m pip install --break-system-packages"
 $PIP cython numpy
-$PIP madmom librosa mutagen essentia
+$PIP madmom librosa mutagen essentia pyrekordbox
 
 echo "Dependencies installed into $PY. Run: bash scripts/run.sh --install"

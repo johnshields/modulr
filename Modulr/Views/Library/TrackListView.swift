@@ -24,6 +24,7 @@ struct TrackListView: View {
     @State private var showMove = false
     @State private var showAddTracks = false
     @State private var showReanalyse = false
+    @State private var showDuplicates = false
 
     @State private var editItems: [Track] = []
     @State private var dragID: UUID?
@@ -254,6 +255,22 @@ struct TrackListView: View {
                 }
             }
 
+            if !editingOrder && library.source == .folder && !library.tracks.isEmpty {
+                Button {
+                    showDuplicates = true
+                } label: {
+                    Label("Duplicates…", systemImage: "square.on.square")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Find duplicate tracks in this crate without touching files rekordbox uses")
+                .sheet(isPresented: $showDuplicates) {
+                    DuplicatesSheet()
+                        .environmentObject(library)
+                        .environmentObject(quality)
+                }
+            }
+
             if !editingOrder && library.source == .folder {
                 Toggle(isOn: $unanalysedOnly) {
                     HStack(spacing: 4) {
@@ -359,21 +376,7 @@ struct TrackListView: View {
                 .width(min: 70, ideal: 80, max: 100)
 
             TableColumn("Type", value: \.fileType) { t in
-                HStack(spacing: 6) {
-                    Text(t.fileType)
-                    if let kbps = t.bitrate {
-                        Text("\(kbps)")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                    if let v = quality.verdicts[t.url] {
-                        Text(v.label.uppercased())
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(v.color)
-                            .help(v.detail)
-                    }
-                }
-                .onAppear { quality.requestVerdict(t.url) }
+                TypeQualityCell(track: t, quality: quality)
             }
             .width(min: 130, ideal: 170, max: 220)
 
