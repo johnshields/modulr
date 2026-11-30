@@ -158,17 +158,8 @@ struct DuplicatesSheet: View {
             Text(track.bitrate.map(String.init) ?? "")
                 .font(.caption.monospaced())
                 .frame(width: Column.kbps, alignment: .trailing)
-            Group {
-                if let v = quality.verdicts[track.url] {
-                    Text(v.label.uppercased())
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(v.color)
-                        .help(v.detail)
-                } else {
-                    Text("…").foregroundStyle(.tertiary)
-                }
-            }
-            .frame(width: Column.quality, alignment: .leading)
+            QualityBadge(url: track.url, placeholder: "…")
+                .frame(width: Column.quality, alignment: .leading)
             Text(Formatters.mmss(track.duration))
                 .frame(width: Column.length, alignment: .leading)
             Text(rekordboxLabel(entry))
@@ -181,7 +172,6 @@ struct DuplicatesSheet: View {
                 .frame(width: Column.added, alignment: .leading)
         }
         .padding(.horizontal, 4).padding(.vertical, 3)
-        .onAppear { quality.requestVerdict(track.url) }
     }
 
     private func rekordboxLabel(_ entry: RekordboxLibrary.Entry?) -> String {

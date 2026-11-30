@@ -13,7 +13,6 @@ import AppKit
 struct SoulseekView: View {
     @ObservedObject var client: SoulseekClient
     @ObservedObject var processor: DownloadProcessor
-    @EnvironmentObject var quality: QualityCache
     var defaultFolder: URL?
     let onPlay: (URL) -> Void
     let onOpenFolder: (URL) -> Void
@@ -407,21 +406,7 @@ struct SoulseekView: View {
                 .width(min: 50, ideal: 60, max: 70)
             // Type, bitrate and quality verdict, as in the track list.
             TableColumn("Type", value: \.fileType) { r in
-                HStack(spacing: 6) {
-                    Text(r.fileType)
-                    if let kbps = r.track.bitrate {
-                        Text("\(kbps)")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                    if let v = quality.verdicts[r.track.url] {
-                        Text(v.label.uppercased())
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(v.color)
-                            .help(v.detail)
-                    }
-                }
-                .onAppear { quality.requestVerdict(r.track.url) }
+                TypeQualityCell(track: r.track)
             }
             .width(min: 130, ideal: 170, max: 220)
             TableColumn("From", value: \.username) { r in

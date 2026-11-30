@@ -376,21 +376,7 @@ struct TrackListView: View {
                 .width(min: 70, ideal: 80, max: 100)
 
             TableColumn("Type", value: \.fileType) { t in
-                HStack(spacing: 6) {
-                    Text(t.fileType)
-                    if let kbps = t.bitrate {
-                        Text("\(kbps)")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                    if let v = quality.verdicts[t.url] {
-                        Text(v.label.uppercased())
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(v.color)
-                            .help(v.detail)
-                    }
-                }
-                .onAppear { quality.requestVerdict(t.url) }
+                TypeQualityCell(track: t)
             }
             .width(min: 130, ideal: 170, max: 220)
 
