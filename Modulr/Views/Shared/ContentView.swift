@@ -74,6 +74,7 @@ struct ContentView: View {
         .navigationTitle(windowTitle)
         .onAppear {
             NowPlaying.shared.setup(player: player, onNext: nextTrack, onPrev: prevTrack)
+            RekordboxSync.shared.start(library: library)
             soulseek.onDownloadComplete = { id, file in
                 downloadProcessor.enqueue(id: id, file: file)
             }

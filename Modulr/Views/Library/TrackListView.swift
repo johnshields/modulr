@@ -25,6 +25,8 @@ struct TrackListView: View {
     @State private var showAddTracks = false
     @State private var showReanalyse = false
     @State private var showDuplicates = false
+    @ObservedObject private var rekordbox = RekordboxSendFlow.shared
+    @ObservedObject private var rekordboxSync = RekordboxSync.shared
 
     @State private var editItems: [Track] = []
     @State private var dragID: UUID?
@@ -252,6 +254,20 @@ struct TrackListView: View {
                         MoveSheet(playlistID: p.id, playlistName: p.name, tracks: sorted)
                             .environmentObject(library)
                     }
+                }
+
+                if let playlist = library.currentPlaylist {
+                    Button {
+                        rekordbox.request(playlist)
+                    } label: {
+                        Label(rekordbox.sending ? "Syncing…" : "Sync rekordbox", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(rekordbox.sending)
+                    .help(rekordboxSync.status.label.isEmpty
+                          ? "Playlists sync with rekordbox by themselves while it is closed. This syncs now, quitting rekordbox first if it is open."
+                          : rekordboxSync.status.label + ". Click to sync now, quitting rekordbox first if it is open.")
                 }
             }
 

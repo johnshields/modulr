@@ -24,6 +24,7 @@ struct SidebarView: View {
     @State private var renamingName = ""
     @State private var consolidating = false
     @State private var consolidateSummary: String?
+    @ObservedObject private var rekordbox = RekordboxSendFlow.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,6 +82,42 @@ struct SidebarView: View {
         .background(newPlaylistAlertAnchor)
         .background(renameAlertAnchor)
         .background(moveCompleteAlertAnchor)
+        .background(rekordboxQuitAlertAnchor)
+        .background(rekordboxResultAlertAnchor)
+    }
+
+    /**
+     * Send to rekordbox
+     * Alerts for the shared RekordboxSendFlow, whichever view started it.
+     */
+    private var rekordboxQuitAlertAnchor: some View {
+        Color.clear
+            .alert("Quit rekordbox to sync now?",
+                   isPresented: Binding(
+                    get: { rekordbox.quitPrompt != nil },
+                    set: { if !$0 { rekordbox.quitPrompt = nil } }
+                   )) {
+                Button("Quit and Sync") {
+                    if let p = rekordbox.quitPrompt { rekordbox.perform(p) }
+                    rekordbox.quitPrompt = nil
+                }
+                Button("Cancel", role: .cancel) { rekordbox.quitPrompt = nil }
+            } message: {
+                Text("rekordbox must be closed while its library is updated. It reopens when the sync is done. Without this, the sync happens by itself the next time rekordbox closes.")
+            }
+    }
+
+    private var rekordboxResultAlertAnchor: some View {
+        Color.clear
+            .alert("rekordbox Sync",
+                   isPresented: Binding(
+                    get: { rekordbox.summary != nil },
+                    set: { if !$0 { rekordbox.summary = nil } }
+                   )) {
+                Button("OK", role: .cancel) { rekordbox.summary = nil }
+            } message: {
+                Text(rekordbox.summary ?? "")
+            }
     }
 
     private var newPlaylistAlertAnchor: some View {
@@ -227,6 +264,11 @@ struct SidebarView: View {
                 consolidatePlaylist(id: playlist.id)
             }
             .disabled(playlist.trackURLs.isEmpty || consolidating)
+            Button(rekordbox.sending ? "Syncing with rekordbox…" : "Sync with rekordbox Now") {
+                rekordbox.request(playlist)
+            }
+            .disabled(playlist.trackURLs.isEmpty || rekordbox.sending)
+            Divider()
             Button("Delete", role: .destructive) {
                 library.deletePlaylist(id: playlist.id)
             }

@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 
 /**
  * RekordboxLibrary
@@ -62,5 +63,40 @@ struct RekordboxLibrary {
             entries[k] = entry
         }
         return RekordboxLibrary(entries: entries, error: obj["error"] as? String)
+    }
+}
+
+/**
+ * RekordboxApp
+ * The running rekordbox application: whether it is open, quitting it and
+ * reopening it. Its library can only be written while it is closed.
+ */
+enum RekordboxApp {
+    static let bundleID = "com.pioneerdj.rekordboxdj"
+    /// How long to wait for rekordbox to quit before giving up.
+    private static let quitTimeout: TimeInterval = 20
+    private static let quitPoll: TimeInterval = 0.5
+
+    static var running: NSRunningApplication? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
+    }
+    static var isRunning: Bool { running != nil }
+
+    /// Asks rekordbox to quit and reports on the main queue whether it did.
+    static func quit(_ done: @escaping (Bool) -> Void) {
+        guard let app = running else { done(true); return }
+        app.terminate()
+        let deadline = Date().addingTimeInterval(quitTimeout)
+        func poll() {
+            if !isRunning { done(true) }
+            else if Date() > deadline { done(false) }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + quitPoll, execute: poll) }
+        }
+        poll()
+    }
+
+    static func open() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 }
