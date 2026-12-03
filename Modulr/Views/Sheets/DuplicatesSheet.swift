@@ -11,14 +11,24 @@ import AppKit
 struct DuplicatesSheet: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var quality: QualityCache
+    /// Copies to review. Nil reviews the whole open crate.
+    var tracks: [Track]? = nil
+    /// Called after extras have been moved.
+    var onMoved: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     @State private var rekordbox: RekordboxLibrary?
     @State private var toMove: Set<URL> = []
     @State private var result: String?
 
-    private var groups: [DuplicateFinder.Group] { DuplicateFinder.groups(in: library.tracks) }
-    private var crateName: String { library.currentFolder?.lastPathComponent ?? "" }
+    @State private var moved: Set<URL> = []
+
+    private var groups: [DuplicateFinder.Group] {
+        DuplicateFinder.groups(in: (tracks ?? library.tracks).filter { !moved.contains($0.url) })
+    }
+    private var crateName: String {
+        (tracks?.first?.url.deletingLastPathComponent() ?? library.currentFolder)?.lastPathComponent ?? ""
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -249,7 +259,9 @@ struct DuplicatesSheet: View {
             }
         }
         let outcome = library.moveDuplicates(moves)
+        moved.formUnion(moves.map(\.extra).filter { !FileManager.default.fileExists(atPath: $0.path) })
         toMove = []
+        onMoved?()
         result = outcome.failed.isEmpty
             ? "Moved \(outcome.moved) to \(Library.duplicatesFolderName)."
             : "Moved \(outcome.moved). Could not move: \(outcome.failed.joined(separator: "; "))"

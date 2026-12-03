@@ -99,6 +99,9 @@ final class SoulseekClient: ObservableObject {
     @Published private(set) var recentSearches: [String]
     /// Files fetched through Sockseek, newest first, with their track metadata.
     @Published private(set) var history: [HistoryRow] = []
+    /// History row id to every copy of that track in its folder, for rows
+    /// whose download duplicated something already there.
+    @Published private(set) var duplicates: [String: [Track]] = [:]
     @Published var editingAccount = false
     @Published var username: String {
         didSet {
@@ -184,7 +187,22 @@ final class SoulseekClient: ObservableObject {
                                order: index)
                 }
             }
-            await MainActor.run { self?.history = rows }
+            // A download can land next to a copy already in the crate. Each
+            // history file's folder is scanned for the same track.
+            var groups: [String: [Track]] = [:]
+            for folder in Set(rows.map { $0.entry.url.deletingLastPathComponent() }) {
+                let found = DuplicateFinder.groups(in: await LibraryScanner.scan(folder))
+                for row in rows where row.entry.url.deletingLastPathComponent() == folder {
+                    if let group = found.first(where: { $0.tracks.contains { $0.url == row.entry.url } }) {
+                        groups[row.id] = group.tracks
+                    }
+                }
+            }
+            let duplicates = groups
+            await MainActor.run {
+                self?.history = rows
+                self?.duplicates = duplicates
+            }
         }
     }
 
