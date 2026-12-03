@@ -69,6 +69,8 @@ def _build_parser():
                    help="Trim trailing silence over 10s from every track in FOLDER")
     p.add_argument("--boost-file-sibling", metavar="FILE",
                    help="Measure peak + write a _loud sibling lifted to ~ -0.3 dBFS")
+    p.add_argument("--rekordbox-send", metavar="REQUEST",
+                   help="Write the playlist in the JSON file REQUEST into rekordbox")
     p.add_argument("--rekordbox-tracks", action="store_true",
                    help="Print the files in the rekordbox collection as JSON (read-only)")
     return p
@@ -109,6 +111,9 @@ def _dispatch_bake(args):
 
 def main():
     args = _build_parser().parse_args()
+    if args.rekordbox_send:
+        from modulr.rekordbox.writer import send_from_file
+        send_from_file(args.rekordbox_send); return
     if args.rekordbox_tracks:
         from modulr.rekordbox.reader import print_tracks
         print_tracks(); return

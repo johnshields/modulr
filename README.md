@@ -78,6 +78,7 @@ See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screensh
 - Open With integration (single-instance window)
 - Sockseek screen: get a track by `Artist - Title`, preview ranked sources, optional auto analyse, rename and artwork on each download
 - Find duplicate tracks in a crate, with bitrate and quality side by side; files rekordbox uses are never moved
+- Send a playlist to rekordbox from the sidebar; the rekordbox library is backed up before each write
 - Bulk download from a pasted list, a text or CSV file, or a Spotify playlist link (needs a Spotify developer app)
 
 ## License
