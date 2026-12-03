@@ -66,6 +66,8 @@ final class SoulseekClient: ObservableObject {
         var state: DownloadState = .waiting
         var username: String?
         var percent = 0
+        /// The peer's path for the file being fetched, once a source is chosen.
+        var sourcePath: String?
         /// Sources Sockseek has started on; above one means it fell back.
         var sourcesTried = 0
         var localPath: String?
@@ -458,8 +460,15 @@ final class SoulseekClient: ObservableObject {
     }
 
     func isQueued(_ hit: Hit) -> Bool {
+        download(for: hit).map { !$0.isFinished } ?? false
+    }
+
+    /// The download fetching this exact result: one pinned to it, or a Get
+    /// Best or bulk row whose chosen source is this file.
+    func download(for hit: Hit) -> Download? {
         let link = SockseekRunner.link(username: hit.username, path: hit.path)
-        return downloads.contains { $0.input == link && !$0.isFinished }
+        return downloads.first { $0.input == link }
+            ?? downloads.first { $0.username == hit.username && $0.sourcePath == hit.path }
     }
 
     private func enqueueGet(title: String, input: String) {
@@ -606,11 +615,12 @@ final class SoulseekClient: ObservableObject {
         switch event {
         case .searchStart(let track):
             if let id = ids[track] { update(id) { $0.state = .searching } }
-        case .downloadStart(let user, let track):
+        case .downloadStart(let user, let path, let track):
             if let id = ids[track] {
                 update(id) {
                     $0.state = .downloading
                     $0.username = user
+                    $0.sourcePath = path
                     $0.sourcesTried += 1
                 }
             }
@@ -643,10 +653,11 @@ final class SoulseekClient: ObservableObject {
         switch event {
         case .searchStart:
             update(id) { $0.state = .searching }
-        case .downloadStart(let user, _):
+        case .downloadStart(let user, let path, _):
             update(id) {
                 $0.state = .downloading
                 $0.username = user
+                $0.sourcePath = path
                 $0.percent = 0
                 $0.sourcesTried += 1
             }

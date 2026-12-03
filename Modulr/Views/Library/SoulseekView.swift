@@ -514,20 +514,7 @@ struct SoulseekView: View {
     private func statusCell(_ r: DownloadsRow) -> some View {
         if let d = r.download {
             HStack(spacing: 6) {
-                // While downloading, the icon is a ring that fills with progress.
-                Group {
-                    if d.state == .downloading {
-                        // A bulk run reports no per-track percentage, so it spins.
-                        if d.batch != nil {
-                            ProgressView().controlSize(.mini)
-                        } else {
-                            ProgressRing(progress: d.progress)
-                        }
-                    } else {
-                        rowIcon(d)
-                    }
-                }
-                .frame(width: 14, height: 14)
+                statusGlyph(d)
                 Text(r.status).lineLimit(1)
                     .foregroundStyle(.secondary)
                     .help(d.detail ?? r.status)
@@ -562,10 +549,9 @@ struct SoulseekView: View {
         Table(sortedHits, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.name) { h in
                 HStack(spacing: 4) {
-                    if client.isQueued(h) {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .foregroundStyle(Theme.soulseek)
-                            .font(.system(size: 10))
+                    // Same status glyph as the downloads table.
+                    if let d = client.download(for: h) {
+                        statusGlyph(d).help(detail(for: d))
                     }
                     Text(h.name).lineLimit(1).help(h.path)
                 }
@@ -610,6 +596,23 @@ struct SoulseekView: View {
         } primaryAction: { ids in
             download(ids)
         }
+    }
+
+    /// A download's state icon; while downloading, a ring that fills with progress.
+    private func statusGlyph(_ d: SoulseekClient.Download) -> some View {
+        Group {
+            if d.state == .downloading {
+                // A bulk run reports no per-track percentage, so it spins.
+                if d.batch != nil {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    ProgressRing(progress: d.progress)
+                }
+            } else {
+                rowIcon(d)
+            }
+        }
+        .frame(width: 14, height: 14)
     }
 
     /// Download state, or the post-download stage once the file has landed.
