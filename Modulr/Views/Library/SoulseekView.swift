@@ -3,12 +3,12 @@ import AppKit
 
 /**
  * SoulseekView
- * Main-pane Sockseek screen: a navy-to-sky banner with
- * serif title, then the TrackListView-style header bar (search, Get, folder)
- * over Sockseek's ranked results, with a downloads panel along the bottom.
- * With no search the table lists everything Sockseek has downloaded.
- * Without an account it shows the account panel. State lives in
- * SoulseekClient so downloads continue when the pane switches away.
+ * Main-pane Sockseek screen: a banner, a header bar and one table. With no
+ * search it is a track-list of everything fetched: downloads in progress or
+ * failed first, then the saved history. A search swaps it for Sockseek's
+ * ranked results; clearing the search field brings it back. Without an
+ * account it shows the account panel. State lives in SoulseekClient so
+ * downloads continue when the pane switches away.
  */
 struct SoulseekView: View {
     @ObservedObject var client: SoulseekClient
@@ -18,16 +18,15 @@ struct SoulseekView: View {
     let onPlay: (URL) -> Void
     let onOpenFolder: (URL) -> Void
 
-    @AppStorage("modulr.soulseek.downloads.open") private var downloadsOpen = true
     @AppStorage("modulr.soulseek.audioOnly") private var audioOnly = true
 
     @State private var password = ""
     @State private var query = ""
     @State private var showBulk = false
     @State private var selection: Set<SoulseekClient.Hit.ID> = []
-    @State private var historySelection: Set<SoulseekClient.HistoryRow.ID> = []
+    @State private var downloadSelection: Set<DownloadsRow.ID> = []
     /// Newest download first.
-    @State private var historySort: [KeyPathComparator<SoulseekClient.HistoryRow>] = [.init(\.order)]
+    @State private var downloadSort: [KeyPathComparator<DownloadsRow>] = [.init(\.order)]
     /// Sockseek's own ranking first.
     @State private var sortOrder: [KeyPathComparator<SoulseekClient.Hit>] = [.init(\.rank)]
 
@@ -47,8 +46,7 @@ struct SoulseekView: View {
                 accountPanel
             } else {
                 header
-                if client.searching == nil { historyTable } else { resultsTable }
-                if !client.downloads.isEmpty { downloadsStrip }
+                if showingResults { resultsTable } else { downloadsTable }
             }
         }
         .tint(Theme.soulseek)
@@ -57,11 +55,14 @@ struct SoulseekView: View {
             if password.isEmpty { password = client.loadSavedPassword() ?? "" }
             client.reloadHistory()
         }
-        // Emptying the search field returns to the download history.
+        // Emptying the search field returns to the downloads table.
         .onChange(of: query) { _, new in
             if new.trimmingCharacters(in: .whitespaces).isEmpty { client.clearSearch() }
         }
     }
+
+    /// A search swaps the downloads table for its results.
+    private var showingResults: Bool { client.searching != nil }
 
     private var showAccount: Bool {
         client.sockseekPath == nil || !client.accountReady || client.editingAccount
@@ -113,6 +114,29 @@ struct SoulseekView: View {
     }
 
     /**
+     * Ignored users
+     * Peers auto-ignored for refusing files they list. Shown only when there
+     * are some; choosing a name stops ignoring it.
+     */
+    private var ignoredUsersMenu: some View {
+        Menu {
+            Section("Stop ignoring") {
+                ForEach(client.ignoredUsers, id: \.self) { user in
+                    Button(user) { client.stopIgnoring(user) }
+                }
+            }
+            Divider()
+            Button("Stop Ignoring All") { client.stopIgnoringAll() }
+        } label: {
+            Label("Ignored: \(client.ignoredUsers.count)", systemImage: "person.fill.xmark")
+        }
+        .menuStyle(.borderedButton)
+        .controlSize(.small)
+        .fixedSize()
+        .help("Peers that refused a file with \u{201C}File not shared\u{201D}. Their files are left out of searches and downloads.")
+    }
+
+    /**
      * After-download menu
      * Opt-in steps run on each finished download, as for a library track.
      */
@@ -147,11 +171,21 @@ struct SoulseekView: View {
      */
     private var header: some View {
         HStack(spacing: 10) {
-            if client.searching == nil {
-                Text("\(client.history.count) downloaded")
-                    .font(.caption).foregroundStyle(.secondary)
+            if !showingResults {
+                HStack(spacing: 6) {
+                    if activeCount > 0 {
+                        Text("\(activeCount) downloading")
+                        Text("|").foregroundStyle(.tertiary)
+                    }
+                    Text("\(client.history.count) downloaded")
+                }
+                .font(.caption).foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 6) {
+                    if activeCount > 0 {
+                        Text("\(activeCount) downloading")
+                        Text("|").foregroundStyle(.tertiary)
+                    }
                     if client.isSearching {
                         ProgressView().controlSize(.mini)
                         Text("Searching…")
@@ -194,7 +228,22 @@ struct SoulseekView: View {
 
             Spacer()
 
-            audioOnlyButton
+            if showingResults {
+                audioOnlyButton
+            } else {
+                Button("Show Log") {
+                    NSWorkspace.shared.activateFileViewerSelecting([SockseekRunner.log.url])
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Every Sockseek run is recorded in \(SockseekRunner.log.url.path)")
+                if client.downloads.contains(where: \.isFinished) {
+                    Button("Clear Finished") { client.clearFinished() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("Remove failed, cancelled and finished rows that are not in the history")
+                }
+            }
 
             Button { showBulk = true } label: {
                 Label("Bulk…", systemImage: "square.and.arrow.down.on.square")
@@ -206,6 +255,8 @@ struct SoulseekView: View {
                 BulkDownloadSheet(client: client)
             }
 
+            if !client.ignoredUsers.isEmpty { ignoredUsersMenu }
+
             afterDownloadMenu
 
             Button { chooseFolder() } label: {
@@ -215,7 +266,7 @@ struct SoulseekView: View {
             .controlSize(.small)
             .help(client.downloadFolder.map { "Downloads save to \($0.path)" } ?? "Choose where downloads are saved")
 
-            if selection.isEmpty {
+            if selection.isEmpty || !showingResults {
                 Button {
                     client.getBest(query)
                 } label: {
@@ -385,55 +436,120 @@ struct SoulseekView: View {
     }
 
     /**
-     * History
-     * Shown when there is no search: every file Sockseek has fetched, in the
-     * track list's columns. Double-click plays.
+     * Downloads
+     * One table for everything fetched, in the track list's columns: rows
+     * still in progress or failed first, then the saved history. Double-click
+     * plays a downloaded track or retries a failed one.
      */
-    private var historyTable: some View {
-        Table(client.history.sorted(using: historySort), selection: $historySelection, sortOrder: $historySort) {
+    private var downloadRows: [DownloadsRow] {
+        let active = client.downloads.enumerated().map { index, d in
+            DownloadsRow(order: index, download: d, status: detail(for: d))
+        }
+        let done = client.history.map { DownloadsRow(order: client.downloads.count + $0.order, history: $0) }
+        return active + done
+    }
+
+    private var downloadsTable: some View {
+        Table(downloadRows.sorted(using: downloadSort), selection: $downloadSelection, sortOrder: $downloadSort) {
             TableColumn("Name", value: \.title) { r in
-                Text(r.title).lineLimit(1).help(r.entry.url.path)
+                Text(r.title).lineLimit(1).help(r.path ?? r.title)
             }
-            .width(min: 220, ideal: 360)
+            .width(min: 220, ideal: 340)
             TableColumn("Artist", value: \.artist) { r in
-                Text(r.track.artistDisplay).lineLimit(1).foregroundStyle(.secondary)
+                Text(r.artist).lineLimit(1).foregroundStyle(.secondary)
             }
-            .width(min: 100, ideal: 160)
-            TableColumn("BPM", value: \.bpm) { r in Text(r.track.bpmDisplay) }
+            .width(min: 90, ideal: 140)
+            TableColumn("BPM", value: \.bpm) { r in Text(r.track?.bpmDisplay ?? "") }
                 .width(min: 40, ideal: 50, max: 60)
-            TableColumn("Key", value: \.key) { r in Text(r.track.keyDisplay) }
+            TableColumn("Key", value: \.key) { r in Text(r.track?.keyDisplay ?? "") }
                 .width(min: 40, ideal: 50, max: 60)
-            TableColumn("Duration", value: \.duration) { r in Text(Formatters.mmss(r.duration)) }
-                .width(min: 50, ideal: 60, max: 70)
+            TableColumn("Duration", value: \.duration) { r in
+                Text(r.track.map { Formatters.mmss($0.duration) } ?? "")
+            }
+            .width(min: 50, ideal: 60, max: 70)
             // Type, bitrate and quality verdict, as in the track list.
             TableColumn("Type", value: \.fileType) { r in
-                TypeQualityCell(track: r.track, quality: quality)
+                if let track = r.track { TypeQualityCell(track: track, quality: quality) }
             }
-            .width(min: 130, ideal: 170, max: 220)
+            .width(min: 130, ideal: 160, max: 220)
             TableColumn("From", value: \.username) { r in
                 Text(r.username).lineLimit(1).foregroundStyle(.secondary)
             }
-            .width(min: 80, ideal: 120)
+            .width(min: 70, ideal: 110)
+            TableColumn("Status", value: \.status) { r in statusCell(r) }
+                .width(min: 150, ideal: 240)
             TableColumn("Added", value: \.added) { r in
-                Text(r.track.dateAddedDisplay).foregroundStyle(.secondary)
+                Text(r.track?.dateAddedDisplay ?? "").foregroundStyle(.secondary)
             }
             .width(min: 100, ideal: 120, max: 150)
         }
-        .contextMenu(forSelectionType: SoulseekClient.HistoryRow.ID.self) { ids in
-            let rows = client.history.filter { ids.contains($0.id) }
-            if let first = rows.first {
-                Button("Play") { onPlay(first.entry.url) }
-                Button("Show in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting(rows.map(\.entry.url))
-                }
-                Button("Open Folder in Library") {
-                    onOpenFolder(first.entry.url.deletingLastPathComponent())
-                }
+        .contextMenu(forSelectionType: DownloadsRow.ID.self) { ids in
+            let rows = downloadRows.filter { ids.contains($0.id) }
+            let files = rows.compactMap(\.file)
+            if let first = files.first {
+                Button("Play") { onPlay(first) }
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(files) }
+                Button("Open Folder in Library") { onOpenFolder(first.deletingLastPathComponent()) }
+            }
+            let active = rows.compactMap(\.download)
+            if active.contains(where: \.canRetry) {
+                Button("Retry") { active.filter(\.canRetry).forEach(client.retry) }
+            }
+            if active.contains(where: { !$0.isFinished }) {
+                Button("Cancel") { active.filter { !$0.isFinished }.forEach(client.cancel) }
+            }
+            let saved = Set(rows.compactMap(\.history?.id))
+            if !saved.isEmpty {
                 Divider()
-                Button("Remove from History") { client.removeFromHistory(ids) }
+                Button("Remove from History") { client.removeFromHistory(saved) }
             }
         } primaryAction: { ids in
-            if let row = client.history.first(where: { ids.contains($0.id) }) { onPlay(row.entry.url) }
+            guard let row = downloadRows.first(where: { ids.contains($0.id) }) else { return }
+            if let d = row.download, d.canRetry { client.retry(d) } else if let file = row.file { onPlay(file) }
+        }
+    }
+
+    /// Icon, status text and, while a download runs, its progress and a cancel button.
+    @ViewBuilder
+    private func statusCell(_ r: DownloadsRow) -> some View {
+        if let d = r.download {
+            HStack(spacing: 6) {
+                // While downloading, the icon is a ring that fills with progress.
+                Group {
+                    if d.state == .downloading {
+                        // A bulk run reports no per-track percentage, so it spins.
+                        if d.batch != nil {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            ProgressRing(progress: d.progress)
+                        }
+                    } else {
+                        rowIcon(d)
+                    }
+                }
+                .frame(width: 14, height: 14)
+                Text(r.status).lineLimit(1)
+                    .foregroundStyle(.secondary)
+                    .help(d.detail ?? r.status)
+                if !d.isFinished {
+                    Button { client.cancel(d) } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(d.batch == nil ? "Cancel" : "Cancel the whole bulk run")
+                } else if d.canRetry {
+                    Button { client.retry(d) } label: {
+                        Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(Theme.soulseek)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Retry")
+                }
+            }
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.keyMatch).frame(width: 14)
+                Text(r.status).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -494,109 +610,6 @@ struct SoulseekView: View {
         } primaryAction: { ids in
             download(ids)
         }
-    }
-
-    /**
-     * Downloads strip
-     * Collapsible tray under the table, styled like the edit-order body.
-     */
-    private var downloadsStrip: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 6) {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.15)) { downloadsOpen.toggle() }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: downloadsOpen ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
-                        Text("Downloads")
-                            .font(.system(size: 13, weight: .bold, design: .serif))
-                            .foregroundStyle(.primary)
-                        if activeCount > 0 {
-                            Text("\(activeCount) active").foregroundStyle(.tertiary)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                Button("Show Log") {
-                    NSWorkspace.shared.activateFileViewerSelecting([SockseekRunner.log.url])
-                }
-                .buttonStyle(.borderless)
-                .help("Every Sockseek run is recorded in \(SockseekRunner.log.url.path)")
-                if client.downloads.contains(where: \.isFinished) {
-                    Button("Clear Finished") { client.clearFinished() }
-                        .buttonStyle(.borderless)
-                }
-            }
-            .font(.caption).foregroundStyle(.secondary)
-            .padding(.horizontal, 12).padding(.vertical, 5)
-
-            if downloadsOpen {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(client.downloads) { d in downloadRow(d) }
-                    }
-                    .padding(8)
-                }
-                .frame(height: 140)
-            }
-        }
-        .background(Theme.soulseekDeep)
-    }
-
-    private func downloadRow(_ d: SoulseekClient.Download) -> some View {
-        HStack(spacing: 8) {
-            rowIcon(d)
-                .frame(width: 14)
-            Text(d.title).font(.caption).lineLimit(1)
-                .frame(minWidth: 200, maxWidth: 360, alignment: .leading)
-            // A finished row has no progress to show, so its status takes the width.
-            if d.isFinished {
-                Text(detail(for: d))
-                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .help(d.detail ?? detail(for: d))
-            } else {
-                Text(detail(for: d))
-                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    .frame(width: 220, alignment: .leading)
-                // A bulk run reports no per-track percentage.
-                if d.batch != nil && d.state == .downloading {
-                    ProgressView().progressViewStyle(.linear)
-                } else {
-                    ProgressView(value: d.progress)
-                        .progressViewStyle(.linear)
-                }
-            }
-            if !d.isFinished {
-                Button { client.cancel(d) } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                }
-                .buttonStyle(.borderless)
-                .help(d.batch == nil ? "Cancel" : "Cancel the whole bulk run")
-            } else if d.canRetry {
-                Button { client.retry(d) } label: {
-                    Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(Theme.soulseek)
-                }
-                .buttonStyle(.borderless)
-                .help("Retry")
-            } else if d.state == .complete, let file = processor.finalURLs[d.id]
-                        ?? d.localPath.map({ URL(fileURLWithPath: $0) }) {
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([file])
-                } label: {
-                    Image(systemName: "magnifyingglass.circle.fill").foregroundStyle(.secondary)
-                }
-                .buttonStyle(.borderless)
-                .help("Show in Finder")
-            }
-        }
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(Color.white.opacity(0.04))
-        .clipShape(RoundedRectangle(cornerRadius: 5))
     }
 
     /// Download state, or the post-download stage once the file has landed.
@@ -684,4 +697,69 @@ struct SoulseekView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         client.downloadFolder = url
     }
+}
+
+/**
+ * ProgressRing
+ * Small circular progress indicator for a table cell, in the current tint.
+ */
+private struct ProgressRing: View {
+    let progress: Double
+    private let lineWidth: CGFloat = 2
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.secondary.opacity(0.3), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: min(1, max(0, progress)))
+                .stroke(Theme.soulseek, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.easeOut(duration: 0.2), value: progress)
+        }
+        .padding(1)
+    }
+}
+
+/**
+ * DownloadsRow
+ * One row of the downloads table: a download in progress, or a file from
+ * the saved history. Sort keys are flat so the table can order mixed rows.
+ */
+private struct DownloadsRow: Identifiable {
+    static let downloadedStatus = "Downloaded"
+
+    let id: String
+    /// Tray rows first, in tray order, then history newest first.
+    let order: Int
+    let download: SoulseekClient.Download?
+    let history: SoulseekClient.HistoryRow?
+    let status: String
+
+    init(order: Int, download: SoulseekClient.Download, status: String) {
+        id = "download:" + download.id
+        self.order = order
+        self.download = download
+        history = nil
+        self.status = status
+    }
+
+    init(order: Int, history: SoulseekClient.HistoryRow) {
+        id = "history:" + history.id
+        self.order = order
+        download = nil
+        self.history = history
+        status = Self.downloadedStatus
+    }
+
+    var track: Track? { history?.track }
+    var file: URL? { history?.entry.url ?? download?.localPath.map { URL(fileURLWithPath: $0) } }
+    var path: String? { file?.path }
+    var title: String { history?.title ?? download?.title ?? "" }
+    var artist: String { track?.artistDisplay ?? "" }
+    var bpm: Int { track?.bpmSort ?? 0 }
+    var key: String { track?.keySort ?? "" }
+    var duration: TimeInterval { track?.duration ?? 0 }
+    var fileType: String { track?.fileType ?? "" }
+    var username: String { history?.username ?? download?.username ?? "" }
+    var added: Date { track?.dateAddedSort ?? .distantFuture }
 }

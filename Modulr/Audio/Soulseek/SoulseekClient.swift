@@ -135,12 +135,14 @@ final class SoulseekClient: ObservableObject {
     /// Sockseek's wording when the server refuses the username or password.
     private static let rejectedLoginMarker = "rejected login"
     private let jobFlags = ["-s"]
+    private let kIgnored = "sockseek-ignored-users"
     private let getFlags = ["--progress-json", "--no-write-index"]
 
     init() {
         username = UserDefaults.standard.string(forKey: kUsername) ?? ""
         downloadFolder = UserDefaults.standard.string(forKey: kFolder).map { URL(fileURLWithPath: $0) }
         recentSearches = UserDefaults.standard.stringArray(forKey: kRecent) ?? []
+        loadIgnoredUsers()
         reloadHistory()
         SockseekRunner.removeStaleConfigs()
         loadSpotifyApp()
@@ -184,11 +186,42 @@ final class SoulseekClient: ObservableObject {
         }
     }
 
-    /// Back to the history table.
-    func clearSearch() {
-        queue.removeAll { if case .search = $0 { return true } else { return false } }
-        searching = nil
-        hits = []
+    /**
+     * Ignored users
+     * Peers that list a file and then refuse it with "File not shared" are
+     * remembered and passed to Sockseek as banned users, so their files drop
+     * out of searches and Get Best never picks them. Kept in the settings
+     * table, one name per line.
+     */
+    @Published private(set) var ignoredUsers: [String] = []
+
+    private func loadIgnoredUsers() {
+        ignoredUsers = (settings.read(kIgnored) ?? "")
+            .components(separatedBy: .newlines).filter { !$0.isEmpty }
+    }
+
+    private func saveIgnoredUsers() {
+        if ignoredUsers.isEmpty { settings.delete(kIgnored) } else {
+            settings.save(ignoredUsers.joined(separator: "\n"), for: kIgnored)
+        }
+    }
+
+    func ignore(_ user: String) {
+        guard !user.isEmpty, !ignoredUsers.contains(user) else { return }
+        ignoredUsers.append(user)
+        ignoredUsers.sort { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        saveIgnoredUsers()
+        hits.removeAll { $0.username == user }
+    }
+
+    func stopIgnoring(_ user: String) {
+        ignoredUsers.removeAll { $0 == user }
+        saveIgnoredUsers()
+    }
+
+    func stopIgnoringAll() {
+        ignoredUsers = []
+        saveIgnoredUsers()
     }
 
     /**
@@ -264,6 +297,13 @@ final class SoulseekClient: ObservableObject {
         hasSavedPassword = false
     }
 
+    /// Drops the search and its results, back to the downloads table.
+    func clearSearch() {
+        queue.removeAll { if case .search = $0 { return true } else { return false } }
+        searching = nil
+        hits = []
+    }
+
     /**
      * Search
      * Replaces any queued search; the newest query is the one that matters.
@@ -320,9 +360,9 @@ final class SoulseekClient: ObservableObject {
     @Published private(set) var importError: String?
     @Published private(set) var hasSpotifyApp = false
     private var imports: [String: (input: String, spotify: Bool, done: ([String]) -> Void)] = [:]
-    /// Spotify app credentials live in the settings table, under the same
+    /// The settings table. Spotify app credentials are stored under the same
     /// keys Sockseek's config uses.
-    private let spotifyStore = SettingsStore()
+    private let settings = SettingsStore()
     /// Reading a track list is quick; a run still going after this is stuck,
     /// typically waiting on a Spotify browser sign-in.
     private let importTimeout: TimeInterval = 45
@@ -338,21 +378,21 @@ final class SoulseekClient: ObservableObject {
 
     /// The saved credentials, for the masked fields in the Bulk sheet.
     func savedSpotifyApp() -> (id: String, secret: String)? {
-        guard let id = spotifyStore.read(SockseekRunner.spotifyID),
-              let secret = spotifyStore.read(SockseekRunner.spotifySecret) else { return nil }
+        guard let id = settings.read(SockseekRunner.spotifyID),
+              let secret = settings.read(SockseekRunner.spotifySecret) else { return nil }
         return (id, secret)
     }
 
     func saveSpotifyApp(id: String, secret: String) {
         let id = id.trimmingCharacters(in: .whitespaces), secret = secret.trimmingCharacters(in: .whitespaces)
         guard !id.isEmpty, !secret.isEmpty else { return }
-        spotifyStore.save(id, for: SockseekRunner.spotifyID)
-        spotifyStore.save(secret, for: SockseekRunner.spotifySecret)
+        settings.save(id, for: SockseekRunner.spotifyID)
+        settings.save(secret, for: SockseekRunner.spotifySecret)
         loadSpotifyApp()
     }
 
     func forgetSpotifyApp() {
-        [SockseekRunner.spotifyID, SockseekRunner.spotifySecret].forEach(spotifyStore.delete)
+        [SockseekRunner.spotifyID, SockseekRunner.spotifySecret].forEach(settings.delete)
         loadSpotifyApp()
     }
 
@@ -447,7 +487,7 @@ final class SoulseekClient: ObservableObject {
             running = (job, nil)
             let process = SockseekRunner.run(
                 input: q, flags: jobFlags + ["--print", "json-all"],
-                credentials: creds, outputDir: folder,
+                credentials: creds, outputDir: folder, ignoredUsers: ignoredUsers,
                 onLine: { line in output.append(Data((line + "\n").utf8)) },
                 onExit: { [weak self] status, error, _ in
                     guard let self else { return }
@@ -469,7 +509,7 @@ final class SoulseekClient: ObservableObject {
             let isLink = d.input.hasPrefix("slsk://")
             let process = SockseekRunner.run(
                 input: d.input, flags: (isLink ? [] : jobFlags) + getFlags,
-                credentials: creds, outputDir: folder,
+                credentials: creds, outputDir: folder, ignoredUsers: ignoredUsers,
                 onLine: { [weak self] line in self?.handle(line, for: id) },
                 onExit: { [weak self] status, error, detail in
                     guard let self else { return }
@@ -479,6 +519,12 @@ final class SoulseekClient: ObservableObject {
                         d.state = .failed
                         d.reason = error ?? "Sockseek exited (\(status))"
                         d.detail = detail
+                    }
+                    // The detail is the last source's error, and username the last source.
+                    if let detail, detail.localizedCaseInsensitiveContains(SockseekRunner.notSharedMarker),
+                       let d = self.downloads.first(where: { $0.id == id }), d.state == .failed,
+                       let user = d.username {
+                        self.ignore(user)
                     }
                     self.finishJob(status: status, error: error)
                 }
@@ -534,7 +580,7 @@ final class SoulseekClient: ObservableObject {
             running = (job, nil)
             let process = SockseekRunner.run(
                 input: list.path, flags: SockseekRunner.listFlags + getFlags,
-                credentials: creds, outputDir: folder,
+                credentials: creds, outputDir: folder, ignoredUsers: ignoredUsers,
                 onLine: { [weak self] line in self?.handleBulk(line, ids: ids) },
                 onExit: { [weak self] status, error, detail in
                     guard let self else { return }

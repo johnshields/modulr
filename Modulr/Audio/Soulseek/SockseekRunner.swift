@@ -82,6 +82,7 @@ enum SockseekRunner {
         credentials: Credentials,
         outputDir: URL,
         secretConfig: [String: String] = [:],
+        ignoredUsers: [String] = [],
         onLine: @escaping (String) -> Void,
         onExit: @escaping (_ status: Int32, _ error: String?, _ detail: String?) -> Void
     ) -> Process? {
@@ -98,7 +99,9 @@ enum SockseekRunner {
             onExit(-1, "Sockseek not found. Install it to /usr/local/bin or set its path.", nil)
             return nil
         }
-        guard let config = writeConfig(credentials: credentials, outputDir: outputDir, extra: secretConfig) else {
+        if !ignoredUsers.isEmpty { record("ignoring users: \(ignoredUsers.joined(separator: ","))") }
+        guard let config = writeConfig(credentials: credentials, outputDir: outputDir,
+                                       extra: secretConfig, ignoredUsers: ignoredUsers) else {
             record("abort: could not write config")
             onExit(-1, "Could not write the Sockseek config file.", nil)
             return nil
@@ -164,6 +167,11 @@ enum SockseekRunner {
 
     private static let detailPrefix = "Error:"
     private static let configPrefix = "modulr-sockseek-"
+    private static let bannedUsersKey = "banned-users"
+
+    /// Sockseek's wording when a peer refuses a file it listed. Peers that do
+    /// this are added to the ignore list.
+    static let notSharedMarker = "File not shared"
 
     /// Per-run configs hold credentials. One survives only if Modulr was
     /// killed mid-run, so they are swept at launch.
@@ -203,7 +211,15 @@ enum SockseekRunner {
      * username, password and output-dir from Modulr, per-run secrets such as
      * Spotify credentials, and every other key from the user's sockseek.conf. Owner-only permissions; deleted when the run ends.
      */
-    private static func writeConfig(credentials: Credentials, outputDir: URL, extra: [String: String]) -> URL? {
+    private static func writeConfig(credentials: Credentials, outputDir: URL,
+                                    extra: [String: String], ignoredUsers: [String]) -> URL? {
+        // Sockseek skips these users entirely. Any the user already bans in
+        // sockseek.conf are kept, in one combined line.
+        var extra = extra
+        let ownBans = userPreferences.first { $0.key == bannedUsersKey }?.value
+            .components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) } ?? []
+        let bans = (ownBans + ignoredUsers).filter { !$0.isEmpty }
+        if !bans.isEmpty { extra[bannedUsersKey] = Array(Set(bans)).sorted().joined(separator: ",") }
         var lines = [
             "username = \(credentials.username)",
             "password = \(credentials.password)",
