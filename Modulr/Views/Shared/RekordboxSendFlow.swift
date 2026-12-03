@@ -2,10 +2,10 @@ import SwiftUI
 
 /**
  * RekordboxSendFlow
- * One shared Send to rekordbox flow for every entry point (sidebar menu,
- * playlist header). rekordbox has to be closed while its library is written,
- * so quitting it is confirmed first; it reopens once the playlist is in.
- * The alerts are attached once, by SidebarView.
+ * Sync now, for when rekordbox is open and a change should not wait: quits
+ * rekordbox with the user's consent, runs a sync and reopens it. Shared by
+ * the sidebar menu and the playlist header; the alerts are attached once,
+ * by SidebarView.
  */
 final class RekordboxSendFlow: ObservableObject {
     static let shared = RekordboxSendFlow()
@@ -17,14 +17,34 @@ final class RekordboxSendFlow: ObservableObject {
     @Published var summary: String?
 
     func request(_ playlist: Playlist) {
-        if RekordboxSender.isRunning { quitPrompt = playlist } else { perform(playlist) }
+        if RekordboxApp.isRunning { quitPrompt = playlist } else { perform(playlist) }
     }
 
     func perform(_ playlist: Playlist) {
         sending = true
-        RekordboxSender.send(playlist) { [weak self] outcome in
-            self?.sending = false
-            self?.summary = outcome.summary(playlist: playlist.name)
+        RekordboxApp.quit { [weak self] quit in
+            guard quit else {
+                self?.finish(playlist, "rekordbox did not quit. Close it and try again.")
+                return
+            }
+            RekordboxSync.shared.sync { results, error in
+                RekordboxApp.open()
+                self?.finish(playlist, error ?? Self.describe(results[playlist.id]))
+            }
         }
+    }
+
+    private func finish(_ playlist: Playlist, _ text: String) {
+        sending = false
+        summary = "\u{201C}\(playlist.name)\u{201D}: \(text)"
+    }
+
+    private static func describe(_ result: RekordboxSync.Result?) -> String {
+        guard let result else { return "nothing to sync." }
+        var parts = ["\(result.trackCount) tracks in rekordbox"]
+        if result.pulled { parts.append("changes from rekordbox brought into Modulr") }
+        if !result.pushed && !result.pulled { parts.append("already up to date") }
+        if result.missing > 0 { parts.append("\(result.missing) skipped, file missing") }
+        return parts.joined(separator: ", ") + "."
     }
 }

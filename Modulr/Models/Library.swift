@@ -50,6 +50,18 @@ final class Library: ObservableObject {
         return playlist
     }
 
+    /// Applies a playlist as merged by RekordboxSync: its name and its tracks, in order.
+    func applySyncedPlaylist(id: String, name: String, urls: [URL]) {
+        guard let idx = playlists.firstIndex(where: { $0.id == id }) else { return }
+        guard playlists[idx].name != name || playlists[idx].trackURLs != urls else { return }
+        playlists[idx].name = name
+        playlists[idx].trackURLs = urls
+        let updated = playlists[idx]
+        playlists.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        playlistStore.save(updated)
+        if currentPlaylist?.id == id, source == .playlist { openPlaylist(updated) }
+    }
+
     func renamePlaylist(id: String, to newName: String) {
         let trimmed = newName.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty,

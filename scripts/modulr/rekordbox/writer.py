@@ -1,13 +1,23 @@
-"""Send a Modulr playlist into the rekordbox collection.
+"""Two-way sync of Modulr playlists with the rekordbox collection.
 
-Reads a JSON request file: {"name", "paths": [...], "previous_id"?}
-Prints one line for Audio/Rekordbox/RekordboxLibrary.swift:
-  REKORDBOX_SENT: {"playlist_id", "linked", "added", "missing": [...], "backup", "error"?}
+Reads a JSON request file:
+  {"playlists": [{"uid", "name", "paths": [...],
+                  "rekordbox_id"?, "base"?: {"name", "paths": [...]}}]}
+Prints one line for Audio/Rekordbox/RekordboxSync.swift:
+  REKORDBOX_SYNC: {"playlists": [{"uid", "rekordbox_id", "name", "paths",
+                                  "pushed", "pulled", "missing"}],
+                   "backup"?, "error"?}
 
-The only code in Modulr that writes to rekordbox. master.db is backed up
-before every write, and pyrekordbox refuses to commit while rekordbox runs.
-Tracks already in the collection are linked as they are, so cues and
-analysis are untouched; unknown files are added as new collection entries.
+`base` is what both sides held after the last sync. Each side is compared
+with it, so an edit made in Modulr and one made in rekordbox both survive.
+The returned name and paths are the merged result; the caller stores them
+as the next base and applies them to the Modulr playlist.
+
+The only code in Modulr that writes to rekordbox. Nothing is written, and
+no backup is made, when rekordbox already matches. pyrekordbox refuses to
+commit while rekordbox runs. Tracks already in the collection are linked
+as they are, so cues and analysis are untouched; unknown files are added
+as new collection entries.
 """
 import json
 import os
@@ -16,11 +26,13 @@ import time
 
 from .reader import DEFAULT_DB, SIDECARS
 
-MARKER = "REKORDBOX_SENT: "
+MARKER = "REKORDBOX_SYNC: "
 BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/rekordbox-backups")
 BACKUP_KEEP = 5
+BACKUP_DAYS = 7
 BACKUP_PREFIX = "master-"
 BACKUP_SUFFIX = ".db"
+DAY_LENGTH = len("YYYYMMDD")
 
 
 def fold(path):
@@ -28,42 +40,69 @@ def fold(path):
     return os.path.normpath(path).lower()
 
 
-def plan(paths, known, exists=os.path.exists):
-    """Split playlist paths, in order, into linked / added / missing.
+def merge(base, mine, theirs):
+    """Three-way merge of ordered path lists, compared by fold().
 
-    `known` maps fold(path) to the collection entry for that file. Returns
-    (steps, missing) where steps is [("link", entry) | ("add", path)].
-    Repeated paths are kept once, at their first position.
+    One side unchanged since `base` -> the other side wins outright. Both
+    changed -> `mine` keeps its order, loses what `theirs` removed, and
+    gains what `theirs` added at the end. With no base the two playlists
+    are meeting for the first time and `theirs` (rekordbox) is taken as it
+    is; an empty `theirs` leaves `mine`.
     """
-    steps, missing, seen = [], [], set()
-    for path in paths:
-        key = fold(path)
-        if key in seen:
-            continue
-        seen.add(key)
-        if key in known:
-            steps.append(("link", known[key]))
-        elif exists(path):
-            steps.append(("add", path))
-        else:
-            missing.append(path)
-    return steps, missing
+    if base is None:
+        return list(theirs) if theirs else list(mine)
+    b, m, t = ([fold(p) for p in side] for side in (base, mine, theirs))
+    if t == b:
+        return list(mine)
+    if m == b:
+        return list(theirs)
+    base_set, mine_set, theirs_set = set(b), set(m), set(t)
+    removed_by_theirs = base_set - theirs_set
+    merged = [p for p in mine if fold(p) not in removed_by_theirs]
+    merged += [p for p in theirs if fold(p) not in mine_set and fold(p) not in base_set]
+    return merged
 
 
-def stale_backups(names, keep=BACKUP_KEEP):
-    """Backup file names beyond the newest `keep`. Names sort by timestamp."""
+def merge_name(base, mine, theirs):
+    if base is None:
+        return theirs or mine
+    if theirs == base:
+        return mine
+    return theirs if mine == base else mine
+
+
+def dedupe(paths):
+    seen, out = set(), []
+    for p in paths:
+        if fold(p) not in seen:
+            seen.add(fold(p))
+            out.append(p)
+    return out
+
+
+def stale_backups(names, keep=BACKUP_KEEP, days=BACKUP_DAYS):
+    """Backup names to delete: all but the newest `keep` and the first
+    backup of each of the newest `days` days. Names sort by timestamp."""
     ours = sorted(n for n in names if n.startswith(BACKUP_PREFIX) and n.endswith(BACKUP_SUFFIX))
-    return ours[:-keep] if keep > 0 else ours
+    kept = set(ours[-keep:]) if keep > 0 else set()
+    first_of_day = {}
+    for name in ours:
+        first_of_day.setdefault(name[len(BACKUP_PREFIX):len(BACKUP_PREFIX) + DAY_LENGTH], name)
+    for day in sorted(first_of_day)[-days:] if days > 0 else []:
+        kept.add(first_of_day[day])
+    return [n for n in ours if n not in kept]
 
 
 def backup(db_path, backup_dir=BACKUP_DIR):
     os.makedirs(backup_dir, exist_ok=True)
     name = f"{BACKUP_PREFIX}{time.strftime('%Y%m%d-%H%M%S')}{BACKUP_SUFFIX}"
     target = os.path.join(backup_dir, name)
-    shutil.copy2(db_path, target)
-    for suffix in SIDECARS:
-        if os.path.exists(db_path + suffix):
-            shutil.copy2(db_path + suffix, target + suffix)
+    # Two writes in one second: the earlier copy is the state worth keeping.
+    if not os.path.exists(target):
+        shutil.copy2(db_path, target)
+        for suffix in SIDECARS:
+            if os.path.exists(db_path + suffix):
+                shutil.copy2(db_path + suffix, target + suffix)
     for old in stale_backups(os.listdir(backup_dir)):
         for suffix in ("",) + SIDECARS:
             try:
@@ -73,11 +112,25 @@ def backup(db_path, backup_dir=BACKUP_DIR):
     return target
 
 
-def send(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR):
-    name = (request.get("name") or "").strip()
-    paths = request.get("paths") or []
-    if not name or not paths:
-        return {"error": "playlist has no name or no tracks"}
+PLAYLIST_ATTRIBUTE = 0
+
+
+def adopt(db, name, claimed):
+    """An unlinked Modulr playlist takes over the one rekordbox playlist of
+    the same name, if there is exactly one and no other playlist claims it,
+    so a second copy is not created beside it."""
+    matches = [p for p in db.get_playlist()
+               if p.Attribute == PLAYLIST_ATTRIBUTE and str(p.ID) not in claimed
+               and (p.Name or "").strip().lower() == name.lower()]
+    return matches[0] if len(matches) == 1 else None
+
+
+def is_file_path(path):
+    return bool(path) and path.startswith("/")
+
+
+def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exists):
+    wanted = request.get("playlists") or []
     if not os.path.exists(db_path):
         return {"error": "rekordbox library not found"}
     try:
@@ -88,46 +141,93 @@ def send(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR):
     except ImportError:
         return {"error": "pyrekordbox is not installed; run scripts/setup.sh"}
 
-    saved = backup(db_path, backup_dir)
     db = Database(path=db_path)
+    saved = None
     try:
-        known = {fold(c.FolderPath): c for c in db.get_content()
-                 if c.FolderPath and c.FolderPath.startswith("/")}
-        steps, missing = plan(paths, known)
-        if not steps:
-            return {"error": "none of the playlist's files exist", "missing": missing}
+        known = {fold(c.FolderPath): c for c in db.get_content() if is_file_path(c.FolderPath)}
+        results, plans = [], []
+        claimed = {str(i["rekordbox_id"]) for i in wanted if i.get("rekordbox_id")}
+        for item in wanted:
+            name = (item.get("name") or "").strip()
+            mine_all = dedupe(item.get("paths") or [])
+            # Only files rekordbox has, or can be given, take part in the sync.
+            mine = [p for p in mine_all if fold(p) in known or exists(p)]
+            missing = [p for p in mine_all if p not in mine]
+            base = item.get("base") or {}
+            base_paths = base.get("paths")
 
-        previous = request.get("previous_id")
-        if previous:
-            old = db.get_playlist(ID=previous)
-            if old is not None:
-                db.delete_playlist(old)
-
-        playlist = db.create_playlist(name)
-        linked = added = 0
-        for kind, item in steps:
-            if kind == "add":
-                title = os.path.splitext(os.path.basename(item))[0]
-                item = db.add_content(item, Title=title)
-                added += 1
+            playlist = db.get_playlist(ID=item["rekordbox_id"]) if item.get("rekordbox_id") else None
+            if playlist is None:
+                playlist = adopt(db, name, claimed)
+            if playlist is not None:
+                claimed.add(str(playlist.ID))
+            if playlist is None:
+                theirs, their_name, other = [], None, []
+                final_paths, final_name = mine, name
             else:
-                linked += 1
-            db.add_to_playlist(playlist, item)
-        playlist_id = str(playlist.ID)
-        db.commit()
-        return {"playlist_id": playlist_id, "linked": linked, "added": added,
-                "missing": missing, "backup": saved}
-    except Exception as exc:  # reported to the UI; the backup stays in place
-        return {"error": str(exc), "backup": saved}
+                songs = sorted(playlist.Songs, key=lambda s: s.TrackNo)
+                theirs = [s.Content.FolderPath for s in songs if is_file_path(s.Content.FolderPath)]
+                # Streaming and other non-file entries cannot live in Modulr; they stay in rekordbox.
+                other = [s.Content for s in songs if not is_file_path(s.Content.FolderPath)]
+                their_name = playlist.Name
+                final_paths = merge(base_paths, mine, theirs)
+                final_name = merge_name(base.get("name"), name, their_name)
+
+            push = playlist is None or [fold(p) for p in final_paths] != [fold(p) for p in theirs] \
+                or final_name != their_name
+            pull = [fold(p) for p in final_paths] != [fold(p) for p in mine] or final_name != name
+            # An empty playlist is not created in rekordbox until it has a track.
+            if playlist is None and not final_paths:
+                push = False
+            # On a first link rekordbox's list replaces Modulr's, dead entries included.
+            if playlist is not None and base_paths is None and theirs:
+                missing = []
+            results.append({"uid": item.get("uid"), "name": final_name, "paths": final_paths + missing,
+                            "pushed": push, "pulled": pull, "missing": missing,
+                            "rekordbox_id": str(playlist.ID) if playlist is not None else None})
+            plans.append((push, playlist, final_name, final_paths, other))
+
+        if any(p[0] for p in plans):
+            saved = backup(db_path, backup_dir)
+            for result, (push, playlist, final_name, final_paths, other) in zip(results, plans):
+                if not push:
+                    continue
+                if playlist is None:
+                    playlist = db.create_playlist(final_name)
+                else:
+                    if playlist.Name != final_name:
+                        db.rename_playlist(playlist, final_name)
+                    for song in list(playlist.Songs):
+                        db.remove_from_playlist(playlist, song)
+                for path in final_paths:
+                    content = known.get(fold(path))
+                    if content is None:
+                        title = os.path.splitext(os.path.basename(path))[0]
+                        content = db.add_content(path, Title=title)
+                        known[fold(path)] = content
+                    db.add_to_playlist(playlist, content)
+                for content in other:
+                    db.add_to_playlist(playlist, content)
+                result["rekordbox_id"] = str(playlist.ID)
+            db.commit()
+        out = {"playlists": results}
+        if saved:
+            out["backup"] = saved
+        return out
+    except Exception as exc:  # reported to the UI; any backup stays in place
+        out = {"error": str(exc)}
+        if saved:
+            out["backup"] = saved
+        return out
     finally:
         db.close()
 
 
-def send_from_file(request_path):
+def sync_from_file(request_path):
     try:
         with open(request_path, encoding="utf-8") as f:
             request = json.load(f)
     except (OSError, ValueError) as exc:
         print(MARKER + json.dumps({"error": f"bad request file: {exc}"}), flush=True)
         return
-    print(MARKER + json.dumps(send(request)), flush=True)
+    print(MARKER + json.dumps(sync(request)), flush=True)

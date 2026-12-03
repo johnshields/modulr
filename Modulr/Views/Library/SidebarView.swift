@@ -92,24 +92,24 @@ struct SidebarView: View {
      */
     private var rekordboxQuitAlertAnchor: some View {
         Color.clear
-            .alert("Quit rekordbox to send this playlist?",
+            .alert("Quit rekordbox to sync now?",
                    isPresented: Binding(
                     get: { rekordbox.quitPrompt != nil },
                     set: { if !$0 { rekordbox.quitPrompt = nil } }
                    )) {
-                Button("Quit and Send") {
+                Button("Quit and Sync") {
                     if let p = rekordbox.quitPrompt { rekordbox.perform(p) }
                     rekordbox.quitPrompt = nil
                 }
                 Button("Cancel", role: .cancel) { rekordbox.quitPrompt = nil }
             } message: {
-                Text("rekordbox must be closed while its library is updated. It reopens when the playlist is in.")
+                Text("rekordbox must be closed while its library is updated. It reopens when the sync is done. Without this, the sync happens by itself the next time rekordbox closes.")
             }
     }
 
     private var rekordboxResultAlertAnchor: some View {
         Color.clear
-            .alert("Send to rekordbox",
+            .alert("rekordbox Sync",
                    isPresented: Binding(
                     get: { rekordbox.summary != nil },
                     set: { if !$0 { rekordbox.summary = nil } }
@@ -264,7 +264,7 @@ struct SidebarView: View {
                 consolidatePlaylist(id: playlist.id)
             }
             .disabled(playlist.trackURLs.isEmpty || consolidating)
-            Button(rekordbox.sending ? "Sending to rekordbox…" : "Send to rekordbox") {
+            Button(rekordbox.sending ? "Syncing with rekordbox…" : "Sync with rekordbox Now") {
                 rekordbox.request(playlist)
             }
             .disabled(playlist.trackURLs.isEmpty || rekordbox.sending)
