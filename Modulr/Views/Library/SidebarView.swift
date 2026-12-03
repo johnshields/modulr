@@ -24,9 +24,7 @@ struct SidebarView: View {
     @State private var renamingName = ""
     @State private var consolidating = false
     @State private var consolidateSummary: String?
-    @State private var rekordboxQuitPrompt: Playlist?
-    @State private var sendingToRekordbox = false
-    @State private var rekordboxSummary: String?
+    @ObservedObject private var rekordbox = RekordboxSendFlow.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -90,21 +88,20 @@ struct SidebarView: View {
 
     /**
      * Send to rekordbox
-     * rekordbox has to be closed while its library is written, so quitting it
-     * is confirmed first. It reopens once the playlist is in.
+     * Alerts for the shared RekordboxSendFlow, whichever view started it.
      */
     private var rekordboxQuitAlertAnchor: some View {
         Color.clear
             .alert("Quit rekordbox to send this playlist?",
                    isPresented: Binding(
-                    get: { rekordboxQuitPrompt != nil },
-                    set: { if !$0 { rekordboxQuitPrompt = nil } }
+                    get: { rekordbox.quitPrompt != nil },
+                    set: { if !$0 { rekordbox.quitPrompt = nil } }
                    )) {
                 Button("Quit and Send") {
-                    if let p = rekordboxQuitPrompt { performSend(p) }
-                    rekordboxQuitPrompt = nil
+                    if let p = rekordbox.quitPrompt { rekordbox.perform(p) }
+                    rekordbox.quitPrompt = nil
                 }
-                Button("Cancel", role: .cancel) { rekordboxQuitPrompt = nil }
+                Button("Cancel", role: .cancel) { rekordbox.quitPrompt = nil }
             } message: {
                 Text("rekordbox must be closed while its library is updated. It reopens when the playlist is in.")
             }
@@ -114,25 +111,13 @@ struct SidebarView: View {
         Color.clear
             .alert("Send to rekordbox",
                    isPresented: Binding(
-                    get: { rekordboxSummary != nil },
-                    set: { if !$0 { rekordboxSummary = nil } }
+                    get: { rekordbox.summary != nil },
+                    set: { if !$0 { rekordbox.summary = nil } }
                    )) {
-                Button("OK", role: .cancel) { rekordboxSummary = nil }
+                Button("OK", role: .cancel) { rekordbox.summary = nil }
             } message: {
-                Text(rekordboxSummary ?? "")
+                Text(rekordbox.summary ?? "")
             }
-    }
-
-    private func sendToRekordbox(_ playlist: Playlist) {
-        if RekordboxSender.isRunning { rekordboxQuitPrompt = playlist } else { performSend(playlist) }
-    }
-
-    private func performSend(_ playlist: Playlist) {
-        sendingToRekordbox = true
-        RekordboxSender.send(playlist) { outcome in
-            sendingToRekordbox = false
-            rekordboxSummary = outcome.summary(playlist: playlist.name)
-        }
     }
 
     private var newPlaylistAlertAnchor: some View {
@@ -279,10 +264,10 @@ struct SidebarView: View {
                 consolidatePlaylist(id: playlist.id)
             }
             .disabled(playlist.trackURLs.isEmpty || consolidating)
-            Button(sendingToRekordbox ? "Sending to rekordbox…" : "Send to rekordbox") {
-                sendToRekordbox(playlist)
+            Button(rekordbox.sending ? "Sending to rekordbox…" : "Send to rekordbox") {
+                rekordbox.request(playlist)
             }
-            .disabled(playlist.trackURLs.isEmpty || sendingToRekordbox)
+            .disabled(playlist.trackURLs.isEmpty || rekordbox.sending)
             Divider()
             Button("Delete", role: .destructive) {
                 library.deletePlaylist(id: playlist.id)

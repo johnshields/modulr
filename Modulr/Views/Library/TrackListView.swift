@@ -25,6 +25,7 @@ struct TrackListView: View {
     @State private var showAddTracks = false
     @State private var showReanalyse = false
     @State private var showDuplicates = false
+    @ObservedObject private var rekordbox = RekordboxSendFlow.shared
 
     @State private var editItems: [Track] = []
     @State private var dragID: UUID?
@@ -252,6 +253,18 @@ struct TrackListView: View {
                         MoveSheet(playlistID: p.id, playlistName: p.name, tracks: sorted)
                             .environmentObject(library)
                     }
+                }
+
+                if let playlist = library.currentPlaylist {
+                    Button {
+                        rekordbox.request(playlist)
+                    } label: {
+                        Label(rekordbox.sending ? "Sending…" : "Send to rekordbox", systemImage: "paperplane")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(rekordbox.sending)
+                    .help("Create this playlist in rekordbox, in this order. rekordbox's library is backed up first.")
                 }
             }
 
