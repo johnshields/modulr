@@ -14,6 +14,7 @@ struct SoulseekView: View {
     @ObservedObject var client: SoulseekClient
     @ObservedObject var processor: DownloadProcessor
     @EnvironmentObject var quality: QualityCache
+    @EnvironmentObject var library: Library
     var defaultFolder: URL?
     let onPlay: (URL) -> Void
     let onOpenFolder: (URL) -> Void
@@ -23,6 +24,7 @@ struct SoulseekView: View {
     @State private var password = ""
     @State private var query = ""
     @State private var showBulk = false
+    @State private var reviewing: DuplicateReview?
     @State private var selection: Set<SoulseekClient.Hit.ID> = []
     @State private var downloadSelection: Set<DownloadsRow.ID> = []
     /// Newest download first.
@@ -50,6 +52,11 @@ struct SoulseekView: View {
             }
         }
         .tint(Theme.soulseek)
+        .sheet(item: $reviewing) { review in
+            DuplicatesSheet(tracks: review.tracks, onMoved: { client.reloadHistory() })
+                .environmentObject(library)
+                .environmentObject(quality)
+        }
         .onAppear {
             if client.downloadFolder == nil { client.downloadFolder = defaultFolder }
             if password.isEmpty { password = client.loadSavedPassword() ?? "" }
@@ -178,6 +185,10 @@ struct SoulseekView: View {
                         Text("|").foregroundStyle(.tertiary)
                     }
                     Text("\(client.history.count) downloaded")
+                    if !client.duplicates.isEmpty {
+                        Text("|").foregroundStyle(.tertiary)
+                        Text("\(client.duplicates.count) duplicated").foregroundStyle(.orange)
+                    }
                 }
                 .font(.caption).foregroundStyle(.secondary)
             } else {
@@ -532,6 +543,15 @@ struct SoulseekView: View {
                     .help("Retry")
                 }
             }
+        } else if let id = r.history?.id, let copies = client.duplicates[id] {
+            // The crate already held this track; the user picks what stays.
+            HStack(spacing: 6) {
+                Image(systemName: "square.on.square.fill").foregroundStyle(.orange).frame(width: 14)
+                Text(copies.count == 2 ? "Duplicate" : "\(copies.count) copies").foregroundStyle(.orange)
+                Button("Review…") { reviewing = DuplicateReview(tracks: copies) }
+                    .controlSize(.small)
+                    .help("Compare the copies and choose which to keep")
+            }
         } else {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.keyMatch).frame(width: 14)
@@ -700,6 +720,12 @@ struct SoulseekView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         client.downloadFolder = url
     }
+}
+
+/// The copies of one track handed to DuplicatesSheet.
+private struct DuplicateReview: Identifiable {
+    let id = UUID()
+    let tracks: [Track]
 }
 
 /**

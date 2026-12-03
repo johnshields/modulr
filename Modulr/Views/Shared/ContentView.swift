@@ -49,6 +49,7 @@ struct ContentView: View {
                         onOpenFolder: { library.openFolder($0) }
                     )
                     .environmentObject(quality)
+                    .environmentObject(library)
                 } else {
                     TrackListView(
                         showAnalyze: $showAnalyze,
