@@ -62,7 +62,14 @@ final class SoulseekClient: ObservableObject {
     struct Download: Identifiable {
         let id: String
         let title: String
-        let input: String
+        /// What Sockseek is asked for; changes when a fallback search is tried.
+        var input: String
+        /// Fallback searches still to try if this one finds nothing.
+        var attempts: [String] = []
+        /// How the current search differs from the request, e.g. "title only".
+        var note: String?
+        /// The last run ended with no search results.
+        var noResults = false
         var state: DownloadState = .waiting
         var username: String?
         var percent = 0
@@ -112,6 +119,12 @@ final class SoulseekClient: ObservableObject {
     @Published var downloadFolder: URL? {
         didSet { defaults.set(downloadFolder?.path, forKey: kFolder) }
     }
+    /// Ask for the extended mix first on Get Best and bulk downloads.
+    @Published var preferExtended: Bool {
+        didSet { defaults.set(preferExtended, forKey: kPreferExtended) }
+    }
+    /// Why the results on screen are for a different search than the one typed.
+    @Published private(set) var searchNote: String?
 
     /// Called on the main queue with the download id and local file once a download completes.
     var onDownloadComplete: ((String, URL) -> Void)?
@@ -135,6 +148,7 @@ final class SoulseekClient: ObservableObject {
     private let kUsername = "modulr.soulseek.username"
     private let kFolder = "modulr.soulseek.downloadFolder"
     private let kRecent = "modulr.soulseek.recentSearches"
+    private let kPreferExtended = "modulr.soulseek.preferExtended"
     private let maxRecentSearches = 10
     private let keychainService = (Bundle.main.bundleIdentifier ?? "modulr") + ".soulseek"
     /// Sockseek's wording when the server refuses the username or password.
@@ -147,6 +161,7 @@ final class SoulseekClient: ObservableObject {
         username = UserDefaults.standard.string(forKey: kUsername) ?? ""
         downloadFolder = UserDefaults.standard.string(forKey: kFolder).map { URL(fileURLWithPath: $0) }
         recentSearches = UserDefaults.standard.stringArray(forKey: kRecent) ?? []
+        preferExtended = UserDefaults.standard.bool(forKey: kPreferExtended)
         loadIgnoredUsers()
         reloadHistory()
         SockseekRunner.removeStaleConfigs()
@@ -321,6 +336,7 @@ final class SoulseekClient: ObservableObject {
     func clearSearch() {
         queue.removeAll { if case .search = $0 { return true } else { return false } }
         searching = nil
+        searchNote = nil
         hits = []
     }
 
@@ -334,6 +350,7 @@ final class SoulseekClient: ObservableObject {
         queue.removeAll { if case .search = $0 { return true } else { return false } }
         remember(q)
         searching = q
+        searchNote = nil
         hits = []
         queue.append(.search(q))
         next()
@@ -348,7 +365,38 @@ final class SoulseekClient: ObservableObject {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard accountReady, !q.isEmpty else { return }
         remember(q)
-        enqueueGet(title: q, input: q)
+        let d = queryDownload(q)
+        downloads.insert(d, at: 0)
+        queue.append(.get(d.id))
+        next()
+    }
+
+    /// A download for a typed query, with its fallback searches lined up.
+    private func queryDownload(_ query: String, id: String = UUID().uuidString, batch: String? = nil) -> Download {
+        var attempts = SockseekRunner.attempts(for: query, preferExtended: preferExtended)
+        let first = attempts.removeFirst()
+        return Download(id: id, title: query, input: first, attempts: attempts,
+                        note: SockseekRunner.describe(attempt: first, of: query), batch: batch)
+    }
+
+    /// Moves a download that found nothing on to its next fallback search.
+    /// Returns false when there is none left.
+    @discardableResult
+    private func tryNextAttempt(_ id: String) -> Bool {
+        guard let d = downloads.first(where: { $0.id == id }),
+              d.state == .failed, d.noResults, !d.attempts.isEmpty else { return false }
+        update(id) {
+            $0.input = $0.attempts.removeFirst()
+            $0.note = SockseekRunner.describe(attempt: $0.input, of: $0.title) ?? "any version"
+            $0.state = .waiting
+            $0.noResults = false
+            $0.reason = nil
+            $0.detail = nil
+            $0.batch = nil
+            $0.sourcesTried = 0
+        }
+        queue.insert(.get(id), at: 0)
+        return true
     }
 
     func get(_ hit: Hit) {
@@ -436,7 +484,7 @@ final class SoulseekClient: ObservableObject {
         let lines = Self.bulkLines(text)
         guard accountReady, !lines.isEmpty else { return }
         let batch = UUID().uuidString
-        let rows = lines.map { Download(id: UUID().uuidString, title: $0, input: $0, batch: batch) }
+        let rows = lines.map { queryDownload($0, batch: batch) }
         downloads.insert(contentsOf: rows, at: 0)
         queue.append(.bulk(batch))
         next()
@@ -466,9 +514,11 @@ final class SoulseekClient: ObservableObject {
 
     func retry(_ download: Download) {
         guard download.canRetry else { return }
-        update(download.id) {
-            $0 = Download(id: $0.id, title: $0.title, input: $0.input)
-        }
+        // A pinned file is retried as it is; a query starts its fallbacks again.
+        let fresh = download.input.hasPrefix("slsk://")
+            ? Download(id: download.id, title: download.title, input: download.input)
+            : queryDownload(download.title, id: download.id)
+        update(download.id) { $0 = fresh }
         queue.append(.get(download.id))
         next()
     }
@@ -520,8 +570,14 @@ final class SoulseekClient: ObservableObject {
                     guard let self else { return }
                     if self.searching == q {
                         self.hits = SockseekRunner.parseResults(output).map(Self.hit)
+                        // Nothing found with the artist in the search: try the title alone.
+                        if self.hits.isEmpty, error == nil, let title = SockseekRunner.titleOnly(q) {
+                            self.searching = title
+                            self.searchNote = "No results for \u{201C}\(q)\u{201D}; searched the title only"
+                            self.queue.insert(.search(title), at: 0)
+                        }
                     }
-                    self.isSearching = false
+                    self.isSearching = self.queue.contains { if case .search = $0 { return true } else { return false } }
                     self.finishJob(status: status, error: error)
                 }
             )
@@ -548,6 +604,7 @@ final class SoulseekClient: ObservableObject {
                         d.detail = detail
                     }
                     // The detail is the last source's error, and username the last source.
+                    self.tryNextAttempt(id)
                     if let detail, detail.localizedCaseInsensitiveContains(SockseekRunner.notSharedMarker),
                        let d = self.downloads.first(where: { $0.id == id }), d.state == .failed,
                        let user = d.username {
@@ -620,6 +677,8 @@ final class SoulseekClient: ObservableObject {
                             d.detail = error == nil ? nil : detail
                         }
                     }
+                    // Rows that found nothing carry on alone with their next fallback search.
+                    rows.reversed().forEach { self.tryNextAttempt($0.id) }
                     self.finishJob(status: status, error: error)
                 }
             )
@@ -648,6 +707,7 @@ final class SoulseekClient: ObservableObject {
             guard let id = ids[track] else { return }
             update(id) {
                 $0.state = succeeded ? .complete : .failed
+                $0.noResults = reason == SockseekRunner.noSearchResults
                 $0.localPath = path
                 $0.reason = succeeded ? nil : SockseekRunner.humanise(reason ?? outcome)
             }
@@ -684,6 +744,7 @@ final class SoulseekClient: ObservableObject {
         case .finished(let succeeded, let path, let outcome, let reason, _):
             update(id) {
                 $0.state = succeeded ? .complete : .failed
+                $0.noResults = reason == SockseekRunner.noSearchResults
                 $0.localPath = path
                 $0.percent = succeeded ? 100 : $0.percent
                 $0.reason = succeeded ? nil : SockseekRunner.humanise(reason ?? outcome)

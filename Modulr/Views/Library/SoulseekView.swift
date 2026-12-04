@@ -203,6 +203,10 @@ struct SoulseekView: View {
                     } else {
                         Text("\(visibleHits.count) results")
                     }
+                    if let note = client.searchNote {
+                        Text("|").foregroundStyle(.tertiary)
+                        Text(note).lineLimit(1)
+                    }
                     if hiddenCount > 0 {
                         Text("|").foregroundStyle(.tertiary)
                         Text("\(hiddenCount) hidden")
@@ -276,6 +280,11 @@ struct SoulseekView: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .help(client.downloadFolder.map { "Downloads save to \($0.path)" } ?? "Choose where downloads are saved")
+
+            Toggle("Prefer Extended", isOn: $client.preferExtended)
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .help("Get Best and bulk downloads ask for the extended mix first, then any version if none is found")
 
             if selection.isEmpty || !showingResults {
                 Button {
@@ -675,9 +684,10 @@ struct SoulseekView: View {
         }
         switch d.state {
         case .waiting:
-            return "Waiting for Sockseek"
+            return d.note.map { "Waiting to search (\($0))" } ?? "Waiting for Sockseek"
         case .searching:
-            return d.sourcesTried > 0 ? "Trying next source" : "Searching"
+            if d.sourcesTried > 0 { return "Trying next source" }
+            return d.note.map { "Searching (\($0))" } ?? "Searching"
         case .downloading:
             var parts = [d.username ?? "", d.batch == nil ? "\(d.percent)%" : "Downloading"]
             if d.sourcesTried > 1 { parts.append("source \(d.sourcesTried)") }
