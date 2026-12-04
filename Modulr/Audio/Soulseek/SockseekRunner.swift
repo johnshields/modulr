@@ -323,6 +323,42 @@ enum SockseekRunner {
      */
     static let listFlags = ["--input-type", "list", "-s", "--name-format", "{slsk-filename}"]
     private static let artistTitleSeparator = " - "
+    private static let extendedSuffix = " Extended Mix"
+    private static let extendedWord = "extended"
+    /// Sockseek's failure reason when a search finds nothing.
+    static let noSearchResults = "NoSearchResults"
+
+    /// The title part of "Artist - Title", or nil when there is no artist.
+    static func titleOnly(_ query: String) -> String? {
+        guard let sep = query.range(of: artistTitleSeparator) else { return nil }
+        let title = String(query[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
+        return title.isEmpty ? nil : title
+    }
+
+    /**
+     * Search fallbacks
+     * The queries to try for one track, in order. The Soulseek server drops
+     * searches that contain certain artist names, so a search with no results
+     * is retried on the title alone. With `preferExtended`, the extended mix
+     * is asked for first and any version only after that finds nothing.
+     */
+    static func attempts(for query: String, preferExtended: Bool) -> [String] {
+        let plain = [query] + (titleOnly(query).map { [$0] } ?? [])
+        var list = plain
+        if preferExtended, !query.lowercased().contains(extendedWord) {
+            list = plain.map { $0 + extendedSuffix } + plain
+        }
+        var seen: Set<String> = []
+        return list.filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    /// How `attempt` differs from what was asked for, for the status line.
+    static func describe(attempt: String, of query: String) -> String? {
+        var parts: [String] = []
+        if titleOnly(query) != nil, titleOnly(attempt) == nil { parts.append("title only") }
+        if attempt.hasSuffix(extendedSuffix), !query.hasSuffix(extendedSuffix) { parts.append("extended mix") }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
 
     /// Identity of a track within one run: Sockseek splits "Artist - Title"
     /// on the first separator.

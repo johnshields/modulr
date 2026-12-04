@@ -157,6 +157,10 @@ struct BulkDownloadSheet: View {
             Text(lines.count == 1 ? "1 track" : "\(lines.count) tracks")
                 .font(.caption).foregroundStyle(.secondary)
             Spacer()
+            Toggle("Prefer extended mixes", isOn: $client.preferExtended)
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .help("Ask for the extended mix of each track first, then any version if none is found")
             Button {
                 client.getBulk(text)
                 dismiss()
