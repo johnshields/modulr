@@ -8,7 +8,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.rekordbox.writer import backup, dedupe, merge, merge_name, stale_backups, sync
+from modulr.rekordbox.writer import (backup, dedupe, fold, merge, merge_name, plan_relocations,
+                                     relocate, remap, save_analysis, stale_backups, sync)
 
 A, B, C, D = "/m/a.mp3", "/m/b.mp3", "/m/c.mp3", "/m/d.mp3"
 
@@ -71,7 +72,92 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(f.read(), "x")
 
 
+class FakeContent:
+    def __init__(self, path):
+        self.FolderPath = path
+        self.OrgFolderPath = path
+        self.FileNameL = os.path.basename(path)
+
+
+class FakeDb:
+    def __init__(self, fail=(), fail_save=()):
+        self.fail, self.fail_save, self.saved = set(fail), set(fail_save), []
+
+    def update_content_path(self, content, path, save, check_path, commit):
+        if save:
+            if path in self.fail_save:
+                raise OSError("bad ANLZ")
+            self.saved.append(path)
+            return
+        content.FolderPath = path
+        if path in self.fail:
+            raise OSError("bad ANLZ")
+        content.OrgFolderPath = path
+        content.FileNameL = os.path.basename(path)
+
+
+class RelocationTests(unittest.TestCase):
+    def known(self, *paths):
+        return {fold(p): FakeContent(p) for p in paths}
+
+    def test_plans_known_files_only(self):
+        known = self.known(A)
+        moves, skipped = plan_relocations(
+            [{"from": A, "to": B}, {"from": C, "to": D}], known, exists=lambda p: True)
+        self.assertEqual([(m[1], m[2]) for m in moves], [(A, B)])
+        self.assertEqual(skipped, [])
+
+    def test_skips_format_change_taken_path_and_missing_file(self):
+        known = self.known(A, B, C)
+        moves, skipped = plan_relocations([
+            {"from": A, "to": "/m/a.wav"},
+            {"from": B, "to": C},
+            {"from": C, "to": D},
+        ], known, exists=lambda p: p != D)
+        self.assertEqual(moves, [])
+        self.assertEqual([s["reason"] for s in skipped],
+                         ["format changed", "already in rekordbox as another track", "file missing"])
+
+    def test_case_only_rename_is_ignored(self):
+        moves, skipped = plan_relocations([{"from": A, "to": "/M/A.mp3"}], self.known(A),
+                                          exists=lambda p: True)
+        self.assertEqual((moves, skipped), ([], []))
+
+    def test_relocate_updates_known_and_rolls_back_failures(self):
+        known = self.known(A, C)
+        a, c = known[fold(A)], known[fold(C)]
+        relocated, skipped = relocate(FakeDb(fail={D}), [(a, A, B), (c, C, D)], known)
+        self.assertEqual(relocated, [{"from": A, "to": B}])
+        self.assertEqual(a.FolderPath, B)
+        self.assertIs(known[fold(B)], a)
+        self.assertNotIn(fold(A), known)
+        self.assertEqual((c.FolderPath, c.FileNameL), (C, "c.mp3"))
+        self.assertEqual(skipped[0]["from"], C)
+
+    def test_analysis_saved_only_for_relocated_and_failures_are_notes(self):
+        a, c, e = FakeContent(A), FakeContent(C), FakeContent("/m/e.mp3")
+        db = FakeDb(fail_save={D})
+        notes = save_analysis(db, [(a, A, B), (c, C, D), (e, "/m/e.mp3", "/m/f.mp3")],
+                              [{"from": A, "to": B}, {"from": C, "to": D}])
+        self.assertEqual(db.saved, [B])
+        self.assertEqual([n["from"] for n in notes], [C])
+
+    def test_remap_base(self):
+        self.assertEqual(remap([A, C], [{"from": A, "to": B}]), [B, C])
+        self.assertIsNone(remap(None, [{"from": A, "to": B}]))
+
+    def test_renamed_track_merges_as_one(self):
+        # Base and rekordbox read the new path after relocation; nothing is added twice.
+        base = remap([A, C], [{"from": A, "to": B}])
+        self.assertEqual(merge(base, [B, C], [B, C]), [B, C])
+
+
 class SyncTests(unittest.TestCase):
+    def test_nothing_written_while_rekordbox_runs(self):
+        with tempfile.NamedTemporaryFile(suffix=".db") as db:
+            out = sync({"playlists": []}, db_path=db.name, running=lambda: True)
+        self.assertEqual(out, {"error": "rekordbox is open"})
+
     def test_missing_library_reports_error(self):
         out = sync({"playlists": []}, db_path="/nonexistent/master.db")
         self.assertIn("not found", out["error"])

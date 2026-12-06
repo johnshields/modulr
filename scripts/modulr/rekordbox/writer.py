@@ -2,11 +2,19 @@
 
 Reads a JSON request file:
   {"playlists": [{"uid", "name", "paths": [...],
-                  "rekordbox_id"?, "base"?: {"name", "paths": [...]}}]}
+                  "rekordbox_id"?, "base"?: {"name", "paths": [...]}}],
+   "relocations"?: [{"from", "to"}]}
 Prints one line for Audio/Rekordbox/RekordboxSync.swift:
   REKORDBOX_SYNC: {"playlists": [{"uid", "rekordbox_id", "name", "paths",
                                   "pushed", "pulled", "missing"}],
+                   "relocated": [{"from", "to"}],
+                   "skipped": [{"from", "to", "reason"}],
+                   "notes": [{"from", "to", "note"}],
                    "backup"?, "error"?}
+
+`relocations` are files Modulr renamed or moved. They are applied first,
+the way rekordbox's own Relocate does it, so the collection entry keeps its
+cues, beatgrid and playlist slots instead of showing as missing.
 
 `base` is what both sides held after the last sync. Each side is compared
 with it, so an edit made in Modulr and one made in rekordbox both survive.
@@ -125,10 +133,106 @@ def is_file_path(path):
     return bool(path) and path.startswith("/")
 
 
-def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exists):
+def extension(path):
+    return os.path.splitext(path)[1].lower()
+
+
+def plan_relocations(relocations, known, exists=os.path.exists):
+    """Split relocations into (content, from, to) moves and skipped rows.
+
+    A file rekordbox does not know is nothing to do. A changed format is
+    skipped: the entry's file type, bit rate and size would no longer match.
+    A target that is already its own rekordbox entry is skipped so two
+    entries never share one path.
+    """
+    moves, skipped = [], []
+    for row in relocations:
+        src, dst = row.get("from"), row.get("to")
+        if not is_file_path(src) or not is_file_path(dst) or fold(src) == fold(dst):
+            continue
+        content = known.get(fold(src))
+        if content is None:
+            continue
+        reason = None
+        if extension(src) != extension(dst):
+            reason = "format changed"
+        elif fold(dst) in known:
+            reason = "already in rekordbox as another track"
+        elif not exists(dst):
+            reason = "file missing"
+        if reason:
+            skipped.append({"from": src, "to": dst, "reason": reason})
+        else:
+            moves.append((content, src, dst))
+    return moves, skipped
+
+
+RELOCATED_FIELDS = ("FolderPath", "OrgFolderPath", "FileNameL")
+
+
+def relocate(db, moves, known):
+    """Point each collection entry at its new path in the database only;
+    save_analysis() follows once the commit has gone through. A move that
+    fails is put back and reported, without stopping the rest."""
+    relocated, skipped = [], []
+    for content, src, dst in moves:
+        before = {f: getattr(content, f, None) for f in RELOCATED_FIELDS}
+        try:
+            db.update_content_path(content, dst, save=False, check_path=True, commit=False)
+        except Exception as exc:  # one unreadable ANLZ file must not block the others
+            for field, value in before.items():
+                setattr(content, field, value)
+            skipped.append({"from": src, "to": dst, "reason": f"could not relocate: {exc}"})
+            continue
+        known.pop(fold(src), None)
+        known[fold(dst)] = content
+        relocated.append({"from": src, "to": dst})
+    return relocated, skipped
+
+
+def save_analysis(db, moves, relocated):
+    """Writes the new path into each relocated track's ANLZ files. Runs after
+    the commit, so a refused commit never leaves them ahead of the database.
+    The database row is already right, so a failure here is only a note."""
+    done = {fold(r["from"]) for r in relocated}
+    notes = []
+    for content, src, dst in moves:
+        if fold(src) not in done:
+            continue
+        try:
+            db.update_content_path(content, dst, save=True, check_path=False, commit=False)
+        except Exception as exc:  # the track still plays and keeps its cues
+            notes.append({"from": src, "to": dst, "note": f"analysis files kept the old path: {exc}"})
+    return notes
+
+
+def rekordbox_running():
+    """pyrekordbox's own check, the one its commit refuses on."""
+    try:
+        from pyrekordbox.utils import get_rekordbox_pid
+    except ImportError:
+        return False
+    return bool(get_rekordbox_pid())
+
+
+def remap(paths, relocated):
+    """Base paths as they read after the relocations, so a renamed file is
+    not mistaken for a removed one plus an added one."""
+    if paths is None or not relocated:
+        return paths
+    moved = {fold(r["from"]): r["to"] for r in relocated}
+    return [moved.get(fold(p), p) for p in paths]
+
+
+def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exists,
+         running=rekordbox_running):
     wanted = request.get("playlists") or []
+    relocations = request.get("relocations") or []
     if not os.path.exists(db_path):
         return {"error": "rekordbox library not found"}
+    # Checked before anything is written, not only at commit time.
+    if running():
+        return {"error": "rekordbox is open"}
     Database = database_class()
     if Database is None:
         return {"error": "pyrekordbox is not installed; run scripts/setup.sh"}
@@ -137,6 +241,12 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
     saved = None
     try:
         known = {fold(c.FolderPath): c for c in db.get_content() if is_file_path(c.FolderPath)}
+        moves, skipped = plan_relocations(relocations, known, exists)
+        relocated = []
+        if moves:
+            saved = backup(db_path, backup_dir)
+            relocated, failed = relocate(db, moves, known)
+            skipped += failed
         results, plans = [], []
         claimed = {str(i["rekordbox_id"]) for i in wanted if i.get("rekordbox_id")}
         for item in wanted:
@@ -146,7 +256,7 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
             mine = [p for p in mine_all if fold(p) in known or exists(p)]
             missing = [p for p in mine_all if p not in mine]
             base = item.get("base") or {}
-            base_paths = base.get("paths")
+            base_paths = remap(base.get("paths"), relocated)
 
             playlist = db.get_playlist(ID=item["rekordbox_id"]) if item.get("rekordbox_id") else None
             if playlist is None:
@@ -179,8 +289,9 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
                             "rekordbox_id": str(playlist.ID) if playlist is not None else None})
             plans.append((push, playlist, final_name, final_paths, other))
 
-        if any(p[0] for p in plans):
+        if any(p[0] for p in plans) and not saved:
             saved = backup(db_path, backup_dir)
+        if any(p[0] for p in plans):
             for result, (push, playlist, final_name, final_paths, other) in zip(results, plans):
                 if not push:
                     continue
@@ -201,8 +312,11 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
                 for content in other:
                     db.add_to_playlist(playlist, content)
                 result["rekordbox_id"] = str(playlist.ID)
+        notes = []
+        if saved:
             db.commit()
-        out = {"playlists": results}
+            notes = save_analysis(db, moves, relocated)
+        out = {"playlists": results, "relocated": relocated, "skipped": skipped, "notes": notes}
         if saved:
             out["backup"] = saved
         return out

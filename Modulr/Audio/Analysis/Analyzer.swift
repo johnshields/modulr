@@ -183,7 +183,18 @@ final class Analyzer: ObservableObject {
         }
     }
 
+    /// Called on the main queue for each file a run renamed, with full paths.
+    var onMoved: ((URL, URL) -> Void)?
+    private static let movedMarker = "MOVED: "
+
     private func handle(line: String) {
+        if line.hasPrefix(Self.movedMarker) {
+            let parts = line.dropFirst(Self.movedMarker.count).components(separatedBy: "\t")
+            if parts.count == 2 {
+                onMoved?(URL(fileURLWithPath: parts[0]), URL(fileURLWithPath: parts[1]))
+            }
+            return
+        }
         log.append(line)
         if line.hasPrefix("TOTAL:") {
             totalCount = Double(line.replacingOccurrences(of: "TOTAL:", with: "").trimmingCharacters(in: .whitespaces)) ?? 0

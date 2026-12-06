@@ -533,6 +533,8 @@ class TagIO:
             if os.path.exists(new_path):
                 return False
             shutil.move(old_path, new_path)
+            # Full paths, so Modulr can follow the file in playlists and rekordbox.
+            log(f"MOVED: {os.path.abspath(old_path)}\t{os.path.abspath(new_path)}")
         self.sync_title_to_filename(new_path)
         return old_path != new_path
 

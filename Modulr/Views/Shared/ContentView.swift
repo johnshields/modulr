@@ -67,14 +67,14 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showAnalyze) {
             AnalyzeSheet(analyzer: analyzer) {
-                library.applyRenameMap(logLines: analyzer.log)
-                if let f = library.currentFolder { library.openFolder(f) }
+                library.reloadCurrent()
             }
         }
         .navigationTitle(windowTitle)
         .onAppear {
             NowPlaying.shared.setup(player: player, onNext: nextTrack, onPrev: prevTrack)
             RekordboxSync.shared.start(library: library)
+            analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             soulseek.onDownloadComplete = { id, file in
                 downloadProcessor.enqueue(id: id, file: file)
             }

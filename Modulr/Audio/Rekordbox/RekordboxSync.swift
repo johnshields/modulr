@@ -5,8 +5,9 @@ import Combine
 /**
  * RekordboxSync
  * Keeps every Modulr playlist in step with rekordbox, both ways, through
- * `analyze.py --rekordbox-sync`. A sync runs shortly after a playlist
- * changes, when rekordbox quits and at launch. rekordbox's library can only
+ * `analyze.py --rekordbox-sync`, and first relocates files Modulr renamed
+ * or moved (RekordboxRelocations). A sync runs shortly after a playlist
+ * changes or a file moves, when rekordbox quits and at launch. rekordbox's library can only
  * be written while it is closed, so while it runs a sync waits; it is never
  * quit automatically. What both sides held after the last sync is stored
  * per playlist, so edits made on either side are merged, not overwritten.
@@ -19,6 +20,7 @@ final class RekordboxSync: ObservableObject {
         case waitingForRekordbox
         case syncing
         case synced
+        case syncedWithSkips(Int)
         case failed(String)
 
         var label: String {
@@ -27,6 +29,8 @@ final class RekordboxSync: ObservableObject {
             case .waitingForRekordbox: return "rekordbox: waiting for it to close"
             case .syncing: return "rekordbox: syncing…"
             case .synced: return "rekordbox: synced"
+            case .syncedWithSkips(let count):
+                return "rekordbox: synced, \(count) renamed file\(count == 1 ? "" : "s") not relocated (see \(RekordboxSync.log.url.lastPathComponent))"
             case .failed(let reason): return "rekordbox: \(reason)"
             }
         }
@@ -47,6 +51,8 @@ final class RekordboxSync: ObservableObject {
     private var running = false
     private var rerun = false
     private let settings = SettingsStore()
+    private let relocations = RekordboxRelocations.shared
+    static let log = FileLog(filename: "rekordbox.log")
     private static let marker = "REKORDBOX_SYNC: "
     private static let statePrefix = "rekordbox-sync:"
     /// Quiet time after the last playlist edit before syncing.
@@ -64,6 +70,12 @@ final class RekordboxSync: ObservableObject {
         self.library = library
         library.$playlists
             .dropFirst()
+            .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.sync() }
+            .store(in: &cancellables)
+        let moved = PassthroughSubject<Void, Never>()
+        relocations.onChange = { moved.send() }
+        moved
             .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
             .store(in: &cancellables)
@@ -94,9 +106,10 @@ final class RekordboxSync: ObservableObject {
             completion?([:], "a sync is already running")
             return
         }
-        guard !library.playlists.isEmpty else { status = .idle; completion?([:], nil); return }
+        let moves = relocations.pending
+        guard !library.playlists.isEmpty || !moves.isEmpty else { status = .idle; completion?([:], nil); return }
 
-        let request: [String: Any] = ["playlists": library.playlists.map { playlist -> [String: Any] in
+        var request: [String: Any] = ["playlists": library.playlists.map { playlist -> [String: Any] in
             var item: [String: Any] = [
                 "uid": playlist.id, "name": playlist.name, "paths": playlist.trackURLs.map(\.path),
             ]
@@ -106,6 +119,7 @@ final class RekordboxSync: ObservableObject {
             }
             return item
         }]
+        request["relocations"] = moves.map { ["from": $0.from, "to": $0.to] }
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("modulr-rekordbox-sync-\(UUID().uuidString).json")
         guard let data = try? JSONSerialization.data(withJSONObject: request),
@@ -121,9 +135,11 @@ final class RekordboxSync: ObservableObject {
         let finish: () -> Void = { [weak self] in
             guard let self else { return }
             try? FileManager.default.removeItem(at: file)
-            let (results, error) = self.apply(payload)
+            let (results, error, skipped) = self.apply(payload)
+            // A failed run wrote nothing, so its moves are tried again next time.
+            if error == nil { self.relocations.clear(moves) }
             self.running = false
-            self.status = error.map { .failed($0) } ?? .synced
+            self.status = error.map { .failed($0) } ?? (skipped > 0 ? .syncedWithSkips(skipped) : .synced)
             completion?(results, error)
             if self.rerun {
                 self.rerun = false
@@ -140,13 +156,24 @@ final class RekordboxSync: ObservableObject {
         if task == nil && PythonRunner.shared.scriptURL() == nil { finish() }
     }
 
-    /// Stores each playlist's new base and applies rekordbox-side edits to Modulr.
-    private func apply(_ payload: String?) -> ([String: Result], String?) {
+    /// Stores each playlist's new base, applies rekordbox-side edits to Modulr
+    /// and logs the relocations. Returns how many relocations were skipped.
+    private func apply(_ payload: String?) -> ([String: Result], String?, Int) {
         guard let payload,
               let obj = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any] else {
-            return ([:], "no answer from the rekordbox writer")
+            return ([:], "no answer from the rekordbox writer", 0)
         }
-        if let error = obj["error"] as? String { return ([:], error) }
+        if let error = obj["error"] as? String { return ([:], error, 0) }
+        for row in obj["relocated"] as? [[String: String]] ?? [] {
+            Self.log.write("relocated \(row["from"] ?? "") -> \(row["to"] ?? "")")
+        }
+        for row in obj["notes"] as? [[String: String]] ?? [] {
+            Self.log.write("relocated with a note (\(row["note"] ?? "")) \(row["from"] ?? "") -> \(row["to"] ?? "")")
+        }
+        let skipped = obj["skipped"] as? [[String: String]] ?? []
+        for row in skipped {
+            Self.log.write("not relocated (\(row["reason"] ?? "")) \(row["from"] ?? "") -> \(row["to"] ?? "")")
+        }
         var results: [String: Result] = [:]
         for row in obj["playlists"] as? [[String: Any]] ?? [] {
             guard let uid = row["uid"] as? String,
@@ -163,7 +190,7 @@ final class RekordboxSync: ObservableObject {
             results[uid] = Result(pushed: row["pushed"] as? Bool ?? false, pulled: pulled,
                                   missing: missing.count, trackCount: paths.count - missing.count)
         }
-        return (results, nil)
+        return (results, nil, skipped.count)
     }
 
     private func linked(_ uid: String) -> Linked? {

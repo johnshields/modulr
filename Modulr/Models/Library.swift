@@ -114,21 +114,11 @@ final class Library: ObservableObject {
         if currentPlaylist?.id == playlistID { openPlaylist(playlists[idx]) }
     }
 
-    func applyRenameMap(logLines: [String]) {
-        guard let folder = currentFolder else { return }
-        var renames: [URL: URL] = [:]
-        for line in logLines where line.hasPrefix("RENAMED: ") {
-            let body = String(line.dropFirst("RENAMED: ".count))
-            let parts = body.components(separatedBy: " -> ")
-            guard parts.count == 2 else { continue }
-            let old = folder.appendingPathComponent(
-                parts[0].trimmingCharacters(in: .whitespaces))
-            let new = folder.appendingPathComponent(
-                parts[1].trimmingCharacters(in: .whitespaces))
-            renames[old] = new
-        }
-        guard !renames.isEmpty else { return }
-        remapPlaylistURLs { renames[$0] }
+    /// A file Modulr renamed or moved: playlists and favourites follow it,
+    /// and rekordbox is told at its next sync so its cues stay attached.
+    func trackMoved(from old: URL, to new: URL) {
+        updatePlaylistURL(from: old, to: new)
+        RekordboxRelocations.shared.record(from: old, to: new)
     }
 
     func updatePlaylistURL(from old: URL, to new: URL) {
@@ -251,7 +241,7 @@ final class Library: ObservableObject {
             let wasRenamed = target.lastPathComponent != url.lastPathComponent
             do {
                 try fm.moveItem(at: url, to: target)
-                updatePlaylistURL(from: url, to: target)
+                trackMoved(from: url, to: target)
                 if wasRenamed { result.renamed += 1 }
                 result.moved += 1
             } catch {
@@ -362,7 +352,7 @@ final class Library: ObservableObject {
         let stem = newURL.deletingPathExtension().lastPathComponent
         if TagService.supportsTags(newURL) { TagService.setTitle(newURL, title: stem) }
         tracks[idx] = tracks[idx].with(url: newURL, title: stem)
-        updatePlaylistURL(from: oldURL, to: newURL)
+        trackMoved(from: oldURL, to: newURL)
     }
 
     /// Moves any track file to the Trash, wherever it lives, and drops it
@@ -391,7 +381,7 @@ final class Library: ObservableObject {
 
         if !meta.title.isEmpty && meta.title != currentStem {
             workingURL = try TagService.rename(workingURL, to: meta.title)
-            updatePlaylistURL(from: original.url, to: workingURL)
+            trackMoved(from: original.url, to: workingURL)
         }
         try TagService.write(meta, to: workingURL)
 

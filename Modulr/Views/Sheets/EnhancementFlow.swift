@@ -150,6 +150,9 @@ struct EnhancementSheetShell<Details: View, PreviewButtons: View, DoneButtons: V
                     .font(.caption).foregroundStyle(.yellow)
             }
 
+            RekordboxUsageNote(urls: [sourceURL],
+                               consequence: "Keep Both is safest: replacing or trashing the original can leave its cues off the beat or on a missing file.")
+
             details
 
             Divider()
