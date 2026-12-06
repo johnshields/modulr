@@ -42,7 +42,10 @@ struct SidebarView: View {
                 } label: { sectionLabel("Favourites") }
 
                 DisclosureGroup(isExpanded: $folderOpen) {
-                    Button("Open Folder…", action: pickFolder)
+                    if library.currentFolder == nil && library.recents.isEmpty {
+                        Text("Click + to open a folder")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if let cur = library.currentFolder {
                         currentFolderRow(cur)
                     }
@@ -52,23 +55,23 @@ struct SidebarView: View {
                             folderRow(url, icon: "clock", tint: Theme.folder)
                         }
                     }
-                } label: { sectionLabel("Crate") }
+                } label: { sectionLabel("Crate", add: "Open a folder", action: pickFolder) }
 
                 DisclosureGroup(isExpanded: $playlistsOpen) {
-                    Button("New Playlist…") {
-                        newPlaylistName = ""
-                        showNewPlaylistAlert = true
-                    }
-
                     if library.playlists.isEmpty {
-                        Text("No playlists yet")
+                        Text("No playlists yet. Click + to make one")
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
                         ForEach(library.playlists) { playlist in
                             playlistRow(playlist)
                         }
                     }
-                } label: { sectionLabel("Playlists") }
+                } label: {
+                    sectionLabel("Playlists", add: "New playlist") {
+                        newPlaylistName = ""
+                        showNewPlaylistAlert = true
+                    }
+                }
 
                 DisclosureGroup(isExpanded: $soulseekOpen) {
                     soulseekRow
@@ -197,10 +200,26 @@ struct SidebarView: View {
         .buttonStyle(.plain)
     }
 
-    private func sectionLabel(_ title: String) -> some View {
-        Text(title)
-            .font(.headline)
-            .foregroundStyle(.secondary)
+    /// Section title, with a trailing + button when the section can grow.
+    private func sectionLabel(_ title: String, add help: String? = nil,
+                              action: (() -> Void)? = nil) -> some View {
+        HStack {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.secondary)
+            Spacer()
+            if let action {
+                Button(action: action) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help(help ?? "")
+            }
+        }
     }
 
     private func currentFolderRow(_ cur: URL) -> some View {

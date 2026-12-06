@@ -15,11 +15,12 @@ struct ContentView: View {
     @State private var showAnalyze = false
     @State private var artwork: NSImage?
     @State private var editingOrder = false
+    /// "Artist - Title" from the playing file's tags, read when it changes.
+    @State private var nowPlayingName: String?
 
     var windowTitle: String {
         guard let url = player.currentURL else { return "Modulr" }
-        let name = url.deletingPathExtension().lastPathComponent
-        return "Now Playing: \(name)"
+        return "Now Playing: \(nowPlayingName ?? url.deletingPathExtension().lastPathComponent)"
     }
 
     var body: some View {
@@ -140,17 +141,23 @@ struct ContentView: View {
     }
 
     private func updateNowPlaying(url: URL?) {
+        nowPlayingName = nil
         guard let url else {
             artwork = nil
             NowPlaying.shared.clear()
             return
         }
         let track = library.tracks.first(where: { $0.url == url })
-        let title = track?.title ?? url.deletingPathExtension().lastPathComponent
-        let artist = track?.artist
+        let stem = url.deletingPathExtension().lastPathComponent
         Task {
+            // Tag title and artist beat the DJ-format filename.
+            let meta = await Task.detached { try? TagService.read(url) }.value
+            let title = meta.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? track?.title ?? stem
+            let artist = meta.map(\.artist).flatMap { $0.isEmpty ? nil : $0 } ?? track?.artist
             let art = await ArtworkLoader.load(url)
             await MainActor.run {
+                guard player.currentURL == url else { return }
+                self.nowPlayingName = artist.map { "\($0) - \(title)" } ?? title
                 self.artwork = art
                 NowPlaying.shared.update(title: title, artist: artist, artwork: art)
             }

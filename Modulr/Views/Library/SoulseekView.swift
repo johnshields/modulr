@@ -132,47 +132,55 @@ struct SoulseekView: View {
     }
 
     /**
-     * Ignored users
-     * Peers auto-ignored for refusing files they list. Shown only when there
-     * are some; choosing a name stops ignoring it.
+     * Options menu
+     * Settings and housekeeping that are set once and rarely touched, kept
+     * out of the header: download folder, after-download steps, extended
+     * mixes, ignored peers, the log and clearing finished rows.
      */
-    private var ignoredUsersMenu: some View {
+    private var optionsMenu: some View {
         Menu {
-            Section("Stop ignoring") {
-                ForEach(client.ignoredUsers, id: \.self) { user in
-                    Button(user) { client.stopIgnoring(user) }
+            Button("Download Folder: \(client.downloadFolder?.lastPathComponent ?? "None")…") { chooseFolder() }
+            Toggle("Prefer Extended Mixes", isOn: $client.preferExtended)
+            Section("After Download") {
+                Toggle("Analyse BPM + Key", isOn: $processor.analyse)
+                Toggle("Rename to DJ Format", isOn: $processor.rename)
+                    .disabled(!processor.analyse)
+                Toggle("Find Artwork", isOn: $processor.artwork)
+            }
+            if !client.ignoredUsers.isEmpty {
+                Menu("Ignored Peers (\(client.ignoredUsers.count))") {
+                    Section("Stop ignoring") {
+                        ForEach(client.ignoredUsers, id: \.self) { user in
+                            Button(user) { client.stopIgnoring(user) }
+                        }
+                    }
+                    Divider()
+                    Button("Stop Ignoring All") { client.stopIgnoringAll() }
                 }
             }
             Divider()
-            Button("Stop Ignoring All") { client.stopIgnoringAll() }
+            Button("Clear Finished") { client.clearFinished() }
+                .disabled(!client.downloads.contains(where: \.isFinished))
+            Button("Show Log") {
+                NSWorkspace.shared.activateFileViewerSelecting([SockseekRunner.log.url])
+            }
         } label: {
-            Label("Ignored: \(client.ignoredUsers.count)", systemImage: "person.fill.xmark")
+            Image(systemName: "slider.horizontal.3")
         }
         .menuStyle(.borderedButton)
+        .menuIndicator(.hidden)
         .controlSize(.small)
         .fixedSize()
-        .help("Peers that refused a file with \u{201C}File not shared\u{201D}. Their files are left out of searches and downloads.")
+        .help(optionsHelp)
     }
 
-    /**
-     * After-download menu
-     * Opt-in steps run on each finished download, as for a library track.
-     */
-    private var afterDownloadMenu: some View {
-        Menu {
-            Toggle("Analyse BPM + Key", isOn: $processor.analyse)
-            Toggle("Rename to DJ Format", isOn: $processor.rename)
-                .disabled(!processor.analyse)
-            Divider()
-            Toggle("Find Artwork", isOn: $processor.artwork)
-        } label: {
-            Label(processor.anyEnabled ? "Auto: \(autoSummary)" : "After Download",
-                  systemImage: "wand.and.stars")
-        }
-        .menuStyle(.borderedButton)
-        .controlSize(.small)
-        .fixedSize()
-        .help("Run Modulr's analyse, rename and artwork steps on each finished download")
+    /// The current settings at a glance, on hover.
+    private var optionsHelp: String {
+        var lines = ["Saves to \(client.downloadFolder?.path ?? "no folder yet")"]
+        lines.append(client.preferExtended ? "Extended mixes first" : "Any version")
+        lines.append(processor.anyEnabled ? "After download: \(autoSummary)" : "No after-download steps")
+        if !client.ignoredUsers.isEmpty { lines.append("\(client.ignoredUsers.count) ignored peers") }
+        return lines.joined(separator: "\n")
     }
 
     private var autoSummary: String {
@@ -257,12 +265,6 @@ struct SoulseekView: View {
             if showingResults {
                 audioOnlyButton
             } else {
-                Button("Show Log") {
-                    NSWorkspace.shared.activateFileViewerSelecting([SockseekRunner.log.url])
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help("Every Sockseek run is recorded in \(SockseekRunner.log.url.path)")
                 if client.retryableCount > 0 {
                     Button {
                         client.retryAll()
@@ -272,12 +274,6 @@ struct SoulseekView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .help("Retry every failed or cancelled download; searches run together in one Sockseek run")
-                }
-                if client.downloads.contains(where: \.isFinished) {
-                    Button("Clear Finished") { client.clearFinished() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .help("Remove failed, cancelled and finished rows that are not in the history")
                 }
             }
 
@@ -292,21 +288,7 @@ struct SoulseekView: View {
                     .environmentObject(library)
             }
 
-            if !client.ignoredUsers.isEmpty { ignoredUsersMenu }
-
-            afterDownloadMenu
-
-            Button { chooseFolder() } label: {
-                Label(client.downloadFolder?.lastPathComponent ?? "Download Folder…", systemImage: "folder")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .help(client.downloadFolder.map { "Downloads save to \($0.path)" } ?? "Choose where downloads are saved")
-
-            Toggle("Prefer Extended", isOn: $client.preferExtended)
-                .toggleStyle(.checkbox)
-                .controlSize(.small)
-                .help("Get Best and bulk downloads ask for the extended mix first, then any version if none is found")
+            optionsMenu
 
             if selection.isEmpty || !showingResults {
                 Button {
@@ -531,7 +513,7 @@ struct SoulseekView: View {
             // One downloaded track: the same menu as the main track list.
             if rows.count == 1, let history = rows[0].history {
                 TrackActionsMenu(
-                    track: history.track, state: actions, library: library, analyzer: analyzer,
+                    tracks: [history.track], state: actions, library: library, analyzer: analyzer,
                     showAnalyze: $showAnalyze, onPlay: onPlay,
                     onChanged: { client.reloadHistory() }
                 )
@@ -571,7 +553,7 @@ struct SoulseekView: View {
                 statusGlyph(d)
                 Text(r.status).lineLimit(1)
                     .foregroundStyle(.secondary)
-                    .help(d.detail ?? r.status)
+                    .help([r.status, d.detail].compactMap { $0 }.joined(separator: "\n\n"))
                 if !d.isFinished {
                     Button { client.cancel(d) } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -718,10 +700,10 @@ struct SoulseekView: View {
         }
         switch d.state {
         case .waiting:
-            return d.note.map { "Waiting to search (\($0))" } ?? "Waiting for Sockseek"
+            return d.note.map { "Queued, \($0)" } ?? "Queued"
         case .searching:
             if d.sourcesTried > 0 { return "Trying next source" }
-            return d.note.map { "Searching (\($0))" } ?? "Searching"
+            return d.note.map { "Searching, \($0)" } ?? "Searching"
         case .downloading:
             var parts = [d.username ?? "", d.batch == nil ? "\(d.percent)%" : "Downloading"]
             if d.sourcesTried > 1 { parts.append("source \(d.sourcesTried)") }
