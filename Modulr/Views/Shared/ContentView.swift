@@ -41,6 +41,7 @@ struct ContentView: View {
                 if library.showingSoulseek {
                     SoulseekView(
                         client: soulseek, processor: downloadProcessor,
+                        showAnalyze: $showAnalyze,
                         defaultFolder: library.currentFolder,
                         onPlay: { url in
                             player.load(url)
@@ -50,6 +51,7 @@ struct ContentView: View {
                     )
                     .environmentObject(quality)
                     .environmentObject(library)
+                    .environmentObject(analyzer)
                 } else {
                     TrackListView(
                         showAnalyze: $showAnalyze,
@@ -86,8 +88,16 @@ struct ContentView: View {
                 case .none, .done: clean = true
                 default: clean = false
                 }
+                soulseek.placeInPlaylist(id: id, file: file)
                 soulseek.recordDownload(id: id, file: file, keepInTray: !clean)
                 refreshAfterDownload(file)
+            }
+            // Landed bulk tracks follow the playlist's other tracks, in list order.
+            soulseek.onPlaylistTracks = { pid, landed in
+                guard let playlist = library.playlists.first(where: { $0.id == pid }) else { return }
+                let landedPaths = Set(landed.map(\.path))
+                let others = playlist.trackURLs.filter { !landedPaths.contains($0.path) }
+                library.applySyncedPlaylist(id: pid, name: playlist.name, urls: others + landed)
             }
             downloadProcessor.applyArtwork = { url, data, mime in
                 library.setArtwork(url, imageData: data, mime: mime)

@@ -80,6 +80,49 @@ enum DuplicateFinder {
 
     private static let artistSeparator = " - "
 
+    /**
+     * Already have it
+     * Whether an "Artist - Title" line names a track already among `tracks`.
+     * The line's core title (before any bracket or further " - ") must appear
+     * word for word in a file's cleaned title, and the artists must share a
+     * word when both are known. Used to skip bulk lines a playlist already has.
+     */
+    static func contains(_ tracks: [Track], line: String) -> Bool {
+        let (artist, title) = splitLine(line)
+        let core = Set(looseWords(coreTitle(title)))
+        guard !core.isEmpty else { return false }
+        let lineArtist = Set(looseWords(artist))
+        return tracks.contains { track in
+            guard core.isSubset(of: looseWords(titleKey(track))) || core.isSubset(of: stemWords(track)) else { return false }
+            let trackArtist = Set(artistWords(track).flatMap { looseWords($0) })
+            return lineArtist.isEmpty || trackArtist.isEmpty || !lineArtist.isDisjoint(with: trackArtist)
+        }
+    }
+
+    private static func splitLine(_ line: String) -> (artist: String, title: String) {
+        guard let sep = line.range(of: artistSeparator) else { return ("", line) }
+        return (String(line[..<sep.lowerBound]), String(line[sep.upperBound...]))
+    }
+
+    /// "Head Rush (Radio Edit)" and "Head Rush - Extended Mix" become "Head Rush".
+    private static func coreTitle(_ title: String) -> String {
+        var core = title
+        for marker in ["(", "[", artistSeparator] {
+            if let r = core.range(of: marker) { core = String(core[..<r.lowerBound]) }
+        }
+        return core
+    }
+
+    /// Every word of the filename stem, artist included.
+    private static func stemWords(_ track: Track) -> Set<String> {
+        Set(looseWords(track.url.deletingPathExtension().lastPathComponent))
+    }
+
+    /// Lowercased words with apostrophes dropped, so "Don't" meets a "dont" slug.
+    private static func looseWords(_ text: String) -> [String] {
+        words(text.lowercased().replacingOccurrences(of: "['\u{2019}]", with: "", options: .regularExpression))
+    }
+
     private static func words(_ text: String) -> [String] {
         text.folding(options: .diacriticInsensitive, locale: nil)
             .components(separatedBy: CharacterSet.alphanumerics.inverted)

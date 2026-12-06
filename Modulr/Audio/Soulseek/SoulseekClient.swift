@@ -70,6 +70,11 @@ final class SoulseekClient: ObservableObject {
         var note: String?
         /// The last run ended with no search results.
         var noResults = false
+        /// A bulk row moved on to its next search; it runs in a new bulk
+        /// run once the current one ends.
+        var retryPending = false
+        /// Playlist this download is added to once it lands.
+        var playlistID: String?
         var state: DownloadState = .waiting
         var username: String?
         var percent = 0
@@ -480,11 +485,36 @@ final class SoulseekClient: ObservableObject {
         return [SockseekRunner.spotifyID: app.id, SockseekRunner.spotifySecret: app.secret]
     }
 
-    func getBulk(_ text: String) {
+    /**
+     * Bulk into a playlist
+     * Finished tracks of a bulk run go into one playlist in list order,
+     * after whatever the playlist already held. Tracks land as they finish,
+     * so the order is rebuilt on each one; `onPlaylistTracks` hands the
+     * landed files, in order, to the library.
+     */
+    private struct PlaylistTarget {
+        var order: [String]
+        var landed: [String: URL] = [:]
+    }
+    private var playlistTargets: [String: PlaylistTarget] = [:]
+    var onPlaylistTracks: ((_ playlistID: String, _ landed: [URL]) -> Void)?
+
+    func placeInPlaylist(id: String, file: URL) {
+        guard let pid = playlistTargets.first(where: { $0.value.order.contains(id) })?.key else { return }
+        playlistTargets[pid]?.landed[id] = file
+        guard let target = playlistTargets[pid] else { return }
+        onPlaylistTracks?(pid, target.order.compactMap { target.landed[$0] })
+    }
+
+    func getBulk(_ text: String, playlistID: String? = nil) {
         let lines = Self.bulkLines(text)
         guard accountReady, !lines.isEmpty else { return }
         let batch = UUID().uuidString
-        let rows = lines.map { queryDownload($0, batch: batch) }
+        var rows = lines.map { queryDownload($0, batch: batch) }
+        if let playlistID {
+            for i in rows.indices { rows[i].playlistID = playlistID }
+            playlistTargets[playlistID, default: PlaylistTarget(order: [])].order += rows.map(\.id)
+        }
         downloads.insert(contentsOf: rows, at: 0)
         queue.append(.bulk(batch))
         next()
@@ -515,11 +545,41 @@ final class SoulseekClient: ObservableObject {
     func retry(_ download: Download) {
         guard download.canRetry else { return }
         // A pinned file is retried as it is; a query starts its fallbacks again.
-        let fresh = download.input.hasPrefix("slsk://")
+        var fresh = download.input.hasPrefix("slsk://")
             ? Download(id: download.id, title: download.title, input: download.input)
             : queryDownload(download.title, id: download.id)
+        fresh.playlistID = download.playlistID
         update(download.id) { $0 = fresh }
         queue.append(.get(download.id))
+        next()
+    }
+
+    /**
+     * Retry all
+     * Every failed or cancelled row again. Searches run together as one
+     * bulk run, each starting its fallbacks over; pinned files retry alone.
+     */
+    var retryableCount: Int { downloads.filter(\.canRetry).count }
+
+    func retryAll() {
+        let failed = downloads.filter(\.canRetry)
+        guard !failed.isEmpty else { return }
+        let batch = UUID().uuidString
+        var bulk = false
+        for d in failed {
+            if d.input.hasPrefix("slsk://") {
+                var fresh = Download(id: d.id, title: d.title, input: d.input)
+                fresh.playlistID = d.playlistID
+                update(d.id) { $0 = fresh }
+                queue.append(.get(d.id))
+            } else {
+                var fresh = queryDownload(d.title, id: d.id, batch: batch)
+                fresh.playlistID = d.playlistID
+                update(d.id) { $0 = fresh }
+                bulk = true
+            }
+        }
+        if bulk { queue.append(.bulk(batch)) }
         next()
     }
 
@@ -671,14 +731,23 @@ final class SoulseekClient: ObservableObject {
                     try? FileManager.default.removeItem(at: list)
                     for id in ids.values {
                         self.update(id) { d in
-                            guard !d.isFinished else { return }
+                            guard !d.isFinished, !d.retryPending else { return }
                             d.state = .failed
                             d.reason = error ?? "No result from Sockseek"
                             d.detail = error == nil ? nil : detail
                         }
                     }
-                    // Rows that found nothing carry on alone with their next fallback search.
-                    rows.reversed().forEach { self.tryNextAttempt($0.id) }
+                    // Rows that found nothing go again together with their next search.
+                    let pending = self.downloads.filter {
+                        $0.batch == batch && $0.retryPending && $0.state == .waiting
+                    }
+                    if !pending.isEmpty {
+                        let next = UUID().uuidString
+                        for d in pending {
+                            self.update(d.id) { $0.batch = next; $0.retryPending = false }
+                        }
+                        self.queue.insert(.bulk(next), at: 0)
+                    }
                     self.finishJob(status: status, error: error)
                 }
             )
@@ -705,6 +774,18 @@ final class SoulseekClient: ObservableObject {
             break
         case .finished(let succeeded, let path, let outcome, let reason, let track):
             guard let id = ids[track] else { return }
+            // Nothing found and a fallback search left: wait for the next bulk run.
+            if !succeeded, reason == SockseekRunner.noSearchResults,
+               let d = downloads.first(where: { $0.id == id }), !d.attempts.isEmpty {
+                update(id) {
+                    $0.input = $0.attempts.removeFirst()
+                    $0.note = SockseekRunner.describe(attempt: $0.input, of: $0.title) ?? "any version"
+                    $0.state = .waiting
+                    $0.retryPending = true
+                    $0.sourcesTried = 0
+                }
+                return
+            }
             update(id) {
                 $0.state = succeeded ? .complete : .failed
                 $0.noResults = reason == SockseekRunner.noSearchResults

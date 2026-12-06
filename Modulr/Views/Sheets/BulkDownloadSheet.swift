@@ -12,7 +12,28 @@ import UniformTypeIdentifiers
  */
 struct BulkDownloadSheet: View {
     @ObservedObject var client: SoulseekClient
+    @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss
+
+    private enum Destination: Hashable {
+        case none
+        case existing(String)
+        case new
+    }
+    @State private var destination: Destination = .none
+    @State private var newPlaylistName = ""
+    /// Tracks of the chosen existing playlist, read once per choice.
+    @State private var playlistTracks: [Track] = []
+
+    /// Lines the chosen playlist already has; they are not searched.
+    private var alreadyIn: [String] {
+        guard case .existing = destination, !playlistTracks.isEmpty else { return [] }
+        return lines.filter { DuplicateFinder.contains(playlistTracks, line: $0) }
+    }
+    private var toGet: [String] {
+        let skip = Set(alreadyIn)
+        return lines.filter { !skip.contains($0) }
+    }
 
     @State private var text = ""
     @State private var spotifyLink = ""
@@ -29,10 +50,11 @@ struct BulkDownloadSheet: View {
             header
             spotifySection
             listSection
+            playlistSection
             footer
         }
         .padding(20)
-        .frame(width: 620, height: 620)
+        .frame(width: 620, height: 660)
         .tint(Theme.soulseek)
         .overlay(alignment: .topTrailing) {
             MacCloseButton { dismiss() }
@@ -162,15 +184,15 @@ struct BulkDownloadSheet: View {
                 .controlSize(.small)
                 .help("Ask for the extended mix of each track first, then any version if none is found")
             Button {
-                client.getBulk(text)
+                client.getBulk(toGet.joined(separator: "\n"), playlistID: targetPlaylistID())
                 dismiss()
             } label: {
-                Label("Get \(lines.count)", systemImage: "arrow.down.circle")
+                Label("Get \(toGet.count)", systemImage: "arrow.down.circle")
                     .padding(.horizontal, 6).padding(.vertical, 2)
             }
             .buttonStyle(.borderedProminent)
             .tint(Theme.soulseek)
-            .disabled(lines.isEmpty)
+            .disabled(toGet.isEmpty || (destination == .new && trimmedNewName.isEmpty))
             .keyboardShortcut(.defaultAction)
         }
     }
@@ -203,6 +225,62 @@ struct BulkDownloadSheet: View {
         spotifySecret = ""
         revealSpotifyApp = false
         editingSpotifyApp = false
+    }
+
+    /**
+     * Playlist
+     * Optionally collect the downloaded tracks into one playlist, existing or
+     * new, in the order of the list.
+     */
+    private var playlistSection: some View {
+        HStack(spacing: 8) {
+            sectionLabel("ADD TO PLAYLIST")
+            Picker("", selection: $destination) {
+                Text("None").tag(Destination.none)
+                Text("New Playlist…").tag(Destination.new)
+                if !library.playlists.isEmpty { Divider() }
+                ForEach(library.playlists) { p in
+                    Text(p.name).tag(Destination.existing(p.id))
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+            if destination == .new {
+                TextField("Playlist name", text: $newPlaylistName)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 220)
+            }
+            if !alreadyIn.isEmpty {
+                Text("\(alreadyIn.count) already in this playlist, skipped")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .help(alreadyIn.joined(separator: "\n"))
+            }
+            Spacer()
+        }
+        .help("Each track is added as it finishes, in the order of the list")
+        .onChange(of: destination) { _, new in loadPlaylistTracks(new) }
+    }
+
+    private func loadPlaylistTracks(_ destination: Destination) {
+        playlistTracks = []
+        guard case .existing(let id) = destination,
+              let playlist = library.playlists.first(where: { $0.id == id }) else { return }
+        Task {
+            let tracks = await LibraryScanner.scanURLs(playlist.trackURLs)
+            await MainActor.run {
+                if self.destination == destination { playlistTracks = tracks }
+            }
+        }
+    }
+
+    private var trimmedNewName: String { newPlaylistName.trimmingCharacters(in: .whitespaces) }
+
+    private func targetPlaylistID() -> String? {
+        switch destination {
+        case .none: return nil
+        case .existing(let id): return id
+        case .new: return trimmedNewName.isEmpty ? nil : library.createPlaylist(name: trimmedNewName).id
+        }
     }
 
     private func sectionLabel(_ label: String) -> some View {

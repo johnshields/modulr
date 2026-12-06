@@ -15,6 +15,10 @@ struct SoulseekView: View {
     @ObservedObject var processor: DownloadProcessor
     @EnvironmentObject var quality: QualityCache
     @EnvironmentObject var library: Library
+    @EnvironmentObject var analyzer: Analyzer
+    @EnvironmentObject var player: AudioPlayer
+    @Binding var showAnalyze: Bool
+    @StateObject private var actions = TrackActionState()
     var defaultFolder: URL?
     let onPlay: (URL) -> Void
     let onOpenFolder: (URL) -> Void
@@ -52,6 +56,13 @@ struct SoulseekView: View {
             }
         }
         .tint(Theme.soulseek)
+        .modifier(TrackActionSheets(
+            state: actions, library: library, analyzer: analyzer, player: player, quality: quality,
+            onTrash: { track in
+                try? library.trashTrack(at: track.url)
+                client.reloadHistory()
+            }
+        ))
         .sheet(item: $reviewing) { review in
             DuplicatesSheet(tracks: review.tracks, onMoved: { client.reloadHistory() })
                 .environmentObject(library)
@@ -252,6 +263,16 @@ struct SoulseekView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help("Every Sockseek run is recorded in \(SockseekRunner.log.url.path)")
+                if client.retryableCount > 0 {
+                    Button {
+                        client.retryAll()
+                    } label: {
+                        Label("Retry Failed (\(client.retryableCount))", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Retry every failed or cancelled download; searches run together in one Sockseek run")
+                }
                 if client.downloads.contains(where: \.isFinished) {
                     Button("Clear Finished") { client.clearFinished() }
                         .buttonStyle(.bordered)
@@ -268,6 +289,7 @@ struct SoulseekView: View {
             .help("Download a list of tracks in one Sockseek run")
             .sheet(isPresented: $showBulk) {
                 BulkDownloadSheet(client: client)
+                    .environmentObject(library)
             }
 
             if !client.ignoredUsers.isEmpty { ignoredUsersMenu }
@@ -506,7 +528,19 @@ struct SoulseekView: View {
         .contextMenu(forSelectionType: DownloadsRow.ID.self) { ids in
             let rows = downloadRows.filter { ids.contains($0.id) }
             let files = rows.compactMap(\.file)
-            if let first = files.first {
+            // One downloaded track: the same menu as the main track list.
+            if rows.count == 1, let history = rows[0].history {
+                TrackActionsMenu(
+                    track: history.track, state: actions, library: library, analyzer: analyzer,
+                    showAnalyze: $showAnalyze, onPlay: onPlay,
+                    onChanged: { client.reloadHistory() }
+                )
+                Button { onOpenFolder(history.entry.url.deletingLastPathComponent()) } label: {
+                    Label("Open Folder in Library", systemImage: "folder.badge.gearshape")
+                }
+                Divider()
+                Button("Remove from History") { client.removeFromHistory([history.id]) }
+            } else if let first = files.first {
                 Button("Play") { onPlay(first) }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(files) }
                 Button("Open Folder in Library") { onOpenFolder(first.deletingLastPathComponent()) }
