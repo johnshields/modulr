@@ -35,7 +35,7 @@ struct Track: Identifiable, Hashable {
     var trackNumberSort: Int { trackNumber ?? Int.max }
     var trackNumberDisplay: String { trackNumber.map(String.init) ?? "" }
 
-    /// True when the filename already follows the naming format picked in the Analyse menu.
+    // True when the filename already follows the naming format picked in the Analyse menu.
     var isDJFormatted: Bool {
         NamingSettings.isNamed(url.deletingPathExtension().lastPathComponent)
     }

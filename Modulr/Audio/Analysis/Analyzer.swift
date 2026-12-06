@@ -196,12 +196,12 @@ final class Analyzer: ObservableObject {
         }
     }
 
-    /// Called on the main queue for each file a run renamed, with full paths.
+    // Called on the main queue for each file a run renamed, with full paths.
     var onMoved: ((URL, URL) -> Void)?
-    /// Called on the main queue when a folder convert removed an original.
+    // Called on the main queue when a folder convert removed an original.
     var onReplaced: ((URL, URL, Double?) -> Void)?
-    /// Measured audio offset of each converted file, by its path; absent
-    /// when the conversion is not the same audio as its source.
+    // Measured audio offset of each converted file, by its path; absent
+    // when the conversion is not the same audio as its source.
     private(set) var conversionOffsets: [URL: Double] = [:]
     private static let movedMarker = "MOVED: "
     private static let alignedMarker = "ALIGNED: "
@@ -236,7 +236,7 @@ final class Analyzer: ObservableObject {
         }
     }
 
-    /// Tab-separated fields after `marker`, or nil when the line is not one.
+    // Tab-separated fields after `marker`, or nil when the line is not one.
     static func fields(_ line: String, _ marker: String) -> [String]? {
         guard line.hasPrefix(marker) else { return nil }
         return line.dropFirst(marker.count).components(separatedBy: "\t")

@@ -2,9 +2,7 @@ import SwiftUI
 
 /**
  * SettingsView
- * The Settings window (Modulr > Settings, Cmd+,): where BPM and key come
- * from, the naming conventions and which integrations are on. Sections
- * are in alphabetical order. Values live
+ * The Settings window (Cmd+,), sections in alphabetical order. Values live
  * in AppFeatures, NamingSettings and UserDefaults, so changes apply at once.
  */
 struct SettingsView: View {

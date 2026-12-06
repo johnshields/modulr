@@ -2,14 +2,11 @@ import Foundation
 
 /**
  * RekordboxRelocations
- * Files Modulr renamed or moved since the last rekordbox sync. rekordbox
- * links a track to its exact path, so each move is replayed into its
- * collection by RekordboxSync, keeping cues, beatgrid and playlist slots.
- * Chains collapse (A to B, then B to C, is sent as A to C) and the queue
- * survives a restart, since rekordbox may stay open for days. A conversion
- * carries the measured audio offset, so cues and the beatgrid shift with it.
- * Every change is also appended to `renames.csv` beside the rekordbox
- * backups, so a file can always be found again or relocated by hand.
+ * Files renamed or moved since the last rekordbox sync, replayed by
+ * RekordboxSync so cues, beatgrid and playlist slots stay attached.
+ * Chains collapse (A to B to C is sent as A to C) and the queue survives a
+ * restart. Conversions carry the measured audio offset. Every change is
+ * also logged to `renames.csv` beside the rekordbox backups.
  */
 final class RekordboxRelocations {
     static let shared = RekordboxRelocations()
@@ -17,11 +14,11 @@ final class RekordboxRelocations {
     struct Move: Codable, Equatable {
         let from: String
         let to: String
-        /// How many milliseconds later the audio starts in `to`; set only for conversions.
+        // How many milliseconds later the audio starts in `to`; set only for conversions.
         var offsetMs: Double?
     }
 
-    /// Fires after a move is queued, so a sync can be scheduled.
+    // Fires after a move is queued, so a sync can be scheduled.
     var onChange: (() -> Void)?
 
     private let settings = SettingsStore()
@@ -33,7 +30,7 @@ final class RekordboxRelocations {
             .flatMap { try? JSONDecoder().decode([Move].self, from: Data($0.utf8)) } ?? []
     }
 
-    /// Folder of the rekordbox library backups the writer keeps (writer.py BACKUP_DIR).
+    // Folder of the rekordbox library backups the writer keeps (writer.py BACKUP_DIR).
     static let backupDirectory = AppSupport.directory.appendingPathComponent("rekordbox-backups", isDirectory: true)
     static let renameLog = backupDirectory.appendingPathComponent("renames.csv")
 
@@ -56,8 +53,7 @@ final class RekordboxRelocations {
         onChange?()
     }
 
-    /// Drops the moves a sync has dealt with. A move queued meanwhile that
-    /// extended one of them now starts where rekordbox was left.
+    // Drops moves a sync handled; a move that extended one restarts from the new path.
     func clear(_ handled: [Move]) {
         guard !handled.isEmpty else { return }
         pending.removeAll { handled.contains($0) }
@@ -70,7 +66,7 @@ final class RekordboxRelocations {
         persist()
     }
 
-    /// Two optional offsets added; nil when there is no shift left.
+    // Two optional offsets added; nil when there is no shift left.
     private static func sum(_ a: Double?, _ b: Double?) -> Double? {
         guard a != nil || b != nil else { return nil }
         let total = (a ?? 0) + (b ?? 0)
@@ -105,7 +101,7 @@ final class RekordboxRelocations {
         settings.save(text, for: Self.key)
     }
 
-    /// Same folding as the rekordbox writer: the default macOS volume is case-insensitive.
+    // Same folding as the rekordbox writer: the default macOS volume is case-insensitive.
     private static func fold(_ path: String) -> String {
         path.precomposedStringWithCanonicalMapping.lowercased()
     }

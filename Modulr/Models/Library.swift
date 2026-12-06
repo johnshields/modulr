@@ -114,16 +114,16 @@ final class Library: ObservableObject {
         if currentPlaylist?.id == playlistID { openPlaylist(playlists[idx]) }
     }
 
-    /// A file Modulr renamed or moved: playlists and favourites follow it,
-    /// and rekordbox is told at its next sync so its cues stay attached.
+    // A file Modulr renamed or moved: playlists and favourites follow it,
+    // and rekordbox is told at its next sync so its cues stay attached.
     func trackMoved(from old: URL, to new: URL) {
         updatePlaylistURL(from: old, to: new)
         RekordboxRelocations.shared.record(from: old, to: new)
     }
 
-    /// A file converted to another format whose original is gone. With a
-    /// measured offset (same audio) rekordbox's cues and beatgrid move onto
-    /// the new file, shifted by it; without one only playlists follow.
+    // A file converted to another format whose original is gone. With a
+    // measured offset (same audio) rekordbox's cues and beatgrid move onto
+    // the new file, shifted by it; without one only playlists follow.
     func trackConverted(from old: URL, to new: URL, offsetMs: Double?) {
         updatePlaylistURL(from: old, to: new)
         if let offsetMs {

@@ -134,7 +134,7 @@ struct EnhancementSheetShell<Details: View, PreviewButtons: View, DoneButtons: V
     let targetExistsWarning: String
     let workingNote: String
     let lifecycle: SheetLifecycle
-    /// What happens to rekordbox's cues if the user goes ahead.
+    // What happens to rekordbox's cues if the user goes ahead.
     var rekordboxConsequence = "Keep Both is safest: replacing or trashing the original can leave its cues off the beat or on a missing file."
     @ViewBuilder let details: Details
     @ViewBuilder let previewButtons: PreviewButtons

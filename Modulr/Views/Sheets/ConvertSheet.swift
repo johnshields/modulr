@@ -86,7 +86,7 @@ struct ConvertSheet: View {
         }
     }
 
-    /// Whether rekordbox's cues can follow the MP3, from the offset measured after converting.
+    // Whether rekordbox's cues can follow the MP3, from the offset measured after converting.
     private var cueTransferNote: some View {
         let offset = analyzer.conversionOffsets[targetURL]
         return Text(offset.map { String(format: "Same audio, %.1f ms later: rekordbox cues and beatgrid follow the MP3 if the original is trashed.", $0) }

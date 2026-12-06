@@ -2,8 +2,7 @@ import SwiftUI
 
 /**
  * NamingPickers
- * The filename and title convention pickers (NamingSettings), shared by the
- * Analyse menu, where they show as submenus, and the Settings window.
+ * Filename and title pickers (NamingSettings) for the Analyse menu and Settings.
  */
 struct NamingPickers: View {
     @ObservedObject private var naming = NamingSettings.shared

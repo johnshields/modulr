@@ -1,14 +1,6 @@
-"""Read-only listing of the files rekordbox knows about.
-
-Prints one line for Audio/Rekordbox/RekordboxLibrary.swift:
-  REKORDBOX: {"tracks": [{"path", "cues", "playlists"}], "error"?}
-
-analysis() also gives rekordbox's own BPM and key per file, for the
-"BPM and key from rekordbox" setting.
-
-The live master.db is never opened: it is copied (with its -wal and -shm
-sidecars) to a temporary folder and the copy is read, so rekordbox can be
-running and nothing can be written back.
+"""Read-only view of rekordbox: which files it uses (REKORDBOX line for
+RekordboxLibrary.swift) and its BPM and key per file. Only a copy of
+master.db is read, so rekordbox can stay open.
 """
 import json
 import os

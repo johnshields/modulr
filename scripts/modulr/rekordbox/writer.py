@@ -1,33 +1,9 @@
-"""Two-way sync of Modulr playlists with the rekordbox collection.
+"""Two-way sync of Modulr playlists with rekordbox; the only code that writes to it.
 
-Reads a JSON request file:
-  {"playlists": [{"uid", "name", "paths": [...],
-                  "rekordbox_id"?, "base"?: {"name", "paths": [...]}}],
-   "relocations"?: [{"from", "to"}]}
-Prints one line for Audio/Rekordbox/RekordboxSync.swift:
-  REKORDBOX_SYNC: {"playlists": [{"uid", "rekordbox_id", "name", "paths",
-                                  "pushed", "pulled", "missing"}],
-                   "relocated": [{"from", "to"}],
-                   "skipped": [{"from", "to", "reason"}],
-                   "notes": [{"from", "to", "note"}], "filled": n,
-                   "backup"?, "error"?}
-
-`relocations` are files Modulr renamed or moved. They are applied first,
-the way rekordbox's own Relocate does it, so the collection entry keeps its
-cues, beatgrid and playlist slots instead of showing as missing. A row with
-"offset_ms" is a conversion to another format: the entry also takes the new
-file's type, size and rates, and its cues and beatgrid shift by the offset.
-
-`base` is what both sides held after the last sync. Each side is compared
-with it, so an edit made in Modulr and one made in rekordbox both survive.
-The returned name and paths are the merged result; the caller stores them
-as the next base and applies them to the Modulr playlist.
-
-The only code in Modulr that writes to rekordbox. Nothing is written, and
-no backup is made, when rekordbox already matches. pyrekordbox refuses to
-commit while rekordbox runs. Tracks already in the collection are linked
-as they are, so cues and analysis are untouched; unknown files are added
-as new collection entries.
+Reads a JSON request file, prints one REKORDBOX_SYNC line for RekordboxSync.swift.
+Relocations run first so entries keep cues and slots; playlists then merge
+against `base`, what both sides held last time, so edits on either side survive.
+Nothing is written while rekordbox runs or when it already matches.
 """
 import json
 import os
@@ -35,7 +11,7 @@ import time
 from collections import Counter
 
 from ..metadata.naming import strip_decorations
-from .reader import DEFAULT_DB, SIDECARS, copy_with_sidecars, database_class
+from .reader import DEFAULT_DB, SIDECARS, copy_with_sidecars, database_class, fold
 
 MARKER = "REKORDBOX_SYNC: "
 BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/rekordbox-backups")
@@ -44,11 +20,6 @@ BACKUP_DAYS = 7
 BACKUP_PREFIX = "master-"
 BACKUP_SUFFIX = ".db"
 DAY_LENGTH = len("YYYYMMDD")
-
-
-def fold(path):
-    """Paths compare case-insensitively on the default macOS volume."""
-    return os.path.normpath(path).lower()
 
 
 def merge(base, mine, theirs):
@@ -153,11 +124,9 @@ def file_type(path):
 def plan_relocations(relocations, known, exists=os.path.exists, type_of=file_type):
     """Split relocations into (content, from, to, offset_ms) moves and skipped rows.
 
-    A file rekordbox does not know is nothing to do. A changed format is
-    skipped unless it is a measured conversion (offset_ms), since the
-    entry's file details and cue timing would no longer match. A target
-    that is already its own rekordbox entry is skipped so two entries never
-    share one path.
+    Files rekordbox does not know are ignored. A format change needs a
+    measured offset (a conversion), and a target that is already another
+    entry is skipped so two entries never share one path.
     """
     moves, skipped = [], []
     for row in relocations:
@@ -275,7 +244,7 @@ def relocate(db, moves, known, bit_depths=None, details=None):
 
 def save_analysis(db, moves, relocated):
     """Writes the new path into each relocated track's ANLZ files. Runs after
-    the commit, so a refused commit never leaves them ahead of the database.
+    the commit, so a refused commit never leaves the files ahead of the database.
     The database row is already right, so a failure here is only a note."""
     done = {fold(r["from"]) for r in relocated}
     notes = []
@@ -311,8 +280,8 @@ def is_filename_title(title, path=None):
 
 
 class Details:
-    """Title and artist from a file's tags, the way a rekordbox import reads
-    them, with rekordbox artists looked up or created once per sync."""
+    """Title and artist from a file's tags, as a rekordbox import reads
+    the file; each artist is looked up or created once per sync."""
 
     def __init__(self, db, tags=None):
         self.db, self._artists = db, {}
@@ -370,8 +339,8 @@ def rekordbox_running():
 
 
 def remap(paths, relocated):
-    """Base paths as they read after the relocations, so a renamed file is
-    not mistaken for a removed one plus an added one."""
+    """Base paths after the relocations, so a renamed file is not read as
+    one removed and one added."""
     if paths is None or not relocated:
         return paths
     moved = {fold(r["from"]): r["to"] for r in relocated}

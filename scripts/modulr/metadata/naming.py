@@ -1,9 +1,5 @@
-"""Filename and title conventions the user picks in Modulr.
-
-Settings arrive as environment variables set by PythonRunner.swift, so every
-analyze.py call uses them without extra arguments. Unknown or missing
-values fall back to the defaults, which reproduce the original
-`title_KEY_BPM` slug names.
+"""Filename and title conventions, read from environment variables set by
+PythonRunner.swift. Unknown values fall back to the original `title_KEY_BPM`.
 
   MODULR_NAME_FORMAT   slug_key_bpm | title | title_key_bpm | artist_title | artist_title_key_bpm
   MODULR_KEY_NOTATION  musical | camelot | open_key
@@ -206,7 +202,7 @@ def build_stem(s, slug_title, title, artist, key=None, bpm=None, copy=None):
         return f"{stem}_{label}_{bpm_text(bpm)}" if with_key else stem
     stem = apply_case(title, s.case)
     if with_key:
-        # Remix and version groups take the other bracket style, so they never look like the key block.
+        # Remix groups take the other bracket style from the key block.
         stem = swap_groups(stem, *BRACKETS["round" if s.brackets == "square" else "square"])
     who = filename_artist(artist, title) if s.has_artist else ""
     if who:

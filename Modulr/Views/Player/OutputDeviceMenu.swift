@@ -11,7 +11,7 @@ import AppKit
  * they appear in this list immediately.
  */
 struct OutputDeviceMenu: View {
-    /// True at zero volume, so this one icon also shows the mute state.
+    // True at zero volume, so this one icon also shows the mute state.
     var muted = false
     @StateObject private var deviceList = OutputDeviceList()
 

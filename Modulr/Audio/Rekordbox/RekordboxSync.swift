@@ -4,17 +4,10 @@ import Combine
 
 /**
  * RekordboxSync
- * Keeps every Modulr playlist in step with rekordbox, both ways, through
- * `analyze.py --rekordbox-sync`, and first relocates files Modulr renamed
- * or moved (RekordboxRelocations). A sync runs shortly after a playlist
- * changes or a file moves, when rekordbox quits and at launch. Off in
- * Settings, nothing is written; moves stay queued for when it is back on.
- * With rekordbox as the BPM and key source, each sync is followed by
- * `--rekordbox-adopt`, which takes rekordbox's values for files it has
- * analysed since; the renames that causes come back as relocations. rekordbox's library can only
- * be written while it is closed, so while it runs a sync waits; it is never
- * quit automatically. What both sides held after the last sync is stored
- * per playlist, so edits made on either side are merged, not overwritten.
+ * Two-way playlist sync with rekordbox via `analyze.py --rekordbox-sync`,
+ * relocating moved files first. Runs after edits, when rekordbox quits and at
+ * launch; waits while rekordbox is open and never quits it. Each playlist's
+ * last synced state is stored so edits on either side merge.
  */
 final class RekordboxSync: ObservableObject {
     static let shared = RekordboxSync()
@@ -181,9 +174,8 @@ final class RekordboxSync: ObservableObject {
 
     /**
      * Adopt
-     * Takes rekordbox's BPM and key for files it has analysed since the last
-     * run. Runs right after a sync, while rekordbox is closed, so the renames
-     * it makes are relocated in rekordbox by the sync they trigger.
+     * Takes rekordbox's BPM and key for newly analysed files. Runs after a
+     * sync while rekordbox is closed; any rename is relocated by the next sync.
      */
     private func adopt() {
         guard !adopting, let library else { return }
@@ -207,8 +199,8 @@ final class RekordboxSync: ObservableObject {
         if task == nil { adopting = false }
     }
 
-    /// Stores each playlist's new base, applies rekordbox-side edits to Modulr
-    /// and logs the relocations. Returns how many relocations were skipped.
+    // Stores each playlist's new base, applies rekordbox-side edits to Modulr
+    // and logs the relocations. Returns how many relocations were skipped.
     private func apply(_ payload: String?) -> ([String: Result], String?, Int) {
         guard let payload,
               let obj = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any] else {

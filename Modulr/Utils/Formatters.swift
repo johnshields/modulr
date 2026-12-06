@@ -7,7 +7,7 @@ import Foundation
  * use the same humanisation everywhere.
  */
 enum Formatters {
-    /// BPM as tags and names carry it: whole tempos whole, else up to two decimals (127.5).
+    // BPM as tags and names carry it: whole tempos whole, else up to two decimals (127.5).
     static func bpm(_ value: Double) -> String {
         let rounded = (value * 100).rounded() / 100
         return rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%g", rounded)

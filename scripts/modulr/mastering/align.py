@@ -1,14 +1,8 @@
-"""How far a converted file's audio sits from its source.
-
-rekordbox decodes MP3s without honouring the LAME gapless header, so a
-conversion shifts the audio by the encoder delay. Measuring it lets cues and
-the beatgrid follow the file (rekordbox/writer.py). Both files are decoded
-the same way here, so the result matches what rekordbox hears when the MP3
-carries no gapless header (ConvertPipeline writes none).
+"""How far a converted file's audio sits from its source, so rekordbox
+cues can shift with it. rekordbox ignores the gapless header, so this
+matches what it hears when the MP3 has none (ConvertPipeline writes none).
 """
 import subprocess
-
-import numpy as np
 
 # Seconds of audio compared from the start; long enough to pass an intro.
 WINDOW_SECONDS = 60
@@ -19,6 +13,7 @@ MIN_MATCH = 0.9
 
 
 def _decode(ffmpeg, path, rate):
+    import numpy as np  # loaded on use, so importing modulr needs no numpy
     out = subprocess.run(
         [ffmpeg, "-v", "error", "-i", path, "-t", str(WINDOW_SECONDS),
          "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"],
@@ -36,6 +31,7 @@ def _probe(ffprobe, path, entry):
 def offset_samples(source, converted):
     """(lag, match): how many samples later `converted` starts, and how alike
     the two signals are at that lag, 0 to 1."""
+    import numpy as np
     n = 1 << int(np.ceil(np.log2(len(source) + len(converted))))
     corr = np.fft.irfft(np.fft.rfft(converted, n) * np.conj(np.fft.rfft(source, n)), n)
     lag = int(np.argmax(corr))
