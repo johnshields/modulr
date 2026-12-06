@@ -101,7 +101,7 @@ struct ContentView: View {
                 library.setArtwork(url, imageData: data, mime: mime)
             }
             installSpacebarMonitor(player: player)
-            player.onPlaybackFinished = { [weak player] in
+            player.onPlaybackFinished = { [weak player = player] in
                 guard let player else { return }
                 // With AutoPlay off, cue the finished track again so Play restarts it.
                 if player.autoPlay { nextTrack() } else { player.seek(to: 0) }
