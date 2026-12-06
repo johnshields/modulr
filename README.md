@@ -65,6 +65,7 @@ just reboot   # rebuild, quit and relaunch the installed app once downloads and 
 just build    # debug build
 just test     # Python unit tests
 just log      # follow the Sockseek log
+just reset    # delete the local database (playlists, recents, settings), asks first
 ```
 
 ### Homebrew
