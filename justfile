@@ -3,6 +3,10 @@ sign := "Modulr Local Signing"
 busy := "/usr/local/bin/sockseek|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 
+# Install the Homebrew and Python dependencies (ffmpeg, essentia, madmom and the rest)
+install:
+    bash scripts/setup.sh
+
 # Rebuild, install and relaunch the dock app, waiting for downloads and analysis to finish first
 reboot:
     #!/usr/bin/env zsh

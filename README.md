@@ -28,7 +28,7 @@ Local SQLite database, no server, no network calls beyond the iTunes artwork loo
 
 - Swift + SwiftUI, AVFoundation, Accelerate
 - Python (essentia, madmom, librosa, ffmpeg, mutagen)
-- macOS 14 (Sonoma) or later, Xcode command line tools, Homebrew
+- macOS 14 (Sonoma) or later, Xcode command line tools, Homebrew, [just](https://github.com/casey/just)
 - Optional: [Sockseek](https://github.com/fiso64/sockseek) installed as `sockseek` in `/usr/local/bin` or `/opt/homebrew/bin` for Soulseek downloads
 
 ### 1. Set up dependencies
@@ -36,7 +36,7 @@ Local SQLite database, no server, no network calls beyond the iTunes artwork loo
 ```bash
 git clone https://github.com/johnshields/modulr.git
 cd modulr
-bash scripts/setup.sh
+just install
 ```
 
 One-time brew + pip dependencies.
@@ -56,6 +56,16 @@ bash scripts/package.sh
 ```
 
 Builds `dist/Modulr-<version>.dmg` and prints its `sha256` for `Casks/modulr.rb`. Set `DEVELOPER_ID` and `NOTARY_PROFILE` to sign and notarise.
+
+### Commands
+
+```bash
+just install  # brew + pip dependencies
+just reboot   # rebuild, quit and relaunch the installed app once downloads and analysis finish
+just build    # debug build
+just test     # Python unit tests
+just log      # follow the Sockseek log
+```
 
 ### Homebrew
 
