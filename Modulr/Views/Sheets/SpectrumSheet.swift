@@ -120,7 +120,7 @@ struct SpectrumSheet: View {
             ZStack(alignment: .topTrailing) {
                 ForEach(ticks, id: \.self) { hz in
                     let y = height * CGFloat(1 - hz / nyquist)
-                    Text(formatHz(hz))
+                    Text(Formatters.hertz(hz))
                         .font(.caption2.monospaced())
                         .foregroundStyle(Self.textColor)
                         .padding(.trailing, 6)
@@ -140,7 +140,7 @@ struct SpectrumSheet: View {
             ZStack(alignment: .topLeading) {
                 ForEach(ticks, id: \.self) { t in
                     let x = width * CGFloat(t / s.duration)
-                    Text(formatTime(t))
+                    Text(Formatters.mss(t))
                         .font(.caption2.monospaced())
                         .foregroundStyle(Self.textColor)
                         .offset(x: x - 14, y: 6)
@@ -191,9 +191,7 @@ struct SpectrumSheet: View {
             }
             Spacer()
             if let v = verdict {
-                Text(v.label.uppercased())
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(v.color)
+                VerdictLabel(verdict: v)
                     .help(v.detail)
                 Text(v.detail)
                     .font(.caption).foregroundStyle(.secondary)
@@ -251,9 +249,6 @@ struct SpectrumSheet: View {
         }
         return stride(from: 0, through: duration, by: step).map { $0 }
     }
-
-    private func formatHz(_ hz: Double) -> String { Formatters.hertz(hz) }
-    private func formatTime(_ s: Double) -> String { Formatters.mss(s) }
 
     private func buildStreamInfo(url: URL, sampleRate: Double) -> String {
         let codec = url.pathExtension.uppercased()

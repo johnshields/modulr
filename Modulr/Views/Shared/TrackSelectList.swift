@@ -95,18 +95,7 @@ struct TrackSelectList: View {
             Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(isOn ? tint : .secondary)
                 .frame(width: 18)
-            ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.4))
-                if let img = artCache[t.url] {
-                    Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                } else {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 32, height: 32)
-            .task { await loadArt(t.url) }
+            ArtworkThumb(url: t.url, cache: $artCache, size: 32, placeholderSize: 12)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.title).lineLimit(1)
                 Text(subtitle(t))
@@ -125,10 +114,5 @@ struct TrackSelectList: View {
 
     private func toggle(_ id: Track.ID) {
         if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
-    }
-
-    private func loadArt(_ url: URL) async {
-        guard artCache[url] == nil, let img = await ArtworkLoader.load(url) else { return }
-        artCache[url] = img
     }
 }

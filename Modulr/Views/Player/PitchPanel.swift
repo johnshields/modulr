@@ -7,8 +7,6 @@ import SwiftUI
 struct PitchPanel: View {
     @ObservedObject var player: AudioPlayer
     @EnvironmentObject var library: Library
-    @EnvironmentObject var analyzer: Analyzer
-    @Binding var showAnalyzeSheet: Bool
 
     private var currentTrack: Track? {
         guard let url = player.currentURL else { return nil }
@@ -20,7 +18,7 @@ struct PitchPanel: View {
         var parts: [String] = []
         if let b = t.bpm { parts.append("\(b) BPM") }
         if let k = t.key { parts.append(KeyNormalizer.toMusical(k)) }
-        return parts.isEmpty ? "" : parts.joined(separator: " · ")
+        return parts.joined(separator: " · ")
     }
 
     var body: some View {

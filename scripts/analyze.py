@@ -13,7 +13,7 @@ warnings.filterwarnings("ignore")
 # Allow `python scripts/analyze.py ...` from project root regardless of cwd.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from modulr.logger import log, log_done, log_error
+from modulr.logger import log_batch, log_error
 from modulr.mastering.loudness import LoudnessNormaliser
 from modulr.mastering.silence import SilenceTrimmer
 from modulr.mastering.tweak import TempoPitchBaker
@@ -119,21 +119,11 @@ def main():
         print_tracks(); return
     tag_io = TagIO()
 
-    if args.prepare_files:
+    # --prepare-files keeps existing tags; --reanalyse-files forces detection.
+    if files := args.prepare_files or args.reanalyse_files:
         pipeline = AnalysePipeline()
-        files = args.prepare_files
-        log(f"TOTAL: {len(files)}")
-        for i, f in enumerate(files, 1):
-            pipeline.run_one(f, True, idx=i, total=len(files), allow_skip=True)
-        log_done()
-        return
-    if args.reanalyse_files:
-        pipeline = AnalysePipeline()
-        files = args.reanalyse_files
-        log(f"TOTAL: {len(files)}")
-        for i, f in enumerate(files, 1):
-            pipeline.run_one(f, True, idx=i, total=len(files), allow_skip=False)
-        log_done()
+        log_batch(files, pipeline.run_one,
+                  do_rename=True, allow_skip=bool(args.prepare_files))
         return
     if args.normalize:
         LoudnessNormaliser().match_folder(args.normalize, apply=args.apply); return

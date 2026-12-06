@@ -17,3 +17,11 @@ def log_error(msg: str) -> None:
 
 def log_done() -> None:
     log("DONE")
+
+
+def log_batch(paths, handler, **kwargs) -> None:
+    """TOTAL, then handler(path, idx=i, total=n, **kwargs) per path, then DONE."""
+    log(f"TOTAL: {len(paths)}")
+    for i, path in enumerate(paths, 1):
+        handler(path, idx=i, total=len(paths), **kwargs)
+    log_done()

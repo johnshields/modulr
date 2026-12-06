@@ -8,27 +8,23 @@ import Foundation
  */
 final class RecentsStore {
     private let db: Database
+    private let settings = SettingsStore()
     private let maxRecents = 10
 
     init() {
-        let support = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
-            .first ?? FileManager.default.temporaryDirectory
-        let root = support.appendingPathComponent("Modulr", isDirectory: true)
-        self.db = Database(path: root.appendingPathComponent("modulr.sqlite"))
+        self.db = Database(path: Database.modulrPath)
         db.execScript(LibrarySchema.sql)
         migrateDefaults()
     }
 
     var lastFolder: URL? {
-        guard let path = db.fetchOne(LibraryQueries.getSetting, [.text("last_folder")])?["value"] as? String
-        else { return nil }
+        guard let path = settings.read("last_folder") else { return nil }
         let url = URL(fileURLWithPath: path)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
     func setLastFolder(_ url: URL) {
-        db.exec(LibraryQueries.setSetting, [.text(UID.gen("STG")), .text("last_folder"), .text(url.path)])
+        settings.save(url.path, for: "last_folder")
     }
 
     func loadRecents() -> [URL] {

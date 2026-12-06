@@ -12,9 +12,7 @@ struct PrivateFileStore {
     let url: URL
 
     init(filename: String) {
-        let dir = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Modulr", isDirectory: true)
+        let dir = AppSupport.directory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         url = dir.appendingPathComponent(filename)
     }

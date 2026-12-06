@@ -122,26 +122,11 @@ struct TrackListView: View {
             .font(.caption).foregroundStyle(.secondary)
 
             if !editingOrder {
-                HStack(spacing: 5) {
+                SearchPill(placeholder: "Search title, key, BPM…", text: $search) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
                         .font(.system(size: 10))
-                    TextField("Search title, key, BPM…", text: $search)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11))
-                        .frame(minWidth: 180, maxWidth: 240)
-                    if !search.isEmpty {
-                        Button { search = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                                .font(.system(size: 10))
-                        }
-                        .buttonStyle(.borderless)
-                    }
                 }
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Color.white.opacity(0.06))
-                .cornerRadius(5)
             }
 
             if editingOrder {
@@ -163,8 +148,7 @@ struct TrackListView: View {
                 } label: {
                     Label("Re-analyse…", systemImage: "arrow.clockwise")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .toolbarButton()
                 .help("Pick tracks to force fresh BPM and key detection, ignoring existing tags")
                 .sheet(isPresented: $showReanalyse) {
                     ReanalyseSheet(tracks: sorted) { picked in
@@ -180,8 +164,7 @@ struct TrackListView: View {
                 } label: {
                     Label("Add Tracks…", systemImage: "text.badge.plus")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .toolbarButton()
                 .tint(Theme.playlist)
                 .help("Choose a folder and add tracks to this playlist")
                 .sheet(isPresented: $showAddTracks) {
@@ -201,8 +184,7 @@ struct TrackListView: View {
                 } label: {
                     Label("Edit Order", systemImage: "arrow.up.arrow.down")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .toolbarButton()
                 .help("Drag to reorder. Apply writes track numbers.")
 
                 Button {
@@ -210,8 +192,7 @@ struct TrackListView: View {
                 } label: {
                     Label("Move…", systemImage: "folder.badge.gearshape")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .toolbarButton()
                 .tint(Theme.folder)
                 .help("Move selected playlist tracks into one folder")
                 .sheet(isPresented: $showMove) {
@@ -227,8 +208,7 @@ struct TrackListView: View {
                     } label: {
                         Label(rekordbox.sending ? "Syncing…" : "Sync rekordbox", systemImage: "arrow.triangle.2.circlepath")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .toolbarButton()
                     .disabled(rekordbox.sending)
                     .help(rekordboxSync.status.label.isEmpty
                           ? "Playlists sync with rekordbox by themselves while it is closed. This syncs now, quitting rekordbox first if it is open."
@@ -242,8 +222,7 @@ struct TrackListView: View {
                 } label: {
                     Label("Duplicates…", systemImage: "square.on.square")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .toolbarButton()
                 .help("Find duplicate tracks in this crate without touching files rekordbox uses")
                 .sheet(isPresented: $showDuplicates) {
                     DuplicatesSheet()
@@ -389,7 +368,7 @@ struct TrackListView: View {
             }
         } primaryAction: { ids in
             // Double-click or Return plays; a single click only selects.
-            if let t = visible.first(where: { ids.contains($0.id) }) { play(t) }
+            if let t = visible.first(where: { ids.contains($0.id) }) { onPlay(t.url) }
         }
     }
 
@@ -439,19 +418,7 @@ struct TrackListView: View {
             Text(String(format: "%03d", idx + 1))
                 .font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
                 .frame(minWidth: 44, alignment: .leading)
-            ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.4))
-                if let img = artCache[t.url] {
-                    Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                } else {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 36, height: 36)
-            .task { await loadArt(t.url) }
+            ArtworkThumb(url: t.url, cache: $artCache, size: 36, placeholderSize: 14)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.title).lineLimit(1)
                 if let a = t.artist {
@@ -479,15 +446,6 @@ struct TrackListView: View {
         )
         .opacity(dragID == t.id ? 0.5 : 1)
         .cursor(dragID == t.id ? .closedHand : .openHand)
-    }
-
-    private func play(_ t: Track) {
-        onPlay(t.url)
-    }
-
-    private func loadArt(_ url: URL) async {
-        guard artCache[url] == nil, let img = await ArtworkLoader.load(url) else { return }
-        artCache[url] = img
     }
 
     private func applyEdit() {

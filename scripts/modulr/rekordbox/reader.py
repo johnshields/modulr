@@ -32,24 +32,37 @@ def summarise(contents, cues, playlist_songs):
     return tracks
 
 
-def read(db_path=DEFAULT_DB):
-    if not os.path.exists(db_path):
-        return {"tracks": [], "error": "rekordbox library not found"}
+def database_class():
+    """pyrekordbox's database class (newer or older name), or None when missing."""
     try:
         try:
             from pyrekordbox import MasterDatabase as Database
         except ImportError:
             from pyrekordbox import Rekordbox6Database as Database
     except ImportError:
+        return None
+    return Database
+
+
+def copy_with_sidecars(db_path, target):
+    """Copy the database plus any -wal / -shm sidecar next to it."""
+    shutil.copy2(db_path, target)
+    for suffix in SIDECARS:
+        if os.path.exists(db_path + suffix):
+            shutil.copy2(db_path + suffix, target + suffix)
+
+
+def read(db_path=DEFAULT_DB):
+    if not os.path.exists(db_path):
+        return {"tracks": [], "error": "rekordbox library not found"}
+    Database = database_class()
+    if Database is None:
         return {"tracks": [], "error": "pyrekordbox is not installed; run scripts/setup.sh"}
 
     work = tempfile.mkdtemp(prefix="modulr-rekordbox-")
     try:
         copy = os.path.join(work, "master.db")
-        shutil.copy2(db_path, copy)
-        for suffix in SIDECARS:
-            if os.path.exists(db_path + suffix):
-                shutil.copy2(db_path + suffix, copy + suffix)
+        copy_with_sidecars(db_path, copy)
         db = Database(path=copy)
         try:
             tracks = summarise(db.get_content(), db.get_cue(), db.get_playlist_songs())

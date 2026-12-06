@@ -232,9 +232,7 @@ struct WaveformView: View {
                         .padding(8)
                     }
                 }
-                .onHover { inside in
-                    if inside { NSCursor.iBeam.push() } else { NSCursor.pop() }
-                }
+                .cursor(.iBeam)
             }
             .background(Color.black.opacity(0.85))
         }
@@ -250,41 +248,12 @@ struct WaveformView: View {
         player.seek(to: monitor.currentTime + delta)
     }
 
-    private func currentIndex() -> Int? {
-        guard let url = player.currentURL else { return nil }
-        return library.tracks.firstIndex(where: { $0.url == url })
-    }
-
     private func nextTrack() {
-        let tracks = library.tracks
-        guard !tracks.isEmpty else { return }
-        let next: Track
-        if player.isShuffled {
-            next = tracks.randomElement()!
-        } else if let i = currentIndex(), i + 1 < tracks.count {
-            next = tracks[i + 1]
-        } else {
-            next = tracks[0]
-        }
-        player.load(next.url)
-        player.play()
+        player.playNext(in: library.tracks)
     }
 
     private func prevTrack() {
-        let tracks = library.tracks
-        guard !tracks.isEmpty else { return }
-        if monitor.currentTime > 3 {
-            player.seek(to: 0)
-            return
-        }
-        let prev: Track
-        if let i = currentIndex(), i > 0 {
-            prev = tracks[i - 1]
-        } else {
-            prev = tracks.last!
-        }
-        player.load(prev.url)
-        player.play()
+        player.playPrevious(in: library.tracks, elapsed: monitor.currentTime)
     }
 
 }

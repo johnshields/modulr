@@ -80,7 +80,7 @@ struct BulkDownloadSheet: View {
      */
     private var spotifySection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            sectionLabel("SPOTIFY PLAYLIST OR ALBUM")
+            sheetSectionLabel("SPOTIFY PLAYLIST OR ALBUM")
             VStack(alignment: .leading, spacing: 8) {
                 if client.hasSpotifyApp && !editingSpotifyApp {
                     HStack(spacing: 8) {
@@ -132,7 +132,7 @@ struct BulkDownloadSheet: View {
     private var listSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                sectionLabel("TRACKS, ONE PER LINE")
+                sheetSectionLabel("TRACKS, ONE PER LINE")
                 if client.importing {
                     ProgressView().controlSize(.mini)
                     Text("Reading tracks…").font(.caption).foregroundStyle(.secondary)
@@ -183,17 +183,11 @@ struct BulkDownloadSheet: View {
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
                 .help("Ask for the extended mix of each track first, then any version if none is found")
-            Button {
+            SheetActionButton(title: "Get \(toGet.count)", systemImage: "arrow.down.circle", tint: Theme.soulseek,
+                              disabled: toGet.isEmpty || (destination == .new && trimmedNewName.isEmpty)) {
                 client.getBulk(toGet.joined(separator: "\n"), playlistID: targetPlaylistID())
                 dismiss()
-            } label: {
-                Label("Get \(toGet.count)", systemImage: "arrow.down.circle")
-                    .padding(.horizontal, 6).padding(.vertical, 2)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.soulseek)
-            .disabled(toGet.isEmpty || (destination == .new && trimmedNewName.isEmpty))
-            .keyboardShortcut(.defaultAction)
         }
     }
 
@@ -234,7 +228,7 @@ struct BulkDownloadSheet: View {
      */
     private var playlistSection: some View {
         HStack(spacing: 8) {
-            sectionLabel("ADD TO PLAYLIST")
+            sheetSectionLabel("ADD TO PLAYLIST")
             Picker("", selection: $destination) {
                 Text("None").tag(Destination.none)
                 Text("New Playlist…").tag(Destination.new)
@@ -281,12 +275,6 @@ struct BulkDownloadSheet: View {
         case .existing(let id): return id
         case .new: return trimmedNewName.isEmpty ? nil : library.createPlaylist(name: trimmedNewName).id
         }
-    }
-
-    private func sectionLabel(_ label: String) -> some View {
-        Text(label)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.secondary)
     }
 
     private func append(_ new: [String]) {

@@ -16,7 +16,7 @@ from mutagen.mp3 import MP3
 from mutagen.wave import WAVE
 from mutagen.mp4 import MP4, MP4Cover, MP4FreeForm, AtomDataType
 from mutagen.id3 import (
-    ID3, TIT2, TPE1, TBPM, TKEY, APIC, error as ID3Error,
+    ID3, TIT2, TPE1, TBPM, TKEY, APIC,
 )
 
 from ..logger import log, log_error
@@ -40,6 +40,9 @@ _MP4_TRACKNUM_ATOM = "trkn"
 
 _ID3_EXTS = {"mp3", "wav", "aif", "aiff"}
 _MP4_EXTS = {"m4a", "mp4", "aac"}
+
+# "Artist - Title" separator: a hyphen, en dash or em dash between spaces.
+_ARTIST_DASH = re.compile(r"\s[-–—]\s")
 
 
 class _Backend(ABC):
@@ -83,7 +86,7 @@ class _ID3Backend(_Backend):
             return None
         try:
             audio.add_tags()
-        except (ID3Error, Exception):
+        except Exception:
             pass
         return audio
 
@@ -391,8 +394,6 @@ class _MP4Backend(_Backend):
 class TagIO:
     """Format-aware tag IO. Public API mirrors the legacy mp3-only TagIO."""
 
-    SUPPORTED_EXTS = _ID3_EXTS | _MP4_EXTS
-
     _id3_backend = _ID3Backend()
     _mp4_backend = _MP4Backend()
 
@@ -401,10 +402,6 @@ class TagIO:
         if ext in _ID3_EXTS: return self._id3_backend
         if ext in _MP4_EXTS: return self._mp4_backend
         return None
-
-    @classmethod
-    def supports(cls, path) -> bool:
-        return path.lower().rsplit(".", 1)[-1] in cls.SUPPORTED_EXTS
 
     # Readers
 
@@ -461,9 +458,7 @@ class TagIO:
         if key: kvs["key"] = key
         if bpm: kvs["bpm"] = bpm
         if artist: kvs["artist"] = artist
-        for frame, atom in (("title", "title"), ("album", "album"),
-                             ("genre", "genre"), ("year", "year"),
-                             ("tracknum", "tracknum")):
+        for frame in ("title", "album", "genre", "year", "tracknum"):
             value = self._read_frame_text(src_b, src, frame)
             if value is not None:
                 kvs[frame] = value
@@ -553,7 +548,7 @@ class TagIO:
             raw = title_tag
             # Drop a leading "Artist - " from the title when no ARTIST tag exists.
             if not artist:
-                halves = re.split(r"\s[-–—]\s", raw, maxsplit=1)
+                halves = _ARTIST_DASH.split(raw, maxsplit=1)
                 if len(halves) == 2:
                     raw = halves[1]
             # Strip a trailing _KEY_BPM (musical, Camelot or Open Key) before slugging.
@@ -563,7 +558,7 @@ class TagIO:
             title_part = re.sub(r"-\d{1,2}[abmd]-\d{2,3}$", "", title_part)
         else:
             stem, _ext = os.path.splitext(filename)
-            halves = re.split(r"\s[-–—]\s", stem, maxsplit=1)
+            halves = _ARTIST_DASH.split(stem, maxsplit=1)
             if len(halves) == 2:
                 stem = halves[1]
             parts = stem.split("_")
@@ -648,7 +643,7 @@ class TagIO:
         if existing:
             original = existing
         else:
-            halves = re.split(r"\s[-–—]\s", raw, maxsplit=1)
+            halves = _ARTIST_DASH.split(raw, maxsplit=1)
             original = halves[0].strip() if len(halves) == 2 else ""
         if not remixer or remixer.lower() in original.lower():
             return original

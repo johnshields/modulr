@@ -6,8 +6,6 @@ struct AnalyzeSheet: View {
     @Environment(\.dismiss) private var dismiss
     var onDone: () -> Void
 
-    @State private var lastRefreshLogCount = 0
-
     private struct Counts {
         var analysed = 0, skipped = 0, errors = 0, renamed = 0
         var measured = 0, applied = 0, planned = 0, trimmed = 0
@@ -26,10 +24,6 @@ struct AnalyzeSheet: View {
             else if line.hasPrefix("TRIMMED:") { c.trimmed += 1 }
         }
         return c
-    }
-
-    private var lastResult: String? {
-        analyzer.log.reversed().first { $0.hasPrefix("RESULT:") }
     }
 
     var body: some View {
@@ -67,12 +61,9 @@ struct AnalyzeSheet: View {
                 .foregroundStyle(analyzer.running ? Theme.accent : .green)
                 .symbolEffect(.pulse, isActive: analyzer.running)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(analyzer.running ? analyzer.mode.title : "Done")
-                    .font(.headline)
-                Text(analyzer.running ? analyzer.mode.subtitle : "Operation complete")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            sheetTitle(analyzer.running ? analyzer.mode.title : "Done",
+                       analyzer.running ? analyzer.mode.subtitle : "Operation complete",
+                       subtitleLines: nil)
 
             Spacer()
         }

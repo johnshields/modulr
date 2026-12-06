@@ -4,6 +4,15 @@ import shutil
 import subprocess
 import tempfile
 
+from ..logger import log_done, log_error
+
+ERR_EXCERPT_CHARS = 200
+
+
+def err_excerpt(err):
+    """Leading slice of ffmpeg stderr, safe for a single protocol line."""
+    return (err or "")[:ERR_EXCERPT_CHARS]
+
 
 class FfmpegRunner:
     """Resolves the ffmpeg binary + runs encode jobs.
@@ -37,6 +46,15 @@ class FfmpegRunner:
                 self._cached_bin = p
                 return p
         raise FileNotFoundError("ffmpeg not found. Install via `brew install ffmpeg`.")
+
+    def available(self):
+        """True when ffmpeg resolves; otherwise logs the error plus DONE."""
+        try:
+            self.binary()
+        except FileNotFoundError as e:
+            log_error(str(e)); log_done()
+            return False
+        return True
 
     def codec_for(self, path):
         ext = os.path.splitext(path)[1].lower().lstrip(".")

@@ -13,7 +13,6 @@ struct ContentView: View {
     @StateObject private var soulseek = SoulseekClient()
     @StateObject private var downloadProcessor = DownloadProcessor()
     @State private var showAnalyze = false
-    @State private var artwork: NSImage?
     @State private var editingOrder = false
     /// "Artist - Title" from the playing file's tags, read when it changes.
     @State private var nowPlayingName: String?
@@ -45,8 +44,7 @@ struct ContentView: View {
                         showAnalyze: $showAnalyze,
                         defaultFolder: library.currentFolder,
                         onPlay: { url in
-                            player.load(url)
-                            player.play()
+                            player.loadAndPlay(url)
                         },
                         onOpenFolder: { library.openFolder($0) }
                     )
@@ -58,8 +56,7 @@ struct ContentView: View {
                         showAnalyze: $showAnalyze,
                         editingOrder: $editingOrder,
                         onPlay: { url in
-                            player.load(url)
-                            player.play()
+                            player.loadAndPlay(url)
                         }
                     )
                         .environmentObject(library)
@@ -105,8 +102,9 @@ struct ContentView: View {
             }
             installSpacebarMonitor(player: player)
             player.onPlaybackFinished = { [weak player] in
-                guard let _ = player else { return }
-                nextTrack()
+                guard let player else { return }
+                // With AutoPlay off, cue the finished track again so Play restarts it.
+                if player.autoPlay { nextTrack() } else { player.seek(to: 0) }
             }
         }
         .onOpenURL { url in
@@ -136,14 +134,12 @@ struct ContentView: View {
         if library.currentFolder != folder {
             library.openFolder(folder)
         }
-        player.load(url)
-        player.play()
+        player.loadAndPlay(url)
     }
 
     private func updateNowPlaying(url: URL?) {
         nowPlayingName = nil
         guard let url else {
-            artwork = nil
             NowPlaying.shared.clear()
             return
         }
@@ -158,27 +154,13 @@ struct ContentView: View {
             await MainActor.run {
                 guard player.currentURL == url else { return }
                 self.nowPlayingName = artist.map { "\($0) - \(title)" } ?? title
-                self.artwork = art
                 NowPlaying.shared.update(title: title, artist: artist, artwork: art)
             }
         }
     }
 
     private func nextTrack() {
-        let tracks = library.tracks
-        guard !tracks.isEmpty else { return }
-        let next: Track
-        if player.isShuffled {
-            next = tracks.randomElement()!
-        } else if let url = player.currentURL,
-                  let i = tracks.firstIndex(where: { $0.url == url }),
-                  i + 1 < tracks.count {
-            next = tracks[i + 1]
-        } else {
-            next = tracks[0]
-        }
-        player.load(next.url)
-        player.play()
+        player.playNext(in: library.tracks)
     }
 
     private func installSpacebarMonitor(player: AudioPlayer) {
@@ -197,19 +179,7 @@ struct ContentView: View {
     }
 
     private func prevTrack() {
-        let tracks = library.tracks
-        guard !tracks.isEmpty else { return }
-        if player.currentTime > 3 { player.seek(to: 0); return }
-        let prev: Track
-        if let url = player.currentURL,
-           let i = tracks.firstIndex(where: { $0.url == url }),
-           i > 0 {
-            prev = tracks[i - 1]
-        } else {
-            prev = tracks.last!
-        }
-        player.load(prev.url)
-        player.play()
+        player.playPrevious(in: library.tracks, elapsed: player.currentTime)
     }
 }
 

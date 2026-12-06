@@ -309,7 +309,7 @@ enum SockseekRunner {
             if let a = value(line, "Artist:") {
                 artist = a
             } else if let title = value(line, "Title:"), !title.isEmpty {
-                tracks.append(artist.isEmpty ? title : artist + artistTitleSeparator + title)
+                tracks.append(artist.isEmpty ? title : artist + TrackText.artistTitleSeparator + title)
                 artist = ""
             }
         }
@@ -322,7 +322,6 @@ enum SockseekRunner {
      * each track by artist and title, so rows are matched on trackKey.
      */
     static let listFlags = ["--input-type", "list", "-s", "--name-format", "{slsk-filename}"]
-    private static let artistTitleSeparator = " - "
     private static let extendedSuffix = " Extended Mix"
     private static let extendedWord = "extended"
     /// Sockseek's failure reason when a search finds nothing.
@@ -330,9 +329,9 @@ enum SockseekRunner {
 
     /// The title part of "Artist - Title", or nil when there is no artist.
     static func titleOnly(_ query: String) -> String? {
-        guard let sep = query.range(of: artistTitleSeparator) else { return nil }
-        let title = String(query[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
-        return title.isEmpty ? nil : title
+        let parts = TrackText.splitArtistTitle(query)
+        guard parts.artist != nil, !parts.title.isEmpty else { return nil }
+        return parts.title
     }
 
     /**
@@ -359,9 +358,8 @@ enum SockseekRunner {
      * of the search. These let the client check the artist itself.
      */
     static func artistPart(_ query: String) -> String? {
-        guard let sep = query.range(of: artistTitleSeparator) else { return nil }
-        let artist = String(query[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
-        return artist.isEmpty ? nil : artist
+        guard let artist = TrackText.splitArtistTitle(query).artist, !artist.isEmpty else { return nil }
+        return artist
     }
 
     /// Whether `attempt` is one of `query`'s searches without the artist.
@@ -374,23 +372,15 @@ enum SockseekRunner {
     /// True when every word of at least one of the credited artists appears
     /// in the remote path ("Fred again.." matches ".../Fred Again - ...").
     static func pathHasArtist(_ path: String, artist: String) -> Bool {
-        let pathWords = Set(searchWords(path))
+        let pathWords = Set(TrackText.looseWords(path))
         let names = artist.lowercased()
             .replacingOccurrences(of: #"\s+(feat\.?|ft\.?|featuring|x|and|vs\.?)\s+|[,&/+]"#,
                                   with: "|", options: .regularExpression)
             .components(separatedBy: "|")
         return names.contains { name in
-            let words = searchWords(name)
+            let words = TrackText.looseWords(name)
             return !words.isEmpty && words.allSatisfy(pathWords.contains)
         }
-    }
-
-    private static func searchWords(_ text: String) -> [String] {
-        text.lowercased()
-            .folding(options: .diacriticInsensitive, locale: nil)
-            .replacingOccurrences(of: "['\u{2019}]", with: "", options: .regularExpression)
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { !$0.isEmpty }
     }
 
     /// How `attempt` differs from what was asked for, for the status line.
@@ -408,9 +398,8 @@ enum SockseekRunner {
     }
 
     static func trackKey(line: String) -> String {
-        guard let sep = line.range(of: artistTitleSeparator) else { return trackKey(artist: nil, title: line) }
-        return trackKey(artist: String(line[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces),
-                        title: String(line[sep.upperBound...]).trimmingCharacters(in: .whitespaces))
+        let parts = TrackText.splitArtistTitle(line)
+        return trackKey(artist: parts.artist, title: parts.title)
     }
 
     /// Writes a list file for `lines`; the caller deletes it when the run ends.
@@ -426,6 +415,11 @@ enum SockseekRunner {
     /// slsk:// link for one exact file; Sockseek accepts forward slashes.
     static func link(username: String, path: String) -> String {
         "slsk://\(username)/" + path.replacingOccurrences(of: "\\", with: "/")
+    }
+
+    /// True for an input made by `link(username:path:)` rather than a search query.
+    static func isLink(_ input: String) -> Bool {
+        input.hasPrefix("slsk://")
     }
 
     /// "AllDownloadsFailed" → "All downloads failed"

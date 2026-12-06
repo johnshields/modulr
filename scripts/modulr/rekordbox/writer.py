@@ -21,10 +21,9 @@ as new collection entries.
 """
 import json
 import os
-import shutil
 import time
 
-from .reader import DEFAULT_DB, SIDECARS
+from .reader import DEFAULT_DB, SIDECARS, copy_with_sidecars, database_class
 
 MARKER = "REKORDBOX_SYNC: "
 BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/rekordbox-backups")
@@ -99,10 +98,7 @@ def backup(db_path, backup_dir=BACKUP_DIR):
     target = os.path.join(backup_dir, name)
     # Two writes in one second: the earlier copy is the state worth keeping.
     if not os.path.exists(target):
-        shutil.copy2(db_path, target)
-        for suffix in SIDECARS:
-            if os.path.exists(db_path + suffix):
-                shutil.copy2(db_path + suffix, target + suffix)
+        copy_with_sidecars(db_path, target)
     for old in stale_backups(os.listdir(backup_dir)):
         for suffix in ("",) + SIDECARS:
             try:
@@ -133,12 +129,8 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
     wanted = request.get("playlists") or []
     if not os.path.exists(db_path):
         return {"error": "rekordbox library not found"}
-    try:
-        try:
-            from pyrekordbox import MasterDatabase as Database
-        except ImportError:
-            from pyrekordbox import Rekordbox6Database as Database
-    except ImportError:
+    Database = database_class()
+    if Database is None:
         return {"error": "pyrekordbox is not installed; run scripts/setup.sh"}
 
     db = Database(path=db_path)

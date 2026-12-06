@@ -7,11 +7,9 @@ and TIT2 in sync afterwards.
 import os
 import shutil
 
-from mutagen.id3 import TBPM, TKEY
-
 from ..logger import log, log_done, log_error, log_progress
 from ..metadata.tags import TagIO
-from .ffmpeg import FfmpegRunner
+from .ffmpeg import FfmpegRunner, err_excerpt
 
 
 class TempoPitchBaker:
@@ -26,16 +24,14 @@ class TempoPitchBaker:
     def bake(self, path, rate, cents, new_bpm=None, new_key=None):
         name = os.path.basename(path)
         log_progress(1, 1, name)
-        try:
-            self._ffmpeg.binary()
-        except FileNotFoundError as e:
-            log_error(str(e)); log_done(); return
+        if not self._ffmpeg.available():
+            return
 
         chain = self._build_filter(rate, cents)
         log(f"BAKING: filter={chain}")
         out, err = self._ffmpeg.encode(path, chain)
         if out is None:
-            log_error(f"ffmpeg failed: {(err or '')[:200]}")
+            log_error(f"ffmpeg failed: {err_excerpt(err)}")
             log_done()
             return
         shutil.move(out, path)
@@ -69,15 +65,14 @@ class TempoPitchBaker:
     def _update_tags(self, path, new_bpm, new_key):
         if not (path.lower().endswith(".mp3") and (new_bpm or new_key)):
             return
-        audio = self._tag_io._open(path)
-        if audio is None:
-            return
+        # Only the supplied fields: set_tags deletes a frame given an empty value.
+        kvs = {}
         if new_bpm:
-            audio.tags.add(TBPM(encoding=3, text=str(new_bpm)))
+            kvs["bpm"] = new_bpm
         if new_key:
-            audio.tags.add(TKEY(encoding=3, text=str(new_key)))
+            kvs["key"] = new_key
         try:
-            self._tag_io._save(audio)
+            self._tag_io.set_tags(path, kvs)
         except Exception as e:
             log_error(f"tag write: {e}")
 

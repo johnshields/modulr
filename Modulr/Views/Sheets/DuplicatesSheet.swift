@@ -108,8 +108,7 @@ struct DuplicatesSheet: View {
             Text("REKORDBOX").frame(width: Column.rekordbox, alignment: .leading)
             Text("ADDED").frame(width: Column.added, alignment: .leading)
         }
-        .font(.system(size: 10, weight: .semibold))
-        .foregroundStyle(.secondary)
+        .sheetSectionLabelStyle()
         .padding(.horizontal, 10)
     }
 
@@ -201,16 +200,9 @@ struct DuplicatesSheet: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button {
-                move()
-            } label: {
-                Label("Move \(toMove.count) to \(Library.duplicatesFolderName)", systemImage: "folder.badge.plus")
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.folder)
-            .disabled(toMove.isEmpty || rekordbox == nil)
-            .keyboardShortcut(.defaultAction)
+            SheetActionButton(title: "Move \(toMove.count) to \(Library.duplicatesFolderName)",
+                              systemImage: "folder.badge.plus", tint: Theme.folder,
+                              disabled: toMove.isEmpty || rekordbox == nil) { move() }
         }
     }
 

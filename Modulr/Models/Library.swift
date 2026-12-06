@@ -45,7 +45,7 @@ final class Library: ObservableObject {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let playlist = Playlist(name: trimmed.isEmpty ? "New Playlist" : trimmed)
         playlists.append(playlist)
-        playlists.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        sortPlaylists()
         playlistStore.save(playlist)
         return playlist
     }
@@ -57,7 +57,7 @@ final class Library: ObservableObject {
         playlists[idx].name = name
         playlists[idx].trackURLs = urls
         let updated = playlists[idx]
-        playlists.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        sortPlaylists()
         playlistStore.save(updated)
         if currentPlaylist?.id == id, source == .playlist { openPlaylist(updated) }
     }
@@ -67,7 +67,7 @@ final class Library: ObservableObject {
         guard !trimmed.isEmpty,
               let idx = playlists.firstIndex(where: { $0.id == id }) else { return }
         playlists[idx].name = trimmed
-        playlists.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        sortPlaylists()
         // Re-find after the sort: the previous index now points at a different playlist.
         guard let renamed = playlists.first(where: { $0.id == id }) else { return }
         playlistStore.save(renamed)
@@ -88,7 +88,7 @@ final class Library: ObservableObject {
         guard let original = playlists.first(where: { $0.id == id }) else { return nil }
         let copy = Playlist(name: "\(original.name) copy", trackURLs: original.trackURLs)
         playlists.append(copy)
-        playlists.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        sortPlaylists()
         playlistStore.save(copy)
         return copy
     }
@@ -128,12 +128,26 @@ final class Library: ObservableObject {
             renames[old] = new
         }
         guard !renames.isEmpty else { return }
+        remapPlaylistURLs { renames[$0] }
+    }
 
+    func updatePlaylistURL(from old: URL, to new: URL) {
+        guard old != new else { return }
+        if favouriteTracks.remove(old) != nil {
+            favouriteTracks.insert(new)
+            store.saveFavouriteTracks(Array(favouriteTracks))
+        }
+        remapPlaylistURLs { $0 == old ? new : nil }
+    }
+
+    /// Rewrites playlist track URLs that `mapped` returns a replacement for,
+    /// saves each changed playlist and refreshes the open one.
+    private func remapPlaylistURLs(_ mapped: (URL) -> URL?) {
         for (idx, var playlist) in playlists.enumerated() {
             var dirty = false
             for (urlIdx, url) in playlist.trackURLs.enumerated() {
-                if let mapped = renames[url] {
-                    playlist.trackURLs[urlIdx] = mapped
+                if let replacement = mapped(url) {
+                    playlist.trackURLs[urlIdx] = replacement
                     dirty = true
                 }
             }
@@ -148,27 +162,8 @@ final class Library: ObservableObject {
         }
     }
 
-    func updatePlaylistURL(from old: URL, to new: URL) {
-        guard old != new else { return }
-        if favouriteTracks.remove(old) != nil {
-            favouriteTracks.insert(new)
-            store.saveFavouriteTracks(Array(favouriteTracks))
-        }
-        for (idx, var playlist) in playlists.enumerated() {
-            var dirty = false
-            for (urlIdx, url) in playlist.trackURLs.enumerated() where url == old {
-                playlist.trackURLs[urlIdx] = new
-                dirty = true
-            }
-            if dirty {
-                playlists[idx] = playlist
-                playlistStore.save(playlist)
-            }
-        }
-        if let cur = currentPlaylist,
-           let refreshed = playlists.first(where: { $0.id == cur.id }) {
-            currentPlaylist = refreshed
-        }
+    private func sortPlaylists() {
+        playlists.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /**
@@ -381,15 +376,11 @@ final class Library: ObservableObject {
         }
     }
 
+    /// Trashes the file and drops every row for it, not only the one clicked:
+    /// a playlist can list the same file more than once.
     func deleteTrack(_ id: UUID) throws {
-        guard let idx = tracks.firstIndex(where: { $0.id == id }) else { return }
-        let url = tracks[idx].url
-        var resultingURL: NSURL?
-        try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
-        tracks.remove(at: idx)
-        if favouriteTracks.remove(url) != nil {
-            store.saveFavouriteTracks(Array(favouriteTracks))
-        }
+        guard let url = tracks.first(where: { $0.id == id })?.url else { return }
+        try trashTrack(at: url)
     }
 
     func updateTags(_ id: UUID, meta: TrackMeta) throws {

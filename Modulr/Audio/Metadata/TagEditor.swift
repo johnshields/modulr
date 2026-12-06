@@ -13,7 +13,6 @@ struct TrackMeta: Equatable {
 
 enum TagEditorError: Error {
     case unsupportedFormat
-    case writeFail
 }
 
 /**

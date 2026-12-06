@@ -23,6 +23,8 @@ final class AudioPlayer: ObservableObject {
     @Published var duration: TimeInterval = 0
     @Published var volume: Float = 1.0 { didSet { engine.mainMixerNode.outputVolume = volume } }
     @Published var isShuffled = false
+    /// Moves on to the next track when one ends.
+    @Published var autoPlay = true
     @Published var isMuted = false { didSet { engine.mainMixerNode.outputVolume = isMuted ? 0 : volume } }
     @Published var tempoRate: Float = 1.0 { didSet { applyRateAndPitch() } }
     @Published var pitchCents: Float = 0.0 { didSet { applyRateAndPitch() } }
@@ -119,23 +121,8 @@ final class AudioPlayer: ObservableObject {
         }
     }
 
-    private func currentDefaultOutputDevice() -> AudioDeviceID? {
-        var deviceID: AudioDeviceID = 0
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address, 0, nil, &size, &deviceID
-        )
-        return status == noErr && deviceID != 0 ? deviceID : nil
-    }
-
     private func bindOutputToDefaultDevice() {
-        guard let deviceID = currentDefaultOutputDevice() else { return }
+        guard let deviceID = OutputDeviceList.defaultOutputDeviceID() else { return }
         do {
             try engine.outputNode.auAudioUnit.setDeviceID(deviceID)
         } catch {

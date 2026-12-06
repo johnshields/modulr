@@ -31,9 +31,6 @@ enum KeyNormalizer {
     ]
 
     /**
-     * Camelot → musical notation (e.g. "4B" → "Ab", "10A" → "Bm")
-     */
-    /**
      * Shift a key by N semitones. Accepts musical (e.g. "Bm") or Camelot (e.g. "10A").
      * Returns musical notation. Returns nil if input cannot be parsed.
      */
@@ -58,9 +55,7 @@ enum KeyNormalizer {
         let s = raw.trimmingCharacters(in: .whitespaces).uppercased()
         guard !s.isEmpty else { return nil }
         // Camelot first
-        if s.count >= 2, s.count <= 3,
-           let last = s.last, last == "A" || last == "B",
-           let n = Int(s.dropLast()), n >= 1 && n <= 12 {
+        if let (_, last) = camelotParts(s) {
             // Reverse-lookup
             let mode = (last == "B") ? 1 : 0
             for p in 0..<12 {
@@ -68,7 +63,15 @@ enum KeyNormalizer {
             }
             return nil
         }
-        // Musical: pitch + optional accidental + optional 'm/min/maj'
+        return parseMusical(s)
+    }
+
+    /**
+     * Musical notation, already trimmed and uppercased: pitch + optional
+     * accidental + optional 'm/min/maj'. Returns (pitch class, mode) with
+     * mode 0 for minor and 1 for major.
+     */
+    private static func parseMusical(_ s: String) -> (Int, Int)? {
         var pitch = ""
         var rest = s
         if rest.count >= 2, ["#", "B"].contains(String(rest[rest.index(after: rest.startIndex)])) && rest.first?.isLetter == true {
@@ -93,7 +96,7 @@ enum KeyNormalizer {
         let s = raw.trimmingCharacters(in: .whitespaces).uppercased()
         guard !s.isEmpty else { return nil }
 
-        if isCamelot(s) { return s }
+        if camelotParts(s) != nil { return s }
 
         // Open Key Notation (10M minor / 4D major) -> Camelot.
         if let last = s.last, last == "M" || last == "D",
@@ -101,23 +104,7 @@ enum KeyNormalizer {
             return "\(((n + 6) % 12) + 1)\(last == "M" ? "A" : "B")"
         }
 
-        var pitch = ""
-        var rest = s
-        if rest.count >= 2, ["#", "B"].contains(String(rest[rest.index(after: rest.startIndex)])) && rest.first?.isLetter == true {
-            pitch = String(rest.prefix(2))
-            rest = String(rest.dropFirst(2))
-        } else if let first = rest.first, first.isLetter {
-            pitch = String(first)
-            rest = String(rest.dropFirst())
-        }
-
-        guard let p = pitchMap[pitch] else { return nil }
-
-        rest = rest.replacingOccurrences(of: " ", with: "")
-        let isMinor = rest.hasPrefix("MIN") || rest == "M" || rest.hasPrefix("MOLL") || rest == "MIN"
-        let isMajor = rest.hasPrefix("MAJ") || rest.isEmpty || rest == "DUR"
-        let mode = isMinor ? 0 : (isMajor ? 1 : 1)
-
+        guard let (p, mode) = parseMusical(s) else { return nil }
         return camelot["\(p)_\(mode)"]
     }
 
@@ -132,8 +119,7 @@ enum KeyNormalizer {
      */
     static func compatibleMusicals(of raw: String) -> Set<String> {
         guard let cam = toCamelot(raw),
-              let last = cam.last,
-              let n = Int(cam.dropLast()), n >= 1 && n <= 12 else { return [] }
+              let (n, last) = camelotParts(cam) else { return [] }
         let prev = n == 1 ? 12 : n - 1
         let next = n == 12 ? 1 : n + 1
         let opposite: Character = last == "A" ? "B" : "A"
@@ -148,12 +134,11 @@ enum KeyNormalizer {
         return Set(neighbours.compactMap { camelotToMusical[$0] })
     }
 
-    private static func isCamelot(_ s: String) -> Bool {
-        guard s.count >= 2, s.count <= 3 else { return false }
-        let last = s.last
-        guard last == "A" || last == "B" else { return false }
-        let num = s.dropLast()
-        guard let n = Int(num), n >= 1 && n <= 12 else { return false }
-        return true
+    /// Number and letter of a Camelot key ("1A" to "12B"); nil for anything else.
+    private static func camelotParts(_ s: String) -> (Int, Character)? {
+        guard s.count >= 2, s.count <= 3,
+              let last = s.last, last == "A" || last == "B",
+              let n = Int(s.dropLast()), n >= 1 && n <= 12 else { return nil }
+        return (n, last)
     }
 }

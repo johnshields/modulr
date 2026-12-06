@@ -6,14 +6,6 @@ import unicodedata
 from ..theory.constants import AUDIO_EXT_LOUDNESS
 
 
-def list_mp3s(folder):
-    return sorted(
-        os.path.join(folder, f)
-        for f in os.listdir(folder)
-        if f.lower().endswith(".mp3") and not f.startswith(".")
-    )
-
-
 def list_audio(folder, exts=AUDIO_EXT_LOUDNESS):
     return sorted(
         os.path.join(folder, f)
