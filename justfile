@@ -1,6 +1,6 @@
 sdk := "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
 sign := "Modulr Local Signing"
-busy := "/usr/local/bin/sockseek|scripts/analyze.py"
+busy := "/sockseek( |$)|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 
 # Install dependencies, then set up rekordbox sync and Sockseek
@@ -17,11 +17,29 @@ reboot:
         print "Sockseek or analysis is running, waiting for it to finish..."
         while pgrep -f "{{busy}}" >/dev/null; do sleep 2; done
     fi
-    osascript -e 'quit app id "com.fromlost.modulr"'
+    # Only when running: osascript fails on an app that is not installed yet.
+    if pgrep -f "{{running}}" >/dev/null; then osascript -e 'quit app id "com.fromlost.modulr"'; fi
     for i in {1..40}; do pgrep -f "{{running}}" >/dev/null || break; sleep 0.5; done
     if pgrep -f "{{running}}" >/dev/null; then print "Modulr did not quit"; exit 1; fi
     bash scripts/run.sh --install
     print "Modulr rebooted"
+
+# Delete Modulr's local database after a yes: playlists, recents, favourites, settings and Sockseek history
+[confirm("Delete Modulr's database (playlists, recents, favourites, settings, Sockseek history)? [y/N]")]
+reset:
+    #!/usr/bin/env zsh
+    set -e
+    db="$HOME/Library/Application Support/Modulr/modulr.sqlite"
+    was_running=0
+    if pgrep -f "{{running}}" >/dev/null; then
+        was_running=1
+        osascript -e 'quit app id "com.fromlost.modulr"'
+        for i in {1..40}; do pgrep -f "{{running}}" >/dev/null || break; sleep 0.5; done
+        if pgrep -f "{{running}}" >/dev/null; then print "Modulr did not quit"; exit 1; fi
+    fi
+    rm -f "$db" "$db-shm" "$db-wal"
+    print "Modulr database deleted"
+    if (( was_running )); then open -b com.fromlost.modulr; fi
 
 # Debug build, to check it compiles
 build:

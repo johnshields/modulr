@@ -39,7 +39,7 @@ cd modulr
 just install
 ```
 
-One-time brew + pip dependencies, then asks to enable rekordbox sync and Sockseek (installing or updating Sockseek).
+One-time brew + pip dependencies, then installs or updates Sockseek. Asks nothing: rekordbox sync and Sockseek are switched on and off in Modulr > Settings.
 
 ### 2. Build and install
 
@@ -65,6 +65,7 @@ just reboot   # rebuild, quit and relaunch the installed app once downloads and 
 just build    # debug build
 just test     # Python unit tests
 just log      # follow the Sockseek log
+just reset    # delete the local database (playlists, recents, settings), asks first
 ```
 
 ### Homebrew
