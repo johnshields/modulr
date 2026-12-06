@@ -3,6 +3,10 @@ sign := "Modulr Local Signing"
 busy := "/usr/local/bin/sockseek|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 
+# Install dependencies, then set up rekordbox sync and Sockseek
+install:
+    bash scripts/setup.sh
+
 # Rebuild, install and relaunch the dock app, waiting for downloads and analysis to finish first
 reboot:
     #!/usr/bin/env zsh
