@@ -344,7 +344,7 @@ final class SoulseekClient: ObservableObject {
 
     /// Drops the search and its results, back to the downloads table.
     func clearSearch() {
-        queue.removeAll { if case .search = $0 { return true } else { return false } }
+        queue.removeAll(where: Self.isSearch)
         searching = nil
         searchNote = nil
         hits = []
@@ -357,7 +357,7 @@ final class SoulseekClient: ObservableObject {
     func search(_ query: String) {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard accountReady, !q.isEmpty else { return }
-        queue.removeAll { if case .search = $0 { return true } else { return false } }
+        queue.removeAll(where: Self.isSearch)
         remember(q)
         searching = q
         searchNote = nil
@@ -395,18 +395,34 @@ final class SoulseekClient: ObservableObject {
     private func tryNextAttempt(_ id: String) -> Bool {
         guard let d = downloads.first(where: { $0.id == id }),
               d.state == .failed, d.noResults, !d.attempts.isEmpty else { return false }
+        advanceAttempt(id, inBulk: false)
+        queue.insert(job(for: id), at: 0)
+        return true
+    }
+
+    /**
+     * Moves a download on to its next fallback search. A bulk row waits for the
+     * next bulk run with its batch kept; a single row is reset to run alone.
+     */
+    private func advanceAttempt(_ id: String, inBulk: Bool) {
         update(id) {
             $0.input = $0.attempts.removeFirst()
             $0.note = SockseekRunner.describe(attempt: $0.input, of: $0.title)
             $0.state = .waiting
-            $0.noResults = false
-            $0.reason = nil
-            $0.detail = nil
-            $0.batch = nil
+            if inBulk {
+                $0.retryPending = true
+            } else {
+                $0.noResults = false
+                $0.reason = nil
+                $0.detail = nil
+                $0.batch = nil
+            }
             $0.sourcesTried = 0
         }
-        queue.insert(job(for: id), at: 0)
-        return true
+    }
+
+    private static func isSearch(_ job: Job) -> Bool {
+        if case .search = job { return true } else { return false }
     }
 
     /// A title-only search must be checked for the artist; anything else runs as is.
@@ -561,11 +577,7 @@ final class SoulseekClient: ObservableObject {
 
     func retry(_ download: Download) {
         guard download.canRetry else { return }
-        // A pinned file is retried as it is; a query starts its fallbacks again.
-        var fresh = download.input.hasPrefix("slsk://")
-            ? Download(id: download.id, title: download.title, input: download.input)
-            : queryDownload(download.title, id: download.id)
-        fresh.playlistID = download.playlistID
+        let fresh = freshDownload(from: download)
         update(download.id) { $0 = fresh }
         queue.append(.get(download.id))
         next()
@@ -584,20 +596,26 @@ final class SoulseekClient: ObservableObject {
         let batch = UUID().uuidString
         var bulk = false
         for d in failed {
-            if d.input.hasPrefix("slsk://") {
-                var fresh = Download(id: d.id, title: d.title, input: d.input)
-                fresh.playlistID = d.playlistID
-                update(d.id) { $0 = fresh }
+            let fresh = freshDownload(from: d, batch: batch)
+            update(d.id) { $0 = fresh }
+            if SockseekRunner.isLink(d.input) {
                 queue.append(.get(d.id))
             } else {
-                var fresh = queryDownload(d.title, id: d.id, batch: batch)
-                fresh.playlistID = d.playlistID
-                update(d.id) { $0 = fresh }
                 bulk = true
             }
         }
         if bulk { queue.append(.bulk(batch)) }
         next()
+    }
+
+    /// A pinned file is retried as it is; a query starts its fallbacks again
+    /// (in `batch` when retried as part of a bulk run).
+    private func freshDownload(from d: Download, batch: String? = nil) -> Download {
+        var fresh = SockseekRunner.isLink(d.input)
+            ? Download(id: d.id, title: d.title, input: d.input)
+            : queryDownload(d.title, id: d.id, batch: batch)
+        fresh.playlistID = d.playlistID
+        return fresh
     }
 
     func clearFinished() {
@@ -654,7 +672,7 @@ final class SoulseekClient: ObservableObject {
                             self.queue.insert(.search(title), at: 0)
                         }
                     }
-                    self.isSearching = self.queue.contains { if case .search = $0 { return true } else { return false } }
+                    self.isSearching = self.queue.contains(where: Self.isSearch)
                     self.finishJob(status: status, error: error)
                 }
             )
@@ -666,7 +684,7 @@ final class SoulseekClient: ObservableObject {
             }
             update(id) { $0.state = .searching }
             running = (job, nil)
-            let isLink = d.input.hasPrefix("slsk://")
+            let isLink = SockseekRunner.isLink(d.input)
             let process = SockseekRunner.run(
                 input: d.input, flags: (isLink ? [] : jobFlags) + getFlags,
                 credentials: creds, outputDir: folder, ignoredUsers: ignoredUsers,
@@ -841,13 +859,7 @@ final class SoulseekClient: ObservableObject {
             // Nothing found and a fallback search left: wait for the next bulk run.
             if !succeeded, reason == SockseekRunner.noSearchResults,
                let d = downloads.first(where: { $0.id == id }), !d.attempts.isEmpty {
-                update(id) {
-                    $0.input = $0.attempts.removeFirst()
-                    $0.note = SockseekRunner.describe(attempt: $0.input, of: $0.title)
-                    $0.state = .waiting
-                    $0.retryPending = true
-                    $0.sourcesTried = 0
-                }
+                advanceAttempt(id, inBulk: true)
                 return
             }
             update(id) {

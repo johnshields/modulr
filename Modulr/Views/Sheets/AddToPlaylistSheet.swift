@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 /**
  * AddToPlaylistSheet
@@ -47,63 +46,25 @@ struct AddToPlaylistSheet: View {
             Image(systemName: "text.badge.plus")
                 .font(.title2)
                 .foregroundStyle(Theme.playlist)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Add Tracks")
-                    .font(.headline)
-                Text(playlistName)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            sheetTitle("Add Tracks", playlistName)
             Spacer()
         }
     }
 
     private var sourceSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("SOURCE FOLDER")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
-            HStack(spacing: 8) {
-                Image(systemName: "folder")
-                    .foregroundStyle(source == nil ? .secondary : Theme.playlist)
-                Text(source?.path ?? "No folder chosen")
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(source == nil ? .secondary : .primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer()
-                Button(source == nil ? "Choose…" : "Change") { chooseFolder() }
-                    .controlSize(.small)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(Color.white.opacity(0.05))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-        }
+        FolderChooserRow(label: "SOURCE FOLDER", folder: source, tint: Theme.playlist) { chooseFolder() }
     }
 
     private var footer: some View {
         HStack {
             Spacer()
-            Button {
-                add()
-            } label: {
-                Label("Add \(selected.count)", systemImage: "text.badge.plus")
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.playlist)
-            .disabled(selected.isEmpty)
-            .keyboardShortcut(.defaultAction)
+            SheetActionButton(title: "Add \(selected.count)", systemImage: "text.badge.plus",
+                              tint: Theme.playlist, disabled: selected.isEmpty) { add() }
         }
     }
 
     private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = "Choose a folder to add tracks from"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = FolderPicker.choose(prompt: "Choose", message: "Choose a folder to add tracks from") else { return }
         source = url
         scan(url)
     }

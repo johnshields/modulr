@@ -12,6 +12,12 @@ enum Theme {
     // own dark background, so the logo sits flush on the banner.
     static let soulseek     = Color(red: 0x7c/255, green: 0x88/255, blue: 0xf7/255)
     static let soulseekDeep = Color(red: 0x1d/255, green: 0x20/255, blue: 0x25/255)
+    // Level colours from quiet to loud, for the meters and the volume slider.
+    static let meter: [Color] = [
+        Color(red: 0x3e/255, green: 0xc5/255, blue: 0x5f/255),
+        Color(red: 0xff/255, green: 0x8a/255, blue: 0x1e/255),
+        Color(red: 1, green: 0.4, blue: 0.4),
+    ]
 
     /// Sockseek's logo (github.com/fiso64/sockseek, AGPL-3.0), copied into
     /// the app bundle by run.sh. Nil when running outside the bundle.
@@ -25,5 +31,12 @@ enum Theme {
         case .playlist:   return playlist
         case .favourites: return favourites
         }
+    }
+}
+
+extension View {
+    // The small bordered button used in the list headers.
+    func toolbarButton() -> some View {
+        self.buttonStyle(.bordered).controlSize(.small)
     }
 }

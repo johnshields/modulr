@@ -96,10 +96,7 @@ struct SidebarView: View {
     private var rekordboxQuitAlertAnchor: some View {
         Color.clear
             .alert("Quit rekordbox to sync now?",
-                   isPresented: Binding(
-                    get: { rekordbox.quitPrompt != nil },
-                    set: { if !$0 { rekordbox.quitPrompt = nil } }
-                   )) {
+                   isPresented: Binding(isPresent: $rekordbox.quitPrompt)) {
                 Button("Quit and Sync") {
                     if let p = rekordbox.quitPrompt { rekordbox.perform(p) }
                     rekordbox.quitPrompt = nil
@@ -113,10 +110,7 @@ struct SidebarView: View {
     private var rekordboxResultAlertAnchor: some View {
         Color.clear
             .alert("rekordbox Sync",
-                   isPresented: Binding(
-                    get: { rekordbox.summary != nil },
-                    set: { if !$0 { rekordbox.summary = nil } }
-                   )) {
+                   isPresented: Binding(isPresent: $rekordbox.summary)) {
                 Button("OK", role: .cancel) { rekordbox.summary = nil }
             } message: {
                 Text(rekordbox.summary ?? "")
@@ -139,10 +133,7 @@ struct SidebarView: View {
     private var renameAlertAnchor: some View {
         Color.clear
             .alert("Rename Playlist",
-                   isPresented: Binding(
-                    get: { renamingPlaylist != nil },
-                    set: { if !$0 { renamingPlaylist = nil } }
-                   )) {
+                   isPresented: Binding(isPresent: $renamingPlaylist)) {
                 TextField("Name", text: $renamingName)
                 Button("Save") {
                     if let p = renamingPlaylist {
@@ -158,10 +149,7 @@ struct SidebarView: View {
     private var moveCompleteAlertAnchor: some View {
         Color.clear
             .alert("Move Complete",
-                   isPresented: Binding(
-                    get: { consolidateSummary != nil },
-                    set: { if !$0 { consolidateSummary = nil } }
-                   )) {
+                   isPresented: Binding(isPresent: $consolidateSummary)) {
                 Button("OK", role: .cancel) { consolidateSummary = nil }
             } message: {
                 Text(consolidateSummary ?? "")
@@ -295,14 +283,9 @@ struct SidebarView: View {
     }
 
     private func consolidatePlaylist(id: String) {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Move Here"
-        panel.message = "Choose a folder to move all playlist tracks into"
-        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        guard let dest = FolderPicker.choose(
+            prompt: "Move Here", message: "Choose a folder to move all playlist tracks into", canCreateDirectories: true
+        ) else { return }
         consolidating = true
         DispatchQueue.main.async {
             let r = library.consolidatePlaylist(id: id, to: dest)
@@ -362,11 +345,7 @@ struct SidebarView: View {
     }
 
     private func pickFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url {
+        if let url = FolderPicker.choose() {
             library.openFolder(url)
         }
     }

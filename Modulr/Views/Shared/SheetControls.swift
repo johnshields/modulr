@@ -6,11 +6,86 @@ import SwiftUI
  * primary, secondary and destructive actions consistent.
  */
 
+// Title over a one-line caption. `subtitleLines` raises the caption's line
+// limit; nil leaves it unlimited.
 @ViewBuilder
-func sheetTitle(_ title: String, _ subtitle: String) -> some View {
+func sheetTitle(_ title: String, _ subtitle: String, subtitleLines: Int? = 1) -> some View {
     VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.headline)
-        Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        if let subtitleLines {
+            Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(subtitleLines)
+        } else {
+            Text(subtitle).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+// Small uppercase caption above a sheet section, such as "DESTINATION".
+func sheetSectionLabel(_ text: String) -> some View {
+    Text(text).sheetSectionLabelStyle()
+}
+
+extension View {
+    // The font and colour of `sheetSectionLabel`, for rows of column headings.
+    func sheetSectionLabelStyle() -> some View {
+        self.font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.secondary)
+    }
+}
+
+/**
+ * FolderChooserRow
+ * A labelled row showing the chosen folder's path, or "No folder chosen",
+ * with a Choose/Change button.
+ */
+struct FolderChooserRow: View {
+    let label: String
+    let folder: URL?
+    let tint: Color
+    let choose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sheetSectionLabel(label)
+            HStack(spacing: 8) {
+                Image(systemName: "folder")
+                    .foregroundStyle(folder == nil ? .secondary : tint)
+                Text(folder?.path ?? "No folder chosen")
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(folder == nil ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                Button(folder == nil ? "Choose…" : "Change") { choose() }
+                    .controlSize(.small)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(Color.white.opacity(0.05))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+    }
+}
+
+/**
+ * SheetActionButton
+ * The prominent footer action of a selection sheet, bound to Return.
+ */
+struct SheetActionButton: View {
+    let title: String
+    let systemImage: String
+    let tint: Color
+    var disabled: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(tint)
+        .disabled(disabled)
+        .keyboardShortcut(.defaultAction)
     }
 }
 

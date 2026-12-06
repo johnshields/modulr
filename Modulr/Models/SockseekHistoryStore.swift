@@ -25,11 +25,7 @@ final class SockseekHistoryStore {
     private let db: Database
 
     init() {
-        let support = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
-            .first ?? FileManager.default.temporaryDirectory
-        let root = support.appendingPathComponent("Modulr", isDirectory: true)
-        self.db = Database(path: root.appendingPathComponent("modulr.sqlite"))
+        self.db = Database(path: Database.modulrPath)
         db.execScript(SockseekSchema.sql)
     }
 

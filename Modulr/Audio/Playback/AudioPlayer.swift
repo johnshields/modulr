@@ -119,23 +119,8 @@ final class AudioPlayer: ObservableObject {
         }
     }
 
-    private func currentDefaultOutputDevice() -> AudioDeviceID? {
-        var deviceID: AudioDeviceID = 0
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address, 0, nil, &size, &deviceID
-        )
-        return status == noErr && deviceID != 0 ? deviceID : nil
-    }
-
     private func bindOutputToDefaultDevice() {
-        guard let deviceID = currentDefaultOutputDevice() else { return }
+        guard let deviceID = OutputDeviceList.defaultOutputDeviceID() else { return }
         do {
             try engine.outputNode.auAudioUnit.setDeviceID(deviceID)
         } catch {

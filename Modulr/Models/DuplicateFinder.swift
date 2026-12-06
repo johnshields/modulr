@@ -62,7 +62,7 @@ enum DuplicateFinder {
         stem = stem.replacingOccurrences(of: #"_[a-g][#b]?m?_\d{2,3}$"#, with: "", options: .regularExpression)
         stem = stem.replacingOccurrences(of: #"-[2-9]$"#, with: "", options: .regularExpression)
         stem = stem.replacingOccurrences(of: #"\[[^\]]*\]"#, with: " ", options: .regularExpression)
-        var tokens = words(stem)
+        var tokens = TrackText.words(stem)
         while let first = tokens.first, tokens.count > 1, Int(first) != nil { tokens.removeFirst() }
         let artist = artistWords(track)
         let withoutArtist = tokens.filter { !artist.contains($0) }
@@ -72,13 +72,11 @@ enum DuplicateFinder {
     /// From the artist tag, else the part before " - " in an untagged
     /// "Artist - Title" filename.
     private static func artistWords(_ track: Track) -> Set<String> {
-        if let artist = track.artist, !artist.isEmpty { return Set(words(artist.lowercased())) }
+        if let artist = track.artist, !artist.isEmpty { return Set(TrackText.words(artist.lowercased())) }
         let stem = track.url.deletingPathExtension().lastPathComponent.lowercased()
-        guard let sep = stem.range(of: artistSeparator) else { return [] }
-        return Set(words(String(stem[..<sep.lowerBound])))
+        guard let artist = TrackText.splitArtistTitle(stem, trimming: false).artist else { return [] }
+        return Set(TrackText.words(artist))
     }
-
-    private static let artistSeparator = " - "
 
     /**
      * Already have it
@@ -88,26 +86,22 @@ enum DuplicateFinder {
      * word when both are known. Used to skip bulk lines a playlist already has.
      */
     static func contains(_ tracks: [Track], line: String) -> Bool {
-        let (artist, title) = splitLine(line)
-        let core = Set(looseWords(coreTitle(title)))
+        let parts = TrackText.splitArtistTitle(line, trimming: false)
+        let artist = parts.artist ?? "", title = parts.title
+        let core = Set(TrackText.looseWords(coreTitle(title)))
         guard !core.isEmpty else { return false }
-        let lineArtist = Set(looseWords(artist))
+        let lineArtist = Set(TrackText.looseWords(artist))
         return tracks.contains { track in
-            guard core.isSubset(of: looseWords(titleKey(track))) || core.isSubset(of: stemWords(track)) else { return false }
-            let trackArtist = Set(artistWords(track).flatMap { looseWords($0) })
+            guard core.isSubset(of: TrackText.looseWords(titleKey(track))) || core.isSubset(of: stemWords(track)) else { return false }
+            let trackArtist = Set(artistWords(track).flatMap { TrackText.looseWords($0) })
             return lineArtist.isEmpty || trackArtist.isEmpty || !lineArtist.isDisjoint(with: trackArtist)
         }
-    }
-
-    private static func splitLine(_ line: String) -> (artist: String, title: String) {
-        guard let sep = line.range(of: artistSeparator) else { return ("", line) }
-        return (String(line[..<sep.lowerBound]), String(line[sep.upperBound...]))
     }
 
     /// "Head Rush (Radio Edit)" and "Head Rush - Extended Mix" become "Head Rush".
     private static func coreTitle(_ title: String) -> String {
         var core = title
-        for marker in ["(", "[", artistSeparator] {
+        for marker in ["(", "[", TrackText.artistTitleSeparator] {
             if let r = core.range(of: marker) { core = String(core[..<r.lowerBound]) }
         }
         return core
@@ -115,18 +109,7 @@ enum DuplicateFinder {
 
     /// Every word of the filename stem, artist included.
     private static func stemWords(_ track: Track) -> Set<String> {
-        Set(looseWords(track.url.deletingPathExtension().lastPathComponent))
-    }
-
-    /// Lowercased words with apostrophes dropped, so "Don't" meets a "dont" slug.
-    private static func looseWords(_ text: String) -> [String] {
-        words(text.lowercased().replacingOccurrences(of: "['\u{2019}]", with: "", options: .regularExpression))
-    }
-
-    private static func words(_ text: String) -> [String] {
-        text.folding(options: .diacriticInsensitive, locale: nil)
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { !$0.isEmpty }
+        Set(TrackText.looseWords(track.url.deletingPathExtension().lastPathComponent))
     }
 
     /**

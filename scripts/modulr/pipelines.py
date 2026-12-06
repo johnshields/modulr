@@ -9,8 +9,8 @@ Each pipeline class owns one CLI-facing operation:
 import os
 
 from .analysis.analyser import TrackAnalyser, default_analyser
-from .logger import log, log_done, log_error, log_progress
-from .mastering.ffmpeg import FfmpegRunner
+from .logger import log, log_batch, log_done, log_error, log_progress
+from .mastering.ffmpeg import FfmpegRunner, err_excerpt
 from .metadata.files import list_audio, preserve_nnn_prefix
 from .metadata.tags import TagIO
 
@@ -29,11 +29,22 @@ class _BasePipeline:
         self.tag_io = tag_io or TagIO()
 
     def _iterate_folder(self, folder, handler, **kwargs):
-        files = list_audio(folder, exts=_TAG_EXTS)
-        log(f"TOTAL: {len(files)}")
-        for i, path in enumerate(files, 1):
-            handler(path, idx=i, total=len(files), **kwargs)
-        log_done()
+        log_batch(list_audio(folder, exts=_TAG_EXTS), handler, **kwargs)
+
+    def _rename_or_sync_title(self, path, name, new_name):
+        """Rename to new_name, or only sync the title when the name is unchanged.
+        A clashing target is skipped rather than disambiguated.
+        """
+        new_path = os.path.join(os.path.dirname(path), new_name)
+        if new_path == path:
+            self.tag_io.sync_title_to_filename(path)
+            log(f"OK: {name} (synced title)")
+            return
+        if os.path.exists(new_path):
+            log(f"SKIP: {name} -> {new_name} (collision)")
+            return
+        if self.tag_io.rename_and_sync_title(path, new_path):
+            log(f"RENAMED: {name} -> {new_name}")
 
 
 class AnalysePipeline(_BasePipeline):
@@ -63,19 +74,11 @@ class AnalysePipeline(_BasePipeline):
         list so progress reflects the un-analysed subset only, instead of
         marching past every track and printing SKIP for the tagged ones.
         """
-        import os
-        from .metadata.files import list_audio
         files = list_audio(folder, exts=_TAG_EXTS)
         if only_untagged:
             files = [p for p in files if not self.tag_io.has_pair(p)]
-        log(f"TOTAL: {len(files)}")
-        for i, path in enumerate(files, 1):
-            self.run_one(
-                path, do_rename,
-                idx=i, total=len(files),
-                allow_skip=not only_untagged,
-            )
-        log_done()
+        log_batch(files, self.run_one,
+                  do_rename=do_rename, allow_skip=not only_untagged)
 
     def _resolve(self, path, filename, allow_skip):
         """Return (musical, bpm) — either from tags (skip) or fresh detection."""
@@ -144,17 +147,7 @@ class ResetPipeline(_BasePipeline):
             return
 
         ext = os.path.splitext(filename)[1].lower() or ".mp3"
-        new_name = f"{stem}{ext}"
-        new_path = os.path.join(os.path.dirname(path), new_name)
-        if new_path == path:
-            self.tag_io.sync_title_to_filename(path)
-            log(f"OK: {filename} (synced title)")
-            return
-        if os.path.exists(new_path):
-            log(f"SKIP: {filename} -> {new_name} (collision)")
-            return
-        if self.tag_io.rename_and_sync_title(path, new_path):
-            log(f"RENAMED: {filename} -> {new_name}")
+        self._rename_or_sync_title(path, filename, f"{stem}{ext}")
 
     def run_folder(self, folder):
         self._iterate_folder(folder, self.run_one)
@@ -164,15 +157,11 @@ class SyncFilenamePipeline(_BasePipeline):
     """Append _KEY_BPM suffix to filenames using existing TKEY/TBPM tags."""
 
     def run(self, folder):
-        files = list_audio(folder, exts=_TAG_EXTS)
-        log(f"TOTAL: {len(files)}")
-        for i, path in enumerate(files, 1):
-            name = os.path.basename(path)
-            log_progress(i, len(files), name)
-            self._sync_one(path, name)
-        log_done()
+        self._iterate_folder(folder, self._sync_one)
 
-    def _sync_one(self, path, name):
+    def _sync_one(self, path, idx, total):
+        name = os.path.basename(path)
+        log_progress(idx, total, name)
         key, bpm = self.tag_io.read_pair(path)
         if not key or not bpm:
             log(f"SKIP: {name} (missing tags)")
@@ -184,16 +173,7 @@ class SyncFilenamePipeline(_BasePipeline):
             return
         clean = self.tag_io.build_clean_stem(path, name)
         new_name = preserve_nnn_prefix(name, f"{clean}{suffix}{ext or '.mp3'}")
-        new_path = os.path.join(os.path.dirname(path), new_name)
-        if new_path == path:
-            self.tag_io.sync_title_to_filename(path)
-            log(f"OK: {name} (synced title)")
-            return
-        if os.path.exists(new_path):
-            log(f"SKIP: {name} -> {new_name} (collision)")
-            return
-        if self.tag_io.rename_and_sync_title(path, new_path):
-            log(f"RENAMED: {name} -> {new_name}")
+        self._rename_or_sync_title(path, name, new_name)
 
 
 class ConvertPipeline(_BasePipeline):
@@ -215,10 +195,8 @@ class ConvertPipeline(_BasePipeline):
         log(f"TOTAL: {len(files)}")
         if not files:
             log_done(); return
-        try:
-            self._ffmpeg.binary()
-        except FileNotFoundError as e:
-            log_error(str(e)); log_done(); return
+        if not self._ffmpeg.available():
+            return
 
         for i, src in enumerate(files, 1):
             name = os.path.basename(src)
@@ -229,10 +207,8 @@ class ConvertPipeline(_BasePipeline):
     def convert_to_mp3(self, src_path):
         name = os.path.basename(src_path)
         log_progress(1, 1, name)
-        try:
-            self._ffmpeg.binary()
-        except FileNotFoundError as e:
-            log_error(str(e)); log_done(); return
+        if not self._ffmpeg.available():
+            return
         self._convert_one(src_path, log_label=name, delete_original=False)
         log_done()
 
@@ -255,7 +231,7 @@ class ConvertPipeline(_BasePipeline):
             extra_args=["-cutoff", "22050"],
         )
         if not ok:
-            log_error(f"ffmpeg: {(err or '')[:200]}")
+            log_error(f"ffmpeg: {err_excerpt(err)}")
             return
         # Carry tags + artwork — ffmpeg -map_metadata 0 is unreliable for APIC
         # across format boundaries (esp. wav/m4a -> mp3).
@@ -279,7 +255,6 @@ class BrightenPipeline(_BasePipeline):
     EXCITER = "aexciter=amount=2.5:drive=3:blend=0:freq=7500:ceil=11000:listen=disabled"
     SHELF = "treble=g=3.5:f=10000:width_type=q:width=0.7"
     LIMITER = "alimiter=limit=0.97"
-    EXT_TO_CODEC = {"mp3": "libmp3lame", "m4a": "aac", "aac": "aac", "wav": "pcm_s16le"}
 
     def __init__(self, ffmpeg: FfmpegRunner | None = None,
                  tag_io: TagIO | None = None):
@@ -289,17 +264,15 @@ class BrightenPipeline(_BasePipeline):
     def brighten(self, src_path):
         name = os.path.basename(src_path)
         log_progress(1, 1, name)
-        try:
-            self._ffmpeg.binary()
-        except FileNotFoundError as e:
-            log_error(str(e)); log_done(); return
+        if not self._ffmpeg.available():
+            return
 
         stem, ext = os.path.splitext(src_path)
         dst = f"{stem}_bright{ext}"
         if os.path.exists(dst):
             log_error(f"{os.path.basename(dst)} already exists"); log_done(); return
 
-        codec = self.EXT_TO_CODEC.get(ext.lower().lstrip("."), "copy")
+        codec = self._ffmpeg.codec_for(src_path)
         filters = ",".join([self.EXCITER, self.SHELF, self.LIMITER])
         bitrate = None if codec == "pcm_s16le" else self.BITRATE
 
@@ -308,7 +281,7 @@ class BrightenPipeline(_BasePipeline):
             src_path, dst, filters=filters, codec=codec, bitrate=bitrate,
         )
         if not ok:
-            log_error(f"ffmpeg: {(err or '')[:200]}")
+            log_error(f"ffmpeg: {err_excerpt(err)}")
             log_done(); return
         self.tag_io.carry_metadata(src_path, dst)
         log(f"BRIGHTENED: {os.path.basename(dst)}")

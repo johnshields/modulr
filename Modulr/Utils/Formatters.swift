@@ -31,6 +31,20 @@ enum Formatters {
         ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
     }
 
+    // "2.4 MB/s" from a speed already in megabytes per second.
+    static func megabytesPerSecond(_ mbps: Double) -> String {
+        String(format: "%.1f MB/s", mbps)
+    }
+
+    // "20261206-143005" local timestamp for file names.
+    static func fileStamp(_ date: Date) -> String {
+        fileStampFormatter.string(from: date)
+    }
+
+    private static let fileStampFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"; return f
+    }()
+
     /// "1h 30m 27s" total duration. Hours segment dropped when under one hour.
     static func hms(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0m 0s" }

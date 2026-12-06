@@ -30,64 +30,28 @@ struct LoudnessSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-
-            if let err = errorMessage {
-                Text(err).font(.caption).foregroundStyle(.red)
-            } else if targetExists {
-                Text("A _loud sibling already exists.")
-                    .font(.caption).foregroundStyle(.yellow)
-            }
-
+        EnhancementSheetShell(
+            phase: $phase, errorMessage: $errorMessage,
+            icon: "speaker.wave.3.fill",
+            titles: .init(preview: "Normalise Loudness?", working: "Boosting…",
+                          done: "Boost Complete", error: "Boost Failed"),
+            sourceURL: sourceURL, targetURL: targetURL, targetExists: targetExists,
+            targetExistsWarning: "A _loud sibling already exists.",
+            workingNote: "Measuring + applying gain via ffmpeg…",
+            lifecycle: lifecycle
+        ) {
             if let summary = gainSummary, phase == .done {
                 Text(summary)
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
             }
-
-            Divider()
-
-            VStack(spacing: 8) {
-                switch phase {
-                case .preview: previewButtons
-                case .working: workingBody
-                case .done:    doneButtons
-                case .error:   RetryButton { phase = .preview; errorMessage = nil }
-                }
-            }
-        }
-        .padding(20)
-        .frame(width: 380)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { lifecycle.closeFromX(phase: phase) }
+        } previewButtons: {
+            previewButtons
+        } doneButtons: {
+            doneButtons
         }
         .task { library.reloadCurrent() }
     }
-
-    @ViewBuilder
-    private var header: some View {
-        HStack(spacing: 10) {
-            switch phase {
-            case .preview:
-                Image(systemName: "speaker.wave.3.fill")
-                    .font(.title2).foregroundStyle(Theme.accent)
-                sheetTitle("Normalise Loudness?", sourceURL.lastPathComponent)
-            case .working:
-                ProgressView().controlSize(.regular).frame(width: 22, height: 22)
-                sheetTitle("Boosting…", sourceURL.lastPathComponent)
-            case .done:
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2).foregroundStyle(.green)
-                sheetTitle("Boost Complete", targetURL.lastPathComponent)
-            case .error:
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.title2).foregroundStyle(.red)
-                sheetTitle("Boost Failed", sourceURL.lastPathComponent)
-            }
-        }
-    }
-
 
     private var previewButtons: some View {
         Group {
@@ -102,33 +66,28 @@ struct LoudnessSheet: View {
         }
     }
 
-    private var workingBody: some View {
-        Text("Measuring + applying gain via ffmpeg…")
-            .font(.caption).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-    }
-
     private var doneButtons: some View {
         Group {
             KeepBothButton(action: { lifecycle.finish() })
             DestructiveButton(title: "Replace Original with Boosted",
-                              systemImage: "arrow.triangle.2.circlepath",
-                              action: replaceOriginal)
-            SecondaryButton(title: "Preview Boosted",
-                            systemImage: "play.circle", action: previewBoosted)
+                              systemImage: "arrow.triangle.2.circlepath") {
+                lifecycle.replaceOriginal(sourceURL, quality: quality, onError: showError)
+            }
+            SecondaryButton(title: "Preview Boosted", systemImage: "play.circle") {
+                lifecycle.preview(in: player)
+            }
         }
     }
 
     // MARK: - Actions
 
+    private func showError(_ message: String) {
+        errorMessage = message
+        phase = .error
+    }
+
     private func startBoost() {
-        library.reloadCurrent()
-        guard FileManager.default.fileExists(atPath: sourceURL.path) else {
-            errorMessage = "Source file is no longer at \(sourceURL.lastPathComponent). Refresh and try again."
-            phase = .error
-            return
-        }
+        guard lifecycle.sourceStillPresent(sourceURL, onError: showError) else { return }
         phase = .working
         errorMessage = nil
         let target = targetURL
@@ -149,25 +108,5 @@ struct LoudnessSheet: View {
                 phase = .error
             }
         }
-    }
-
-    private func previewBoosted() {
-        player.load(targetURL)
-        player.play()
-    }
-
-private func replaceOriginal() {
-        let source = sourceURL
-        let boosted = targetURL
-        do {
-            try FileManager.default.trashItem(at: source, resultingItemURL: nil)
-            try FileManager.default.moveItem(at: boosted, to: source)
-        } catch {
-            errorMessage = "Replace failed: \(error.localizedDescription)"
-            phase = .error
-            return
-        }
-        quality.invalidate(source)
-        lifecycle.finish()
     }
 }

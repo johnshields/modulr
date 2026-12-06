@@ -48,3 +48,17 @@ struct TypeQualityCell: View {
         }
     }
 }
+
+/**
+ * VerdictLabel
+ * A quality verdict's label in its colour, at caption size.
+ */
+struct VerdictLabel: View {
+    let verdict: QualityVerdict
+
+    var body: some View {
+        Text(verdict.label.uppercased())
+            .font(.caption.weight(.bold))
+            .foregroundStyle(verdict.color)
+    }
+}

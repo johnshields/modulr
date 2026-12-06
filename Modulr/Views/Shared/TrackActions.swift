@@ -140,7 +140,6 @@ struct TrackActionSheets: ViewModifier {
             .sheet(item: $state.trash) { request in
                 DeleteSheet(
                     tracks: request.tracks,
-                    accent: Theme.accent,
                     onTrash: {
                         request.tracks.forEach(onTrash)
                         state.trash = nil
@@ -161,32 +160,17 @@ struct TrackActionSheets: ViewModifier {
 
 struct DeleteSheet: View {
     let tracks: [Track]
-    let accent: Color
     let onTrash: () -> Void
     let onCancel: () -> Void
-    var playlistMemberships: () -> [String] = { [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "trash.fill")
                     .font(.title2).foregroundStyle(.red)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tracks.count == 1 ? "Move to Trash?" : "Move \(tracks.count) tracks to Trash?")
-                        .font(.headline)
-                    Text(tracks.map(\.url.lastPathComponent).joined(separator: "\n"))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(6)
-                }
-            }
-
-            let memberships = playlistMemberships()
-            if !memberships.isEmpty {
-                HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.yellow)
-                    Text("Used in: \(memberships.joined(separator: ", ")). Will be removed from those playlists.")
-                        .font(.caption).foregroundStyle(.yellow)
-                }
+                sheetTitle(tracks.count == 1 ? "Move to Trash?" : "Move \(tracks.count) tracks to Trash?",
+                           tracks.map(\.url.lastPathComponent).joined(separator: "\n"),
+                           subtitleLines: 6)
             }
 
             Divider()

@@ -38,33 +38,21 @@ struct BrightenSheet: View {
     private var originalVerdict: QualityVerdict? { quality.verdict(for: sourceURL) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-
-            if let err = errorMessage {
-                Text(err).font(.caption).foregroundStyle(.red)
-            } else if targetExists {
-                Text("A _bright sibling already exists.")
-                    .font(.caption).foregroundStyle(.yellow)
-            }
-
+        EnhancementSheetShell(
+            phase: $phase, errorMessage: $errorMessage,
+            icon: "sparkles",
+            titles: .init(preview: "Brighten Track?", working: "Brightening…",
+                          done: "Brighten Complete", error: "Brighten Failed"),
+            sourceURL: sourceURL, targetURL: targetURL, targetExists: targetExists,
+            targetExistsWarning: "A _bright sibling already exists.",
+            workingNote: "Running aexciter + high-shelf via ffmpeg…",
+            lifecycle: lifecycle
+        ) {
             if phase == .done { verdictPanel }
-
-            Divider()
-
-            VStack(spacing: 8) {
-                switch phase {
-                case .preview: previewButtons
-                case .working: workingBody
-                case .done:    doneButtons
-                case .error:   RetryButton { phase = .preview; errorMessage = nil }
-                }
-            }
-        }
-        .padding(20)
-        .frame(width: 380)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { lifecycle.closeFromX(phase: phase) }
+        } previewButtons: {
+            previewButtons
+        } doneButtons: {
+            doneButtons
         }
         .onChange(of: phase) { _, new in
             if new == .done { quality.requestVerdict(targetURL) }
@@ -75,34 +63,12 @@ struct BrightenSheet: View {
         }
     }
 
-    @ViewBuilder
-    private var header: some View {
-        HStack(spacing: 10) {
-            switch phase {
-            case .preview:
-                Image(systemName: "sparkles").font(.title2).foregroundStyle(Theme.accent)
-                sheetTitle("Brighten Track?", sourceURL.lastPathComponent)
-            case .working:
-                ProgressView().controlSize(.regular).frame(width: 22, height: 22)
-                sheetTitle("Brightening…", sourceURL.lastPathComponent)
-            case .done:
-                Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green)
-                sheetTitle("Brighten Complete", targetURL.lastPathComponent)
-            case .error:
-                Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.red)
-                sheetTitle("Brighten Failed", sourceURL.lastPathComponent)
-            }
-        }
-    }
-
     private var previewButtons: some View {
         Group {
             if let orig = originalVerdict {
                 HStack(spacing: 6) {
                     Text("Current:").font(.caption).foregroundStyle(.secondary)
-                    Text(orig.label.uppercased())
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(orig.color)
+                    VerdictLabel(verdict: orig)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 4)
@@ -112,21 +78,16 @@ struct BrightenSheet: View {
         }
     }
 
-    private var workingBody: some View {
-        Text("Running aexciter + high-shelf via ffmpeg…")
-            .font(.caption).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-    }
-
     private var doneButtons: some View {
         Group {
             KeepBothButton(action: { lifecycle.finish() })
             DestructiveButton(title: "Replace Original with Brightened",
-                              systemImage: "arrow.triangle.2.circlepath",
-                              action: replaceOriginal)
-            SecondaryButton(title: "Preview Brightened",
-                            systemImage: "play.circle", action: previewBright)
+                              systemImage: "arrow.triangle.2.circlepath") {
+                lifecycle.replaceOriginal(sourceURL, quality: quality, onError: showError)
+            }
+            SecondaryButton(title: "Preview Brightened", systemImage: "play.circle") {
+                lifecycle.preview(in: player)
+            }
             SecondaryButton(title: "Show Spectrum", systemImage: "waveform.path") {
                 showSpectrum = true
             }
@@ -184,9 +145,7 @@ struct BrightenSheet: View {
                         Image(systemName: "arrow.right")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
-                    Text(v.label.uppercased())
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(v.color)
+                    VerdictLabel(verdict: v)
                     Spacer()
                 }
                 Text(v.detail)
@@ -212,45 +171,24 @@ struct BrightenSheet: View {
 
     // MARK: - Actions
 
+    private func showError(_ message: String) {
+        errorMessage = message
+        phase = .error
+    }
+
     private func startBrighten() {
-        library.reloadCurrent()
-        guard FileManager.default.fileExists(atPath: sourceURL.path) else {
-            errorMessage = "Source file is no longer at \(sourceURL.lastPathComponent). Refresh and try again."
-            phase = .error
-            return
-        }
+        guard lifecycle.sourceStillPresent(sourceURL, onError: showError) else { return }
         phase = .working
         errorMessage = nil
         let target = targetURL
         analyzer.brightenFile(sourceURL) {
             DispatchQueue.main.async {
                 guard FileManager.default.fileExists(atPath: target.path) else {
-                    errorMessage = "Brighten failed. Check Console for ffmpeg output."
-                    phase = .error
+                    showError("Brighten failed. Check Console for ffmpeg output.")
                     return
                 }
                 phase = .done
             }
         }
-    }
-
-    private func previewBright() {
-        player.load(targetURL)
-        player.play()
-    }
-
-    private func replaceOriginal() {
-        let source = sourceURL
-        let bright = targetURL
-        do {
-            try FileManager.default.trashItem(at: source, resultingItemURL: nil)
-            try FileManager.default.moveItem(at: bright, to: source)
-        } catch {
-            errorMessage = "Replace failed: \(error.localizedDescription)"
-            phase = .error
-            return
-        }
-        quality.invalidate(source)
-        lifecycle.finish()
     }
 }

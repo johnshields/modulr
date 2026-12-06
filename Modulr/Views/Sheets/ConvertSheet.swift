@@ -36,33 +36,21 @@ struct ConvertSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-
-            if let err = errorMessage {
-                Text(err).font(.caption).foregroundStyle(.red)
-            } else if targetExists {
-                Text("An MP3 with this name already exists.")
-                    .font(.caption).foregroundStyle(.yellow)
-            }
-
+        EnhancementSheetShell(
+            phase: $phase, errorMessage: $errorMessage,
+            icon: "waveform.path.badge.plus",
+            titles: .init(preview: "Convert to MP3?", working: "Converting…",
+                          done: "Conversion Complete", error: "Convert Failed"),
+            sourceURL: sourceURL, targetURL: targetURL, targetExists: targetExists,
+            targetExistsWarning: "An MP3 with this name already exists.",
+            workingNote: "Transcoding via ffmpeg…",
+            lifecycle: lifecycle
+        ) {
             if phase == .done { verdictPanel }
-
-            Divider()
-
-            VStack(spacing: 8) {
-                switch phase {
-                case .preview: previewButtons
-                case .working: workingBody
-                case .done:    doneButtons
-                case .error:   RetryButton { phase = .preview; errorMessage = nil }
-                }
-            }
-        }
-        .padding(20)
-        .frame(width: 380)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { lifecycle.closeFromX(phase: phase) }
+        } previewButtons: {
+            previewButtons
+        } doneButtons: {
+            doneButtons
         }
         .onChange(of: phase) { _, new in
             if new == .done { quality.requestVerdict(targetURL) }
@@ -73,40 +61,10 @@ struct ConvertSheet: View {
         }
     }
 
-    @ViewBuilder
-    private var header: some View {
-        HStack(spacing: 10) {
-            switch phase {
-            case .preview:
-                Image(systemName: "waveform.path.badge.plus")
-                    .font(.title2).foregroundStyle(Theme.accent)
-                sheetTitle("Convert to MP3?", sourceURL.lastPathComponent)
-            case .working:
-                ProgressView().controlSize(.regular).frame(width: 22, height: 22)
-                sheetTitle("Converting…", sourceURL.lastPathComponent)
-            case .done:
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2).foregroundStyle(.green)
-                sheetTitle("Conversion Complete", targetURL.lastPathComponent)
-            case .error:
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.title2).foregroundStyle(.red)
-                sheetTitle("Convert Failed", sourceURL.lastPathComponent)
-            }
-        }
-    }
-
     private var previewButtons: some View {
         PrimaryButton(title: "Convert to MP3",
                       systemImage: "waveform.path.badge.plus",
                       action: startConvert, disabled: targetExists)
-    }
-
-    private var workingBody: some View {
-        Text("Transcoding via ffmpeg…")
-            .font(.caption).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
     }
 
     private var doneButtons: some View {
@@ -115,8 +73,9 @@ struct ConvertSheet: View {
             DestructiveButton(title: "Move Original to Trash",
                               systemImage: "trash",
                               action: trashOriginalAndClose)
-            SecondaryButton(title: "Preview MP3", systemImage: "play.circle",
-                            action: previewInModulr)
+            SecondaryButton(title: "Preview MP3", systemImage: "play.circle") {
+                lifecycle.preview(in: player)
+            }
             SecondaryButton(title: "Show Spectrum", systemImage: "waveform.path") {
                 showSpectrum = true
             }
@@ -127,9 +86,7 @@ struct ConvertSheet: View {
     private var verdictPanel: some View {
         if let v = convertedVerdict {
             HStack(spacing: 8) {
-                Text(v.label.uppercased())
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(v.color)
+                VerdictLabel(verdict: v)
                 Text(v.detail)
                     .font(.caption).foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -145,21 +102,20 @@ struct ConvertSheet: View {
 
     // MARK: - Actions
 
+    private func showError(_ message: String) {
+        errorMessage = message
+        phase = .error
+    }
+
     private func startConvert() {
-        library.reloadCurrent()
-        guard FileManager.default.fileExists(atPath: sourceURL.path) else {
-            errorMessage = "Source file is no longer at \(sourceURL.lastPathComponent). Refresh and try again."
-            phase = .error
-            return
-        }
+        guard lifecycle.sourceStillPresent(sourceURL, onError: showError) else { return }
         phase = .working
         errorMessage = nil
         let target = targetURL
         analyzer.convertToMP3(sourceURL) {
             DispatchQueue.main.async {
                 guard FileManager.default.fileExists(atPath: target.path) else {
-                    errorMessage = "Convert failed. Check Console for ffmpeg output."
-                    phase = .error
+                    showError("Convert failed. Check Console for ffmpeg output.")
                     return
                 }
                 phase = .done
@@ -167,17 +123,11 @@ struct ConvertSheet: View {
         }
     }
 
-    private func previewInModulr() {
-        player.load(targetURL)
-        player.play()
-    }
-
     private func trashOriginalAndClose() {
         do {
             try FileManager.default.trashItem(at: sourceURL, resultingItemURL: nil)
         } catch {
-            errorMessage = "MP3 kept but Trash move failed: \(error.localizedDescription)"
-            phase = .error
+            showError("MP3 kept but Trash move failed: \(error.localizedDescription)")
             return
         }
         // Keep playlist memberships pointing at the new MP3 so converting a

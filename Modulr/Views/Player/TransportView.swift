@@ -14,8 +14,8 @@ struct TransportView: View {
     @State private var autoPlay = true
     @State private var isCompact = false
 
-    private static let autoPlayColor = Color(red: 0xff/255, green: 0x3b/255, blue: 0x3b/255)
-    private static let shuffleColor  = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
+    private static let autoPlayColor = Theme.favourites
+    private static let shuffleColor  = Theme.playlist
 
     private func chip(_ label: String, system: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -196,7 +196,7 @@ struct TransportView: View {
             .cornerRadius(6)
             .help("Loudness")
 
-            PitchPanel(player: player, showAnalyzeSheet: $showAnalyze)
+            PitchPanel(player: player)
 
             Spacer()
 
@@ -221,14 +221,7 @@ struct TransportView: View {
 private struct VolumeSlider: View {
     @Binding var value: Float
 
-    private static let track = LinearGradient(
-        colors: [
-            Color(red: 0x3e/255, green: 0xc5/255, blue: 0x5f/255),
-            Color(red: 0xff/255, green: 0x8a/255, blue: 0x1e/255),
-            Color(red: 1, green: 0.4, blue: 0.4),
-        ],
-        startPoint: .leading, endPoint: .trailing
-    )
+    private static let track = LinearGradient(colors: Theme.meter, startPoint: .leading, endPoint: .trailing)
 
     var body: some View {
         GeometryReader { geo in

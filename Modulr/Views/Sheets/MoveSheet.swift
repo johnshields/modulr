@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 /**
  * MoveSheet
@@ -59,52 +58,21 @@ struct MoveSheet: View {
                 .font(.title2)
                 .foregroundStyle(result == nil ? Theme.accent : .green)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(result == nil ? "Move Tracks" : "Move Complete")
-                    .font(.headline)
-                Text(result == nil ? playlistName : "Files moved on disk and playlist paths updated")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            sheetTitle(result == nil ? "Move Tracks" : "Move Complete",
+                       result == nil ? playlistName : "Files moved on disk and playlist paths updated")
             Spacer()
         }
     }
 
     private var destinationSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("DESTINATION")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
-            HStack(spacing: 8) {
-                Image(systemName: "folder")
-                    .foregroundStyle(destination == nil ? .secondary : Theme.accent)
-                Text(destination?.path ?? "No folder chosen")
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(destination == nil ? .secondary : .primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer()
-                Button(destination == nil ? "Choose…" : "Change") { chooseFolder() }
-                    .controlSize(.small)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(Color.white.opacity(0.05))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-        }
+        FolderChooserRow(label: "DESTINATION", folder: destination, tint: Theme.accent) { chooseFolder() }
     }
 
     private var footer: some View {
         HStack {
             Spacer()
-            Button {
-                move()
-            } label: {
-                Label("Move \(selected.count)", systemImage: "folder.badge.plus")
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.accent)
-            .disabled(!canMove)
-            .keyboardShortcut(.defaultAction)
+            SheetActionButton(title: "Move \(selected.count)", systemImage: "folder.badge.plus",
+                              tint: Theme.accent, disabled: !canMove) { move() }
         }
     }
 
@@ -138,14 +106,9 @@ struct MoveSheet: View {
     }
 
     private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = "Choose a folder to move the selected tracks into"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = FolderPicker.choose(
+            prompt: "Choose", message: "Choose a folder to move the selected tracks into", canCreateDirectories: true
+        ) else { return }
         destination = url
     }
 

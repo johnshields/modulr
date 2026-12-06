@@ -14,6 +14,9 @@ final class Database {
         case null
     }
 
+    /// The app's library database. Each store opens its own connection to it.
+    static let modulrPath = AppSupport.directory.appendingPathComponent("modulr.sqlite")
+
     private var handle: OpaquePointer?
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 

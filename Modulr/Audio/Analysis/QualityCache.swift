@@ -27,11 +27,6 @@ final class QualityCache: ObservableObject {
         pending.remove(url)
     }
 
-    func invalidateAll() {
-        verdicts.removeAll()
-        pending.removeAll()
-    }
-
     func requestVerdict(_ url: URL) {
         guard verdicts[url] == nil, !pending.contains(url) else { return }
         pending.insert(url)

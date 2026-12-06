@@ -4,8 +4,8 @@ import re
 import shutil
 import subprocess
 
-from .ffmpeg import FfmpegRunner
-from ..logger import log, log_done, log_error, log_progress
+from .ffmpeg import FfmpegRunner, err_excerpt
+from ..logger import log, log_batch, log_error, log_progress
 from ..metadata.files import list_audio
 
 
@@ -36,17 +36,13 @@ class SilenceTrimmer:
             return
         out, err = self._ff.trim_tail(path, trailing_start + self.KEEP_TAIL)
         if out is None:
-            log_error(f"{name}: {(err or '')[:200]}")
+            log_error(f"{name}: {err_excerpt(err)}")
             return
         shutil.move(out, path)
         log(f"TRIMMED: {name} (-{trailing:.1f}s)")
 
     def trim_folder(self, folder):
-        files = list_audio(folder)
-        log(f"TOTAL: {len(files)}")
-        for i, p in enumerate(files, 1):
-            self.trim_one(p, idx=i, total=len(files))
-        log_done()
+        log_batch(list_audio(folder), self.trim_one)
 
     def _analyse(self, path):
         cmd = [self._ff.binary(), "-hide_banner", "-i", path,

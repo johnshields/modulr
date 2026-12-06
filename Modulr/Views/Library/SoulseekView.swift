@@ -120,8 +120,7 @@ struct SoulseekView: View {
             Spacer()
             if client.accountReady && !client.editingAccount {
                 Button("Account") { client.editingAccount = true }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .toolbarButton()
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -234,25 +233,9 @@ struct SoulseekView: View {
                 .font(.caption).foregroundStyle(.secondary)
             }
 
-            HStack(spacing: 5) {
-                    recentSearchesMenu
-                    TextField("Search Sockseek…", text: $query)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11))
-                        .frame(minWidth: 180, maxWidth: 240)
-                        .onSubmit { client.search(query) }
-                    if !query.isEmpty {
-                        Button { query = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                                .font(.system(size: 10))
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                }
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Color.white.opacity(0.06))
-                .cornerRadius(5)
+            SearchPill(placeholder: "Search Sockseek…", text: $query, onSubmit: { client.search(query) }) {
+                recentSearchesMenu
+            }
 
             if let err = client.lastError {
                 Label(err, systemImage: "exclamationmark.triangle.fill")
@@ -271,8 +254,7 @@ struct SoulseekView: View {
                     } label: {
                         Label("Retry Failed (\(client.retryableCount))", systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .toolbarButton()
                     .help("Retry every failed or cancelled download; searches run together in one Sockseek run")
                 }
             }
@@ -280,8 +262,7 @@ struct SoulseekView: View {
             Button { showBulk = true } label: {
                 Label("Bulk…", systemImage: "square.and.arrow.down.on.square")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .toolbarButton()
             .help("Download a list of tracks in one Sockseek run")
             .sheet(isPresented: $showBulk) {
                 BulkDownloadSheet(client: client)
@@ -359,8 +340,7 @@ struct SoulseekView: View {
                 .help(help)
         } else {
             Button { audioOnly = true } label: { label }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .toolbarButton()
                 .help(help)
         }
     }
@@ -629,7 +609,7 @@ struct SoulseekView: View {
             }
             .width(min: 32, ideal: 36, max: 44)
             TableColumn("Speed", value: \.uploadSpeed) { h in
-                Text(h.uploadSpeed > 0 ? String(format: "%.1f MB/s", h.uploadSpeed) : "")
+                Text(h.uploadSpeed > 0 ? Formatters.megabytesPerSecond(h.uploadSpeed) : "")
                     .foregroundStyle(.secondary)
             }
             .width(min: 56, ideal: 64, max: 80)
@@ -736,14 +716,9 @@ struct SoulseekView: View {
     }
 
     private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = "Choose where Sockseek downloads are saved"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = FolderPicker.choose(
+            prompt: "Choose", message: "Choose where Sockseek downloads are saved", canCreateDirectories: true
+        ) else { return }
         client.downloadFolder = url
     }
 }

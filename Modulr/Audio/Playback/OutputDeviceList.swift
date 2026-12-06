@@ -95,7 +95,7 @@ final class OutputDeviceList: ObservableObject {
 
     // CoreAudio queries
 
-    private static func defaultOutputDeviceID() -> AudioDeviceID? {
+    static func defaultOutputDeviceID() -> AudioDeviceID? {
         var id: AudioDeviceID = 0
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         var address = AudioObjectPropertyAddress(

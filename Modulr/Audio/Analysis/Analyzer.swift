@@ -101,11 +101,6 @@ final class Analyzer: ObservableObject {
         run(args: ["--trim-silence", url.path], completion: completion)
     }
 
-    func trimSilenceFolder(_ folder: URL, completion: @escaping () -> Void) {
-        mode = .trimSilence
-        run(args: ["--trim-silence-folder", folder.path], completion: completion)
-    }
-
     func boostFileSibling(_ url: URL, completion: @escaping () -> Void) {
         mode = .normalize
         run(args: ["--boost-file-sibling", url.path], completion: completion)
