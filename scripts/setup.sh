@@ -32,7 +32,10 @@ fi
 
 PIP="$PY -m pip install --break-system-packages"
 $PIP cython numpy
-$PIP madmom librosa mutagen essentia pyrekordbox
+# madmom from source: the 0.16.1 release on PyPI imports Cython in setup.py
+# without declaring it as a build requirement, so it cannot build.
+$PIP "madmom @ git+https://github.com/CPJKU/madmom"
+$PIP librosa mutagen essentia pyrekordbox
 
 echo "Dependencies installed into $PY."
 
