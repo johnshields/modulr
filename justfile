@@ -18,3 +18,15 @@ reboot:
     if pgrep -f "{{running}}" >/dev/null; then print "Modulr did not quit"; exit 1; fi
     bash scripts/run.sh --install
     print "Modulr rebooted"
+
+# Debug build, to check it compiles
+build:
+    SDKROOT="{{sdk}}" swift build
+
+# Run the Python unit tests
+test:
+    python3 -m unittest discover -s scripts/tests
+
+# Follow the Sockseek log live
+log:
+    tail -f ~/Library/Logs/Modulr/sockseek.log
