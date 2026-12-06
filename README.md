@@ -39,7 +39,7 @@ cd modulr
 just install
 ```
 
-One-time brew + pip dependencies.
+One-time brew + pip dependencies, then asks to enable rekordbox sync and Sockseek (installing or updating Sockseek).
 
 ### 2. Build and install
 
@@ -60,7 +60,7 @@ Builds `dist/Modulr-<version>.dmg` and prints its `sha256` for `Casks/modulr.rb`
 ### Commands
 
 ```bash
-just install  # brew + pip dependencies
+just install  # dependencies, rekordbox and Sockseek setup
 just reboot   # rebuild, quit and relaunch the installed app once downloads and analysis finish
 just build    # debug build
 just test     # Python unit tests

@@ -3,7 +3,7 @@ sign := "Modulr Local Signing"
 busy := "/usr/local/bin/sockseek|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 
-# Install the Homebrew and Python dependencies (ffmpeg, essentia, madmom and the rest)
+# Install dependencies, then set up rekordbox sync and Sockseek
 install:
     bash scripts/setup.sh
 
