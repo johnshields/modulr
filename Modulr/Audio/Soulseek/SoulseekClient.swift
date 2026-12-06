@@ -70,6 +70,9 @@ final class SoulseekClient: ObservableObject {
         var note: String?
         /// The last run ended with no search results.
         var noResults = false
+        /// A bulk row moved on to its next search; it runs in a new bulk
+        /// run once the current one ends.
+        var retryPending = false
         var state: DownloadState = .waiting
         var username: String?
         var percent = 0
@@ -523,6 +526,32 @@ final class SoulseekClient: ObservableObject {
         next()
     }
 
+    /**
+     * Retry all
+     * Every failed or cancelled row again. Searches run together as one
+     * bulk run, each starting its fallbacks over; pinned files retry alone.
+     */
+    var retryableCount: Int { downloads.filter(\.canRetry).count }
+
+    func retryAll() {
+        let failed = downloads.filter(\.canRetry)
+        guard !failed.isEmpty else { return }
+        let batch = UUID().uuidString
+        var bulk = false
+        for d in failed {
+            if d.input.hasPrefix("slsk://") {
+                update(d.id) { $0 = Download(id: d.id, title: d.title, input: d.input) }
+                queue.append(.get(d.id))
+            } else {
+                let fresh = queryDownload(d.title, id: d.id, batch: batch)
+                update(d.id) { $0 = fresh }
+                bulk = true
+            }
+        }
+        if bulk { queue.append(.bulk(batch)) }
+        next()
+    }
+
     func clearFinished() {
         downloads.removeAll { $0.isFinished }
     }
@@ -671,14 +700,23 @@ final class SoulseekClient: ObservableObject {
                     try? FileManager.default.removeItem(at: list)
                     for id in ids.values {
                         self.update(id) { d in
-                            guard !d.isFinished else { return }
+                            guard !d.isFinished, !d.retryPending else { return }
                             d.state = .failed
                             d.reason = error ?? "No result from Sockseek"
                             d.detail = error == nil ? nil : detail
                         }
                     }
-                    // Rows that found nothing carry on alone with their next fallback search.
-                    rows.reversed().forEach { self.tryNextAttempt($0.id) }
+                    // Rows that found nothing go again together with their next search.
+                    let pending = self.downloads.filter {
+                        $0.batch == batch && $0.retryPending && $0.state == .waiting
+                    }
+                    if !pending.isEmpty {
+                        let next = UUID().uuidString
+                        for d in pending {
+                            self.update(d.id) { $0.batch = next; $0.retryPending = false }
+                        }
+                        self.queue.insert(.bulk(next), at: 0)
+                    }
                     self.finishJob(status: status, error: error)
                 }
             )
@@ -705,6 +743,18 @@ final class SoulseekClient: ObservableObject {
             break
         case .finished(let succeeded, let path, let outcome, let reason, let track):
             guard let id = ids[track] else { return }
+            // Nothing found and a fallback search left: wait for the next bulk run.
+            if !succeeded, reason == SockseekRunner.noSearchResults,
+               let d = downloads.first(where: { $0.id == id }), !d.attempts.isEmpty {
+                update(id) {
+                    $0.input = $0.attempts.removeFirst()
+                    $0.note = SockseekRunner.describe(attempt: $0.input, of: $0.title) ?? "any version"
+                    $0.state = .waiting
+                    $0.retryPending = true
+                    $0.sourcesTried = 0
+                }
+                return
+            }
             update(id) {
                 $0.state = succeeded ? .complete : .failed
                 $0.noResults = reason == SockseekRunner.noSearchResults

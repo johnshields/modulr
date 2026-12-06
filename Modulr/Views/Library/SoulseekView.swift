@@ -252,6 +252,16 @@ struct SoulseekView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help("Every Sockseek run is recorded in \(SockseekRunner.log.url.path)")
+                if client.retryableCount > 0 {
+                    Button {
+                        client.retryAll()
+                    } label: {
+                        Label("Retry Failed (\(client.retryableCount))", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Retry every failed or cancelled download; searches run together in one Sockseek run")
+                }
                 if client.downloads.contains(where: \.isFinished) {
                     Button("Clear Finished") { client.clearFinished() }
                         .buttonStyle(.bordered)
