@@ -73,6 +73,8 @@ final class SoulseekClient: ObservableObject {
         /// A bulk row moved on to its next search; it runs in a new bulk
         /// run once the current one ends.
         var retryPending = false
+        /// Playlist this download is added to once it lands.
+        var playlistID: String?
         var state: DownloadState = .waiting
         var username: String?
         var percent = 0
@@ -483,11 +485,36 @@ final class SoulseekClient: ObservableObject {
         return [SockseekRunner.spotifyID: app.id, SockseekRunner.spotifySecret: app.secret]
     }
 
-    func getBulk(_ text: String) {
+    /**
+     * Bulk into a playlist
+     * Finished tracks of a bulk run go into one playlist in list order,
+     * after whatever the playlist already held. Tracks land as they finish,
+     * so the order is rebuilt on each one; `onPlaylistTracks` hands the
+     * landed files, in order, to the library.
+     */
+    private struct PlaylistTarget {
+        var order: [String]
+        var landed: [String: URL] = [:]
+    }
+    private var playlistTargets: [String: PlaylistTarget] = [:]
+    var onPlaylistTracks: ((_ playlistID: String, _ landed: [URL]) -> Void)?
+
+    func placeInPlaylist(id: String, file: URL) {
+        guard let pid = playlistTargets.first(where: { $0.value.order.contains(id) })?.key else { return }
+        playlistTargets[pid]?.landed[id] = file
+        guard let target = playlistTargets[pid] else { return }
+        onPlaylistTracks?(pid, target.order.compactMap { target.landed[$0] })
+    }
+
+    func getBulk(_ text: String, playlistID: String? = nil) {
         let lines = Self.bulkLines(text)
         guard accountReady, !lines.isEmpty else { return }
         let batch = UUID().uuidString
-        let rows = lines.map { queryDownload($0, batch: batch) }
+        var rows = lines.map { queryDownload($0, batch: batch) }
+        if let playlistID {
+            for i in rows.indices { rows[i].playlistID = playlistID }
+            playlistTargets[playlistID, default: PlaylistTarget(order: [])].order += rows.map(\.id)
+        }
         downloads.insert(contentsOf: rows, at: 0)
         queue.append(.bulk(batch))
         next()
@@ -518,9 +545,10 @@ final class SoulseekClient: ObservableObject {
     func retry(_ download: Download) {
         guard download.canRetry else { return }
         // A pinned file is retried as it is; a query starts its fallbacks again.
-        let fresh = download.input.hasPrefix("slsk://")
+        var fresh = download.input.hasPrefix("slsk://")
             ? Download(id: download.id, title: download.title, input: download.input)
             : queryDownload(download.title, id: download.id)
+        fresh.playlistID = download.playlistID
         update(download.id) { $0 = fresh }
         queue.append(.get(download.id))
         next()
@@ -540,10 +568,13 @@ final class SoulseekClient: ObservableObject {
         var bulk = false
         for d in failed {
             if d.input.hasPrefix("slsk://") {
-                update(d.id) { $0 = Download(id: d.id, title: d.title, input: d.input) }
+                var fresh = Download(id: d.id, title: d.title, input: d.input)
+                fresh.playlistID = d.playlistID
+                update(d.id) { $0 = fresh }
                 queue.append(.get(d.id))
             } else {
-                let fresh = queryDownload(d.title, id: d.id, batch: batch)
+                var fresh = queryDownload(d.title, id: d.id, batch: batch)
+                fresh.playlistID = d.playlistID
                 update(d.id) { $0 = fresh }
                 bulk = true
             }

@@ -278,6 +278,7 @@ struct SoulseekView: View {
             .help("Download a list of tracks in one Sockseek run")
             .sheet(isPresented: $showBulk) {
                 BulkDownloadSheet(client: client)
+                    .environmentObject(library)
             }
 
             if !client.ignoredUsers.isEmpty { ignoredUsersMenu }
