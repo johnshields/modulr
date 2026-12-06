@@ -1,6 +1,6 @@
 sdk := "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
 sign := "Modulr Local Signing"
-busy := "/usr/local/bin/sockseek|scripts/analyze.py"
+busy := "/sockseek( |$)|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 
 # Install dependencies, then set up rekordbox sync and Sockseek

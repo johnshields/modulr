@@ -78,16 +78,28 @@ fi
 # Sockseek: the Soulseek downloader behind the Seek screen, shipped as a
 # per-architecture binary on its GitHub releases.
 install_sockseek() {
-  local target="$1" tag="$2" arch tmp
+  local target="$1" tag="$2" arch tmp dir
+  local -a run=()
   case "$(uname -m)" in
     arm64) arch="osx-arm64" ;;
     x86_64) arch="osx-x64" ;;
     *) echo "No Sockseek build for $(uname -m)."; return 1 ;;
   esac
+  # install swaps the binary in through a temporary file beside it, so a
+  # folder the user cannot write to (a root-owned /usr/local/bin) needs sudo.
+  # sudo is only used on a yes; without one nothing is downloaded.
+  dir="$(dirname "$target")"
+  if [ ! -w "$dir" ]; then
+    if ! ask "$dir is not writable. Use sudo to install Sockseek there?" N; then
+      echo "Sockseek not installed. Re-run just install to try again, or copy it to $target by hand."
+      return 0
+    fi
+    run=(sudo)
+  fi
   tmp="$(mktemp -d)"
   curl -fsSL "https://github.com/$SOCKSEEK_REPO/releases/download/$tag/sockseek_${tag#v}_$arch.tar.gz" \
     | tar -xz -C "$tmp" sockseek
-  install -m 755 "$tmp/sockseek" "$target"
+  ${run[@]+"${run[@]}"} install -m 755 "$tmp/sockseek" "$target"
   rm -rf "$tmp"
   echo "Sockseek $("$target" --version) installed at $target."
 }
