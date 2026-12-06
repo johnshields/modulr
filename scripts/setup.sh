@@ -36,17 +36,44 @@ $PIP madmom librosa mutagen essentia pyrekordbox
 
 echo "Dependencies installed into $PY."
 
-# Sockseek: optional Soulseek downloader for the Seek screen, shipped as a
-# per-architecture binary on its GitHub releases.
+# Integrations: each is on unless the user says no. The answers go into
+# Modulr's settings (AppFeatures.swift) and can be changed later in
+# Modulr > Settings. Without a terminal both stay on and nothing downloads.
+APP_ID="com.fromlost.modulr"
 SOCKSEEK_REPO="fiso64/sockseek"
 BREW_BIN="$(brew --prefix)/bin"
 
+# yes/no question; Enter takes the default (Y or N).
 ask() {
-  [ -t 0 ] || return 1
-  read -r -p "$1 [y/N] " reply
+  local question="$1" default="$2" hint reply
+  [ "$default" = Y ] && hint="[Y/n]" || hint="[y/N]"
+  if [ ! -t 0 ]; then [ "$default" = Y ]; return; fi
+  read -r -p "$question $hint " reply
+  reply="${reply:-$default}"
   [[ "$reply" =~ ^[Yy]$ ]]
 }
 
+enable() {
+  defaults write "$APP_ID" "$1" -bool "$2"
+}
+
+# rekordbox: Modulr reads and writes its library through pyrekordbox.
+rekordbox_app="$(mdfind "kMDItemCFBundleIdentifier == 'com.pioneerdj.rekordboxdj'" 2>/dev/null | head -1)"
+if [ -n "$rekordbox_app" ]; then
+  echo "rekordbox found at $rekordbox_app."
+  rekordbox_default=Y
+else
+  echo "rekordbox not found. Sync can be switched on later in Modulr > Settings."
+  rekordbox_default=N
+fi
+if ask "Enable rekordbox sync (playlists, renamed files, converted cues)?" "$rekordbox_default"; then
+  enable modulr.rekordboxEnabled true
+else
+  enable modulr.rekordboxEnabled false
+fi
+
+# Sockseek: the Soulseek downloader behind the Seek screen, shipped as a
+# per-architecture binary on its GitHub releases.
 install_sockseek() {
   local target="$1" tag="$2" arch tmp
   case "$(uname -m)" in
@@ -62,28 +89,33 @@ install_sockseek() {
   echo "Sockseek $("$target" --version) installed at $target."
 }
 
-latest_tag="$(curl -fsSL "https://api.github.com/repos/$SOCKSEEK_REPO/releases/latest" 2>/dev/null \
-  | "$PY" -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])' 2>/dev/null || true)"
+if ask "Enable Sockseek (Seek screen and Soulseek downloads)?" Y; then
+  enable modulr.sockseekEnabled true
+  latest_tag="$(curl -fsSL "https://api.github.com/repos/$SOCKSEEK_REPO/releases/latest" 2>/dev/null \
+    | "$PY" -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])' 2>/dev/null || true)"
 
-# Same lookup order as SockseekRunner.swift, so an existing copy is updated in place.
-current=""
-for dir in "$BREW_BIN" /opt/homebrew/bin /usr/local/bin; do
-  if [ -x "$dir/sockseek" ]; then current="$dir/sockseek"; break; fi
-done
+  # Same lookup order as SockseekRunner.swift, so an existing copy is updated in place.
+  current=""
+  for dir in "$BREW_BIN" /opt/homebrew/bin /usr/local/bin; do
+    if [ -x "$dir/sockseek" ]; then current="$dir/sockseek"; break; fi
+  done
 
-if [ -z "$latest_tag" ]; then
-  echo "Could not reach GitHub for the latest Sockseek release; skipping it."
-elif [ -n "$current" ]; then
-  have="$("$current" --version 2>/dev/null || echo unknown)"
-  if [ "v$have" = "$latest_tag" ]; then
-    echo "Sockseek $have is up to date at $current."
-  elif ask "Update Sockseek $have to ${latest_tag#v} at $current?"; then
-    install_sockseek "$current" "$latest_tag"
+  if [ -z "$latest_tag" ]; then
+    echo "Could not reach GitHub for the latest Sockseek release; skipping the download."
+  elif [ -n "$current" ]; then
+    have="$("$current" --version 2>/dev/null || echo unknown)"
+    if [ "v$have" = "$latest_tag" ]; then
+      echo "Sockseek $have is up to date at $current."
+    elif [ -t 0 ] && ask "Update Sockseek $have to ${latest_tag#v} at $current?" Y; then
+      install_sockseek "$current" "$latest_tag"
+    fi
+  elif [ -t 0 ]; then
+    install_sockseek "$BREW_BIN/sockseek" "$latest_tag"
+  else
+    echo "Sockseek is not installed; re-run just install in a terminal to add it."
   fi
-elif ask "Install Sockseek ${latest_tag#v} for Soulseek downloads (optional)?"; then
-  install_sockseek "$BREW_BIN/sockseek" "$latest_tag"
 else
-  echo "Skipped Sockseek. The Seek screen needs it; re-run just install to add it later."
+  enable modulr.sockseekEnabled false
 fi
 
 echo "Run: bash scripts/run.sh --install"

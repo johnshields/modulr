@@ -786,7 +786,7 @@ private struct DownloadsRow: Identifiable {
     var path: String? { file?.path }
     var title: String { history?.title ?? download?.title ?? "" }
     var artist: String { track?.artistDisplay ?? "" }
-    var bpm: Int { track?.bpmSort ?? 0 }
+    var bpm: Double { track?.bpmSort ?? 0 }
     var key: String { track?.keySort ?? "" }
     var duration: TimeInterval { track?.duration ?? 0 }
     var fileType: String { track?.fileType ?? "" }

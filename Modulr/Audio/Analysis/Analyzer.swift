@@ -49,9 +49,22 @@ final class Analyzer: ObservableObject {
     private let defaults = UserDefaults.standard
     private let kRename = "modulr.renameAfter"
     private var totalCount: Double = 0
+    private var defaultsObserver: NSObjectProtocol?
 
     init() {
         self.renameAfter = UserDefaults.standard.bool(forKey: "modulr.renameAfter")
+        // The Settings window writes the same key; follow it here.
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            let value = self.defaults.bool(forKey: self.kRename)
+            if value != self.renameAfter { self.renameAfter = value }
+        }
+    }
+
+    deinit {
+        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
     }
 
     /**
@@ -224,7 +237,7 @@ final class Analyzer: ObservableObject {
     }
 
     /// Tab-separated fields after `marker`, or nil when the line is not one.
-    private static func fields(_ line: String, _ marker: String) -> [String]? {
+    static func fields(_ line: String, _ marker: String) -> [String]? {
         guard line.hasPrefix(marker) else { return nil }
         return line.dropFirst(marker.count).components(separatedBy: "\t")
     }

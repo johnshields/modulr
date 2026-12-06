@@ -12,7 +12,7 @@ struct Track: Identifiable, Hashable {
     var title: String
     var artist: String?
     var duration: TimeInterval
-    var bpm: Int?
+    var bpm: Double?
     var key: String?
     var bitrate: Int?
     var trackNumber: Int?
@@ -41,8 +41,8 @@ struct Track: Identifiable, Hashable {
     }
 
     var fileType: String { url.pathExtension.uppercased() }
-    var bpmSort: Int { bpm ?? 0 }
-    var bpmDisplay: String { bpm.map(String.init) ?? "" }
+    var bpmSort: Double { bpm ?? 0 }
+    var bpmDisplay: String { bpm.map(Formatters.bpm) ?? "" }
     var keyDisplay: String {
         guard let k = key else { return "" }
         return KeyNormalizer.toMusical(k)
@@ -56,7 +56,7 @@ struct Track: Identifiable, Hashable {
         title: String? = nil,
         artist: String?? = nil,
         duration: TimeInterval? = nil,
-        bpm: Int?? = nil,
+        bpm: Double?? = nil,
         key: String?? = nil,
         trackNumber: Int?? = nil,
         dateAdded: Date?? = nil

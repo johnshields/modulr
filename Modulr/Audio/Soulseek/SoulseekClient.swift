@@ -51,7 +51,7 @@ final class SoulseekClient: ObservableObject {
         var id: String { entry.id }
         var title: String { track.title }
         var artist: String { track.artistSort }
-        var bpm: Int { track.bpmSort }
+        var bpm: Double { track.bpmSort }
         var key: String { track.keySort }
         var duration: TimeInterval { track.duration }
         var fileType: String { track.fileType }

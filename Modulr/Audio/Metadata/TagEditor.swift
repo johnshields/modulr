@@ -8,7 +8,7 @@ struct TrackMeta: Equatable {
     var album: String = ""
     var year: Int?
     var genre: String = ""
-    var bpm: Int?
+    var bpm: Double?
 }
 
 enum TagEditorError: Error {
@@ -49,7 +49,7 @@ enum TagService {
         if let f = tag.frames[.artist] as? ID3FrameWithStringContent { meta.artist = f.content }
         if let f = tag.frames[.album] as? ID3FrameWithStringContent { meta.album = f.content }
         if let f = tag.frames[.genre] as? ID3FrameGenre { meta.genre = f.description ?? "" }
-        if let f = tag.frames[.beatsPerMinute] as? ID3FrameWithIntegerContent { meta.bpm = f.value }
+        if let f = tag.frames[.beatsPerMinute] as? ID3FrameWithIntegerContent { meta.bpm = f.value.map(Double.init) }
         if let f = tag.frames[.recordingYear] as? ID3FrameWithIntegerContent { meta.year = f.value }
         return meta
     }
@@ -80,7 +80,7 @@ enum TagService {
             } else if matches(id: id, common: common, needles: ["TDRC", "TYER", "day", "creationDate", "recordingYear"]) {
                 meta.year = Int(trimmed.prefix(4))
             } else if matches(id: id, common: common, needles: ["TBPM", "tmpo", "beatsPerMinute"]) {
-                meta.bpm = Int(trimmed)
+                meta.bpm = Double(trimmed)
             }
         }
         return meta
@@ -127,7 +127,7 @@ enum TagService {
         if !meta.artist.isEmpty { setTag(url, frame: "artist", value: meta.artist) }
         if !meta.album.isEmpty { setTag(url, frame: "album", value: meta.album) }
         if !meta.genre.isEmpty { setTag(url, frame: "genre", value: meta.genre) }
-        if let bpm = meta.bpm { setTag(url, frame: "bpm", value: String(bpm)) }
+        if let bpm = meta.bpm { setTag(url, frame: "bpm", value: Formatters.bpm(bpm)) }
         if let year = meta.year { setTag(url, frame: "year", value: String(year)) }
     }
 

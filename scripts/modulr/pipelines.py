@@ -15,6 +15,7 @@ from .mastering.ffmpeg import FfmpegRunner, err_excerpt
 from .metadata import naming
 from .metadata.files import list_audio
 from .metadata.tags import TagIO
+from .rekordbox import reader as rekordbox_reader
 
 _TAG_EXTS = (".mp3", ".m4a", ".wav", ".mp4", ".aac", ".aif", ".aiff")
 
@@ -55,9 +56,19 @@ class AnalysePipeline(_BasePipeline):
     """
 
     def __init__(self, analyser: TrackAnalyser | None = None,
-                 tag_io: TagIO | None = None):
+                 tag_io: TagIO | None = None, rekordbox=None):
         super().__init__(tag_io)
         self.analyser = analyser or default_analyser()
+        # rekordbox's own results, read once per run when it is the chosen source.
+        self._rekordbox = rekordbox
+
+    def _from_rekordbox(self, path):
+        if not rekordbox_reader.preferred():
+            return None
+        if self._rekordbox is None:
+            self._rekordbox = rekordbox_reader.analysis()
+        hit = self._rekordbox.get(rekordbox_reader.fold(path))
+        return hit[1:] if hit else None
 
     def run_one(self, path, do_rename, idx=None, total=None,
                 allow_skip=True):
@@ -94,6 +105,11 @@ class AnalysePipeline(_BasePipeline):
             log(f"SKIP: {filename} (already tagged)")
             return None, None
 
+        if hit := self._from_rekordbox(path):
+            musical, bpm = hit
+            log(f"RESULT: {filename} key={musical} bpm={bpm} (rekordbox)")
+            self.tag_io.write_pair(path, bpm, musical)
+            return musical, bpm
         try:
             _, musical, bpm = self.analyser.analyse(path)
         except Exception as e:
@@ -130,6 +146,35 @@ class AnalysePipeline(_BasePipeline):
         if (self.tag_io.read_artist(path) or "").strip() == artist:
             return
         self.tag_io.set_tag(path, "artist", artist)
+
+
+class AdoptRekordboxPipeline(_BasePipeline):
+    """Takes rekordbox's BPM and key for every file whose tags disagree, once
+    rekordbox has analysed it. Tags are rewritten; a file whose name already
+    carries a key/BPM block is renamed to match (its MOVED line lets Modulr
+    relocate it in rekordbox, so cues stay attached). Other names are left."""
+
+    def run(self, table=None):
+        table = rekordbox_reader.analysis() if table is None else table
+        changed = 0
+        for path, key, bpm in table.values():
+            if not path.lower().endswith(_TAG_EXTS) or not os.path.exists(path):
+                continue
+            have_key, have_bpm = self.tag_io.read_pair(path)
+            if (have_key, have_bpm) == (key, bpm):
+                continue
+            name = os.path.basename(path)
+            self.tag_io.write_pair(path, bpm, key)
+            log(f"ADOPTED: {name} key={key} bpm={bpm} (was {have_key} {have_bpm})")
+            changed += 1
+            if naming.strip_decorations(os.path.splitext(name)[0]) == os.path.splitext(name)[0]:
+                continue
+            new_name = self.tag_io.derived_dj_name(path, key, bpm, keep_numbers=True)
+            new_path = os.path.join(os.path.dirname(path), new_name)
+            if new_name != name and not os.path.exists(new_path):
+                if self.tag_io.rename_and_sync_title(path, new_path):
+                    log(f"RENAMED: {name} -> {new_name}")
+        log(f"ADOPT_DONE: {changed}")
 
 
 class ResetPipeline(_BasePipeline):

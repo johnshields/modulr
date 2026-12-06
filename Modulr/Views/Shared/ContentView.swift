@@ -12,6 +12,7 @@ struct ContentView: View {
     @StateObject private var quality = QualityCache()
     @StateObject private var soulseek = SoulseekClient()
     @StateObject private var downloadProcessor = DownloadProcessor()
+    @ObservedObject private var features = AppFeatures.shared
     @State private var showAnalyze = false
     @State private var editingOrder = false
     /// "Artist - Title" from the playing file's tags, read when it changes.
@@ -38,7 +39,7 @@ struct ContentView: View {
                         .environmentObject(analyzer)
                     Divider()
                 }
-                if library.showingSoulseek {
+                if library.showingSoulseek && features.sockseekEnabled {
                     SoulseekView(
                         client: soulseek, processor: downloadProcessor,
                         showAnalyze: $showAnalyze,

@@ -25,6 +25,7 @@ struct SidebarView: View {
     @State private var consolidating = false
     @State private var consolidateSummary: String?
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
+    @ObservedObject private var features = AppFeatures.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -73,9 +74,11 @@ struct SidebarView: View {
                     }
                 }
 
-                DisclosureGroup(isExpanded: $soulseekOpen) {
-                    soulseekRow
-                } label: { sectionLabel("Seek") }
+                if features.sockseekEnabled {
+                    DisclosureGroup(isExpanded: $soulseekOpen) {
+                        soulseekRow
+                    } label: { sectionLabel("Seek") }
+                }
             }
             .listStyle(.sidebar)
         }
@@ -271,10 +274,12 @@ struct SidebarView: View {
                 consolidatePlaylist(id: playlist.id)
             }
             .disabled(playlist.trackURLs.isEmpty || consolidating)
-            Button(rekordbox.sending ? "Syncing with rekordbox…" : "Sync with rekordbox Now") {
-                rekordbox.request(playlist)
+            if features.rekordboxEnabled {
+                Button(rekordbox.sending ? "Syncing with rekordbox…" : "Sync with rekordbox Now") {
+                    rekordbox.request(playlist)
+                }
+                .disabled(playlist.trackURLs.isEmpty || rekordbox.sending)
             }
-            .disabled(playlist.trackURLs.isEmpty || rekordbox.sending)
             Divider()
             Button("Delete", role: .destructive) {
                 library.deletePlaylist(id: playlist.id)

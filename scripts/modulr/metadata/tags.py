@@ -111,8 +111,7 @@ class _ID3Backend(_Backend):
         key = normalise_musical(raw_key) if raw_key else None
         bpm = None
         if (tag := audio.tags.get("TBPM")) and tag.text:
-            try: bpm = int(tag.text[0])
-            except (ValueError, TypeError): pass
+            bpm = naming.bpm_value(tag.text[0])
         return key, bpm
 
     def read_artist(self, path):
@@ -143,7 +142,7 @@ class _ID3Backend(_Backend):
     def write_pair(self, path, bpm, musical, title=None, artist=None):
         audio = self._open(path)
         if audio is None: return
-        audio.tags.add(TBPM(encoding=3, text=str(bpm)))
+        audio.tags.add(TBPM(encoding=3, text=naming.bpm_text(bpm)))
         audio.tags.add(TKEY(encoding=3, text=musical))
         if title: audio.tags.add(TIT2(encoding=3, text=title))
         if artist: audio.tags.add(TPE1(encoding=3, text=artist))
@@ -257,6 +256,7 @@ class _MP4Backend(_Backend):
         if audio is None: return None, None
         bpm = None
         if (v := audio.get(_MP4_BPM_ATOM)) and v:
+            # MP4's tempo atom holds whole numbers only.
             try: bpm = int(v[0])
             except (ValueError, TypeError): pass
         raw_key = self._decode_freeform(audio.get(_MP4_KEY_ATOM))
@@ -282,7 +282,7 @@ class _MP4Backend(_Backend):
     def write_pair(self, path, bpm, musical, title=None, artist=None):
         audio = self._open(path)
         if audio is None: return
-        audio[_MP4_BPM_ATOM] = [int(bpm)]
+        audio[_MP4_BPM_ATOM] = [round(float(bpm))]
         audio[_MP4_KEY_ATOM] = [self._freeform(musical)]
         if title: audio[_MP4_ATOMS["title"]] = [title]
         if artist: audio[_MP4_ATOMS["artist"]] = [artist]
@@ -310,7 +310,7 @@ class _MP4Backend(_Backend):
         if value == "":
             audio.pop(atom, None)
         elif kind == "int":
-            try: audio[atom] = [int(value)]
+            try: audio[atom] = [round(float(value))]
             except (ValueError, TypeError):
                 log_error(f"{frame} expects int"); return
         elif kind == "freeform":
@@ -566,7 +566,7 @@ class TagIO:
                 if len(halves) == 2:
                     raw = halves[1]
             # Strip a trailing _KEY_BPM (musical, Camelot or Open Key) before slugging.
-            raw = re.sub(r"_(?:[A-G][#b]?m?|\d{1,2}[abmd])_\d{2,3}$", "", raw, flags=re.IGNORECASE)
+            raw = re.sub(r"_(?:[A-G][#b]?m?|\d{1,2}[abmd])_\d{2,3}(?:\.\d{1,2})?$", "", raw, flags=re.IGNORECASE)
             title_part = slug(raw)
             # Drop a trailing slugged digit key.
             title_part = re.sub(r"-\d{1,2}[abmd]-\d{2,3}$", "", title_part)
@@ -577,7 +577,7 @@ class TagIO:
                 stem = halves[1]
             parts = stem.split("_")
             while (len(parts) >= 3
-                   and parts[-1].isdigit()
+                   and re.fullmatch(r"\d{2,3}(?:\.\d{1,2})?", parts[-1])
                    and re.match(r"^[A-Za-z0-9#]{1,6}$", parts[-2])):
                 parts = parts[:-2]
             if len(parts) >= 2 and re.match(r"^\d{2,3}$", parts[0]):

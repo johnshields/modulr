@@ -221,22 +221,7 @@ struct TransportView: View {
      */
     private var namingMenu: some View {
         Menu {
-            Picker("Filename", selection: $naming.format) {
-                ForEach(NamingSettings.Format.allCases) { Text($0.label).tag($0) }
-            }
-            Picker("Case", selection: $naming.nameCase) {
-                ForEach(NamingSettings.Case.allCases) { Text($0.label).tag($0) }
-            }
-            Picker("Key Notation", selection: $naming.keyNotation) {
-                ForEach(NamingSettings.KeyNotation.allCases) { Text($0.label).tag($0) }
-            }
-            Picker("Key and BPM Brackets", selection: $naming.brackets) {
-                ForEach(NamingSettings.Brackets.allCases) { Text($0.label).tag($0) }
-            }
-            .disabled(naming.format == .slugKeyBpm || !naming.format.hasKey)
-            Picker("Title Tag", selection: $naming.titleTag) {
-                ForEach(NamingSettings.TitleTag.allCases) { Text($0.label).tag($0) }
-            }
+            NamingPickers()
         } label: {
             Label("Naming: \(naming.format.label)", systemImage: "textformat")
         }

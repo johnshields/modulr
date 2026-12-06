@@ -7,7 +7,11 @@ import Combine
  * Keeps every Modulr playlist in step with rekordbox, both ways, through
  * `analyze.py --rekordbox-sync`, and first relocates files Modulr renamed
  * or moved (RekordboxRelocations). A sync runs shortly after a playlist
- * changes or a file moves, when rekordbox quits and at launch. rekordbox's library can only
+ * changes or a file moves, when rekordbox quits and at launch. Off in
+ * Settings, nothing is written; moves stay queued for when it is back on.
+ * With rekordbox as the BPM and key source, each sync is followed by
+ * `--rekordbox-adopt`, which takes rekordbox's values for files it has
+ * analysed since; the renames that causes come back as relocations. rekordbox's library can only
  * be written while it is closed, so while it runs a sync waits; it is never
  * quit automatically. What both sides held after the last sync is stored
  * per playlist, so edits made on either side are merged, not overwritten.
@@ -52,6 +56,8 @@ final class RekordboxSync: ObservableObject {
     private var rerun = false
     private let settings = SettingsStore()
     private let relocations = RekordboxRelocations.shared
+    private let features = AppFeatures.shared
+    private var adopting = false
     static let log = FileLog(filename: "rekordbox.log")
     private static let marker = "REKORDBOX_SYNC: "
     private static let statePrefix = "rekordbox-sync:"
@@ -79,6 +85,12 @@ final class RekordboxSync: ObservableObject {
             .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
             .store(in: &cancellables)
+        // Turning sync back on, or switching to rekordbox's analysis, catches up at once.
+        features.$rekordboxEnabled.dropFirst().filter { $0 }.map { _ in () }
+            .merge(with: features.$analysisSource.dropFirst().filter { $0 == .rekordbox }.map { _ in () })
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.sync() }
+            .store(in: &cancellables)
         NSWorkspace.shared.notificationCenter
             .publisher(for: NSWorkspace.didTerminateApplicationNotification)
             .filter { ($0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
@@ -96,6 +108,11 @@ final class RekordboxSync: ObservableObject {
      */
     func sync(completion: (([String: Result], String?) -> Void)? = nil) {
         guard let library else { completion?([:], "Modulr is still starting"); return }
+        guard features.rekordboxEnabled else {
+            status = .idle
+            completion?([:], "rekordbox sync is off in Settings")
+            return
+        }
         if RekordboxApp.isRunning {
             status = .waitingForRekordbox
             completion?([:], "rekordbox is open")
@@ -148,6 +165,8 @@ final class RekordboxSync: ObservableObject {
             if self.rerun {
                 self.rerun = false
                 self.sync()
+            } else if error == nil && self.features.analysisSource == .rekordbox {
+                self.adopt()
             }
         }
         let task = PythonRunner.shared.runStreaming(
@@ -158,6 +177,34 @@ final class RekordboxSync: ObservableObject {
             onExit: finish
         )
         if task == nil && PythonRunner.shared.scriptURL() == nil { finish() }
+    }
+
+    /**
+     * Adopt
+     * Takes rekordbox's BPM and key for files it has analysed since the last
+     * run. Runs right after a sync, while rekordbox is closed, so the renames
+     * it makes are relocated in rekordbox by the sync they trigger.
+     */
+    private func adopt() {
+        guard !adopting, let library else { return }
+        adopting = true
+        var changed = false
+        let task = PythonRunner.shared.runStreaming(
+            ["--rekordbox-adopt"],
+            onLine: { line in
+                if let parts = Analyzer.fields(line, "MOVED: "), parts.count == 2 {
+                    library.trackMoved(from: URL(fileURLWithPath: parts[0]), to: URL(fileURLWithPath: parts[1]))
+                } else if line.hasPrefix("ADOPTED: ") {
+                    changed = true
+                    Self.log.write(line)
+                }
+            },
+            onExit: { [weak self] in
+                self?.adopting = false
+                if changed { library.reloadCurrent() }
+            }
+        )
+        if task == nil { adopting = false }
     }
 
     /// Stores each playlist's new base, applies rekordbox-side edits to Modulr

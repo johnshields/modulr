@@ -7,8 +7,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.metadata.naming import (Settings, apply_case, build_stem, clean_title, filename_artist,
-                                    key_label, readable_title, safe, settings, strip_decorations)
+from modulr.metadata.naming import (Settings, apply_case, bpm_text, bpm_value, build_stem, clean_title,
+                                    filename_artist, key_label, readable_title, safe, settings,
+                                    strip_decorations)
 
 
 def build(fmt, title="Lifetime (Haai Remix)", artist="Romy", key="F", bpm=127, **kw):
@@ -65,6 +66,19 @@ class FormatTests(unittest.TestCase):
 
     def test_unsafe_characters(self):
         self.assertEqual(safe("AC/DC: Live "), "AC-DC- Live")
+
+
+class BpmTests(unittest.TestCase):
+    def test_decimals_kept_whole_tempos_stay_whole(self):
+        self.assertEqual([bpm_text(v) for v in (128, 128.0, "127.50", 127.25, 127.456)],
+                         ["128", "128", "127.5", "127.25", "127.46"])
+        self.assertIsNone(bpm_value("fast"))
+
+    def test_decimal_names_build_and_read_back(self):
+        self.assertEqual(build("slug_key_bpm", bpm=127.5), "lifetime-haai-remix_F_127.5")
+        self.assertEqual(build("title_key_bpm", bpm=127.5, case="as_tagged"), "Lifetime (Haai Remix) [F, 127.5]")
+        for stem in ("Lifetime_F_127.5", "Lifetime [F, 127.25]"):
+            self.assertEqual(strip_decorations(stem), "Lifetime", stem)
 
 
 class CaseTests(unittest.TestCase):

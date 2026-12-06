@@ -126,7 +126,11 @@ final class Library: ObservableObject {
     /// the new file, shifted by it; without one only playlists follow.
     func trackConverted(from old: URL, to new: URL, offsetMs: Double?) {
         updatePlaylistURL(from: old, to: new)
-        if let offsetMs { RekordboxRelocations.shared.record(from: old, to: new, offsetMs: offsetMs) }
+        if let offsetMs {
+            RekordboxRelocations.shared.record(from: old, to: new, offsetMs: offsetMs)
+        } else {
+            RekordboxRelocations.note(from: old.path, to: new.path, change: "converted, cues stay with the original")
+        }
     }
 
     func updatePlaylistURL(from old: URL, to new: URL) {

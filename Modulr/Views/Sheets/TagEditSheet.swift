@@ -82,7 +82,7 @@ struct TagEditSheet: View {
                 if meta.title.trimmingCharacters(in: .whitespaces).isEmpty {
                     meta.title = track.url.deletingPathExtension().lastPathComponent
                 }
-                bpmText = meta.bpm.map(String.init) ?? ""
+                bpmText = meta.bpm.map(Formatters.bpm) ?? ""
                 yearText = meta.year.map(String.init) ?? ""
             } catch {
                 self.error = "Read failed: \(error)"
@@ -110,7 +110,7 @@ struct TagEditSheet: View {
     }
 
     private func save() {
-        meta.bpm = Int(bpmText.trimmingCharacters(in: .whitespaces))
+        meta.bpm = Double(bpmText.trimmingCharacters(in: .whitespaces))
         meta.year = Int(yearText.trimmingCharacters(in: .whitespaces))
         do {
             try library.updateTags(track.id, meta: meta)

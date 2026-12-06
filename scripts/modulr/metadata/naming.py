@@ -26,7 +26,7 @@ TITLE_TAGS = ("filename", "clean")
 
 # Any key a Modulr name may carry: musical (E, F#m, Bbm), Camelot (8A) or Open Key (1d).
 _KEY = r"(?:[A-G][#b]?m?|\d{1,2}[ABabmd])"
-_BPM = r"\d{2,3}"
+_BPM = r"\d{2,3}(?:\.\d{1,2})?"
 _DECORATIONS = (
     re.compile(rf"_{_KEY}_{_BPM}$"),
     re.compile(rf"\s*[\[(]{_KEY},?\s+{_BPM}[\])]$"),
@@ -77,6 +77,24 @@ def settings(env=None):
         brackets=_pick(env, "MODULR_KEY_BRACKETS", BRACKETS, d.brackets),
         title_tag=_pick(env, "MODULR_TITLE_TAG", TITLE_TAGS, d.title_tag),
     )
+
+
+# BPM
+
+def bpm_value(raw):
+    """A BPM from a tag or rekordbox: a whole number when it is one, else
+    up to two decimals (127.5). None when it is not a number."""
+    try:
+        value = round(float(raw), 2)
+    except (TypeError, ValueError):
+        return None
+    return int(value) if value.is_integer() else value
+
+
+def bpm_text(bpm):
+    """BPM as written in tags and names: 128, 127.5, 127.25."""
+    value = bpm_value(bpm)
+    return "" if value is None else str(value)
 
 
 # Keys
@@ -185,7 +203,7 @@ def build_stem(s, slug_title, title, artist, key=None, bpm=None, copy=None):
         stem = apply_case(slug_title, s.case if s.case != "as_tagged" else "lower")
         if copy:
             stem = f"{stem}-{copy}"
-        return f"{stem}_{label}_{bpm}" if with_key else stem
+        return f"{stem}_{label}_{bpm_text(bpm)}" if with_key else stem
     stem = apply_case(title, s.case)
     if with_key:
         # Remix and version groups take the other bracket style, so they never look like the key block.
@@ -197,7 +215,7 @@ def build_stem(s, slug_title, title, artist, key=None, bpm=None, copy=None):
         stem = f"{stem} ({copy})"
     if with_key:
         left, right = BRACKETS[s.brackets]
-        stem = f"{stem} {left}{label}, {bpm}{right}"
+        stem = f"{stem} {left}{label}, {bpm_text(bpm)}{right}"
     return safe(stem)
 
 
