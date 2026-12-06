@@ -41,6 +41,7 @@ struct ContentView: View {
                 if library.showingSoulseek {
                     SoulseekView(
                         client: soulseek, processor: downloadProcessor,
+                        showAnalyze: $showAnalyze,
                         defaultFolder: library.currentFolder,
                         onPlay: { url in
                             player.load(url)
@@ -50,6 +51,7 @@ struct ContentView: View {
                     )
                     .environmentObject(quality)
                     .environmentObject(library)
+                    .environmentObject(analyzer)
                 } else {
                     TrackListView(
                         showAnalyze: $showAnalyze,

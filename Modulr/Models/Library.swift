@@ -370,6 +370,17 @@ final class Library: ObservableObject {
         updatePlaylistURL(from: oldURL, to: newURL)
     }
 
+    /// Moves any track file to the Trash, wherever it lives, and drops it
+    /// from the open list and favourites.
+    func trashTrack(at url: URL) throws {
+        var resultingURL: NSURL?
+        try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
+        tracks.removeAll { $0.url == url }
+        if favouriteTracks.remove(url) != nil {
+            store.saveFavouriteTracks(Array(favouriteTracks))
+        }
+    }
+
     func deleteTrack(_ id: UUID) throws {
         guard let idx = tracks.firstIndex(where: { $0.id == id }) else { return }
         let url = tracks[idx].url

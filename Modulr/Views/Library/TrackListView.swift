@@ -12,12 +12,7 @@ struct TrackListView: View {
 
     @State private var selection: Track.ID?
     @State private var sortOrder: [KeyPathComparator<Track>] = [.init(\.dateAddedSort, order: .reverse)]
-    @State private var tagTrack: Track?
-    @State private var spectrumTrack: Track?
-    @State private var convertTrack: Track?
-    @State private var brightenTrack: Track?
-    @State private var loudnessTrack: Track?
-    @State private var deleteTrack: Track?
+    @StateObject private var actions = TrackActionState()
     @State private var search = ""
     @State private var unanalysedOnly = false
     @State private var unformattedOnly = false
@@ -105,40 +100,10 @@ struct TrackListView: View {
         .onChange(of: unformattedCount) { _, count in
             if unformattedOnly && count == 0 { unformattedOnly = false }
         }
-        .sheet(item: $tagTrack) { t in TagEditSheet(track: t).environmentObject(library) }
-        .sheet(item: $spectrumTrack) { t in SpectrumSheet(trackURL: t.url) }
-        .sheet(item: $convertTrack) { t in
-            ConvertSheet(track: t)
-                .environmentObject(library)
-                .environmentObject(analyzer)
-                .environmentObject(player)
-                .environmentObject(quality)
-        }
-        .sheet(item: $brightenTrack) { t in
-            BrightenSheet(track: t)
-                .environmentObject(library)
-                .environmentObject(analyzer)
-                .environmentObject(player)
-                .environmentObject(quality)
-        }
-        .sheet(item: $loudnessTrack) { t in
-            LoudnessSheet(track: t)
-                .environmentObject(library)
-                .environmentObject(analyzer)
-                .environmentObject(player)
-                .environmentObject(quality)
-        }
-        .sheet(item: $deleteTrack) { t in
-            DeleteSheet(
-                track: t,
-                accent: Theme.accent,
-                onTrash: {
-                    try? library.deleteTrack(t.id)
-                    deleteTrack = nil
-                },
-                onCancel: { deleteTrack = nil }
-            )
-        }
+        .modifier(TrackActionSheets(
+            state: actions, library: library, analyzer: analyzer, player: player, quality: quality,
+            onTrash: { try? library.deleteTrack($0.id) }
+        ))
     }
 
     private var totalDurationDisplay: String {
@@ -405,7 +370,14 @@ struct TrackListView: View {
         }
         .contextMenu(forSelectionType: Track.ID.self) { ids in
             if let id = ids.first, let t = sorted.first(where: { $0.id == id }) {
-                menu(for: t)
+                TrackActionsMenu(
+                    track: t, state: actions, library: library, analyzer: analyzer,
+                    showAnalyze: $showAnalyze, onPlay: onPlay,
+                    onChanged: { library.reloadCurrent() },
+                    removeFromPlaylist: library.source == .playlist
+                        ? library.currentPlaylist.map { p in { library.removeFromPlaylist(p.id, trackURL: t.url) } }
+                        : nil
+                )
             }
         }
         .onChange(of: selection) { _, new in
@@ -502,68 +474,6 @@ struct TrackListView: View {
         .cursor(dragID == t.id ? .closedHand : .openHand)
     }
 
-    @ViewBuilder
-    private func menu(for t: Track) -> some View {
-        Button { play(t) } label: { Label("Play", systemImage: "play.fill") }
-        Button { tagTrack = t } label: { Label("Edit Track Info…", systemImage: "info.circle") }
-            .disabled(!TagIO.supportsTags(t.url))
-        Button {
-            analyzer.analyzeFile(t.url, rename: analyzer.renameAfter || t.isDJFormatted) {
-                library.reloadCurrent()
-            }
-            showAnalyze = true
-        } label: { Label("Re-analyse BPM/Key", systemImage: "waveform.badge.magnifyingglass") }
-            .disabled(!TagIO.supportsTags(t.url))
-        Button { spectrumTrack = t } label: {
-            Label("Show Spectrum", systemImage: "waveform.path")
-        }
-        Button { convertTrack = t } label: {
-            Label("Convert to MP3…", systemImage: "waveform.path.badge.plus")
-        }
-        .disabled(t.url.pathExtension.lowercased() == "mp3")
-        Button { brightenTrack = t } label: {
-            Label("Brighten Track…", systemImage: "sparkles")
-        }
-        Button { loudnessTrack = t } label: {
-            Label("Normalise Loudness…", systemImage: "speaker.wave.3.fill")
-        }
-        Button {
-            analyzer.trimSilenceFile(t.url) { library.reloadCurrent() }
-            showAnalyze = true
-        } label: {
-            Label("Trim End Silence", systemImage: "scissors")
-        }
-        Divider()
-        Menu {
-            ForEach(library.playlists) { p in
-                Button(p.name) {
-                    library.addToPlaylist(p.id, trackURLs: [t.url])
-                }
-            }
-            if !library.playlists.isEmpty { Divider() }
-            Button("New Playlist…") {
-                let p = library.createPlaylist(name: "New Playlist")
-                library.addToPlaylist(p.id, trackURLs: [t.url])
-            }
-        } label: {
-            Label("Add to Playlist", systemImage: "text.badge.plus")
-        }
-        if let pid = library.currentPlaylist?.id, library.source == .playlist {
-            Button(role: .destructive) {
-                library.removeFromPlaylist(pid, trackURL: t.url)
-            } label: {
-                Label("Remove from Playlist", systemImage: "text.badge.minus")
-            }
-        }
-        Divider()
-        Button {
-            NSWorkspace.shared.activateFileViewerSelecting([t.url])
-        } label: { Label("Show in Finder", systemImage: "folder") }
-        Button(role: .destructive) { deleteTrack = t } label: {
-            Label("Move to Trash", systemImage: "trash")
-        }
-    }
-
     private func play(_ t: Track) {
         onPlay(t.url)
     }
@@ -594,53 +504,5 @@ struct TrackListView: View {
         }
     }
 
-    private struct DeleteSheet: View {
-        let track: Track
-        let accent: Color
-        let onTrash: () -> Void
-        let onCancel: () -> Void
-        var playlistMemberships: () -> [String] = { [] }
-
-        var body: some View {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    Image(systemName: "trash.fill")
-                        .font(.title2).foregroundStyle(.red)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Move to Trash?").font(.headline)
-                        Text(track.url.lastPathComponent)
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-
-                let memberships = playlistMemberships()
-                if !memberships.isEmpty {
-                    HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.yellow)
-                        Text("Used in: \(memberships.joined(separator: ", ")). Will be removed from those playlists.")
-                            .font(.caption).foregroundStyle(.yellow)
-                    }
-                }
-
-                Divider()
-
-                VStack(spacing: 8) {
-                    Button(role: .destructive, action: onTrash) {
-                        Label("Move to Trash", systemImage: "trash")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
-                }
-            }
-            .padding(20)
-            .frame(width: 380)
-            .overlay(alignment: .topTrailing) {
-                MacCloseButton(action: onCancel)
-            }
-        }
-    }
 
 }
