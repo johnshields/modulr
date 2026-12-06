@@ -44,9 +44,13 @@ struct ConvertSheet: View {
             sourceURL: sourceURL, targetURL: targetURL, targetExists: targetExists,
             targetExistsWarning: "An MP3 with this name already exists.",
             workingNote: "Transcoding via ffmpeg…",
-            lifecycle: lifecycle
+            lifecycle: lifecycle,
+            rekordboxConsequence: "When the MP3 is the same audio, trashing the original moves its cues and beatgrid onto the MP3 at the next sync."
         ) {
-            if phase == .done { verdictPanel }
+            if phase == .done {
+                verdictPanel
+                cueTransferNote
+            }
         } previewButtons: {
             previewButtons
         } doneButtons: {
@@ -80,6 +84,15 @@ struct ConvertSheet: View {
                 showSpectrum = true
             }
         }
+    }
+
+    // Whether rekordbox's cues can follow the MP3, from the offset measured after converting.
+    private var cueTransferNote: some View {
+        let offset = analyzer.conversionOffsets[targetURL]
+        return Text(offset.map { String(format: "Same audio, %.1f ms later: rekordbox cues and beatgrid follow the MP3 if the original is trashed.", $0) }
+                    ?? "Not a sample match with the original: rekordbox cues stay with it, so Keep Both if they matter.")
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder
@@ -130,9 +143,9 @@ struct ConvertSheet: View {
             showError("MP3 kept but Trash move failed: \(error.localizedDescription)")
             return
         }
-        // Keep playlist memberships pointing at the new MP3 so converting a
-        // WAV/M4A track does not silently drop it from every playlist.
-        library.updatePlaylistURL(from: sourceURL, to: targetURL)
+        // Playlists follow the new MP3; rekordbox cues follow too when the audio lines up.
+        library.trackConverted(from: sourceURL, to: targetURL,
+                               offsetMs: analyzer.conversionOffsets[targetURL])
         lifecycle.finish()
     }
 

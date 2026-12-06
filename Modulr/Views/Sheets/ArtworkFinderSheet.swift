@@ -58,7 +58,7 @@ struct ArtworkFinderSheet: View {
     }
 
     /**
-     * Strip NNN_ prefix, _KEY_BPM suffix, replace separators with spaces.
+     * Strip NNN_ prefix, key/BPM blocks, replace separators with spaces.
      */
     private func sanitise(_ raw: String) -> String {
         var s = raw
@@ -66,7 +66,8 @@ struct ArtworkFinderSheet: View {
         // Drop leading NNN_
         s = s.replacingOccurrences(of: #"^\d{2,4}[_-]"#, with: "", options: .regularExpression)
 
-        // Drop trailing _KEY_BPM (repeat for stacked)
+        // Drop trailing key/BPM blocks in any naming format, then any slugged ones.
+        s = NamingSettings.stripDecorations(s)
         while true {
             let next = s.replacingOccurrences(
                 of: #"[_-][A-Za-z#]{1,6}[_-]\d{2,3}$"#,

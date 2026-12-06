@@ -99,7 +99,7 @@ struct ReanalyseSheet: View {
             let fields = [
                 t.url.lastPathComponent,
                 t.key ?? "",
-                t.bpm.map(String.init) ?? "",
+                t.bpm.map(Formatters.bpm) ?? "",
                 t.title,
                 t.artist ?? "",
                 t.url.path,

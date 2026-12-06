@@ -49,9 +49,22 @@ final class Analyzer: ObservableObject {
     private let defaults = UserDefaults.standard
     private let kRename = "modulr.renameAfter"
     private var totalCount: Double = 0
+    private var defaultsObserver: NSObjectProtocol?
 
     init() {
         self.renameAfter = UserDefaults.standard.bool(forKey: "modulr.renameAfter")
+        // The Settings window writes the same key; follow it here.
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            let value = self.defaults.bool(forKey: self.kRename)
+            if value != self.renameAfter { self.renameAfter = value }
+        }
+    }
+
+    deinit {
+        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
     }
 
     /**
@@ -183,7 +196,31 @@ final class Analyzer: ObservableObject {
         }
     }
 
+    // Called on the main queue for each file a run renamed, with full paths.
+    var onMoved: ((URL, URL) -> Void)?
+    // Called on the main queue when a folder convert removed an original.
+    var onReplaced: ((URL, URL, Double?) -> Void)?
+    // Measured audio offset of each converted file, by its path; absent
+    // when the conversion is not the same audio as its source.
+    private(set) var conversionOffsets: [URL: Double] = [:]
+    private static let movedMarker = "MOVED: "
+    private static let alignedMarker = "ALIGNED: "
+    private static let replacedMarker = "REPLACED: "
+
     private func handle(line: String) {
+        if let parts = Self.fields(line, Self.movedMarker), parts.count == 2 {
+            onMoved?(URL(fileURLWithPath: parts[0]), URL(fileURLWithPath: parts[1]))
+            return
+        }
+        if let parts = Self.fields(line, Self.alignedMarker), parts.count == 3 {
+            conversionOffsets[URL(fileURLWithPath: parts[1])] = Double(parts[2])
+            return
+        }
+        if let parts = Self.fields(line, Self.replacedMarker), parts.count == 2 {
+            let target = URL(fileURLWithPath: parts[1])
+            onReplaced?(URL(fileURLWithPath: parts[0]), target, conversionOffsets[target])
+            return
+        }
         log.append(line)
         if line.hasPrefix("TOTAL:") {
             totalCount = Double(line.replacingOccurrences(of: "TOTAL:", with: "").trimmingCharacters(in: .whitespaces)) ?? 0
@@ -197,5 +234,11 @@ final class Analyzer: ObservableObject {
             }
             current = parts.count > 1 ? parts[1] : ""
         }
+    }
+
+    // Tab-separated fields after `marker`, or nil when the line is not one.
+    static func fields(_ line: String, _ marker: String) -> [String]? {
+        guard line.hasPrefix(marker) else { return nil }
+        return line.dropFirst(marker.count).components(separatedBy: "\t")
     }
 }

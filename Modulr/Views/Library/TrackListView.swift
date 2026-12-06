@@ -22,6 +22,7 @@ struct TrackListView: View {
     @State private var showDuplicates = false
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
     @ObservedObject private var rekordboxSync = RekordboxSync.shared
+    @ObservedObject private var features = AppFeatures.shared
 
     @State private var editItems: [Track] = []
     @State private var dragID: UUID?
@@ -48,7 +49,7 @@ struct TrackListView: View {
                 if k.lowercased() == q { return true }
                 if KeyNormalizer.toMusical(k).lowercased() == q { return true }
             }
-            if let b = t.bpm, String(b) == q { return true }
+            if let b = t.bpm, Formatters.bpm(b) == q { return true }
             return false
         }
     }
@@ -202,7 +203,7 @@ struct TrackListView: View {
                     }
                 }
 
-                if let playlist = library.currentPlaylist {
+                if let playlist = library.currentPlaylist, features.rekordboxEnabled {
                     Button {
                         rekordbox.request(playlist)
                     } label: {
@@ -426,7 +427,7 @@ struct TrackListView: View {
                 }
             }
             HStack(spacing: 8) {
-                if let bpm = t.bpm { Text("\(bpm)").font(.caption).foregroundStyle(.secondary) }
+                if let bpm = t.bpm { Text(Formatters.bpm(bpm)).font(.caption).foregroundStyle(.secondary) }
                 if let k = t.key {
                     let musical = KeyNormalizer.toMusical(k)
                     let isCompat = compatKeys.contains(musical)

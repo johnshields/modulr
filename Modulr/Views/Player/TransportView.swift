@@ -4,6 +4,7 @@ struct TransportView: View {
     @EnvironmentObject var player: AudioPlayer
     @EnvironmentObject var library: Library
     @EnvironmentObject var analyzer: Analyzer
+    @ObservedObject private var naming = NamingSettings.shared
     @Binding var showAnalyze: Bool
 
     private var currentTaggable: URL? {
@@ -76,6 +77,7 @@ struct TransportView: View {
                     Toggle(isOn: $analyzer.renameAfter) {
                         Label("Rename file after analyse", systemImage: "pencil.line")
                     }
+                    namingMenu
                 }
 
                 Section("Cleanup") {
@@ -200,11 +202,8 @@ struct TransportView: View {
             Spacer()
 
             HStack(spacing: 8) {
-                OutputDeviceMenu()
+                OutputDeviceMenu(muted: player.volume == 0)
                     .frame(width: 22, height: 22)
-                Image(systemName: player.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .foregroundStyle(.white.opacity(0.7))
-                    .font(.caption)
                 VolumeSlider(value: $player.volume)
                     .frame(width: 110, height: 16)
             }
@@ -214,6 +213,18 @@ struct TransportView: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(Color.black.opacity(0.85))
+    }
+
+    /**
+     * Naming
+     * Filename and title conventions used by every rename (NamingSettings).
+     */
+    private var namingMenu: some View {
+        Menu {
+            NamingPickers()
+        } label: {
+            Label("Naming: \(naming.format.label(case: naming.nameCase, brackets: naming.brackets))", systemImage: "textformat")
+        }
     }
 }
 

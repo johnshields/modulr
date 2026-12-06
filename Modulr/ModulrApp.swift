@@ -24,6 +24,9 @@ struct ModulrApp: App {
                 }
             }
         }
+        Settings {
+            SettingsView()
+        }
     }
 
     private func showAbout() {

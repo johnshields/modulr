@@ -7,6 +7,12 @@ import Foundation
  * use the same humanisation everywhere.
  */
 enum Formatters {
+    // BPM as tags and names carry it: whole tempos whole, else up to two decimals (127.5).
+    static func bpm(_ value: Double) -> String {
+        let rounded = (value * 100).rounded() / 100
+        return rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%g", rounded)
+    }
+
     /// Zero-padded `MM:SS` for table durations and waveform timers.
     static func mmss(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "00:00" }

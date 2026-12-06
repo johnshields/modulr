@@ -173,6 +173,9 @@ struct DeleteSheet: View {
                            subtitleLines: 6)
             }
 
+            RekordboxUsageNote(urls: tracks.map(\.url),
+                               consequence: "Trashing leaves them missing in rekordbox, cues and all.")
+
             Divider()
 
             VStack(spacing: 8) {

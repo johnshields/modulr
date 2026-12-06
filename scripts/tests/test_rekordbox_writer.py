@@ -8,7 +8,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.rekordbox.writer import backup, dedupe, merge, merge_name, stale_backups, sync
+from modulr.rekordbox.writer import (analysis_has_cues, backup, common_bit_depths, dedupe, fold, merge,
+                                     merge_name, plan_relocations, relocate, remap, save_analysis, shift_cue,
+                                     shift_grid, stale_backups, sync, Details, is_filename_title, needs_details)
 
 A, B, C, D = "/m/a.mp3", "/m/b.mp3", "/m/c.mp3", "/m/d.mp3"
 
@@ -71,7 +73,186 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(f.read(), "x")
 
 
+class FakeContent:
+    def __init__(self, path):
+        self.FolderPath = path
+        self.OrgFolderPath = path
+        self.FileNameL = os.path.basename(path)
+
+
+class FakeDb:
+    def __init__(self, fail=(), fail_save=()):
+        self.fail, self.fail_save, self.saved = set(fail), set(fail_save), []
+
+    def update_content_path(self, content, path, save, check_path, commit):
+        if save:
+            if path in self.fail_save:
+                raise OSError("bad ANLZ")
+            self.saved.append(path)
+            return
+        content.FolderPath = path
+        if path in self.fail:
+            raise OSError("bad ANLZ")
+        content.OrgFolderPath = path
+        content.FileNameL = os.path.basename(path)
+
+
+class RelocationTests(unittest.TestCase):
+    def known(self, *paths):
+        return {fold(p): FakeContent(p) for p in paths}
+
+    def test_plans_known_files_only(self):
+        known = self.known(A)
+        moves, skipped = plan_relocations(
+            [{"from": A, "to": B}, {"from": C, "to": D}], known, exists=lambda p: True)
+        self.assertEqual([(m[1], m[2]) for m in moves], [(A, B)])
+        self.assertEqual(skipped, [])
+
+    def test_skips_format_change_taken_path_and_missing_file(self):
+        known = self.known(A, B, C)
+        moves, skipped = plan_relocations([
+            {"from": A, "to": "/m/a.wav"},
+            {"from": B, "to": C},
+            {"from": C, "to": D},
+        ], known, exists=lambda p: p != D)
+        self.assertEqual(moves, [])
+        self.assertEqual([s["reason"] for s in skipped],
+                         ["format changed", "already in rekordbox as another track", "file missing"])
+
+    def test_case_only_rename_is_ignored(self):
+        moves, skipped = plan_relocations([{"from": A, "to": "/M/A.mp3"}], self.known(A),
+                                          exists=lambda p: True)
+        self.assertEqual((moves, skipped), ([], []))
+
+    def test_relocate_updates_known_and_rolls_back_failures(self):
+        known = self.known(A, C)
+        a, c = known[fold(A)], known[fold(C)]
+        relocated, skipped = relocate(FakeDb(fail={D}), [(a, A, B, None), (c, C, D, None)], known)
+        self.assertEqual(relocated, [{"from": A, "to": B}])
+        self.assertEqual(a.FolderPath, B)
+        self.assertIs(known[fold(B)], a)
+        self.assertNotIn(fold(A), known)
+        self.assertEqual((c.FolderPath, c.FileNameL), (C, "c.mp3"))
+        self.assertEqual(skipped[0]["from"], C)
+
+    def test_analysis_saved_only_for_relocated_and_failures_are_notes(self):
+        a, c, e = FakeContent(A), FakeContent(C), FakeContent("/m/e.mp3")
+        db = FakeDb(fail_save={D})
+        notes = save_analysis(db, [(a, A, B, None), (c, C, D, None), (e, "/m/e.mp3", "/m/f.mp3", None)],
+                              [{"from": A, "to": B}, {"from": C, "to": D}])
+        self.assertEqual(db.saved, [B])
+        self.assertEqual([n["from"] for n in notes], [C])
+
+    def test_remap_base(self):
+        self.assertEqual(remap([A, C], [{"from": A, "to": B}]), [B, C])
+        self.assertIsNone(remap(None, [{"from": A, "to": B}]))
+
+    def test_renamed_track_merges_as_one(self):
+        # Base and rekordbox read the new path after relocation; nothing is added twice.
+        base = remap([A, C], [{"from": A, "to": B}])
+        self.assertEqual(merge(base, [B, C], [B, C]), [B, C])
+
+
+class FakeCue:
+    def __init__(self, ms, out_ms=-1):
+        self.InMsec, self.InFrame = ms, round(ms * 0.15)
+        self.OutMsec, self.OutFrame = out_ms, round(out_ms * 0.15) if out_ms > 0 else 0
+
+
+class FakeTag:
+    def __init__(self, kind, times=(), entries=()):
+        self.type, self._times = kind, list(times)
+        self.content = type("C", (), {"entries": list(entries)})()
+
+    def get_times(self):
+        return list(self._times)
+
+    def set_times(self, times):
+        self._times = list(times)
+
+
+class FakeAnlz:
+    def __init__(self, *tags):
+        self.tags = list(tags)
+
+
+class ConversionTests(unittest.TestCase):
+    def test_wav_to_mp3_needs_an_offset(self):
+        known = {fold("/m/a.wav"): FakeContent("/m/a.wav")}
+        rows = [{"from": "/m/a.wav", "to": "/m/a.mp3"}]
+        moves, skipped = plan_relocations(rows, known, exists=lambda p: True)
+        self.assertEqual((moves, skipped[0]["reason"]), ([], "format changed"))
+        rows[0]["offset_ms"] = 25.06
+        moves, skipped = plan_relocations(rows, known, exists=lambda p: True, type_of=lambda p: 1)
+        self.assertEqual(([m[3] for m in moves], skipped), ([25.06], []))
+
+    def test_shift_cue_keeps_frames_in_step(self):
+        hot, loop = FakeCue(1000), FakeCue(2000, 4000)
+        shift_cue(hot, 25.06)
+        shift_cue(loop, 25.06)
+        self.assertEqual((hot.InMsec, hot.InFrame, hot.OutMsec), (1025, 154, -1))
+        self.assertEqual((loop.InMsec, loop.OutMsec, loop.OutFrame), (2025, 4025, 604))
+
+    def test_shift_grid_moves_both_grids_only(self):
+        files = {"a.DAT": FakeAnlz(FakeTag("PQTZ", [0.003, 0.438])),
+                 "a.EXT": FakeAnlz(FakeTag("PQT2", [0.003, 393.047]), FakeTag("PCOB")),
+                 "a.2EX": FakeAnlz(FakeTag("PWV7"))}
+        self.assertEqual(shift_grid(files, 25), ["a.DAT", "a.EXT"])
+        self.assertEqual([round(t, 3) for t in files["a.DAT"].tags[0].get_times()], [0.028, 0.463])
+
+    def test_cue_copies_in_analysis_block_the_shift(self):
+        self.assertFalse(analysis_has_cues({"a": FakeAnlz(FakeTag("PCOB"), FakeTag("PQTZ"))}))
+        self.assertTrue(analysis_has_cues({"a": FakeAnlz(FakeTag("PCO2", entries=[1]))}))
+
+    def test_common_bit_depths(self):
+        rows = [type("R", (), {"FileType": t, "BitDepth": d})() for t, d in ((1, 16), (1, 16), (1, 24), (11, 24))]
+        self.assertEqual(common_bit_depths(rows), {1: 16, 11: 24})
+
+
+class FakeTags:
+    def __init__(self, title=None, artist=None):
+        self.title, self.artist = title, artist
+
+    def read_title(self, path):
+        return self.title
+
+    def read_artist(self, path):
+        return self.artist
+
+
+class DetailsTests(unittest.TestCase):
+    def entry(self, title, artist_id=None, path="/m/bunny_Abm_117.mp3"):
+        return type("E", (), {"Title": title, "ArtistID": artist_id, "FolderPath": path})()
+
+    def test_filename_titles(self):
+        self.assertTrue(is_filename_title(""))
+        self.assertTrue(is_filename_title("bunny_Abm_117", "/m/bunny_Abm_117.mp3"))
+        self.assertTrue(is_filename_title("old-name_Abm_123"))
+        self.assertFalse(is_filename_title("Bunny"))
+
+    def test_missing_artist_and_stale_title_are_found(self):
+        details = Details(db=None, tags=FakeTags("bunny_Abm_117", "Tourist"))
+        self.assertEqual(details.changes(self.entry("bunny_Abm_117"), "/m/bunny_Abm_117.mp3"), {"artist": "Tourist"})
+        stale = self.entry("the-basement-is-burning-2_Abm_123", artist_id=1)
+        self.assertEqual(Details(None, FakeTags("the-basement_B_123", "X")).changes(stale, stale.FolderPath),
+                         {"title": "the-basement_B_123"})
+
+    def test_hand_set_values_are_kept(self):
+        details = Details(db=None, tags=FakeTags("bunny_Abm_117", "Tourist"))
+        self.assertEqual(details.changes(self.entry("Bunny (my edit)", artist_id=5), "/m/bunny_Abm_117.mp3"), {})
+
+    def test_cheap_prefilter(self):
+        self.assertTrue(needs_details(self.entry("bunny_Abm_117")))
+        self.assertFalse(needs_details(self.entry("bunny_Abm_117", artist_id=1)))
+        self.assertTrue(needs_details(self.entry("old_Abm_123", artist_id=1)))
+
+
 class SyncTests(unittest.TestCase):
+    def test_nothing_written_while_rekordbox_runs(self):
+        with tempfile.NamedTemporaryFile(suffix=".db") as db:
+            out = sync({"playlists": []}, db_path=db.name, running=lambda: True)
+        self.assertEqual(out, {"error": "rekordbox is open"})
+
     def test_missing_library_reports_error(self):
         out = sync({"playlists": []}, db_path="/nonexistent/master.db")
         self.assertIn("not found", out["error"])

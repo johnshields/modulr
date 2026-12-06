@@ -22,6 +22,7 @@ from mutagen.id3 import (
 from ..logger import log, log_error
 from ..theory.constants import FRAME_MAP
 from ..theory.keys import normalise_musical
+from . import naming
 from .files import preserve_nnn_prefix, slug
 
 
@@ -110,8 +111,7 @@ class _ID3Backend(_Backend):
         key = normalise_musical(raw_key) if raw_key else None
         bpm = None
         if (tag := audio.tags.get("TBPM")) and tag.text:
-            try: bpm = int(tag.text[0])
-            except (ValueError, TypeError): pass
+            bpm = naming.bpm_value(tag.text[0])
         return key, bpm
 
     def read_artist(self, path):
@@ -142,7 +142,7 @@ class _ID3Backend(_Backend):
     def write_pair(self, path, bpm, musical, title=None, artist=None):
         audio = self._open(path)
         if audio is None: return
-        audio.tags.add(TBPM(encoding=3, text=str(bpm)))
+        audio.tags.add(TBPM(encoding=3, text=naming.bpm_text(bpm)))
         audio.tags.add(TKEY(encoding=3, text=musical))
         if title: audio.tags.add(TIT2(encoding=3, text=title))
         if artist: audio.tags.add(TPE1(encoding=3, text=artist))
@@ -256,6 +256,7 @@ class _MP4Backend(_Backend):
         if audio is None: return None, None
         bpm = None
         if (v := audio.get(_MP4_BPM_ATOM)) and v:
+            # MP4's tempo atom holds whole numbers only.
             try: bpm = int(v[0])
             except (ValueError, TypeError): pass
         raw_key = self._decode_freeform(audio.get(_MP4_KEY_ATOM))
@@ -281,7 +282,7 @@ class _MP4Backend(_Backend):
     def write_pair(self, path, bpm, musical, title=None, artist=None):
         audio = self._open(path)
         if audio is None: return
-        audio[_MP4_BPM_ATOM] = [int(bpm)]
+        audio[_MP4_BPM_ATOM] = [round(float(bpm))]
         audio[_MP4_KEY_ATOM] = [self._freeform(musical)]
         if title: audio[_MP4_ATOMS["title"]] = [title]
         if artist: audio[_MP4_ATOMS["artist"]] = [artist]
@@ -309,7 +310,7 @@ class _MP4Backend(_Backend):
         if value == "":
             audio.pop(atom, None)
         elif kind == "int":
-            try: audio[atom] = [int(value)]
+            try: audio[atom] = [round(float(value))]
             except (ValueError, TypeError):
                 log_error(f"{frame} expects int"); return
         elif kind == "freeform":
@@ -524,8 +525,19 @@ class TagIO:
     # Title to filename invariant
 
     def sync_title_to_filename(self, path):
+        """Title tag after a rename: the filename stem, or the clean title
+        when the user picked that (naming.Settings.title_tag)."""
         b = self._backend(path)
-        if b: b.sync_title_to_filename(path)
+        if not b:
+            return
+        s = naming.settings()
+        if s.title_tag != "clean":
+            b.sync_title_to_filename(path)
+            return
+        stem = os.path.splitext(os.path.basename(path))[0]
+        title = naming.clean_title(stem, self.read_artist(path), s.case)
+        if title:
+            b.set_tag(path, "title", title)
 
     def rename_and_sync_title(self, old_path, new_path):
         """Move file then sync title tag to new stem. Returns True iff moved."""
@@ -533,6 +545,8 @@ class TagIO:
             if os.path.exists(new_path):
                 return False
             shutil.move(old_path, new_path)
+            # Full paths, so Modulr can follow the file in playlists and rekordbox.
+            log(f"MOVED: {os.path.abspath(old_path)}\t{os.path.abspath(new_path)}")
         self.sync_title_to_filename(new_path)
         return old_path != new_path
 
@@ -552,7 +566,7 @@ class TagIO:
                 if len(halves) == 2:
                     raw = halves[1]
             # Strip a trailing _KEY_BPM (musical, Camelot or Open Key) before slugging.
-            raw = re.sub(r"_(?:[A-G][#b]?m?|\d{1,2}[abmd])_\d{2,3}$", "", raw, flags=re.IGNORECASE)
+            raw = re.sub(r"_(?:[A-G][#b]?m?|\d{1,2}[abmd])_\d{2,3}(?:\.\d{1,2})?$", "", raw, flags=re.IGNORECASE)
             title_part = slug(raw)
             # Drop a trailing slugged digit key.
             title_part = re.sub(r"-\d{1,2}[abmd]-\d{2,3}$", "", title_part)
@@ -563,7 +577,7 @@ class TagIO:
                 stem = halves[1]
             parts = stem.split("_")
             while (len(parts) >= 3
-                   and parts[-1].isdigit()
+                   and re.fullmatch(r"\d{2,3}(?:\.\d{1,2})?", parts[-1])
                    and re.match(r"^[A-Za-z0-9#]{1,6}$", parts[-2])):
                 parts = parts[:-2]
             if len(parts) >= 2 and re.match(r"^\d{2,3}$", parts[0]):
@@ -617,7 +631,7 @@ class TagIO:
     def _extract_remix_phrase(cls, raw):
         """Full '(Name Remix/Edit/...)' phrase, e.g. 'Han Conscious Remix'; '' for generic editions."""
         editions = set(cls._EDITIONS)
-        for grp in re.findall(r"\(([^)]*)\)", raw or ""):
+        for grp in re.findall(r"[(\[]([^()\[\]]*)[)\]]", raw or ""):
             grp = grp.strip()
             if not grp or slug(grp) in editions:
                 continue
@@ -649,12 +663,23 @@ class TagIO:
             return original
         return f"{original}, {remixer}" if original else remixer
 
-    def derived_dj_name(self, path, key, bpm, keep_numbers=False):
-        """Canonical NNN_stem_KEY_BPM<ext> name, preserving original extension."""
-        filename = os.path.basename(path)
-        stem = self.build_clean_stem(path, filename)
+    def derived_name(self, path, filename, key=None, bpm=None, copy=None):
+        """Filename in the user's chosen format (naming.py), keeping the
+        extension. Without key and BPM the format's plain form is used."""
+        s = naming.settings()
         ext = os.path.splitext(filename)[1].lower() or ".mp3"
-        new_name = f"{stem}_{key}_{bpm}{ext}"
-        if keep_numbers:
+        artist = (self.read_artist(path) or "").strip()
+        title = naming.readable_title(self.read_title(path) or os.path.splitext(filename)[0], artist or None)
+        if not artist:
+            artist = self.derived_artist(path, filename)
+        slug_title = self.build_clean_stem(path, filename) if s.is_slug else ""
+        return naming.build_stem(s, slug_title, title, artist, key, bpm, copy) + ext
+
+    def derived_dj_name(self, path, key, bpm, keep_numbers=False):
+        """Name in the chosen format with key and BPM, preserving the extension.
+        The NNN_ prefix is only kept for the slug format, whose style it shares."""
+        filename = os.path.basename(path)
+        new_name = self.derived_name(path, filename, key, bpm)
+        if keep_numbers and naming.settings().is_slug:
             new_name = preserve_nnn_prefix(filename, new_name)
         return new_name

@@ -12,6 +12,7 @@ struct ContentView: View {
     @StateObject private var quality = QualityCache()
     @StateObject private var soulseek = SoulseekClient()
     @StateObject private var downloadProcessor = DownloadProcessor()
+    @ObservedObject private var features = AppFeatures.shared
     @State private var showAnalyze = false
     @State private var editingOrder = false
     /// "Artist - Title" from the playing file's tags, read when it changes.
@@ -38,7 +39,7 @@ struct ContentView: View {
                         .environmentObject(analyzer)
                     Divider()
                 }
-                if library.showingSoulseek {
+                if library.showingSoulseek && features.sockseekEnabled {
                     SoulseekView(
                         client: soulseek, processor: downloadProcessor,
                         showAnalyze: $showAnalyze,
@@ -67,14 +68,15 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showAnalyze) {
             AnalyzeSheet(analyzer: analyzer) {
-                library.applyRenameMap(logLines: analyzer.log)
-                if let f = library.currentFolder { library.openFolder(f) }
+                library.reloadCurrent()
             }
         }
         .navigationTitle(windowTitle)
         .onAppear {
             NowPlaying.shared.setup(player: player, onNext: nextTrack, onPrev: prevTrack)
             RekordboxSync.shared.start(library: library)
+            analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
+            analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
             soulseek.onDownloadComplete = { id, file in
                 downloadProcessor.enqueue(id: id, file: file)
             }

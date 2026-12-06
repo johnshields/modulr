@@ -71,6 +71,8 @@ def _build_parser():
                    help="Measure peak + write a _loud sibling lifted to ~ -0.3 dBFS")
     p.add_argument("--rekordbox-sync", metavar="REQUEST",
                    help="Two-way sync the playlists in the JSON file REQUEST with rekordbox")
+    p.add_argument("--rekordbox-adopt", action="store_true",
+                   help="Take rekordbox's BPM and key for files whose tags disagree")
     p.add_argument("--rekordbox-tracks", action="store_true",
                    help="Print the files in the rekordbox collection as JSON (read-only)")
     return p
@@ -114,6 +116,8 @@ def main():
     if args.rekordbox_sync:
         from modulr.rekordbox.writer import sync_from_file
         sync_from_file(args.rekordbox_sync); return
+    if args.rekordbox_adopt:
+        AdoptRekordboxPipeline().run(); return
     if args.rekordbox_tracks:
         from modulr.rekordbox.reader import print_tracks
         print_tracks(); return

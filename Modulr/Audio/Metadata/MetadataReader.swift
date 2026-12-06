@@ -11,11 +11,11 @@ enum MetadataReader {
         (try? await asset.load(.metadata)) ?? []
     }
 
-    static func bpm(_ items: [AVMetadataItem]) async -> Int? {
+    static func bpm(_ items: [AVMetadataItem]) async -> Double? {
         for item in items where matches(item, idContains: "TBPM", commonKey: "beatsPerMinute") {
-            if let number = await loadNumber(item) { return number.intValue }
+            if let number = await loadNumber(item) { return number.doubleValue }
             if let trimmed = await loadString(item)?.trimmingCharacters(in: .whitespaces),
-               let n = Int(trimmed) { return n }
+               let n = Double(trimmed) { return n }
         }
         return nil
     }
