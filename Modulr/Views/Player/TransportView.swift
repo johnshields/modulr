@@ -11,7 +11,6 @@ struct TransportView: View {
         return u
     }
 
-    @State private var autoPlay = true
     @State private var isCompact = false
 
     private static let autoPlayColor = Theme.favourites
@@ -49,7 +48,7 @@ struct TransportView: View {
 
     private var content: some View {
         HStack(spacing: 12) {
-            chip("AutoPlay", system: "play.circle", on: autoPlay, tint: Self.autoPlayColor) { autoPlay.toggle() }
+            chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
             chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
 
             Menu {

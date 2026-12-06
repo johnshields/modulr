@@ -376,15 +376,11 @@ final class Library: ObservableObject {
         }
     }
 
+    /// Trashes the file and drops every row for it, not only the one clicked:
+    /// a playlist can list the same file more than once.
     func deleteTrack(_ id: UUID) throws {
-        guard let idx = tracks.firstIndex(where: { $0.id == id }) else { return }
-        let url = tracks[idx].url
-        var resultingURL: NSURL?
-        try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
-        tracks.remove(at: idx)
-        if favouriteTracks.remove(url) != nil {
-            store.saveFavouriteTracks(Array(favouriteTracks))
-        }
+        guard let url = tracks.first(where: { $0.id == id })?.url else { return }
+        try trashTrack(at: url)
     }
 
     func updateTags(_ id: UUID, meta: TrackMeta) throws {

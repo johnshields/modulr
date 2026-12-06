@@ -23,6 +23,8 @@ final class AudioPlayer: ObservableObject {
     @Published var duration: TimeInterval = 0
     @Published var volume: Float = 1.0 { didSet { engine.mainMixerNode.outputVolume = volume } }
     @Published var isShuffled = false
+    /// Moves on to the next track when one ends.
+    @Published var autoPlay = true
     @Published var isMuted = false { didSet { engine.mainMixerNode.outputVolume = isMuted ? 0 : volume } }
     @Published var tempoRate: Float = 1.0 { didSet { applyRateAndPitch() } }
     @Published var pitchCents: Float = 0.0 { didSet { applyRateAndPitch() } }

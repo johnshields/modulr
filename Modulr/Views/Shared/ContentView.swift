@@ -102,8 +102,9 @@ struct ContentView: View {
             }
             installSpacebarMonitor(player: player)
             player.onPlaybackFinished = { [weak player] in
-                guard let _ = player else { return }
-                nextTrack()
+                guard let player else { return }
+                // With AutoPlay off, cue the finished track again so Play restarts it.
+                if player.autoPlay { nextTrack() } else { player.seek(to: 0) }
             }
         }
         .onOpenURL { url in
