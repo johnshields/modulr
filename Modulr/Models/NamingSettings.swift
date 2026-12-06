@@ -81,7 +81,14 @@ final class NamingSettings: ObservableObject {
         case square, round
         var id: String { rawValue }
         /// The remix group always takes the other style.
-        var label: String { self == .square ? "(Remix) [F, 127]" : "[Remix] (F, 127)" }
+        var label: String { label(case: .asTagged) }
+
+        /// The sample remix group in the chosen case; the key block never changes case.
+        func label(case nameCase: Case) -> String {
+            // Sentence case only capitalises the title's first letter, so the remix group stays lower.
+            let remix = nameCase == .sentence ? "remix" : nameCase.apply(to: "Remix")
+            return self == .square ? "(\(remix)) [F, 127]" : "[\(remix)] (F, 127)"
+        }
     }
 
     enum TitleTag: String, CaseIterable, Identifiable {

@@ -21,7 +21,7 @@ struct NamingPickers: View {
             ForEach(NamingSettings.KeyNotation.allCases) { Text($0.label).tag($0) }
         }
         Picker("Brackets", selection: $naming.brackets) {
-            ForEach(NamingSettings.Brackets.allCases) { Text($0.label).tag($0) }
+            ForEach(NamingSettings.Brackets.allCases) { Text($0.label(case: naming.nameCase)).tag($0) }
         }
         .disabled(naming.format == .slugKeyBpm || !naming.format.hasKey)
         Picker("Title Tag", selection: $naming.titleTag) {
