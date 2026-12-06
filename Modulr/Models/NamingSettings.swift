@@ -62,7 +62,8 @@ final class NamingSettings: ObservableObject {
     enum Brackets: String, CaseIterable, Identifiable {
         case square, round
         var id: String { rawValue }
-        var label: String { self == .square ? "[F, 127]" : "(F, 127)" }
+        /// The remix group always takes the other style.
+        var label: String { self == .square ? "(Remix) [F, 127]" : "[Remix] (F, 127)" }
     }
 
     enum TitleTag: String, CaseIterable, Identifiable {

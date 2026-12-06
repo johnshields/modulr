@@ -8,7 +8,7 @@ values fall back to the defaults, which reproduce the original
   MODULR_NAME_FORMAT   slug_key_bpm | title | title_key_bpm | artist_title | artist_title_key_bpm
   MODULR_KEY_NOTATION  musical | camelot | open_key
   MODULR_NAME_CASE     lower | upper | title | sentence | as_tagged
-  MODULR_KEY_BRACKETS  square | round
+  MODULR_KEY_BRACKETS  square | round   (remix groups take the other style)
   MODULR_TITLE_TAG     filename | clean
 """
 import os
@@ -160,6 +160,14 @@ def filename_artist(artist, title):
 
 # Building names
 
+_GROUP = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
+
+
+def swap_groups(text, left, right):
+    """Every bracketed group, e.g. (Haai Remix) or [Haai Remix], in one style."""
+    return _GROUP.sub(lambda m: f"{left}{m.group(1)}{right}", text)
+
+
 def safe(text):
     """Characters macOS Finder or rekordbox exports choke on become hyphens."""
     text = _UNSAFE.sub("-", text)
@@ -179,6 +187,9 @@ def build_stem(s, slug_title, title, artist, key=None, bpm=None, copy=None):
             stem = f"{stem}-{copy}"
         return f"{stem}_{label}_{bpm}" if with_key else stem
     stem = apply_case(title, s.case)
+    if with_key:
+        # Remix and version groups take the other bracket style, so they never look like the key block.
+        stem = swap_groups(stem, *BRACKETS["round" if s.brackets == "square" else "square"])
     who = filename_artist(artist, title) if s.has_artist else ""
     if who:
         stem = f"{apply_case(who, s.case)} - {stem}"

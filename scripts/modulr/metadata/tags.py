@@ -631,7 +631,7 @@ class TagIO:
     def _extract_remix_phrase(cls, raw):
         """Full '(Name Remix/Edit/...)' phrase, e.g. 'Han Conscious Remix'; '' for generic editions."""
         editions = set(cls._EDITIONS)
-        for grp in re.findall(r"\(([^)]*)\)", raw or ""):
+        for grp in re.findall(r"[(\[]([^()\[\]]*)[)\]]", raw or ""):
             grp = grp.strip()
             if not grp or slug(grp) in editions:
                 continue

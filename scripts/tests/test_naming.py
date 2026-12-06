@@ -33,9 +33,18 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(build("artist_title", **kw), "Romy - Lifetime (Haai Remix)")
         self.assertEqual(build("artist_title_key_bpm", **kw), "Romy - Lifetime (Haai Remix) [F, 127]")
 
-    def test_round_brackets(self):
+    def test_round_brackets_swap_the_remix_group(self):
         self.assertEqual(build("title_key_bpm", case="as_tagged", brackets="round"),
-                         "Lifetime (Haai Remix) (F, 127)")
+                         "Lifetime [Haai Remix] (F, 127)")
+        self.assertEqual(build("title_key_bpm", title="Lifetime [Haai Remix]", case="as_tagged"),
+                         "Lifetime (Haai Remix) [F, 127]")
+
+    def test_plain_formats_keep_tagged_brackets(self):
+        self.assertEqual(build("title", title="Lifetime [Haai Remix]", case="as_tagged", brackets="round"),
+                         "Lifetime [Haai Remix]")
+
+    def test_reads_back_swapped_style(self):
+        self.assertEqual(readable_title("Romy - Lifetime [Haai Remix] (F, 127)", "Romy"), "Lifetime [Haai Remix]")
 
     def test_no_key_gives_plain_form(self):
         self.assertEqual(build("title_key_bpm", key=None, bpm=None, case="as_tagged"), "Lifetime (Haai Remix)")
