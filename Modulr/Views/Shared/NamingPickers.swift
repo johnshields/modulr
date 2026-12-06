@@ -10,7 +10,9 @@ struct NamingPickers: View {
 
     var body: some View {
         Picker("Filename", selection: $naming.format) {
-            ForEach(NamingSettings.Format.allCases) { Text($0.label).tag($0) }
+            ForEach(NamingSettings.Format.allCases) {
+                Text($0.label(case: naming.nameCase, brackets: naming.brackets)).tag($0)
+            }
         }
         Picker("Case", selection: $naming.nameCase) {
             ForEach(NamingSettings.Case.allCases) { Text($0.label).tag($0) }

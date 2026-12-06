@@ -2,8 +2,9 @@ import SwiftUI
 
 /**
  * SettingsView
- * The Settings window (Modulr > Settings, Cmd+,): which integrations are
- * on, where BPM and key come from, and the naming conventions. Values live
+ * The Settings window (Modulr > Settings, Cmd+,): where BPM and key come
+ * from, the naming conventions and which integrations are on. Sections
+ * are in alphabetical order. Values live
  * in AppFeatures, NamingSettings and UserDefaults, so changes apply at once.
  */
 struct SettingsView: View {
@@ -17,6 +18,20 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Analysis") {
+                Picker("BPM and key from", selection: $features.analysisSource) {
+                    ForEach(AppFeatures.AnalysisSource.allCases) { Text($0.label).tag($0) }
+                }
+                if features.analysisSource == .rekordbox {
+                    note("Tracks rekordbox has analysed take its BPM and key, decimals included; the rest use Modulr's analyser. Files update by themselves after each sync.")
+                }
+                Toggle("Rename file after analyse", isOn: $renameAfter)
+            }
+
+            Section("Naming") {
+                NamingPickers()
+            }
+
             Section("rekordbox") {
                 Toggle("Sync playlists, renamed files and converted cues", isOn: $features.rekordboxEnabled)
                 if !rekordboxInstalled {
@@ -38,20 +53,6 @@ struct SettingsView: View {
             Section("Sockseek") {
                 Toggle("Seek screen and Soulseek downloads", isOn: $features.sockseekEnabled)
                 note(SockseekRunner.binaryPath.map { "Using \($0)" } ?? "Sockseek is not installed. Run just install to add it.")
-            }
-
-            Section("Analysis") {
-                Picker("BPM and key from", selection: $features.analysisSource) {
-                    ForEach(AppFeatures.AnalysisSource.allCases) { Text($0.label).tag($0) }
-                }
-                if features.analysisSource == .rekordbox {
-                    note("Tracks rekordbox has analysed take its BPM and key, decimals included; the rest use Modulr's analyser. Files update by themselves after each sync.")
-                }
-                Toggle("Rename file after analyse", isOn: $renameAfter)
-            }
-
-            Section("Naming") {
-                NamingPickers()
             }
         }
         .formStyle(.grouped)

@@ -223,7 +223,7 @@ struct TransportView: View {
         Menu {
             NamingPickers()
         } label: {
-            Label("Naming: \(naming.format.label)", systemImage: "textformat")
+            Label("Naming: \(naming.format.label(case: naming.nameCase, brackets: naming.brackets))", systemImage: "textformat")
         }
     }
 }

@@ -18,14 +18,21 @@ final class NamingSettings: ObservableObject {
         case artistTitle = "artist_title"
         case artistTitleKeyBpm = "artist_title_key_bpm"
         var id: String { rawValue }
-        var label: String {
-            switch self {
-            case .slugKeyBpm: return "title_KEY_BPM"
-            case .title: return "Title"
-            case .titleKeyBpm: return "Title [KEY, BPM]"
-            case .artistTitle: return "Artist - Title"
-            case .artistTitleKeyBpm: return "Artist - Title [KEY, BPM]"
+        var label: String { label(case: .asTagged, brackets: .square) }
+
+        /// The format as it will come out with the chosen case and brackets,
+        /// e.g. "TITLE_KEY_BPM" or "Artist - title (KEY, BPM)". The key block never changes case.
+        func label(case nameCase: Case, brackets: Brackets) -> String {
+            let block = brackets == .square ? "[KEY, BPM]" : "(KEY, BPM)"
+            if self == .slugKeyBpm {
+                // Slugs are lowercase unless a case is picked, as naming.py builds them.
+                let title = nameCase == .asTagged ? "title" : nameCase.apply(to: "title")
+                return "\(title)_KEY_BPM"
             }
+            // Artist and title are cased separately, as naming.build_stem does.
+            let title = nameCase.apply(to: "Title")
+            let cased = hasArtist ? "\(nameCase.apply(to: "Artist")) - \(title)" : title
+            return hasKey ? "\(cased) \(block)" : cased
         }
         var hasKey: Bool { rawValue.hasSuffix("key_bpm") }
         var hasArtist: Bool { rawValue.hasPrefix("artist_") }
@@ -55,6 +62,17 @@ final class NamingSettings: ObservableObject {
             case .title: return "Title Case"
             case .sentence: return "Sentence case"
             case .asTagged: return "As Tagged"
+            }
+        }
+
+        /// The case applied to sample words, matching naming.apply_case.
+        func apply(to text: String) -> String {
+            switch self {
+            case .lower: return text.lowercased()
+            case .upper: return text.uppercased()
+            case .title: return text.capitalized
+            case .sentence: return text.prefix(1).uppercased() + text.dropFirst().lowercased()
+            case .asTagged: return text
             }
         }
     }
