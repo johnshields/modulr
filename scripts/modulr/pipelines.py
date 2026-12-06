@@ -1,8 +1,8 @@
 """End-to-end pipelines orchestrating analysers + tag IO + filename ops.
 Each pipeline class owns one CLI-facing operation:
   AnalysePipeline        -- detect BPM/key, write tags, optional rename
-  ResetPipeline          -- strip _KEY_BPM and NNN_ from filenames
-  SyncFilenamePipeline   -- append _KEY_BPM to filenames using existing tags
+  ResetPipeline          -- rename to the chosen format without key and BPM
+  SyncFilenamePipeline   -- rename to the chosen format using existing tags
   ConvertPipeline        -- transcode wav/m4a to 320 kbps MP3 via ffmpeg
   BrightenPipeline       -- ffmpeg exciter + high-shelf for dull / lossy tracks
 """
@@ -11,7 +11,8 @@ import os
 from .analysis.analyser import TrackAnalyser, default_analyser
 from .logger import log, log_batch, log_done, log_error, log_progress
 from .mastering.ffmpeg import FfmpegRunner, err_excerpt
-from .metadata.files import list_audio, preserve_nnn_prefix
+from .metadata import naming
+from .metadata.files import list_audio
 from .metadata.tags import TagIO
 
 _TAG_EXTS = (".mp3", ".m4a", ".wav", ".mp4", ".aac", ".aif", ".aiff")
@@ -103,21 +104,18 @@ class AnalysePipeline(_BasePipeline):
 
     def _rename_to_dj(self, path, filename, musical, bpm):
         directory = os.path.dirname(path)
-        ext = os.path.splitext(filename)[1].lower() or ".mp3"
-        clean = self.tag_io.build_clean_stem(path, filename)
         # Resolve the artist credit before the move.
         artist = self.tag_io.derived_artist(path, filename)
-        suffix = f"_{musical}_{bpm}"
-        new_name = f"{clean}{suffix}{ext}"
+        new_name = self.tag_io.derived_name(path, filename, musical, bpm)
         new_path = os.path.join(directory, new_name)
         if new_path == path:
             self.tag_io.sync_title_to_filename(path)
             self._apply_artist(path, artist)
             return
-        # Disambiguate a clashing target, preserving the _KEY_BPM suffix.
+        # Number a clashing target, keeping the key/BPM block last.
         n = 2
-        while os.path.exists(new_path):
-            new_name = f"{clean}-{n}{suffix}{ext}"
+        while os.path.exists(new_path) and os.path.normcase(new_path) != os.path.normcase(path):
+            new_name = self.tag_io.derived_name(path, filename, musical, bpm, copy=n)
             new_path = os.path.join(directory, new_name)
             n += 1
         if self.tag_io.rename_and_sync_title(path, new_path):
@@ -134,27 +132,25 @@ class AnalysePipeline(_BasePipeline):
 
 
 class ResetPipeline(_BasePipeline):
-    """Strip _KEY_BPM and leading NNN_ from filenames."""
+    """Rename to the chosen format without its key/BPM block (naming.py)."""
 
     def run_one(self, path, idx=None, total=None):
         filename = os.path.basename(path)
         if idx is not None:
             log_progress(idx, total, filename)
 
-        stem = self.tag_io.build_clean_stem(path, filename)
-        if not stem:
+        new_name = self.tag_io.derived_name(path, filename)
+        if not os.path.splitext(new_name)[0]:
             log(f"SKIP: {filename} (empty stem)")
             return
-
-        ext = os.path.splitext(filename)[1].lower() or ".mp3"
-        self._rename_or_sync_title(path, filename, f"{stem}{ext}")
+        self._rename_or_sync_title(path, filename, new_name)
 
     def run_folder(self, folder):
         self._iterate_folder(folder, self.run_one)
 
 
 class SyncFilenamePipeline(_BasePipeline):
-    """Append _KEY_BPM suffix to filenames using existing TKEY/TBPM tags."""
+    """Rename to the chosen format using existing TKEY/TBPM tags (naming.py)."""
 
     def run(self, folder):
         self._iterate_folder(folder, self._sync_one)
@@ -166,13 +162,14 @@ class SyncFilenamePipeline(_BasePipeline):
         if not key or not bpm:
             log(f"SKIP: {name} (missing tags)")
             return
-        suffix = f"_{key}_{bpm}"
-        stem_no_ext, ext = os.path.splitext(name)
-        if stem_no_ext.lower().endswith(suffix.lower()):
+        # The default format leaves any name already ending in _KEY_BPM alone, as before.
+        if naming.settings().is_slug and os.path.splitext(name)[0].lower().endswith(f"_{key}_{bpm}".lower()):
             log(f"OK: {name} (already has suffix)")
             return
-        clean = self.tag_io.build_clean_stem(path, name)
-        new_name = preserve_nnn_prefix(name, f"{clean}{suffix}{ext or '.mp3'}")
+        new_name = self.tag_io.derived_dj_name(path, key, bpm, keep_numbers=True)
+        if new_name == name:
+            log(f"OK: {name} (already named)")
+            return
         self._rename_or_sync_title(path, name, new_name)
 
 

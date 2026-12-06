@@ -81,6 +81,7 @@ final class PythonRunner {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: pythonPath)
         task.arguments = [script.path] + args
+        task.environment = NamingSettings.environment
         task.standardOutput = Pipe()
         task.standardError = Pipe()
         if let stdin {
@@ -114,6 +115,7 @@ final class PythonRunner {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: pythonPath)
         task.arguments = [script.path] + args
+        task.environment = NamingSettings.environment
         let pipe = Pipe()
         task.standardOutput = pipe
         task.standardError = pipe

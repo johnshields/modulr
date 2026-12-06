@@ -54,12 +54,12 @@ enum DuplicateFinder {
     /**
      * Title key
      * The filename stem with everything that varies between copies removed:
-     * the DJ-format `_KEY_BPM` suffix, a `-2` style disambiguator, bracketed
+     * any key/BPM block Modulr writes, a `-2` style disambiguator, bracketed
      * site tags, a leading track number and the artist's own name.
      */
     static func titleKey(_ track: Track) -> String {
         var stem = track.url.deletingPathExtension().lastPathComponent.lowercased()
-        stem = stem.replacingOccurrences(of: #"_[a-g][#b]?m?_\d{2,3}$"#, with: "", options: .regularExpression)
+        stem = NamingSettings.stripDecorations(stem)
         stem = stem.replacingOccurrences(of: #"-[2-9]$"#, with: "", options: .regularExpression)
         stem = stem.replacingOccurrences(of: #"\[[^\]]*\]"#, with: " ", options: .regularExpression)
         var tokens = TrackText.words(stem)

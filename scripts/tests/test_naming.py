@@ -1,0 +1,115 @@
+"""Pure-function tests for modulr.metadata.naming.
+Run from project root:  python3 -m unittest scripts.tests.test_naming
+"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
+
+from modulr.metadata.naming import (Settings, apply_case, build_stem, clean_title, filename_artist,
+                                    key_label, readable_title, safe, settings, strip_decorations)
+
+
+def build(fmt, title="Lifetime (Haai Remix)", artist="Romy", key="F", bpm=127, **kw):
+    return build_stem(Settings(name_format=fmt, **kw), "lifetime-haai-remix", title, artist, key, bpm)
+
+
+class SettingsTests(unittest.TestCase):
+    def test_defaults_match_original_names(self):
+        self.assertEqual(settings({}), Settings())
+        self.assertEqual(build("slug_key_bpm"), "lifetime-haai-remix_F_127")
+
+    def test_unknown_values_fall_back(self):
+        s = settings({"MODULR_NAME_FORMAT": "nope", "MODULR_NAME_CASE": "upper"})
+        self.assertEqual((s.name_format, s.case), ("slug_key_bpm", "upper"))
+
+
+class FormatTests(unittest.TestCase):
+    def test_every_format(self):
+        kw = {"case": "as_tagged"}
+        self.assertEqual(build("title", **kw), "Lifetime (Haai Remix)")
+        self.assertEqual(build("title_key_bpm", **kw), "Lifetime (Haai Remix) [F, 127]")
+        self.assertEqual(build("artist_title", **kw), "Romy - Lifetime (Haai Remix)")
+        self.assertEqual(build("artist_title_key_bpm", **kw), "Romy - Lifetime (Haai Remix) [F, 127]")
+
+    def test_round_brackets(self):
+        self.assertEqual(build("title_key_bpm", case="as_tagged", brackets="round"),
+                         "Lifetime (Haai Remix) (F, 127)")
+
+    def test_no_key_gives_plain_form(self):
+        self.assertEqual(build("title_key_bpm", key=None, bpm=None, case="as_tagged"), "Lifetime (Haai Remix)")
+        self.assertEqual(build("slug_key_bpm", key=None, bpm=None), "lifetime-haai-remix")
+
+    def test_missing_artist_drops_prefix(self):
+        self.assertEqual(build("artist_title", artist="", case="as_tagged"), "Lifetime (Haai Remix)")
+
+    def test_remixer_not_repeated_in_artist(self):
+        self.assertEqual(filename_artist("Romy, Haai", "Lifetime (Haai Remix)"), "Romy")
+        self.assertEqual(filename_artist("Haai", "Lifetime (Haai Remix)"), "Haai")
+
+    def test_copy_number_sits_before_key(self):
+        stem = build_stem(Settings(name_format="title_key_bpm", case="as_tagged"), "", "Lifetime", "", "F", 127, copy=2)
+        self.assertEqual(stem, "Lifetime (2) [F, 127]")
+        stem = build_stem(Settings(), "lifetime", "", "", "F", 127, copy=2)
+        self.assertEqual(stem, "lifetime-2_F_127")
+
+    def test_unsafe_characters(self):
+        self.assertEqual(safe("AC/DC: Live "), "AC-DC- Live")
+
+
+class CaseTests(unittest.TestCase):
+    def test_cases(self):
+        text = "lifetime (haai remix) don't"
+        self.assertEqual(apply_case(text, "upper"), "LIFETIME (HAAI REMIX) DON'T")
+        self.assertEqual(apply_case(text, "title"), "Lifetime (Haai Remix) Don't")
+        self.assertEqual(apply_case(text, "sentence"), "Lifetime (haai remix) don't")
+        self.assertEqual(apply_case("Lifetime", "lower"), "lifetime")
+        self.assertEqual(apply_case("LiFe", "as_tagged"), "LiFe")
+
+    def test_case_never_touches_key(self):
+        self.assertEqual(build("title_key_bpm", key="Am", case="upper"), "LIFETIME (HAAI REMIX) [Am, 127]")
+        self.assertEqual(build("slug_key_bpm", key="Am", case="upper"), "LIFETIME-HAAI-REMIX_Am_127")
+
+
+class KeyTests(unittest.TestCase):
+    def test_notations(self):
+        self.assertEqual(key_label("Am", "musical"), "Am")
+        self.assertEqual(key_label("Am", "camelot"), "8A")
+        self.assertEqual(key_label("C", "open_key"), "1d")
+        self.assertEqual(key_label("Am", "open_key"), "1m")
+        self.assertEqual(key_label("B", "open_key"), "6d")
+        self.assertEqual(key_label("8A", "musical"), "Am")
+
+
+class ReadingTests(unittest.TestCase):
+    def test_strips_every_style(self):
+        for stem in ("Lifetime_F_127", "Lifetime_8A_127", "Lifetime [F, 127]", "Lifetime (1m, 127)",
+                     "Lifetime (F 127)", "Lifetime [F, 127]_F_127"):
+            self.assertEqual(strip_decorations(stem), "Lifetime", stem)
+
+    def test_keeps_remix_bracket(self):
+        self.assertEqual(strip_decorations("Lifetime (Haai Remix) [F, 127]"), "Lifetime (Haai Remix)")
+
+    def test_readable_title(self):
+        self.assertEqual(readable_title("Romy - Lifetime (Haai Remix) [F, 127]", "Romy"), "Lifetime (Haai Remix)")
+        self.assertEqual(readable_title("comic-strip_E_140"), "comic strip")
+        self.assertEqual(readable_title("004_comic-strip_E_140"), "comic strip")
+        self.assertEqual(readable_title("Lifetime (Original Mix)"), "Lifetime")
+        self.assertEqual(readable_title("Lifetime feat. Fred (Haai Remix)"), "Lifetime (Haai Remix)")
+        self.assertEqual(readable_title("Lifetime (feat. Fred) (Haai Remix)"), "Lifetime (Haai Remix)")
+        self.assertEqual(readable_title("Other - Lifetime", "Romy"), "Other - Lifetime")
+
+    def test_switching_formats_never_stacks(self):
+        s = Settings(name_format="title_key_bpm", case="title")
+        first = build_stem(s, "", readable_title("lifetime_F_127"), "", "F", 127)
+        again = build_stem(s, "", readable_title(first), "", "F", 127)
+        self.assertEqual((first, again), ("Lifetime [F, 127]", "Lifetime [F, 127]"))
+
+    def test_clean_title_tag(self):
+        self.assertEqual(clean_title("Romy - Lifetime (Haai Remix) [F, 127]", "Romy", "title"),
+                         "Lifetime (Haai Remix)")
+
+
+if __name__ == "__main__":
+    unittest.main()

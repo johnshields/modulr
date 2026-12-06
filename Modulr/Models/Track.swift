@@ -35,10 +35,9 @@ struct Track: Identifiable, Hashable {
     var trackNumberSort: Int { trackNumber ?? Int.max }
     var trackNumberDisplay: String { trackNumber.map(String.init) ?? "" }
 
-    /// True when the filename already ends with the DJ-format `_KEY_BPM` suffix.
+    /// True when the filename already follows the naming format picked in the Analyse menu.
     var isDJFormatted: Bool {
-        let stem = url.deletingPathExtension().lastPathComponent
-        return stem.range(of: #"_[A-G][#b]?m?_\d{2,3}$"#, options: .regularExpression) != nil
+        NamingSettings.isNamed(url.deletingPathExtension().lastPathComponent)
     }
 
     var fileType: String { url.pathExtension.uppercased() }
