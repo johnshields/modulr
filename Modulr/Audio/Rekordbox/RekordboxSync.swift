@@ -119,7 +119,11 @@ final class RekordboxSync: ObservableObject {
             }
             return item
         }]
-        request["relocations"] = moves.map { ["from": $0.from, "to": $0.to] }
+        request["relocations"] = moves.map { move -> [String: Any] in
+            var row: [String: Any] = ["from": move.from, "to": move.to]
+            if let offset = move.offsetMs { row["offset_ms"] = offset }
+            return row
+        }
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("modulr-rekordbox-sync-\(UUID().uuidString).json")
         guard let data = try? JSONSerialization.data(withJSONObject: request),

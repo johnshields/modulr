@@ -10,6 +10,7 @@ import os
 
 from .analysis.analyser import TrackAnalyser, default_analyser
 from .logger import log, log_batch, log_done, log_error, log_progress
+from .mastering import align
 from .mastering.ffmpeg import FfmpegRunner, err_excerpt
 from .metadata import naming
 from .metadata.files import list_audio
@@ -222,10 +223,13 @@ class ConvertPipeline(_BasePipeline):
         # keeps the source's full top-end (matters for WAV/m4a -> MP3 fidelity
         # scoring). Skipping -compression_level since ffmpeg's wrapper inverts
         # LAME's quality scale and the default (5) is already good.
+        # -write_xing 0 drops the gapless header: rekordbox ignores it and
+        # hears its frame as extra silence, so without it every player hears
+        # the same fixed offset, which align.measure() can then report.
         ok, err = self._ffmpeg.transcode(
             src_path, dst,
             codec="libmp3lame", bitrate=self.BITRATE,
-            extra_args=["-cutoff", "22050"],
+            extra_args=["-cutoff", "22050", "-write_xing", "0"],
         )
         if not ok:
             log_error(f"ffmpeg: {err_excerpt(err)}")
@@ -234,10 +238,17 @@ class ConvertPipeline(_BasePipeline):
         # across format boundaries (esp. wav/m4a -> mp3).
         self.tag_io.carry_metadata(src_path, dst)
         log(f"CONVERTED: {os.path.basename(dst)}")
+        # Full paths and the measured offset, so rekordbox cues can follow the
+        # MP3 once the original goes. No offset means it is not the same audio.
+        ffmpeg = self._ffmpeg.binary()
+        offset = align.measure(src_path, dst, ffmpeg, os.path.join(os.path.dirname(ffmpeg), "ffprobe"))
+        src_full, dst_full = os.path.abspath(src_path), os.path.abspath(dst)
+        log(f"ALIGNED: {src_full}\t{dst_full}\t{'' if offset is None else offset}")
         if delete_original:
             try:
                 os.unlink(src_path)
                 log(f"REMOVED_SOURCE: {log_label}")
+                log(f"REPLACED: {src_full}\t{dst_full}")
             except Exception as e:
                 log_error(f"could not remove source: {e}")
 

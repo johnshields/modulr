@@ -75,6 +75,7 @@ struct ContentView: View {
             NowPlaying.shared.setup(player: player, onNext: nextTrack, onPrev: prevTrack)
             RekordboxSync.shared.start(library: library)
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
+            analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
             soulseek.onDownloadComplete = { id, file in
                 downloadProcessor.enqueue(id: id, file: file)
             }

@@ -8,8 +8,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.rekordbox.writer import (backup, dedupe, fold, merge, merge_name, plan_relocations,
-                                     relocate, remap, save_analysis, stale_backups, sync)
+from modulr.rekordbox.writer import (analysis_has_cues, backup, common_bit_depths, dedupe, fold, merge,
+                                     merge_name, plan_relocations, relocate, remap, save_analysis, shift_cue,
+                                     shift_grid, stale_backups, sync)
 
 A, B, C, D = "/m/a.mp3", "/m/b.mp3", "/m/c.mp3", "/m/d.mp3"
 
@@ -126,7 +127,7 @@ class RelocationTests(unittest.TestCase):
     def test_relocate_updates_known_and_rolls_back_failures(self):
         known = self.known(A, C)
         a, c = known[fold(A)], known[fold(C)]
-        relocated, skipped = relocate(FakeDb(fail={D}), [(a, A, B), (c, C, D)], known)
+        relocated, skipped = relocate(FakeDb(fail={D}), [(a, A, B, None), (c, C, D, None)], known)
         self.assertEqual(relocated, [{"from": A, "to": B}])
         self.assertEqual(a.FolderPath, B)
         self.assertIs(known[fold(B)], a)
@@ -137,7 +138,7 @@ class RelocationTests(unittest.TestCase):
     def test_analysis_saved_only_for_relocated_and_failures_are_notes(self):
         a, c, e = FakeContent(A), FakeContent(C), FakeContent("/m/e.mp3")
         db = FakeDb(fail_save={D})
-        notes = save_analysis(db, [(a, A, B), (c, C, D), (e, "/m/e.mp3", "/m/f.mp3")],
+        notes = save_analysis(db, [(a, A, B, None), (c, C, D, None), (e, "/m/e.mp3", "/m/f.mp3", None)],
                               [{"from": A, "to": B}, {"from": C, "to": D}])
         self.assertEqual(db.saved, [B])
         self.assertEqual([n["from"] for n in notes], [C])
@@ -150,6 +151,62 @@ class RelocationTests(unittest.TestCase):
         # Base and rekordbox read the new path after relocation; nothing is added twice.
         base = remap([A, C], [{"from": A, "to": B}])
         self.assertEqual(merge(base, [B, C], [B, C]), [B, C])
+
+
+class FakeCue:
+    def __init__(self, ms, out_ms=-1):
+        self.InMsec, self.InFrame = ms, round(ms * 0.15)
+        self.OutMsec, self.OutFrame = out_ms, round(out_ms * 0.15) if out_ms > 0 else 0
+
+
+class FakeTag:
+    def __init__(self, kind, times=(), entries=()):
+        self.type, self._times = kind, list(times)
+        self.content = type("C", (), {"entries": list(entries)})()
+
+    def get_times(self):
+        return list(self._times)
+
+    def set_times(self, times):
+        self._times = list(times)
+
+
+class FakeAnlz:
+    def __init__(self, *tags):
+        self.tags = list(tags)
+
+
+class ConversionTests(unittest.TestCase):
+    def test_wav_to_mp3_needs_an_offset(self):
+        known = {fold("/m/a.wav"): FakeContent("/m/a.wav")}
+        rows = [{"from": "/m/a.wav", "to": "/m/a.mp3"}]
+        moves, skipped = plan_relocations(rows, known, exists=lambda p: True)
+        self.assertEqual((moves, skipped[0]["reason"]), ([], "format changed"))
+        rows[0]["offset_ms"] = 25.06
+        moves, skipped = plan_relocations(rows, known, exists=lambda p: True, type_of=lambda p: 1)
+        self.assertEqual(([m[3] for m in moves], skipped), ([25.06], []))
+
+    def test_shift_cue_keeps_frames_in_step(self):
+        hot, loop = FakeCue(1000), FakeCue(2000, 4000)
+        shift_cue(hot, 25.06)
+        shift_cue(loop, 25.06)
+        self.assertEqual((hot.InMsec, hot.InFrame, hot.OutMsec), (1025, 154, -1))
+        self.assertEqual((loop.InMsec, loop.OutMsec, loop.OutFrame), (2025, 4025, 604))
+
+    def test_shift_grid_moves_both_grids_only(self):
+        files = {"a.DAT": FakeAnlz(FakeTag("PQTZ", [0.003, 0.438])),
+                 "a.EXT": FakeAnlz(FakeTag("PQT2", [0.003, 393.047]), FakeTag("PCOB")),
+                 "a.2EX": FakeAnlz(FakeTag("PWV7"))}
+        self.assertEqual(shift_grid(files, 25), ["a.DAT", "a.EXT"])
+        self.assertEqual([round(t, 3) for t in files["a.DAT"].tags[0].get_times()], [0.028, 0.463])
+
+    def test_cue_copies_in_analysis_block_the_shift(self):
+        self.assertFalse(analysis_has_cues({"a": FakeAnlz(FakeTag("PCOB"), FakeTag("PQTZ"))}))
+        self.assertTrue(analysis_has_cues({"a": FakeAnlz(FakeTag("PCO2", entries=[1]))}))
+
+    def test_common_bit_depths(self):
+        rows = [type("R", (), {"FileType": t, "BitDepth": d})() for t, d in ((1, 16), (1, 16), (1, 24), (11, 24))]
+        self.assertEqual(common_bit_depths(rows), {1: 16, 11: 24})
 
 
 class SyncTests(unittest.TestCase):

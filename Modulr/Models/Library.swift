@@ -121,6 +121,14 @@ final class Library: ObservableObject {
         RekordboxRelocations.shared.record(from: old, to: new)
     }
 
+    /// A file converted to another format whose original is gone. With a
+    /// measured offset (same audio) rekordbox's cues and beatgrid move onto
+    /// the new file, shifted by it; without one only playlists follow.
+    func trackConverted(from old: URL, to new: URL, offsetMs: Double?) {
+        updatePlaylistURL(from: old, to: new)
+        if let offsetMs { RekordboxRelocations.shared.record(from: old, to: new, offsetMs: offsetMs) }
+    }
+
     func updatePlaylistURL(from old: URL, to new: URL) {
         guard old != new else { return }
         if favouriteTracks.remove(old) != nil {

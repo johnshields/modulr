@@ -6,7 +6,8 @@ import Foundation
  * links a track to its exact path, so each move is replayed into its
  * collection by RekordboxSync, keeping cues, beatgrid and playlist slots.
  * Chains collapse (A to B, then B to C, is sent as A to C) and the queue
- * survives a restart, since rekordbox may stay open for days.
+ * survives a restart, since rekordbox may stay open for days. A conversion
+ * carries the measured audio offset, so cues and the beatgrid shift with it.
  */
 final class RekordboxRelocations {
     static let shared = RekordboxRelocations()
@@ -14,6 +15,8 @@ final class RekordboxRelocations {
     struct Move: Codable, Equatable {
         let from: String
         let to: String
+        /// How many milliseconds later the audio starts in `to`; set only for conversions.
+        var offsetMs: Double?
     }
 
     /// Fires after a move is queued, so a sync can be scheduled.
@@ -28,17 +31,19 @@ final class RekordboxRelocations {
             .flatMap { try? JSONDecoder().decode([Move].self, from: Data($0.utf8)) } ?? []
     }
 
-    func record(from old: URL, to new: URL) {
+    func record(from old: URL, to new: URL, offsetMs: Double? = nil) {
         let from = old.standardizedFileURL.path
         let to = new.standardizedFileURL.path
         guard Self.fold(from) != Self.fold(to) else { return }
-        // A later move of an already moved file extends the earlier one.
+        // A later move of an already moved file extends the earlier one; offsets add up.
         if let idx = pending.firstIndex(where: { Self.fold($0.to) == Self.fold(from) }) {
-            let origin = pending[idx].from
-            pending.remove(at: idx)
-            if Self.fold(origin) != Self.fold(to) { pending.append(Move(from: origin, to: to)) }
+            let earlier = pending.remove(at: idx)
+            let offset = Self.sum(earlier.offsetMs, offsetMs)
+            if Self.fold(earlier.from) != Self.fold(to) || offset != nil {
+                pending.append(Move(from: earlier.from, to: to, offsetMs: offset))
+            }
         } else {
-            pending.append(Move(from: from, to: to))
+            pending.append(Move(from: from, to: to, offsetMs: offsetMs))
         }
         persist()
         onChange?()
@@ -51,9 +56,18 @@ final class RekordboxRelocations {
         pending.removeAll { handled.contains($0) }
         pending = pending.compactMap { move in
             guard let done = handled.first(where: { Self.fold($0.from) == Self.fold(move.from) }) else { return move }
-            return Self.fold(done.to) == Self.fold(move.to) ? nil : Move(from: done.to, to: move.to)
+            let rest = Self.sum(move.offsetMs, done.offsetMs.map { -$0 })
+            return Self.fold(done.to) == Self.fold(move.to) && rest == nil
+                ? nil : Move(from: done.to, to: move.to, offsetMs: rest)
         }
         persist()
+    }
+
+    /// Two optional offsets added; nil when there is no shift left.
+    private static func sum(_ a: Double?, _ b: Double?) -> Double? {
+        guard a != nil || b != nil else { return nil }
+        let total = (a ?? 0) + (b ?? 0)
+        return abs(total) < 0.01 ? nil : total
     }
 
     private func persist() {
