@@ -224,9 +224,10 @@ final class SoulseekClient: ObservableObject {
                 }
             }
             let duplicates = groups
+            guard let client = self else { return }
             await MainActor.run {
-                self?.history = rows
-                self?.duplicates = duplicates
+                client.history = rows
+                client.duplicates = duplicates
             }
         }
     }

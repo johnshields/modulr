@@ -40,9 +40,10 @@ final class QualityCache: ObservableObject {
         }
     }
 
-    private static func computeBlocking(url: URL) -> QualityVerdict? {
+    /// Runs on the operation queue, off the main actor, so it must not touch instance state.
+    nonisolated private static func computeBlocking(url: URL) -> QualityVerdict? {
         let semaphore = DispatchSemaphore(value: 0)
-        var result: QualityVerdict?
+        nonisolated(unsafe) var result: QualityVerdict?
         Task {
             do {
                 let cut = try await SpectrumGenerator.findCutoff(url: url)

@@ -208,7 +208,7 @@ struct SpectrumSheet: View {
     private func analyse() async {
         do {
             let result = try await SpectrumGenerator.generate(url: trackURL)
-            let info = buildStreamInfo(url: trackURL, sampleRate: result.sampleRate)
+            let info = await buildStreamInfo(url: trackURL, sampleRate: result.sampleRate)
             await MainActor.run {
                 self.spectrum = result
                 self.streamInfo = info
@@ -250,13 +250,13 @@ struct SpectrumSheet: View {
         return stride(from: 0, through: duration, by: step).map { $0 }
     }
 
-    private func buildStreamInfo(url: URL, sampleRate: Double) -> String {
+    private func buildStreamInfo(url: URL, sampleRate: Double) async -> String {
         let codec = url.pathExtension.uppercased()
         let asset = AVURLAsset(url: url)
         var bitrate: Int?
-        if let track = asset.tracks(withMediaType: .audio).first {
-            let bps = track.estimatedDataRate
-            if bps > 0 { bitrate = Int((bps / 1000).rounded()) }
+        if let track = try? await asset.loadTracks(withMediaType: .audio).first,
+           let bps = try? await track.load(.estimatedDataRate), bps > 0 {
+            bitrate = Int((bps / 1000).rounded())
         }
         let parts: [String?] = [
             codec,

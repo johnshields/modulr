@@ -106,13 +106,15 @@ enum TagService {
     }
 
     private static func readStringSync(_ item: AVMetadataItem) -> String? {
-        if let number = item.numberValue {
-            return number.stringValue
-        }
         let sema = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var result: String?
         Task {
-            result = try? await item.load(.stringValue)
+            // A numeric value wins, as before; otherwise the string value.
+            if let number = try? await item.load(.numberValue) {
+                result = number.stringValue
+            } else {
+                result = try? await item.load(.stringValue)
+            }
             sema.signal()
         }
         sema.wait()
