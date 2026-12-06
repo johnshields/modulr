@@ -98,6 +98,9 @@ final class SoulseekClient: ObservableObject {
     private enum Job {
         case search(String)
         case get(String)
+        /// A title-only fallback: search, keep results by the right artist,
+        /// then fetch the best of those as a pinned file.
+        case verify(String)
         case bulk(String)
         case trackList(String)
     }
@@ -138,8 +141,10 @@ final class SoulseekClient: ObservableObject {
     var accountReady: Bool { !username.isEmpty && cachedPassword != nil }
     var isBusy: Bool { running != nil }
     var activeDownloadID: String? {
-        if case .get(let id) = running?.job { return id }
-        return nil
+        switch running?.job {
+        case .get(let id), .verify(let id): return id
+        default: return nil
+        }
     }
     var activeBatch: String? {
         if case .bulk(let batch) = running?.job { return batch }
@@ -392,7 +397,7 @@ final class SoulseekClient: ObservableObject {
               d.state == .failed, d.noResults, !d.attempts.isEmpty else { return false }
         update(id) {
             $0.input = $0.attempts.removeFirst()
-            $0.note = SockseekRunner.describe(attempt: $0.input, of: $0.title) ?? "any version"
+            $0.note = SockseekRunner.describe(attempt: $0.input, of: $0.title)
             $0.state = .waiting
             $0.noResults = false
             $0.reason = nil
@@ -400,8 +405,15 @@ final class SoulseekClient: ObservableObject {
             $0.batch = nil
             $0.sourcesTried = 0
         }
-        queue.insert(.get(id), at: 0)
+        queue.insert(job(for: id), at: 0)
         return true
+    }
+
+    /// A title-only search must be checked for the artist; anything else runs as is.
+    private func job(for id: String) -> Job {
+        guard let d = downloads.first(where: { $0.id == id }),
+              SockseekRunner.isTitleOnly(d.input, of: d.title) else { return .get(id) }
+        return .verify(id)
     }
 
     func get(_ hit: Hit) {
@@ -537,7 +549,12 @@ final class SoulseekClient: ObservableObject {
         if activeDownloadID == download.id {
             running?.process?.terminate()
         } else {
-            queue.removeAll { if case .get(let id) = $0 { return id == download.id } else { return false } }
+            queue.removeAll {
+                switch $0 {
+                case .get(let id), .verify(let id): return id == download.id
+                default: return false
+                }
+            }
         }
         update(download.id) { $0.state = .cancelled }
     }
@@ -675,6 +692,46 @@ final class SoulseekClient: ObservableObject {
             )
             if running != nil { running?.process = process }
 
+        case .verify(let id):
+            guard let d = downloads.first(where: { $0.id == id }), d.state == .waiting,
+                  let artist = SockseekRunner.artistPart(d.title) else {
+                next(); return
+            }
+            update(id) { $0.state = .searching }
+            var output = Data()
+            running = (job, nil)
+            let process = SockseekRunner.run(
+                input: d.input, flags: jobFlags + ["--print", "json-all"],
+                credentials: creds, outputDir: folder, ignoredUsers: ignoredUsers,
+                onLine: { line in output.append(Data((line + "\n").utf8)) },
+                onExit: { [weak self] status, error, detail in
+                    guard let self else { return }
+                    let results = SockseekRunner.parseResults(output)
+                    let match = results.first { SockseekRunner.pathHasArtist($0.path, artist: artist) }
+                    self.update(id) { d in
+                        guard d.state == .searching else { return }
+                        if let match {
+                            d.input = SockseekRunner.link(username: match.username, path: match.path)
+                            d.state = .waiting
+                        } else {
+                            d.state = .failed
+                            d.noResults = true
+                            d.reason = results.isEmpty
+                                ? (error ?? "No search results")
+                                : "\(results.count) results, none by \(artist)"
+                            d.detail = error == nil ? nil : detail
+                        }
+                    }
+                    if match != nil {
+                        self.queue.insert(.get(id), at: 0)
+                    } else {
+                        self.tryNextAttempt(id)
+                    }
+                    self.finishJob(status: status, error: error)
+                }
+            )
+            if running != nil { running?.process = process }
+
         case .trackList(let id):
             guard let request = imports.removeValue(forKey: id) else { next(); return }
             var output = ""
@@ -738,9 +795,16 @@ final class SoulseekClient: ObservableObject {
                         }
                     }
                     // Rows that found nothing go again together with their next search.
-                    let pending = self.downloads.filter {
+                    let waiting = self.downloads.filter {
                         $0.batch == batch && $0.retryPending && $0.state == .waiting
                     }
+                    // Title-only searches need the artist check, so they run one by one.
+                    let checked = waiting.filter { SockseekRunner.isTitleOnly($0.input, of: $0.title) }
+                    for d in checked.reversed() {
+                        self.update(d.id) { $0.batch = nil; $0.retryPending = false }
+                        self.queue.insert(.verify(d.id), at: 0)
+                    }
+                    let pending = waiting.filter { !SockseekRunner.isTitleOnly($0.input, of: $0.title) }
                     if !pending.isEmpty {
                         let next = UUID().uuidString
                         for d in pending {
@@ -779,7 +843,7 @@ final class SoulseekClient: ObservableObject {
                let d = downloads.first(where: { $0.id == id }), !d.attempts.isEmpty {
                 update(id) {
                     $0.input = $0.attempts.removeFirst()
-                    $0.note = SockseekRunner.describe(attempt: $0.input, of: $0.title) ?? "any version"
+                    $0.note = SockseekRunner.describe(attempt: $0.input, of: $0.title)
                     $0.state = .waiting
                     $0.retryPending = true
                     $0.sourcesTried = 0

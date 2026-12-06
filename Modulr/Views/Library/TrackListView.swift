@@ -10,7 +10,7 @@ struct TrackListView: View {
     @Binding var editingOrder: Bool
     let onPlay: (URL) -> Void
 
-    @State private var selection: Track.ID?
+    @State private var selection: Set<Track.ID> = []
     @State private var sortOrder: [KeyPathComparator<Track>] = [.init(\.dateAddedSort, order: .reverse)]
     @StateObject private var actions = TrackActionState()
     @State private var search = ""
@@ -311,7 +311,7 @@ struct TrackListView: View {
     }
 
     private var tableBody: some View {
-        Table(visible, selection: $selection, sortOrder: $sortOrder) {
+        Table(of: Track.self, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("#", value: \.trackNumberSort) { t in
                 Text(t.trackNumberDisplay)
                     .font(.caption.monospaced())
@@ -367,22 +367,29 @@ struct TrackListView: View {
                     .foregroundStyle(.secondary)
             }
             .width(min: 100, ideal: 120, max: 150)
+        } rows: {
+            // Rows drag as file URLs: onto a sidebar playlist, Finder or rekordbox.
+            ForEach(visible) { t in
+                TableRow(t).itemProvider { NSItemProvider(object: t.url as NSURL) }
+            }
         }
         .contextMenu(forSelectionType: Track.ID.self) { ids in
-            if let id = ids.first, let t = sorted.first(where: { $0.id == id }) {
+            let picked = visible.filter { ids.contains($0.id) }
+            if !picked.isEmpty {
                 TrackActionsMenu(
-                    track: t, state: actions, library: library, analyzer: analyzer,
+                    tracks: picked, state: actions, library: library, analyzer: analyzer,
                     showAnalyze: $showAnalyze, onPlay: onPlay,
                     onChanged: { library.reloadCurrent() },
                     removeFromPlaylist: library.source == .playlist
-                        ? library.currentPlaylist.map { p in { library.removeFromPlaylist(p.id, trackURL: t.url) } }
+                        ? library.currentPlaylist.map { p in {
+                            picked.forEach { library.removeFromPlaylist(p.id, trackURL: $0.url) }
+                        } }
                         : nil
                 )
             }
-        }
-        .onChange(of: selection) { _, new in
-            guard let id = new, let t = sorted.first(where: { $0.id == id }) else { return }
-            play(t)
+        } primaryAction: { ids in
+            // Double-click or Return plays; a single click only selects.
+            if let t = visible.first(where: { ids.contains($0.id) }) { play(t) }
         }
     }
 

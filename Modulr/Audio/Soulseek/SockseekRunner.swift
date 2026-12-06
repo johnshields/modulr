@@ -352,10 +352,51 @@ enum SockseekRunner {
         return list.filter { seen.insert($0.lowercased()).inserted }
     }
 
+    /**
+     * Artist check
+     * A title-only search can match any artist's song of that name, and
+     * Sockseek's --strict-artist does not apply once the artist is left out
+     * of the search. These let the client check the artist itself.
+     */
+    static func artistPart(_ query: String) -> String? {
+        guard let sep = query.range(of: artistTitleSeparator) else { return nil }
+        let artist = String(query[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
+        return artist.isEmpty ? nil : artist
+    }
+
+    /// Whether `attempt` is one of `query`'s searches without the artist.
+    static func isTitleOnly(_ attempt: String, of query: String) -> Bool {
+        guard let title = titleOnly(query) else { return false }
+        let a = attempt.lowercased()
+        return a == title.lowercased() || a == (title + extendedSuffix).lowercased()
+    }
+
+    /// True when every word of at least one of the credited artists appears
+    /// in the remote path ("Fred again.." matches ".../Fred Again - ...").
+    static func pathHasArtist(_ path: String, artist: String) -> Bool {
+        let pathWords = Set(searchWords(path))
+        let names = artist.lowercased()
+            .replacingOccurrences(of: #"\s+(feat\.?|ft\.?|featuring|x|and|vs\.?)\s+|[,&/+]"#,
+                                  with: "|", options: .regularExpression)
+            .components(separatedBy: "|")
+        return names.contains { name in
+            let words = searchWords(name)
+            return !words.isEmpty && words.allSatisfy(pathWords.contains)
+        }
+    }
+
+    private static func searchWords(_ text: String) -> [String] {
+        text.lowercased()
+            .folding(options: .diacriticInsensitive, locale: nil)
+            .replacingOccurrences(of: "['\u{2019}]", with: "", options: .regularExpression)
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+    }
+
     /// How `attempt` differs from what was asked for, for the status line.
     static func describe(attempt: String, of query: String) -> String? {
         var parts: [String] = []
-        if titleOnly(query) != nil, titleOnly(attempt) == nil { parts.append("title only") }
+        if isTitleOnly(attempt, of: query) { parts.append("title only") }
         if attempt.hasSuffix(extendedSuffix), !query.hasSuffix(extendedSuffix) { parts.append("extended mix") }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }

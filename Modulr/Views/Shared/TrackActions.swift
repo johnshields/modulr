@@ -14,11 +14,22 @@ final class TrackActionState: ObservableObject {
     @Published var convertTrack: Track?
     @Published var brightenTrack: Track?
     @Published var loudnessTrack: Track?
-    @Published var deleteTrack: Track?
+    @Published var trash: TrashRequest?
 }
 
+/// The tracks a Move to Trash confirmation is for.
+struct TrashRequest: Identifiable {
+    let id = UUID()
+    let tracks: [Track]
+}
+
+/**
+ * Track menu
+ * One track gets every action; a multi-selection gets the ones that work
+ * on many files at once (play, re-analyse, playlists, Finder, Trash).
+ */
 struct TrackActionsMenu: View {
-    let track: Track
+    let tracks: [Track]
     @ObservedObject var state: TrackActionState
     @ObservedObject var library: Library
     @ObservedObject var analyzer: Analyzer
@@ -30,7 +41,21 @@ struct TrackActionsMenu: View {
     var removeFromPlaylist: (() -> Void)?
 
     var body: some View {
-        let t = track
+        if tracks.count == 1, let t = tracks.first {
+            single(t)
+        } else if let first = tracks.first {
+            Button { onPlay(first.url) } label: { Label("Play First", systemImage: "play.fill") }
+            Button {
+                analyzer.reanalyseFiles(tracks.map(\.url)) { onChanged() }
+                showAnalyze = true
+            } label: { Label("Re-analyse \(tracks.count) Tracks", systemImage: "waveform.badge.magnifyingglass") }
+            Divider()
+            shared
+        }
+    }
+
+    @ViewBuilder
+    private func single(_ t: Track) -> some View {
         Button { onPlay(t.url) } label: { Label("Play", systemImage: "play.fill") }
         Button { state.tagTrack = t } label: { Label("Edit Track Info…", systemImage: "info.circle") }
             .disabled(!TagIO.supportsTags(t.url))
@@ -59,16 +84,23 @@ struct TrackActionsMenu: View {
             Label("Trim End Silence", systemImage: "scissors")
         }
         Divider()
+        shared
+    }
+
+    /// Actions that apply to every selected track.
+    @ViewBuilder
+    private var shared: some View {
+        let urls = tracks.map(\.url)
         Menu {
             ForEach(library.playlists) { p in
                 Button(p.name) {
-                    library.addToPlaylist(p.id, trackURLs: [t.url])
+                    library.addToPlaylist(p.id, trackURLs: urls)
                 }
             }
             if !library.playlists.isEmpty { Divider() }
             Button("New Playlist…") {
                 let p = library.createPlaylist(name: "New Playlist")
-                library.addToPlaylist(p.id, trackURLs: [t.url])
+                library.addToPlaylist(p.id, trackURLs: urls)
             }
         } label: {
             Label("Add to Playlist", systemImage: "text.badge.plus")
@@ -80,10 +112,10 @@ struct TrackActionsMenu: View {
         }
         Divider()
         Button {
-            NSWorkspace.shared.activateFileViewerSelecting([t.url])
+            NSWorkspace.shared.activateFileViewerSelecting(urls)
         } label: { Label("Show in Finder", systemImage: "folder") }
-        Button(role: .destructive) { state.deleteTrack = t } label: {
-            Label("Move to Trash", systemImage: "trash")
+        Button(role: .destructive) { state.trash = TrashRequest(tracks: tracks) } label: {
+            Label(tracks.count == 1 ? "Move to Trash" : "Move \(tracks.count) to Trash", systemImage: "trash")
         }
     }
 }
@@ -105,15 +137,15 @@ struct TrackActionSheets: ViewModifier {
             .sheet(item: $state.convertTrack) { t in withObjects(ConvertSheet(track: t)) }
             .sheet(item: $state.brightenTrack) { t in withObjects(BrightenSheet(track: t)) }
             .sheet(item: $state.loudnessTrack) { t in withObjects(LoudnessSheet(track: t)) }
-            .sheet(item: $state.deleteTrack) { t in
+            .sheet(item: $state.trash) { request in
                 DeleteSheet(
-                    track: t,
+                    tracks: request.tracks,
                     accent: Theme.accent,
                     onTrash: {
-                        onTrash(t)
-                        state.deleteTrack = nil
+                        request.tracks.forEach(onTrash)
+                        state.trash = nil
                     },
-                    onCancel: { state.deleteTrack = nil }
+                    onCancel: { state.trash = nil }
                 )
             }
     }
@@ -128,7 +160,7 @@ struct TrackActionSheets: ViewModifier {
 }
 
 struct DeleteSheet: View {
-    let track: Track
+    let tracks: [Track]
     let accent: Color
     let onTrash: () -> Void
     let onCancel: () -> Void
@@ -140,9 +172,10 @@ struct DeleteSheet: View {
                 Image(systemName: "trash.fill")
                     .font(.title2).foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Move to Trash?").font(.headline)
-                    Text(track.url.lastPathComponent)
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(tracks.count == 1 ? "Move to Trash?" : "Move \(tracks.count) tracks to Trash?")
+                        .font(.headline)
+                    Text(tracks.map(\.url.lastPathComponent).joined(separator: "\n"))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(6)
                 }
             }
 
