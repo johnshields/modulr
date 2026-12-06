@@ -221,6 +221,9 @@ final class RekordboxSync: ObservableObject {
         for row in obj["notes"] as? [[String: String]] ?? [] {
             Self.log.write("relocated with a note (\(row["note"] ?? "")) \(row["from"] ?? "") -> \(row["to"] ?? "")")
         }
+        if let filled = obj["filled"] as? Int, filled > 0 {
+            Self.log.write("filled title or artist on \(filled) rekordbox entries from file tags")
+        }
         let skipped = obj["skipped"] as? [[String: String]] ?? []
         for row in skipped {
             Self.log.write("not relocated (\(row["reason"] ?? "")) \(row["from"] ?? "") -> \(row["to"] ?? "")")

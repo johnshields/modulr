@@ -9,7 +9,7 @@ Prints one line for Audio/Rekordbox/RekordboxSync.swift:
                                   "pushed", "pulled", "missing"}],
                    "relocated": [{"from", "to"}],
                    "skipped": [{"from", "to", "reason"}],
-                   "notes": [{"from", "to", "note"}],
+                   "notes": [{"from", "to", "note"}], "filled": n,
                    "backup"?, "error"?}
 
 `relocations` are files Modulr renamed or moved. They are applied first,
@@ -34,6 +34,7 @@ import os
 import time
 from collections import Counter
 
+from ..metadata.naming import strip_decorations
 from .reader import DEFAULT_DB, SIDECARS, copy_with_sidecars, database_class
 
 MARKER = "REKORDBOX_SYNC: "
@@ -240,7 +241,7 @@ def common_bit_depths(contents):
     return {kind: tally.most_common(1)[0][0] for kind, tally in counts.items()}
 
 
-def relocate(db, moves, known, bit_depths=None):
+def relocate(db, moves, known, bit_depths=None, details=None):
     """Point each collection entry at its new path in the database only;
     save_analysis() follows once the commit has gone through. A conversion
     also takes the new file's details and shifts its cues. A move that fails
@@ -264,6 +265,8 @@ def relocate(db, moves, known, bit_depths=None):
         if offset is not None:
             for cue in db.get_cue(ContentID=content.ID):
                 shift_cue(cue, offset)
+        if details is not None:
+            details.fill(content, dst, old_path=src)
         known.pop(fold(src), None)
         known[fold(dst)] = content
         relocated.append({"from": src, "to": dst})
@@ -293,6 +296,68 @@ def save_analysis(db, moves, relocated):
         except Exception as exc:  # cues already moved; re-analysing in rekordbox redraws the grid
             notes.append({"from": src, "to": dst, "note": f"beatgrid not shifted: {exc}"})
     return notes
+
+
+def stem(path):
+    return os.path.splitext(os.path.basename(path))[0]
+
+
+def is_filename_title(title, path=None):
+    """True for a title that is only a filename: empty, this file's stem, or
+    a Modulr-style name with a key/BPM block. Titles typed by hand are not."""
+    if not title:
+        return True
+    return (path is not None and title == stem(path)) or strip_decorations(title) != title
+
+
+class Details:
+    """Title and artist from a file's tags, the way a rekordbox import reads
+    them, with rekordbox artists looked up or created once per sync."""
+
+    def __init__(self, db, tags=None):
+        self.db, self._artists = db, {}
+        if tags is None:
+            from ..metadata.tags import TagIO
+            tags = TagIO()
+        self.tags = tags
+
+    def artist(self, name):
+        if name not in self._artists:
+            from pyrekordbox.masterdb.models import DjmdArtist
+            found = self.db.query(DjmdArtist).filter_by(Name=name).first()
+            self._artists[name] = found or self.db.add_artist(name)
+        return self._artists[name]
+
+    def changes(self, content, path, old_path=None):
+        """{"title", "artist"} to set from the file's tags: a missing artist
+        and a filename-only title. Empty when the entry is already right."""
+        out = {}
+        title = (self.tags.read_title(path) or "").strip() or stem(path)
+        if is_filename_title(content.Title, old_path or path) and content.Title != title:
+            out["title"] = title
+        if not content.ArtistID:
+            name = (self.tags.read_artist(path) or "").strip()
+            if name:
+                out["artist"] = name
+        return out
+
+    def apply(self, content, changes):
+        if "title" in changes:
+            content.Title = changes["title"]
+        if "artist" in changes:
+            content.ArtistID = self.artist(changes["artist"]).ID
+
+    def fill(self, content, path, old_path=None):
+        """changes() applied at once, for entries already being written."""
+        found = self.changes(content, path, old_path)
+        self.apply(content, found)
+        return bool(found)
+
+
+def needs_details(content):
+    """Cheap check before any tag is read: no artist, or a stale filename title."""
+    path = content.FolderPath
+    return not content.ArtistID or (is_filename_title(content.Title) and content.Title != stem(path))
 
 
 def rekordbox_running():
@@ -333,10 +398,21 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         known = {fold(c.FolderPath): c for c in contents if is_file_path(c.FolderPath)}
         moves, skipped = plan_relocations(relocations, known, exists)
         relocated = []
+        details = Details(db)
         if moves:
             saved = backup(db_path, backup_dir)
-            relocated, failed = relocate(db, moves, known, common_bit_depths(contents))
+            relocated, failed = relocate(db, moves, known, common_bit_depths(contents), details)
             skipped += failed
+        # Entries Modulr added before titles and artists were carried over, and
+        # titles left on an old filename, are repaired from the file's tags.
+        stale = [(c, details.changes(c, c.FolderPath)) for c in known.values()
+                 if needs_details(c) and exists(c.FolderPath)]
+        stale = [(c, found) for c, found in stale if found]
+        if stale and not saved:
+            saved = backup(db_path, backup_dir)
+        for content, found in stale:
+            details.apply(content, found)
+        filled = len(stale)
         results, plans = [], []
         claimed = {str(i["rekordbox_id"]) for i in wanted if i.get("rekordbox_id")}
         for item in wanted:
@@ -395,8 +471,8 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
                 for path in final_paths:
                     content = known.get(fold(path))
                     if content is None:
-                        title = os.path.splitext(os.path.basename(path))[0]
-                        content = db.add_content(path, Title=title)
+                        content = db.add_content(path, Title=stem(path))
+                        details.fill(content, path)
                         known[fold(path)] = content
                     db.add_to_playlist(playlist, content)
                 for content in other:
@@ -406,7 +482,8 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         if saved:
             db.commit()
             notes = save_analysis(db, moves, relocated)
-        out = {"playlists": results, "relocated": relocated, "skipped": skipped, "notes": notes}
+        out = {"playlists": results, "relocated": relocated, "skipped": skipped, "notes": notes,
+               "filled": filled}
         if saved:
             out["backup"] = saved
         return out

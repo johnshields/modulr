@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.rekordbox.writer import (analysis_has_cues, backup, common_bit_depths, dedupe, fold, merge,
                                      merge_name, plan_relocations, relocate, remap, save_analysis, shift_cue,
-                                     shift_grid, stale_backups, sync)
+                                     shift_grid, stale_backups, sync, Details, is_filename_title, needs_details)
 
 A, B, C, D = "/m/a.mp3", "/m/b.mp3", "/m/c.mp3", "/m/d.mp3"
 
@@ -207,6 +207,44 @@ class ConversionTests(unittest.TestCase):
     def test_common_bit_depths(self):
         rows = [type("R", (), {"FileType": t, "BitDepth": d})() for t, d in ((1, 16), (1, 16), (1, 24), (11, 24))]
         self.assertEqual(common_bit_depths(rows), {1: 16, 11: 24})
+
+
+class FakeTags:
+    def __init__(self, title=None, artist=None):
+        self.title, self.artist = title, artist
+
+    def read_title(self, path):
+        return self.title
+
+    def read_artist(self, path):
+        return self.artist
+
+
+class DetailsTests(unittest.TestCase):
+    def entry(self, title, artist_id=None, path="/m/bunny_Abm_117.mp3"):
+        return type("E", (), {"Title": title, "ArtistID": artist_id, "FolderPath": path})()
+
+    def test_filename_titles(self):
+        self.assertTrue(is_filename_title(""))
+        self.assertTrue(is_filename_title("bunny_Abm_117", "/m/bunny_Abm_117.mp3"))
+        self.assertTrue(is_filename_title("old-name_Abm_123"))
+        self.assertFalse(is_filename_title("Bunny"))
+
+    def test_missing_artist_and_stale_title_are_found(self):
+        details = Details(db=None, tags=FakeTags("bunny_Abm_117", "Tourist"))
+        self.assertEqual(details.changes(self.entry("bunny_Abm_117"), "/m/bunny_Abm_117.mp3"), {"artist": "Tourist"})
+        stale = self.entry("the-basement-is-burning-2_Abm_123", artist_id=1)
+        self.assertEqual(Details(None, FakeTags("the-basement_B_123", "X")).changes(stale, stale.FolderPath),
+                         {"title": "the-basement_B_123"})
+
+    def test_hand_set_values_are_kept(self):
+        details = Details(db=None, tags=FakeTags("bunny_Abm_117", "Tourist"))
+        self.assertEqual(details.changes(self.entry("Bunny (my edit)", artist_id=5), "/m/bunny_Abm_117.mp3"), {})
+
+    def test_cheap_prefilter(self):
+        self.assertTrue(needs_details(self.entry("bunny_Abm_117")))
+        self.assertFalse(needs_details(self.entry("bunny_Abm_117", artist_id=1)))
+        self.assertTrue(needs_details(self.entry("old_Abm_123", artist_id=1)))
 
 
 class SyncTests(unittest.TestCase):
