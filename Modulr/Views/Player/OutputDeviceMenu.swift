@@ -5,11 +5,14 @@ import AppKit
  * OutputDeviceMenu
  * Single button + popover menu listing all currently-known output devices.
  * The icon changes to reflect the active device's transport (built-in, AirPlay,
- * Bluetooth, headphones); the tooltip shows its name. The footer button opens
+ * Bluetooth, headphones), or a muted speaker at zero volume; the tooltip
+ * shows its name. The footer button opens
  * macOS Sound settings so users can pair fresh AirPlay receivers — once paired
  * they appear in this list immediately.
  */
 struct OutputDeviceMenu: View {
+    /// True at zero volume, so this one icon also shows the mute state.
+    var muted = false
     @StateObject private var deviceList = OutputDeviceList()
 
     private var currentDevice: OutputDevice? {
@@ -42,11 +45,13 @@ struct OutputDeviceMenu: View {
                 Label("Add AirPlay device…", systemImage: "plus")
             }
         } label: {
-            Image(systemName: currentDevice?.iconName ?? "airplayaudio")
-                .foregroundStyle(.white.opacity(0.85))
+            Image(systemName: muted ? "speaker.slash.fill" : currentDevice?.iconName ?? "airplayaudio")
+                .foregroundStyle(.white.opacity(0.7))
                 .font(.system(size: 13, weight: .medium))
         }
-        .menuStyle(.borderlessButton)
+        // A plain button menu keeps the label's own colour instead of the accent tint.
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .help(currentDevice.map { "Output: \($0.name)" } ?? "Output device")
