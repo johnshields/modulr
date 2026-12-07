@@ -676,11 +676,21 @@ class TagIO:
             artist = self.derived_artist(path, filename)
         if not s.is_slug:
             title = naming.strip_key_remnants(title, key)
-            title = naming.restore_remix(title, artist, self._history())
+            title = naming.restore_remix(title, artist, self._history(), self.read_album(path))
         slug_title = self.build_clean_stem(path, filename) if s.is_slug else ""
         return naming.build_stem(s, slug_title, title, artist, key, bpm, copy) + ext
 
     _known = None
+
+    @staticmethod
+    def read_album(path):
+        """Album tag, which download sites often use for "Title - Remixer Remix"."""
+        try:
+            from mutagen import File
+            audio = File(path, easy=True)
+            return (audio.get("album") or [""])[0] if audio else ""
+        except Exception:  # an unreadable album only skips that hint
+            return ""
 
     @classmethod
     def _history(cls):

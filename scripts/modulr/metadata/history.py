@@ -26,9 +26,13 @@ def parse(query):
     else:
         rest = parts[-1] if parts else ""
         group = _LAST_GROUP.search(rest)
-        if not group:
+        if group:
+            title, phrase = rest[:group.start()].strip(), group.group(1).strip()
+        elif len(parts) == 2:
+            # Album style "Haul - Max Cooper Remix".
+            title, phrase = parts
+        else:
             return None
-        title, phrase = rest[:group.start()].strip(), group.group(1).strip()
     if not title or phrase.split()[-1].lower() not in REMIX_KINDS:
         return None
     return title, phrase

@@ -16,6 +16,7 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(parse("01. Spectrum (Say My Name) (Calvin Harris Extended Mix).mp3"),
                          ("Spectrum (Say My Name)", "Calvin Harris Extended Mix"))
         self.assertEqual(parse("DJ Seinfeld - Now U Do - Edit"), ("Now U Do", "Edit"))
+        self.assertEqual(parse("Haul - Max Cooper Remix"), ("Haul", "Max Cooper Remix"))
 
     def test_no_remix_is_none(self):
         self.assertIsNone(parse("Caribou - Never Come Back"))

@@ -78,10 +78,25 @@ class FlattenedTitleTests(unittest.TestCase):
     def test_restore_remix_sources(self):
         known = [("On Hold", "Jamie xx Remix")]
         self.assertEqual(restore_remix("on hold jamie remix", "The xx", known), "On Hold (Jamie xx Remix)")
-        self.assertEqual(restore_remix("lights out haai remix", "Romy, HAAi"), "lights out (HAAi remix)")
+        self.assertEqual(restore_remix("lights out haai remix", "Romy, HAAi"), "lights out (haai remix)")
+        self.assertEqual(restore_remix("careless whisper reg schranz edit", "South East Players, REG"),
+                         "careless whisper (reg schranz edit)")
+        self.assertEqual(restore_remix("dreams edit", "Fleetwood, Gigamesh"), "dreams (Gigamesh edit)")
+        self.assertEqual(restore_remix("haul remix", "Christian Löffler", album="Haul - Max Cooper Remix"),
+                         "haul (Max Cooper Remix)")
+        self.assertEqual(restore_remix("man i need tobiahs remix", "Olivia Dean", album="Man I Need (Tobiahs Remix)"),
+                         "man i need (Tobiahs Remix)")
+        self.assertEqual(restore_remix("thats all i ask remix", "Nina Simone", album="Thats All I Ask - HAAi Remix / Extended Edit"),
+                         "thats all i ask (HAAi Remix)")
         self.assertEqual(restore_remix("adagio for strings seto edit", "Tiesto"), "adagio for strings seto (edit)")
         self.assertEqual(restore_remix("let it happen (soulwax remix)", "Tame Impala"), "let it happen (soulwax remix)")
         self.assertEqual(restore_remix("never come back", "Caribou"), "never come back")
+
+    def test_co_artists_are_not_remixers(self):
+        self.assertEqual(restore_remix("for a feeling caldas theordem edit", "Camelphat X ARTBAT"),
+                         "for a feeling caldas theordem (edit)")
+        self.assertEqual(restore_remix("cant stop loving you test333 remix", "KI/KI"), "cant stop loving you test333 (remix)")
+        self.assertEqual(restore_remix("so hot remix", "Caroline Polachek, A. G. Cook Remix"), "so hot (remix)")
 
     def test_history_titles_drop_featuring(self):
         self.assertEqual(restore_remix("lights out haai remix", "Romy", [("Lights Out (feat. Fred again..)", "HAAi Remix")]),
