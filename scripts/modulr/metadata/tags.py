@@ -642,9 +642,11 @@ class TagIO:
 
     @classmethod
     def _remixer_name(cls, raw):
-        """Remixer name without the kind word, e.g. 'Han Conscious'."""
-        phrase = cls._extract_remix_phrase(raw)
-        return " ".join(phrase.split()[:-1]) if phrase else ""
+        """Remixer name without the kind or edition words, e.g. 'Han Conscious'."""
+        words = cls._extract_remix_phrase(raw).split()[:-1]
+        while words and words[-1].lower() in naming.EDITION_WORDS:
+            words.pop()
+        return " ".join(words)
 
     def derived_artist(self, path, filename):
         """Artist credit: original artist plus any remixer named in the title or filename.
@@ -672,8 +674,21 @@ class TagIO:
         title = naming.readable_title(self.read_title(path) or os.path.splitext(filename)[0], artist or None)
         if not artist:
             artist = self.derived_artist(path, filename)
+        if not s.is_slug:
+            title = naming.strip_key_remnants(title, key)
+            title = naming.restore_remix(title, artist, self._history())
         slug_title = self.build_clean_stem(path, filename) if s.is_slug else ""
         return naming.build_stem(s, slug_title, title, artist, key, bpm, copy) + ext
+
+    _known = None
+
+    @classmethod
+    def _history(cls):
+        """Sockseek's original names, read once per run."""
+        if cls._known is None:
+            from . import history
+            cls._known = history.entries()
+        return cls._known
 
     def derived_dj_name(self, path, key, bpm, keep_numbers=False):
         """Name in the chosen format with key and BPM, preserving the extension.

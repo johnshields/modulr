@@ -8,8 +8,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.metadata.naming import (Settings, apply_case, bpm_text, bpm_value, build_stem, clean_title,
-                                    filename_artist, key_label, readable_title, safe, settings,
-                                    strip_decorations)
+                                    filename_artist, key_label, readable_title, restore_remix, safe, settings,
+                                    strip_decorations, strip_key_remnants)
 
 
 def build(fmt, title="Lifetime (Haai Remix)", artist="Romy", key="F", bpm=127, **kw):
@@ -66,6 +66,34 @@ class FormatTests(unittest.TestCase):
 
     def test_unsafe_characters(self):
         self.assertEqual(safe("AC/DC: Live "), "AC-DC- Live")
+
+
+class FlattenedTitleTests(unittest.TestCase):
+    def test_key_remnants(self):
+        self.assertEqual(strip_key_remnants("cant stop loving you f f", "F#m"), "cant stop loving you")
+        self.assertEqual(strip_key_remnants("b0nkers baird remix c", "Dbm"), "b0nkers baird remix")
+        self.assertEqual(strip_key_remnants("come with me f", "F#m"), "come with me")
+        self.assertEqual(strip_key_remnants("plan b", "Am"), "plan b")
+
+    def test_restore_remix_sources(self):
+        known = [("On Hold", "Jamie xx Remix")]
+        self.assertEqual(restore_remix("on hold jamie remix", "The xx", known), "On Hold (Jamie xx Remix)")
+        self.assertEqual(restore_remix("lights out haai remix", "Romy, HAAi"), "lights out (HAAi remix)")
+        self.assertEqual(restore_remix("adagio for strings seto edit", "Tiesto"), "adagio for strings seto (edit)")
+        self.assertEqual(restore_remix("let it happen (soulwax remix)", "Tame Impala"), "let it happen (soulwax remix)")
+        self.assertEqual(restore_remix("never come back", "Caribou"), "never come back")
+
+    def test_history_titles_drop_featuring(self):
+        self.assertEqual(restore_remix("lights out haai remix", "Romy", [("Lights Out (feat. Fred again..)", "HAAi Remix")]),
+                         "Lights Out (HAAi Remix)")
+
+
+class RemixerTests(unittest.TestCase):
+    def test_edition_words_never_reach_the_artist(self):
+        from modulr.metadata.tags import TagIO
+        self.assertEqual(TagIO._remixer_name("Escalate (HAAi Extended Remix)"), "HAAi")
+        self.assertEqual(TagIO._remixer_name("X (CLUB 909 Remix)"), "CLUB 909")
+        self.assertEqual(TagIO._remixer_name("X (Original Mix)"), "")
 
 
 class BpmTests(unittest.TestCase):

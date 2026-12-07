@@ -35,6 +35,14 @@ _GENERIC_EDITION = re.compile(
 # "(feat. X)" whole, or a bare "feat. X" up to the next bracket, so "(Haai Remix)" survives.
 _FEAT = re.compile(r"\s*[\[(](?:feat|ft|featuring)\b[^\])]*[\])]|\s+(?:feat|ft|featuring)\b\.?[^\[(]*",
                    re.IGNORECASE)
+# A bracketed group such as (Haai Remix) or [Haai Remix].
+_GROUP = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
+# Remix words that end a title flattened by the old slug names.
+_KINDS = ("remix", "edit", "bootleg", "vip", "flip", "rework", "refix", "remake")
+_CREDIT_SPLIT = re.compile(r"\s*(?:,|;|/|&|\bx\b|\bfeat\.?|\bft\.?)\s*", re.IGNORECASE)
+_KEY_REMNANT = re.compile(r"^[a-g]$")
+# Edition words between a remixer and the remix word: "HAAi Extended Remix".
+EDITION_WORDS = ("extended", "original", "radio")
 
 
 @dataclass(frozen=True)
@@ -161,6 +169,45 @@ def readable_title(raw, artist=None):
     return re.sub(r"\s+", " ", text).strip()
 
 
+def strip_key_remnants(title, key=None):
+    """Drops single letters an old slug left from a key ("f#m" became "f m"):
+    two or more in a row, one after a remix word, or one matching the key.
+    A lone letter otherwise stays, so "Plan B" keeps its B."""
+    words = title.split()
+    tail = 0
+    while tail < len(words) - 1 and _KEY_REMNANT.match(words[-1 - tail].lower()):
+        tail += 1
+    if not tail:
+        return title
+    before = words[-1 - tail].lower()
+    root = (normalise_musical(key) or "")[:1].lower() if key else ""
+    if tail >= 2 or before in _KINDS or (tail == 1 and words[-1].lower() == root):
+        return " ".join(words[:-tail])
+    return title
+
+
+def restore_remix(title, artist=None, known=()):
+    """Puts back the bracket a flattened title lost: "on hold jamie remix"
+    becomes "On Hold (Jamie xx Remix)" from Sockseek history when it has the
+    track, else "lights out (HAAi remix)" when an artist credit sits before
+    the remix word, else "now u do (edit)". Titles with a bracket are kept."""
+    from .history import lookup
+
+    words = title.split()
+    if _GROUP.search(title) or len(words) < 2 or words[-1].lower() not in _KINDS:
+        return title
+    found = lookup(title, artist, known)
+    if found:
+        return re.sub(r"\s+", " ", _FEAT.sub(" ", _GENERIC_EDITION.sub("", found))).strip()
+    kind, before = words[-1], words[:-1]
+    credits = [c for c in _CREDIT_SPLIT.split(artist or "")[1:] if c.strip()]
+    for credit in sorted(credits, key=len, reverse=True):
+        tokens = credit.lower().split()
+        if len(tokens) < len(before) and [w.lower() for w in before[-len(tokens):]] == tokens:
+            return f"{' '.join(before[:-len(tokens)])} ({credit.strip()} {kind})"
+    return f"{' '.join(before)} ({kind})"
+
+
 def filename_artist(artist, title):
     """Artist for the filename: credits already named in the title's remix
     bracket are left out, so "A, Haai" with "(Haai Remix)" reads "A"."""
@@ -173,9 +220,6 @@ def filename_artist(artist, title):
 
 
 # Building names
-
-_GROUP = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
-
 
 def swap_groups(text, left, right):
     """Every bracketed group, e.g. (Haai Remix) or [Haai Remix], in one style."""
