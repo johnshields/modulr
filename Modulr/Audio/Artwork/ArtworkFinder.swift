@@ -29,7 +29,9 @@ enum ArtworkFinder {
     ]
 
     // Query iTunes, trying progressively looser terms until one returns results.
-    static func search(title: String, artist: String?) async -> [ArtworkCandidate] {
+    // With `accept`, only matching results count and the next term is tried otherwise.
+    static func search(title: String, artist: String?,
+                       accept: ((ArtworkCandidate) -> Bool)? = nil) async -> [ArtworkCandidate] {
         let words = looseWords(title)
         let primary = primaryArtist(artist)
 
@@ -45,7 +47,7 @@ enum ArtworkFinder {
         add([primary])
 
         for term in terms {
-            let results = await query(term)
+            let results = await query(term).filter { accept?($0) ?? true }
             if !results.isEmpty { return results }
         }
         return []
