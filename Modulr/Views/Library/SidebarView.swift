@@ -269,8 +269,9 @@ struct SidebarView: View {
                 .fill(Theme.playlist.opacity(dropTarget == playlist.id ? 0.25 : 0))
         )
         .dropDestination(for: URL.self) { urls, _ in
-            library.addToPlaylist(playlist.id, trackURLs: urls)
-            return !urls.isEmpty
+            let tracks = TrackDrag.take(urls)
+            library.addToPlaylist(playlist.id, trackURLs: tracks)
+            return !tracks.isEmpty
         } isTargeted: { over in
             if over { dropTarget = playlist.id } else if dropTarget == playlist.id { dropTarget = nil }
         }

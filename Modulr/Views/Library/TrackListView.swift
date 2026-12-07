@@ -359,14 +359,14 @@ struct TrackListView: View {
             // In a playlist shown in its own order they also drop back in to reorder.
             if canReorder {
                 ForEach(visible) { t in
-                    TableRow(t).itemProvider { NSItemProvider(object: t.url as NSURL) }
+                    TableRow(t).itemProvider { TrackDrag.begin(t, selection: selection, in: visible) }
                 }
                 .dropDestination(for: URL.self) { index, urls in
-                    library.placeInCurrentPlaylist(urls, at: index)
+                    library.placeInCurrentPlaylist(TrackDrag.take(urls), at: index)
                 }
             } else {
                 ForEach(visible) { t in
-                    TableRow(t).itemProvider { NSItemProvider(object: t.url as NSURL) }
+                    TableRow(t).itemProvider { TrackDrag.begin(t, selection: selection, in: visible) }
                 }
             }
         }
