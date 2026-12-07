@@ -10,9 +10,35 @@ enum GenreFinder {
     static let pause: Duration = .seconds(3)
 
     // First iTunes genre for a title and artist; nil when nothing matches.
+    // Only results by one of the credited artists count, so a looser
+    // title-only search can never borrow another artist's genre.
     static func lookup(title: String, artist: String?) async -> String? {
-        let candidates = await ArtworkFinder.search(title: NamingSettings.stripDecorations(title), artist: artist)
-        return candidates.first { !$0.genre.isEmpty }?.genre
+        let names = creditedNames(artist)
+        guard !names.isEmpty else { return nil }
+        let candidates = await ArtworkFinder.search(title: NamingSettings.stripDecorations(title), artist: artist) {
+            !$0.genre.isEmpty && sharesArtist($0.artist, names)
+        }
+        return candidates.first?.genre
+    }
+
+    // Each credited artist, lowercased with only letters and digits kept.
+    static func creditedNames(_ artist: String?) -> [String] {
+        (artist ?? "")
+            .replacingOccurrences(of: #"(?i)\s+(feat\.?|ft\.?|featuring|x|vs\.?|and)\s+"#, with: ",",
+                                  options: .regularExpression)
+            .components(separatedBy: CharacterSet(charactersIn: ",&"))
+            .map(squash)
+            .filter { !$0.isEmpty }
+    }
+
+    // True when an iTunes artist credit names any of `names`.
+    static func sharesArtist(_ credit: String, _ names: [String]) -> Bool {
+        let theirs = creditedNames(credit)
+        return names.contains { name in theirs.contains(name) || squash(credit).contains(name) && name.count >= 4 }
+    }
+
+    private static func squash(_ text: String) -> String {
+        text.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
     // Looks up a genre for each taggable track without one, pausing between
