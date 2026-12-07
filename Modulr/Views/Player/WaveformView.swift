@@ -194,6 +194,13 @@ struct WaveformView: View {
                 Spacer()
 
                 HStack(spacing: 4) {
+                    if features.rekordboxEnabled {
+                        Button { features.showCues.toggle() } label: {
+                            Image(systemName: features.showCues ? "flag.fill" : "flag.slash")
+                        }
+                        .help(features.showCues ? "Hide cues" : "Show cues")
+                    }
+
                     Button { setZoom(zoom / 2) } label: {
                         Image(systemName: "minus.magnifyingglass")
                     }
@@ -296,7 +303,7 @@ struct WaveformView: View {
      */
     private func drawCues(in ctx: GraphicsContext, size: CGSize) {
         let durationMs = player.duration * 1000
-        guard features.rekordboxEnabled, durationMs > 0 else { return }
+        guard features.rekordboxEnabled, features.showCues, durationMs > 0 else { return }
         for mark in cues.marks(for: player.currentURL) {
             let x = size.width * CGFloat(Double(mark.ms) / durationMs)
             if let end = mark.endMs {
