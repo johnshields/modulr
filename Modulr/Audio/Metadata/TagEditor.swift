@@ -131,6 +131,10 @@ enum TagService {
         if let year = meta.year { setTag(url, frame: "year", value: String(year)) }
     }
 
+    static func setGenre(_ url: URL, genre: String) {
+        setTag(url, frame: "genre", value: genre)
+    }
+
     static func setTitle(_ url: URL, title: String) {
         PythonRunner.shared.runSync(["--set-title", url.path, title])
     }

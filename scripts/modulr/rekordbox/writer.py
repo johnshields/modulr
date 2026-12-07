@@ -83,11 +83,11 @@ def is_filename_title(title, path=None):
 
 
 class Details:
-    """Title and artist from a file's tags, as a rekordbox import reads
-    the file; each artist is looked up or created once per sync."""
+    """Title, artist and genre from a file's tags, as a rekordbox import reads
+    the file; each artist and genre is looked up or created once per sync."""
 
     def __init__(self, db, tags=None):
-        self.db, self._artists = db, {}
+        self.db, self._artists, self._genres = db, {}, {}
         if tags is None:
             from ..metadata.tags import TagIO
             tags = TagIO()
@@ -127,6 +127,35 @@ class Details:
             self._artists[name] = found or self.db.add_artist(name)
         return self._artists[name]
 
+    def genre(self, name):
+        if name not in self._genres:
+            from pyrekordbox.masterdb.models import DjmdGenre
+            found = self.db.query(DjmdGenre).filter_by(Name=name).first()
+            self._genres[name] = found or self.db.add_genre(name)
+        return self._genres[name]
+
+    @staticmethod
+    def genre_name(content):
+        genre = getattr(content, "Genre", None)
+        return (genre.Name or "").strip() if genre is not None and content.GenreID else ""
+
+    def genre_plan(self, contents, exists=os.path.exists):
+        """Genres to copy where one side is empty: (to_rekordbox, to_files).
+        to_rekordbox is [(content, name)], to_files is [(path, name)]. A genre
+        set on both sides is never touched."""
+        to_rekordbox, to_files = [], []
+        for content in contents:
+            path = content.FolderPath
+            if not exists(path):
+                continue
+            in_file = self.nfc(self.tags.read_frame(path, "genre") or "")
+            in_rekordbox = self.genre_name(content)
+            if in_file and not in_rekordbox:
+                to_rekordbox.append((content, in_file))
+            elif in_rekordbox and not in_file:
+                to_files.append((path, in_rekordbox))
+        return to_rekordbox, to_files
+
     def changes(self, content, path, old_path=None):
         """{"title", "artist"} to set from the file's tags: a missing or
         edition-tailed artist and a filename-only title. Empty when right."""
@@ -134,6 +163,10 @@ class Details:
         title = self.nfc(self.tags.read_title(path) or "") or stem(path)
         if is_filename_title(content.Title, old_path or path) and content.Title != title:
             out["title"] = title
+        if not self.genre_name(content):
+            genre = self.nfc(self.tags.read_frame(path, "genre") or "")
+            if genre:
+                out["genre"] = genre
         current = self.artist_name(content)
         if not content.ArtistID or self.edition_tailed(current):
             name = self.nfc(self.tags.read_artist(path) or "")
@@ -146,6 +179,8 @@ class Details:
             content.Title = changes["title"]
         if "artist" in changes:
             content.ArtistID = self.artist(changes["artist"]).ID
+        if "genre" in changes:
+            content.GenreID = self.genre(changes["genre"]).ID
 
     def fill(self, content, path, old_path=None):
         """changes() applied at once, for entries already being written."""
@@ -198,6 +233,12 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         for content, found in stale:
             details.apply(content, found)
         filled = len(stale)
+        # Genres flow both ways, only into a side that has none.
+        genres_in, genres_out = details.genre_plan(list(known.values()), exists)
+        if genres_in and not saved:
+            saved = backup(db_path, backup_dir)
+        for content, name in genres_in:
+            content.GenreID = details.genre(name).ID
         results, plans = [], []
         claimed = {str(i["rekordbox_id"]) for i in wanted if i.get("rekordbox_id")}
         for item in wanted:
@@ -267,8 +308,11 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         if saved:
             db.commit()
             notes = save_analysis(db, moves, relocated)
+        # File tags change only after rekordbox's own write has gone through.
+        for path, name in genres_out:
+            details.tags.set_tag(path, "genre", name)
         out = {"playlists": results, "relocated": relocated, "skipped": skipped, "notes": notes,
-               "filled": filled}
+               "filled": filled, "genres": {"to_rekordbox": len(genres_in), "to_files": len(genres_out)}}
         if saved:
             out["backup"] = saved
         return out

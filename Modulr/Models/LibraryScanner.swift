@@ -78,6 +78,7 @@ enum LibraryScanner {
             duration: seconds,
             bpm: await MetadataReader.bpm(items),
             key: await MetadataReader.key(items),
+            genre: await MetadataReader.genre(items),
             bitrate: await MetadataReader.bitrateKbps(asset, knownDuration: seconds),
             trackNumber: await MetadataReader.trackNumber(items),
             dateAdded: values?.addedToDirectoryDate ?? values?.creationDate

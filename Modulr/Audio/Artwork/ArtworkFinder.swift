@@ -9,6 +9,8 @@ struct ArtworkCandidate: Identifiable {
     let title: String
     let artist: String
     let collection: String
+    // iTunes' primary genre, e.g. "Dance" or "Electronic"; empty when absent.
+    let genre: String
     let thumbURL: URL
     let highResURL: URL
 
@@ -70,6 +72,7 @@ enum ArtworkFinder {
                     title: trackName,
                     artist: artistName,
                     collection: collection,
+                    genre: item["primaryGenreName"] as? String ?? "",
                     thumbURL: thumbURL,
                     highResURL: URL(string: highRes) ?? thumbURL
                 )

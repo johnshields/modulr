@@ -45,6 +45,18 @@ enum MetadataReader {
         return nil
     }
 
+    // ID3 TCON or the MP4 genre atom.
+    static func genre(_ items: [AVMetadataItem]) async -> String? {
+        for item in items {
+            let id = item.identifier?.rawValue.lowercased() ?? ""
+            guard id.contains("tcon") || id.contains("gen") else { continue }
+            if let value = await loadString(item)?.trimmingCharacters(in: .whitespaces), !value.isEmpty {
+                return value
+            }
+        }
+        return nil
+    }
+
     static func artist(_ items: [AVMetadataItem]) async -> String? {
         for item in items where item.commonKey == .commonKeyArtist {
             if let value = await loadString(item)?.trimmingCharacters(in: .whitespaces),

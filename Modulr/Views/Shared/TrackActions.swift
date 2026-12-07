@@ -15,9 +15,11 @@ final class TrackActionState: ObservableObject {
     @Published var brightenTrack: Track?
     @Published var loudnessTrack: Track?
     @Published var trash: TrashRequest?
+    @Published var genre: TrashRequest?
 }
 
 // The tracks a Move to Trash confirmation is for.
+// The tracks a confirmation sheet (Move to Trash, Set Genre) acts on.
 struct TrashRequest: Identifiable {
     let id = UUID()
     let tracks: [Track]
@@ -105,6 +107,16 @@ struct TrackActionsMenu: View {
         } label: {
             Label("Add to Playlist", systemImage: "text.badge.plus")
         }
+        Button {
+            Task {
+                _ = await GenreFinder.fill(tracks)
+                onChanged()
+            }
+        } label: { Label("Find Genre", systemImage: "wand.and.stars") }
+        .disabled(!tracks.contains(where: \.needsGenre))
+        Button { state.genre = TrashRequest(tracks: tracks) } label: {
+            Label("Set Genre…", systemImage: "tag")
+        }
         if let removeFromPlaylist {
             Button(role: .destructive, action: removeFromPlaylist) {
                 Label("Remove from Playlist", systemImage: "text.badge.minus")
@@ -145,6 +157,20 @@ struct TrackActionSheets: ViewModifier {
                         state.trash = nil
                     },
                     onCancel: { state.trash = nil }
+                )
+            }
+            .sheet(item: $state.genre) { request in
+                GenreSheet(
+                    tracks: request.tracks,
+                    suggestions: Array(Set(library.tracks.compactMap(\.genre))).sorted(),
+                    onSet: { genre in
+                        state.genre = nil
+                        Task {
+                            await GenreFinder.set(genre, on: request.tracks.map(\.url))
+                            library.reloadCurrent()
+                        }
+                    },
+                    onCancel: { state.genre = nil }
                 )
             }
     }
