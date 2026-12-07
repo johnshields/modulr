@@ -54,9 +54,6 @@ struct TransportView: View {
         HStack(spacing: 12) {
             chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
             chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
-            if features.rekordboxEnabled {
-                chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
-            }
 
             analyseMenu
             loudnessMenu
@@ -64,6 +61,10 @@ struct TransportView: View {
             PitchPanel(player: player)
 
             Spacer()
+
+            if features.rekordboxEnabled {
+                chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
+            }
 
             HStack(spacing: 8) {
                 OutputDeviceMenu(muted: player.volume == 0)
