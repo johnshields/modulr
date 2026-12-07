@@ -113,10 +113,17 @@ struct TrackListView: View {
         .onChange(of: noGenreCount) { _, count in
             if noGenreOnly && count == 0 && genreProgress == nil { noGenreOnly = false }
         }
+        // The No Genre filter belongs to the open folder or playlist, not every view after it.
+        .onChange(of: viewKey) { _, _ in noGenreOnly = false }
         .modifier(TrackActionSheets(
             state: actions, library: library, analyzer: analyzer, player: player, quality: quality,
             onTrash: { try? library.deleteTrack($0.id) }
         ))
+    }
+
+    // Changes whenever a different folder, playlist or favourites opens.
+    private var viewKey: String {
+        "\(library.source)|\(library.currentFolder?.path ?? "")|\(library.currentPlaylist?.id ?? "")"
     }
 
     private var totalDurationDisplay: String {
