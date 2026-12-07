@@ -11,11 +11,17 @@ extension Track {
         bpm == nil || key == nil
     }
 
-    // `query` arrives trimmed and lowercased. Title and artist match by
+    // No genre tag yet.
+    var needsGenre: Bool {
+        (genre ?? "").isEmpty
+    }
+
+    // `query` arrives trimmed and lowercased. Title, artist and genre match by
     // substring; key (raw or musical) and BPM only match exactly.
     func matches(_ query: String) -> Bool {
         if title.lowercased().contains(query) { return true }
         if let a = artist, a.lowercased().contains(query) { return true }
+        if let g = genre, g.lowercased().contains(query) { return true }
         if let k = key {
             if k.lowercased() == query { return true }
             if KeyNormalizer.toMusical(k).lowercased() == query { return true }

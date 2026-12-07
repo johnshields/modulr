@@ -208,6 +208,14 @@ final class RekordboxSync: ObservableObject {
         if let filled = obj["filled"] as? Int, filled > 0 {
             Self.log.write("filled title or artist on \(filled) rekordbox entries from file tags")
         }
+        let genres = obj["genres"] as? [String: Int] ?? [:]
+        if let into = genres["to_rekordbox"], into > 0 {
+            Self.log.write("filled genre on \(into) rekordbox entries from file tags")
+        }
+        if let out = genres["to_files"], out > 0 {
+            Self.log.write("filled genre on \(out) files from rekordbox")
+            library?.reloadCurrent()
+        }
         let skipped = obj["skipped"] as? [[String: String]] ?? []
         for row in skipped {
             Self.log.write("not relocated (\(row["reason"] ?? "")) \(row["from"] ?? "") -> \(row["to"] ?? "")")

@@ -400,6 +400,9 @@ class TagIO:
     def read_title(self, path):
         b = self._backend(path); return b.read_title(path) if b else None
 
+    def read_frame(self, path, frame):
+        b = self._backend(path); return b.read_frame(path, frame) if b else None
+
     # Writers
 
     def write_pair(self, path, bpm, musical, title=None, artist=None):

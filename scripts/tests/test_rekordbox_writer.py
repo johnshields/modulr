@@ -211,8 +211,11 @@ class ConversionTests(unittest.TestCase):
 
 
 class FakeTags:
-    def __init__(self, title=None, artist=None):
-        self.title, self.artist = title, artist
+    def __init__(self, title=None, artist=None, genres=None):
+        self.title, self.artist, self.genres = title, artist, dict(genres or {})
+
+    def read_frame(self, path, frame):
+        return self.genres.get(path) if frame == "genre" else None
 
     def read_title(self, path):
         return self.title
@@ -262,6 +265,31 @@ class DetailsTests(unittest.TestCase):
         self.assertTrue(Details.needed(self.entry("bunny_Abm_117")))
         self.assertFalse(Details.needed(self.entry("bunny_Abm_117", artist_id=1)))
         self.assertTrue(Details.needed(self.entry("old_Abm_123", artist_id=1)))
+
+
+class GenreTests(unittest.TestCase):
+    def entry(self, path, genre=None):
+        g = type("G", (), {"Name": genre})() if genre else None
+        return type("E", (), {"Title": "t", "ArtistID": 1, "FolderPath": path, "GenreID": 3 if genre else None,
+                              "Genre": g})()
+
+    def test_plan_fills_only_the_empty_side(self):
+        tags = FakeTags(genres={"/m/a.mp3": "House", "/m/c.mp3": "Techno", "/m/d.mp3": "Dance"})
+        rows = [self.entry("/m/a.mp3"), self.entry("/m/b.mp3", "Electro"),
+                self.entry("/m/c.mp3", "Trance"), self.entry("/m/d.mp3", "Dance"), self.entry("/m/e.mp3")]
+        into, out = Details(None, tags).genre_plan(rows, exists=lambda p: True)
+        self.assertEqual([(c.FolderPath, n) for c, n in into], [("/m/a.mp3", "House")])
+        self.assertEqual(out, [("/m/b.mp3", "Electro")])
+
+    def test_missing_files_are_left_alone(self):
+        into, out = Details(None, FakeTags(genres={"/m/a.mp3": "House"})).genre_plan(
+            [self.entry("/m/a.mp3"), self.entry("/m/b.mp3", "Electro")], exists=lambda p: False)
+        self.assertEqual((into, out), ([], []))
+
+    def test_new_entries_take_the_file_genre(self):
+        details = Details(None, FakeTags(title="t", artist="A", genres={"/m/a.mp3": "House"}))
+        fresh = type("E", (), {"Title": "a", "ArtistID": None, "FolderPath": "/m/a.mp3", "GenreID": None, "Genre": None})()
+        self.assertEqual(details.changes(fresh, "/m/a.mp3").get("genre"), "House")
 
 
 class SyncTests(unittest.TestCase):

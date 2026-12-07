@@ -16,6 +16,9 @@ struct TrackListView: View {
     @State private var search = ""
     @State private var unanalysedOnly = false
     @State private var unformattedOnly = false
+    @State private var noGenreOnly = false
+    // (done, total) while Find Genres runs; nil when idle.
+    @State private var genreProgress: (done: Int, total: Int)?
     @State private var showMove = false
     @State private var showAddTracks = false
     @State private var showReanalyse = false
@@ -41,6 +44,9 @@ struct TrackListView: View {
         if unformattedOnly {
             pool = pool.filter { !$0.isDJFormatted }
         }
+        if noGenreOnly {
+            pool = pool.filter(\.needsGenre)
+        }
         guard !q.isEmpty else { return pool }
         return pool.filter { $0.matches(q) }
     }
@@ -54,10 +60,15 @@ struct TrackListView: View {
     private var canReorder: Bool {
         library.source == .playlist && sortOrder == Self.defaultSort(for: .playlist)
             && search.trimmingCharacters(in: .whitespaces).isEmpty && !unanalysedOnly && !unformattedOnly
+            && !noGenreOnly
     }
 
     private var unanalysedCount: Int {
         library.tracks.filter(\.isUnanalysed).count
+    }
+
+    private var noGenreCount: Int {
+        library.tracks.filter(\.needsGenre).count
     }
 
     private var unformattedCount: Int {
@@ -98,6 +109,9 @@ struct TrackListView: View {
         }
         .onChange(of: unformattedCount) { _, count in
             if unformattedOnly && count == 0 { unformattedOnly = false }
+        }
+        .onChange(of: noGenreCount) { _, count in
+            if noGenreOnly && count == 0 && genreProgress == nil { noGenreOnly = false }
         }
         .modifier(TrackActionSheets(
             state: actions, library: library, analyzer: analyzer, player: player, quality: quality,
@@ -297,6 +311,36 @@ struct TrackListView: View {
                          help: "Rename to DJ format. Untagged tracks are analysed first; existing BPM and key are kept.",
                          matching: { !$0.isDJFormatted })
         }
+
+        filterToggle($noGenreOnly, title: "No Genre", systemImage: "tag.slash",
+                     count: noGenreCount, help: "Show only tracks without a genre")
+
+        if noGenreOnly && (noGenreCount > 0 || genreProgress != nil) {
+            findGenresButton
+        }
+    }
+
+    // Fills empty genres for the whole open list from the iTunes lookup, no re-analysis needed.
+    private var findGenresButton: some View {
+        Button {
+            let pending = library.tracks.filter(\.needsGenre)
+            genreProgress = (0, pending.count)
+            Task {
+                _ = await GenreFinder.fill(pending) { done, total in
+                    Task { @MainActor in genreProgress = (done, total) }
+                }
+                genreProgress = nil
+                library.reloadCurrent()
+            }
+        } label: {
+            Label(genreProgress.map { "Finding \($0.done)/\($0.total)" } ?? "Find Genres \(noGenreCount)",
+                  systemImage: "wand.and.stars")
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Theme.color(for: library.source))
+        .controlSize(.small)
+        .disabled(genreProgress != nil)
+        .help("Look up a genre online for each track without one. Existing genres are never changed.")
     }
 
     private func filterToggle(_ isOn: Binding<Bool>, title: String, systemImage: String,
@@ -357,6 +401,11 @@ struct TrackListView: View {
                     .foregroundStyle(t.artist == nil ? .secondary : .primary)
             }
             .width(min: 140, ideal: 200)
+
+            TableColumn("Genre", value: \.genreSort) { t in
+                Text(t.genreSort).lineLimit(1).foregroundStyle(.secondary)
+            }
+            .width(min: 80, ideal: 120)
 
             TableColumn("BPM", value: \.bpmSort) { t in Text(t.bpmDisplay) }
                 .width(min: 50, ideal: 60, max: 80)

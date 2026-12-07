@@ -14,6 +14,7 @@ struct Track: Identifiable, Hashable {
     var duration: TimeInterval
     var bpm: Double?
     var key: String?
+    var genre: String?
     var bitrate: Int?
     var trackNumber: Int?
     var dateAdded: Date?
@@ -48,6 +49,7 @@ struct Track: Identifiable, Hashable {
         return KeyNormalizer.toMusical(k)
     }
     var keySort: String { key ?? "" }
+    var genreSort: String { genre ?? "" }
     var artistDisplay: String { artist ?? "" }
     var artistSort: String { artist ?? "" }
 
@@ -58,6 +60,7 @@ struct Track: Identifiable, Hashable {
         duration: TimeInterval? = nil,
         bpm: Double?? = nil,
         key: String?? = nil,
+        genre: String?? = nil,
         trackNumber: Int?? = nil,
         dateAdded: Date?? = nil
     ) -> Track {
@@ -68,6 +71,7 @@ struct Track: Identifiable, Hashable {
         if let duration { copy.duration = duration }
         if case let .some(value) = bpm { copy.bpm = value }
         if case let .some(value) = key { copy.key = value }
+        if case let .some(value) = genre { copy.genre = value }
         if case let .some(value) = trackNumber { copy.trackNumber = value }
         if case let .some(value) = dateAdded { copy.dateAdded = value }
         return copy
