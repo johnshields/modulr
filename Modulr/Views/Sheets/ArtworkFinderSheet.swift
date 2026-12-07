@@ -47,9 +47,7 @@ struct ArtworkFinderSheet: View {
         .padding(20)
         .frame(width: 560, height: 540)
         .tint(Theme.accent)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { dismiss() }
-        }
+        .sheetCloseButton { dismiss() }
         .onAppear {
             query = sanitise(track.title)
             artistQuery = track.artist ?? ""

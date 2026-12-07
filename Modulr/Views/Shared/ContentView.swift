@@ -72,7 +72,9 @@ struct ContentView: View {
         }
         .navigationTitle(windowTitle)
         .onAppear {
-            NowPlaying.shared.setup(player: player, onNext: nextTrack, onPrev: prevTrack)
+            NowPlaying.shared.setup(player: player,
+                                    onNext: { player.playNext(in: library) },
+                                    onPrev: { player.playPrevious(in: library) })
             RekordboxSync.shared.start(library: library)
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
@@ -105,7 +107,7 @@ struct ContentView: View {
             player.onPlaybackFinished = { [weak player = player] in
                 guard let player else { return }
                 // With AutoPlay off, cue the finished track again so Play restarts it.
-                if player.autoPlay { nextTrack() } else { player.seek(to: 0) }
+                if player.autoPlay { player.playNext(in: library) } else { player.seek(to: 0) }
             }
         }
         .onOpenURL { url in
@@ -160,10 +162,6 @@ struct ContentView: View {
         }
     }
 
-    private func nextTrack() {
-        player.playNext(in: library.tracks)
-    }
-
     private func installSpacebarMonitor(player: AudioPlayer) {
         if SpacebarMonitorState.installed { return }
         SpacebarMonitorState.installed = true
@@ -177,10 +175,6 @@ struct ContentView: View {
             player?.toggle()
             return nil
         }
-    }
-
-    private func prevTrack() {
-        player.playPrevious(in: library.tracks, elapsed: player.currentTime)
     }
 }
 

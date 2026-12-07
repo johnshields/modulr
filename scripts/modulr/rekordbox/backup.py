@@ -1,0 +1,43 @@
+"""Backups of the rekordbox database taken before Modulr writes to it,
+rotated so the newest few and one per recent day are kept.
+"""
+import os
+import time
+
+from .reader import SIDECARS, copy_with_sidecars
+
+BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/rekordbox-backups")
+BACKUP_KEEP = 5
+BACKUP_DAYS = 7
+BACKUP_PREFIX = "master-"
+BACKUP_SUFFIX = ".db"
+DAY_LENGTH = len("YYYYMMDD")
+
+
+def stale_backups(names, keep=BACKUP_KEEP, days=BACKUP_DAYS):
+    """Backup names to delete: all but the newest `keep` and the first
+    backup of each of the newest `days` days. Names sort by timestamp."""
+    ours = sorted(n for n in names if n.startswith(BACKUP_PREFIX) and n.endswith(BACKUP_SUFFIX))
+    kept = set(ours[-keep:]) if keep > 0 else set()
+    first_of_day = {}
+    for name in ours:
+        first_of_day.setdefault(name[len(BACKUP_PREFIX):len(BACKUP_PREFIX) + DAY_LENGTH], name)
+    for day in sorted(first_of_day)[-days:] if days > 0 else []:
+        kept.add(first_of_day[day])
+    return [n for n in ours if n not in kept]
+
+
+def backup(db_path, backup_dir=BACKUP_DIR):
+    os.makedirs(backup_dir, exist_ok=True)
+    name = f"{BACKUP_PREFIX}{time.strftime('%Y%m%d-%H%M%S')}{BACKUP_SUFFIX}"
+    target = os.path.join(backup_dir, name)
+    # Two writes in one second: the earlier copy is the state worth keeping.
+    if not os.path.exists(target):
+        copy_with_sidecars(db_path, target)
+    for old in stale_backups(os.listdir(backup_dir)):
+        for suffix in ("",) + SIDECARS:
+            try:
+                os.remove(os.path.join(backup_dir, old + suffix))
+            except FileNotFoundError:
+                pass
+    return target

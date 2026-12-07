@@ -32,7 +32,25 @@ enum SockseekRunner {
         case downloadStart(username: String, path: String?, track: String)
         case progress(percent: Int)
         case finished(succeeded: Bool, path: String?, outcome: String, reason: String?, track: String)
+
+        // The track a list run's event belongs to; progress events name none.
+        var track: String? {
+            switch self {
+            case .searchStart(let track), .downloadStart(_, _, let track): return track
+            case .finished(_, _, _, _, let track): return track
+            case .progress: return nil
+            }
+        }
     }
+
+    /**
+     * Command line
+     * `--print` makes Sockseek print instead of download; `json-all` prints
+     * ranked search results. slsk:// links pin one exact file.
+     */
+    static let printFlag = "--print"
+    static let printResultsFlags = [printFlag, "json-all"]
+    static let linkScheme = "slsk://"
 
     /**
      * Binary
@@ -107,7 +125,7 @@ enum SockseekRunner {
             return nil
         }
         // Search results arrive as one large JSON document; log its size, not its body.
-        let logStdout = !flags.contains("--print")
+        let logStdout = !flags.contains(printFlag)
         var stdoutLines = 0
         var stdoutBytes = 0
         var stdoutHead = ""
@@ -291,7 +309,7 @@ enum SockseekRunner {
      * `--print tracks-full` on a CSV file or playlist link prints one block
      * per track with Artist and Title lines. Returned as "Artist - Title".
      */
-    static let trackListFlags = ["--print", "tracks-full"]
+    static let trackListFlags = [printFlag, "tracks-full"]
     static let spotifyID = "spotify-id"
     static let spotifySecret = "spotify-secret"
 
@@ -412,12 +430,12 @@ enum SockseekRunner {
 
     // slsk:// link for one exact file; Sockseek accepts forward slashes.
     static func link(username: String, path: String) -> String {
-        "slsk://\(username)/" + path.replacingOccurrences(of: "\\", with: "/")
+        linkScheme + "\(username)/" + path.replacingOccurrences(of: "\\", with: "/")
     }
 
     // True for an input made by `link(username:path:)` rather than a search query.
     static func isLink(_ input: String) -> Bool {
-        input.hasPrefix("slsk://")
+        input.hasPrefix(linkScheme)
     }
 
     // "AllDownloadsFailed" to "All downloads failed"

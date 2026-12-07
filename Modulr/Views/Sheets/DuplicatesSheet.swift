@@ -40,9 +40,7 @@ struct DuplicatesSheet: View {
         .padding(20)
         .frame(width: 980, height: 640)
         .tint(Theme.folder)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { dismiss() }
-        }
+        .sheetCloseButton { dismiss() }
         .onAppear {
             RekordboxLibrary.load { lib in
                 rekordbox = lib
@@ -52,13 +50,8 @@ struct DuplicatesSheet: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "square.on.square")
-                .font(.title2)
-                .foregroundStyle(Theme.folder)
-            sheetTitle("Find Duplicates", crateName)
-            Spacer()
-        }
+        sheetHeader(icon: "square.on.square", tint: Theme.folder,
+                    title: "Find Duplicates", subtitle: crateName)
     }
 
     /**

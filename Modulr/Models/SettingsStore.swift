@@ -6,12 +6,7 @@ import Foundation
  * `~/Library/Application Support/Modulr/modulr.sqlite`.
  */
 final class SettingsStore {
-    private let db: Database
-
-    init() {
-        self.db = Database(path: Database.modulrPath)
-        db.execScript(LibrarySchema.sql)
-    }
+    private let db = Database.shared
 
     func read(_ key: String) -> String? {
         db.fetchOne(LibraryQueries.getSetting, [.text(key)])?["value"] as? String

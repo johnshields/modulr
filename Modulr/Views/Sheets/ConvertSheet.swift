@@ -23,9 +23,7 @@ struct ConvertSheet: View {
     private var lifecycle: SheetLifecycle {
         .init(library: library, analyzer: analyzer, targetURL: targetURL, dismiss: dismiss)
     }
-    private var targetExists: Bool {
-        phase == .preview && FileManager.default.fileExists(atPath: targetURL.path)
-    }
+    private var targetExists: Bool { lifecycle.targetExists(in: phase) }
     private var convertedVerdict: QualityVerdict? {
         guard phase == .done else { return nil }
         return quality.verdict(for: targetURL)
@@ -55,7 +53,6 @@ struct ConvertSheet: View {
         .onChange(of: phase) { _, new in
             if new == .done { quality.requestVerdict(targetURL) }
         }
-        .task { library.reloadCurrent() }
         .sheet(isPresented: $showSpectrum) {
             SpectrumSheet(trackURL: targetURL)
         }
@@ -117,19 +114,9 @@ struct ConvertSheet: View {
     }
 
     private func startConvert() {
-        guard lifecycle.sourceStillPresent(sourceURL, onError: showError) else { return }
-        phase = .working
-        errorMessage = nil
-        let target = targetURL
-        analyzer.convertToMP3(sourceURL) {
-            DispatchQueue.main.async {
-                guard FileManager.default.fileExists(atPath: target.path) else {
-                    showError("Convert failed. Check Console for ffmpeg output.")
-                    return
-                }
-                phase = .done
-            }
-        }
+        lifecycle.run(sourceURL, phase: $phase, errorMessage: $errorMessage,
+                      process: analyzer.convertToMP3,
+                      failure: { "Convert failed. Check Console for ffmpeg output." })
     }
 
     private func trashOriginalAndClose() {

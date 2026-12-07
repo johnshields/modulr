@@ -37,13 +37,13 @@ final class RekordboxRelocations {
     func record(from old: URL, to new: URL, offsetMs: Double? = nil) {
         let from = old.standardizedFileURL.path
         let to = new.standardizedFileURL.path
-        guard Self.fold(from) != Self.fold(to) else { return }
+        guard PathKey.fold(from) != PathKey.fold(to) else { return }
         Self.note(from: from, to: to, change: offsetMs == nil ? "renamed or moved" : "converted, cues follow", offsetMs: offsetMs)
         // A later move of an already moved file extends the earlier one; offsets add up.
-        if let idx = pending.firstIndex(where: { Self.fold($0.to) == Self.fold(from) }) {
+        if let idx = pending.firstIndex(where: { PathKey.fold($0.to) == PathKey.fold(from) }) {
             let earlier = pending.remove(at: idx)
             let offset = Self.sum(earlier.offsetMs, offsetMs)
-            if Self.fold(earlier.from) != Self.fold(to) || offset != nil {
+            if PathKey.fold(earlier.from) != PathKey.fold(to) || offset != nil {
                 pending.append(Move(from: earlier.from, to: to, offsetMs: offset))
             }
         } else {
@@ -58,9 +58,9 @@ final class RekordboxRelocations {
         guard !handled.isEmpty else { return }
         pending.removeAll { handled.contains($0) }
         pending = pending.compactMap { move in
-            guard let done = handled.first(where: { Self.fold($0.from) == Self.fold(move.from) }) else { return move }
+            guard let done = handled.first(where: { PathKey.fold($0.from) == PathKey.fold(move.from) }) else { return move }
             let rest = Self.sum(move.offsetMs, done.offsetMs.map { -$0 })
-            return Self.fold(done.to) == Self.fold(move.to) && rest == nil
+            return PathKey.fold(done.to) == PathKey.fold(move.to) && rest == nil
                 ? nil : Move(from: done.to, to: move.to, offsetMs: rest)
         }
         persist()
@@ -99,10 +99,5 @@ final class RekordboxRelocations {
         guard let data = try? JSONEncoder().encode(pending),
               let text = String(data: data, encoding: .utf8) else { return }
         settings.save(text, for: Self.key)
-    }
-
-    // Same folding as the rekordbox writer: the default macOS volume is case-insensitive.
-    private static func fold(_ path: String) -> String {
-        path.precomposedStringWithCanonicalMapping.lowercased()
     }
 }

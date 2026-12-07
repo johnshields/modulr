@@ -65,9 +65,7 @@ struct TagEditSheet: View {
         .padding(20)
         .frame(width: 540)
         .tint(Theme.accent)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { dismiss() }
-        }
+        .sheetCloseButton { dismiss() }
         .sheet(isPresented: $showFinder) {
             ArtworkFinderSheet(track: track) { data, mime in
                 library.setArtwork(track.url, imageData: data, mime: mime)

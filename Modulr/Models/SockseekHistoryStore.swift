@@ -22,12 +22,7 @@ final class SockseekHistoryStore {
         return f
     }()
 
-    private let db: Database
-
-    init() {
-        self.db = Database(path: Database.modulrPath)
-        db.execScript(SockseekSchema.sql)
-    }
+    private let db = Database.shared
 
     // Newest first.
     func loadAll() -> [Entry] {

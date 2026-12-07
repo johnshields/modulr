@@ -52,7 +52,6 @@ final class RekordboxSync: ObservableObject {
     private let features = AppFeatures.shared
     private var adopting = false
     static let log = FileLog(filename: "rekordbox.log")
-    private static let marker = "REKORDBOX_SYNC: "
     private static let statePrefix = "rekordbox-sync:"
     // Quiet time after the last playlist edit before syncing.
     private static let editDelay: TimeInterval = 4
@@ -146,11 +145,10 @@ final class RekordboxSync: ObservableObject {
 
         running = true
         status = .syncing
-        var payload: String?
-        let finish: () -> Void = { [weak self] in
+        PythonRunner.shared.runJSON(["--rekordbox-sync", file.path], marker: AnalyzeOutput.rekordboxSync) { [weak self] obj in
             guard let self else { return }
             try? FileManager.default.removeItem(at: file)
-            let (results, error, skipped) = self.apply(payload)
+            let (results, error, skipped) = self.apply(obj)
             // A failed run wrote nothing, so its moves are tried again next time.
             if error == nil { self.relocations.clear(moves) }
             self.running = false
@@ -165,14 +163,6 @@ final class RekordboxSync: ObservableObject {
                 self.adopt()
             }
         }
-        let task = PythonRunner.shared.runStreaming(
-            ["--rekordbox-sync", file.path],
-            onLine: { line in
-                if line.hasPrefix(Self.marker) { payload = String(line.dropFirst(Self.marker.count)) }
-            },
-            onExit: finish
-        )
-        if task == nil && PythonRunner.shared.scriptURL() == nil { finish() }
     }
 
     /**
@@ -187,9 +177,9 @@ final class RekordboxSync: ObservableObject {
         let task = PythonRunner.shared.runStreaming(
             ["--rekordbox-adopt"],
             onLine: { line in
-                if let parts = Analyzer.fields(line, "MOVED: "), parts.count == 2 {
+                if let parts = AnalyzeOutput.fields(line, AnalyzeOutput.moved), parts.count == 2 {
                     library.trackMoved(from: URL(fileURLWithPath: parts[0]), to: URL(fileURLWithPath: parts[1]))
-                } else if line.hasPrefix("ADOPTED: ") {
+                } else if line.hasPrefix(AnalyzeOutput.adopted) {
                     changed = true
                     Self.log.write(line)
                 }
@@ -204,9 +194,8 @@ final class RekordboxSync: ObservableObject {
 
     // Stores each playlist's new base, applies rekordbox-side edits to Modulr
     // and logs the relocations. Returns how many relocations were skipped.
-    private func apply(_ payload: String?) -> ([String: Result], String?, Int) {
-        guard let payload,
-              let obj = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any] else {
+    private func apply(_ obj: [String: Any]?) -> ([String: Result], String?, Int) {
+        guard let obj else {
             return ([:], "no answer from the rekordbox writer", 0)
         }
         if let error = obj["error"] as? String { return ([:], error, 0) }

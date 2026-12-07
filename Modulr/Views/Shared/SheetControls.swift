@@ -20,6 +20,20 @@ func sheetTitle(_ title: String, _ subtitle: String, subtitleLines: Int? = 1) ->
     }
 }
 
+// Large tinted icon beside a sheetTitle, pushed to the leading edge.
+// `pulsing` animates the icon while a task runs.
+func sheetHeader(icon: String, tint: Color, title: String, subtitle: String,
+                 subtitleLines: Int? = 1, pulsing: Bool = false) -> some View {
+    HStack(spacing: 10) {
+        Image(systemName: icon)
+            .font(.title2)
+            .foregroundStyle(tint)
+            .symbolEffect(.pulse, isActive: pulsing)
+        sheetTitle(title, subtitle, subtitleLines: subtitleLines)
+        Spacer()
+    }
+}
+
 // Small uppercase caption above a sheet section, such as "DESTINATION".
 func sheetSectionLabel(_ text: String) -> some View {
     Text(text).sheetSectionLabelStyle()
@@ -30,6 +44,13 @@ extension View {
     func sheetSectionLabelStyle() -> some View {
         self.font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.secondary)
+    }
+
+    // Padded row on a faint white fill with rounded corners.
+    func insetPanel() -> some View {
+        self.padding(.horizontal, 10).padding(.vertical, 8)
+            .background(Color.white.opacity(0.05))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -59,9 +80,7 @@ struct FolderChooserRow: View {
                 Button(folder == nil ? "Choose…" : "Change") { choose() }
                     .controlSize(.small)
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(Color.white.opacity(0.05))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .insetPanel()
         }
     }
 }
@@ -124,12 +143,7 @@ struct KeepBothButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Label("Keep Both", systemImage: "doc.on.doc")
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(Theme.accent)
+        PrimaryButton(title: "Keep Both", systemImage: "doc.on.doc", action: action)
     }
 }
 

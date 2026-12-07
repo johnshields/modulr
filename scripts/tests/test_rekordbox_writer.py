@@ -8,9 +8,10 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.rekordbox.writer import (analysis_has_cues, backup, common_bit_depths, dedupe, fold, merge,
-                                     merge_name, plan_relocations, relocate, remap, save_analysis, shift_cue,
-                                     shift_grid, stale_backups, sync, Details, is_filename_title)
+from modulr.rekordbox.backup import backup, stale_backups
+from modulr.rekordbox.relocate import (analysis_has_cues, common_bit_depths, plan_relocations, relocate, remap,
+                                       save_analysis, shift_cue, shift_grid)
+from modulr.rekordbox.writer import Details, dedupe, fold, is_filename_title, merge, merge_name, sync
 
 A, B, C, D = "/m/a.mp3", "/m/b.mp3", "/m/c.mp3", "/m/d.mp3"
 

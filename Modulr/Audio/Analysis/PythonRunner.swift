@@ -78,31 +78,30 @@ final class PythonRunner {
      */
     func runSync(_ args: [String], stdin: Data? = nil) {
         guard let script = scriptURL() else { return }
+        let task = makeProcess(script: script, args: args)
+        task.standardOutput = Pipe()
+        task.standardError = Pipe()
+        let inPipe = stdin == nil ? nil : Pipe()
+        if let inPipe { task.standardInput = inPipe }
+        do {
+            try task.run()
+            if let inPipe, let stdin {
+                inPipe.fileHandleForWriting.write(stdin)
+                try? inPipe.fileHandleForWriting.close()
+            }
+            task.waitUntilExit()
+        } catch {
+            print(stdin == nil ? "PythonRunner runSync failed: \(error)" : "PythonRunner runSync stdin failed: \(error)")
+        }
+    }
+
+    // analyze.py under the chosen interpreter and Modulr's Python environment.
+    private func makeProcess(script: URL, args: [String]) -> Process {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: pythonPath)
         task.arguments = [script.path] + args
         task.environment = AppFeatures.pythonEnvironment
-        task.standardOutput = Pipe()
-        task.standardError = Pipe()
-        if let stdin {
-            let inPipe = Pipe()
-            task.standardInput = inPipe
-            do {
-                try task.run()
-                inPipe.fileHandleForWriting.write(stdin)
-                try? inPipe.fileHandleForWriting.close()
-                task.waitUntilExit()
-            } catch {
-                print("PythonRunner runSync stdin failed: \(error)")
-            }
-        } else {
-            do {
-                try task.run()
-                task.waitUntilExit()
-            } catch {
-                print("PythonRunner runSync failed: \(error)")
-            }
-        }
+        return task
     }
 
     /**
@@ -112,10 +111,7 @@ final class PythonRunner {
     @discardableResult
     func runStreaming(_ args: [String], onLine: @escaping (String) -> Void, onExit: @escaping () -> Void) -> Process? {
         guard let script = scriptURL() else { return nil }
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: pythonPath)
-        task.arguments = [script.path] + args
-        task.environment = AppFeatures.pythonEnvironment
+        let task = makeProcess(script: script, args: args)
         let pipe = Pipe()
         task.standardOutput = pipe
         task.standardError = pipe
@@ -136,5 +132,28 @@ final class PythonRunner {
             DispatchQueue.main.async { onExit() }
             return nil
         }
+    }
+
+    /**
+     * JSON answer subprocess. Decodes the last stdout line starting with
+     * `marker` as a JSON object; nil when there is none or it does not decode.
+     * Always calls completion: on the main queue after the run, or at once
+     * when analyze.py is missing.
+     */
+    func runJSON(_ args: [String], marker: String, completion: @escaping ([String: Any]?) -> Void) {
+        var payload: String?
+        let task = runStreaming(
+            args,
+            onLine: { line in
+                if line.hasPrefix(marker) { payload = String(line.dropFirst(marker.count)) }
+            },
+            onExit: { completion(Self.decodeObject(payload)) }
+        )
+        if task == nil && scriptURL() == nil { completion(nil) }
+    }
+
+    private static func decodeObject(_ payload: String?) -> [String: Any]? {
+        guard let payload else { return nil }
+        return (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any]
     }
 }

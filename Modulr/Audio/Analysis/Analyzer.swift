@@ -188,20 +188,16 @@ final class Analyzer: ObservableObject {
     // Measured audio offset of each converted file, by its path; absent
     // when the conversion is not the same audio as its source.
     private(set) var conversionOffsets: [URL: Double] = [:]
-    private static let movedMarker = "MOVED: "
-    private static let alignedMarker = "ALIGNED: "
-    private static let replacedMarker = "REPLACED: "
-
     private func handle(line: String) {
-        if let parts = Self.fields(line, Self.movedMarker), parts.count == 2 {
+        if let parts = AnalyzeOutput.fields(line, AnalyzeOutput.moved), parts.count == 2 {
             onMoved?(URL(fileURLWithPath: parts[0]), URL(fileURLWithPath: parts[1]))
             return
         }
-        if let parts = Self.fields(line, Self.alignedMarker), parts.count == 3 {
+        if let parts = AnalyzeOutput.fields(line, AnalyzeOutput.aligned), parts.count == 3 {
             conversionOffsets[URL(fileURLWithPath: parts[1])] = Double(parts[2])
             return
         }
-        if let parts = Self.fields(line, Self.replacedMarker), parts.count == 2 {
+        if let parts = AnalyzeOutput.fields(line, AnalyzeOutput.replaced), parts.count == 2 {
             let target = URL(fileURLWithPath: parts[1])
             onReplaced?(URL(fileURLWithPath: parts[0]), target, conversionOffsets[target])
             return
@@ -219,11 +215,5 @@ final class Analyzer: ObservableObject {
             }
             current = parts.count > 1 ? parts[1] : ""
         }
-    }
-
-    // Tab-separated fields after `marker`, or nil when the line is not one.
-    static func fields(_ line: String, _ marker: String) -> [String]? {
-        guard line.hasPrefix(marker) else { return nil }
-        return line.dropFirst(marker.count).components(separatedBy: "\t")
     }
 }

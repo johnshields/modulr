@@ -20,38 +20,23 @@ struct ReanalyseSheet: View {
         _selected = State(initialValue: Set(tracks.map(\.id)))
     }
 
-    private var selectedTracks: [Track] {
-        tracks.filter { selected.contains($0.id) }
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
+        SelectionSheetShell(
+            icon: "arrow.clockwise", title: "Re-analyse Tracks",
+            subtitle: "Overwrites BPM and key with fresh detection, then re-formats filenames",
+            tint: Theme.accent,
+            action: SelectionAction(title: "Re-analyse \(selected.count)", systemImage: "arrow.clockwise",
+                                    disabled: selected.isEmpty) { run() },
+            onClose: { dismiss() }
+        ) {
             backupNotice
             TrackSelectList(tracks: tracks, selected: $selected, tint: Theme.accent)
-            footer
-        }
-        .padding(20)
-        .frame(width: 600, height: 540)
-        .tint(Theme.accent)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { dismiss() }
         }
         .alert("Backup failed",
                isPresented: Binding(isPresent: $backupError)) {
             Button("OK", role: .cancel) { backupError = nil }
         } message: {
             Text(backupError ?? "")
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "arrow.clockwise")
-                .font(.title2)
-                .foregroundStyle(Theme.accent)
-            sheetTitle("Re-analyse Tracks", "Overwrites BPM and key with fresh detection, then re-formats filenames")
-            Spacer()
         }
     }
 
@@ -63,21 +48,11 @@ struct ReanalyseSheet: View {
                 .font(.caption).foregroundStyle(.secondary)
             Spacer()
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(Color.white.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-    }
-
-    private var footer: some View {
-        HStack {
-            Spacer()
-            SheetActionButton(title: "Re-analyse \(selected.count)", systemImage: "arrow.clockwise",
-                              tint: Theme.accent, disabled: selected.isEmpty) { run() }
-        }
+        .insetPanel()
     }
 
     private func run() {
-        let items = selectedTracks
+        let items = tracks.selected(by: selected)
         guard !items.isEmpty else { return }
         do {
             try writeBackup(items)

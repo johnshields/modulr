@@ -10,10 +10,10 @@ from .mastering import align
 from .mastering.ffmpeg import FfmpegRunner, err_excerpt
 from .metadata import naming
 from .metadata.files import list_audio, taken_by_other
-from .metadata.tags import TagIO
+from .metadata.tags import TAG_EXTS, TagIO
 from .rekordbox import reader as rekordbox_reader
 
-_TAG_EXTS = (".mp3", ".m4a", ".wav", ".mp4", ".aac", ".aif", ".aiff")
+_TAG_EXTS = TAG_EXTS
 
 # Every non-mp3 source ffmpeg can transcode to mp3. Broader than _TAG_EXTS,
 # which is limited to formats the tag backends read/write.
@@ -42,8 +42,14 @@ class _BasePipeline:
         if taken_by_other(path, new_path):
             log(f"SKIP: {name} -> {new_name} (collision)")
             return
-        if self.tag_io.rename_and_sync_title(path, new_path):
+        self._rename(path, new_path, name, new_name)
+
+    def _rename(self, path, new_path, name, new_name):
+        """Move and sync the title, logging RENAMED. True when the file moved."""
+        moved = self.tag_io.rename_and_sync_title(path, new_path)
+        if moved:
             log(f"RENAMED: {name} -> {new_name}")
+        return moved
 
 
 class AnalysePipeline(_BasePipeline):
@@ -131,8 +137,7 @@ class AnalysePipeline(_BasePipeline):
             new_name = self.tag_io.derived_name(path, filename, musical, bpm, copy=n)
             new_path = os.path.join(directory, new_name)
             n += 1
-        if self.tag_io.rename_and_sync_title(path, new_path):
-            log(f"RENAMED: {filename} -> {new_name}")
+        if self._rename(path, new_path, filename, new_name):
             self._apply_artist(new_path, artist)
 
     def _apply_artist(self, path, artist):
@@ -168,8 +173,7 @@ class AdoptRekordboxPipeline(_BasePipeline):
             new_name = self.tag_io.derived_dj_name(path, key, bpm, keep_numbers=True)
             new_path = os.path.join(os.path.dirname(path), new_name)
             if new_name != name and not taken_by_other(path, new_path):
-                if self.tag_io.rename_and_sync_title(path, new_path):
-                    log(f"RENAMED: {name} -> {new_name}")
+                self._rename(path, new_path, name, new_name)
         log(f"ADOPT_DONE: {changed}")
 
 
@@ -281,8 +285,7 @@ class ConvertPipeline(_BasePipeline):
         log(f"CONVERTED: {os.path.basename(dst)}")
         # Full paths and the measured offset, so rekordbox cues can follow the
         # MP3 once the original goes. No offset means it is not the same audio.
-        ffmpeg = self._ffmpeg.binary()
-        offset = align.measure(src_path, dst, ffmpeg, os.path.join(os.path.dirname(ffmpeg), "ffprobe"))
+        offset = align.measure(src_path, dst, self._ffmpeg.binary(), self._ffmpeg.ffprobe())
         src_full, dst_full = os.path.abspath(src_path), os.path.abspath(dst)
         log(f"ALIGNED: {src_full}\t{dst_full}\t{'' if offset is None else offset}")
         if delete_original:

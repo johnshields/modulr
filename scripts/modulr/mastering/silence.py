@@ -41,9 +41,9 @@ class SilenceTrimmer:
         log(f"TRIMMED: {name} (-{trailing:.1f}s)")
 
     def _analyse(self, path):
-        cmd = [self._ff.binary(), "-hide_banner", "-i", path,
-               "-af", f"silencedetect=noise={self.THRESHOLD_DB}dB:d={self.DETECT_MIN}",
-               "-f", "null", "-"]
+        cmd = self._ff.command("-i", path,
+                               "-af", f"silencedetect=noise={self.THRESHOLD_DB}dB:d={self.DETECT_MIN}",
+                               "-f", "null", "-", write=False)
         proc = subprocess.run(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE)
         text = proc.stderr.decode("utf-8", errors="ignore")
         duration = self._parse_duration(text)

@@ -36,22 +36,13 @@ struct TrackListView: View {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         var pool = sorted
         if unanalysedOnly {
-            pool = pool.filter { $0.bpm == nil || $0.key == nil }
+            pool = pool.filter(\.isUnanalysed)
         }
         if unformattedOnly {
             pool = pool.filter { !$0.isDJFormatted }
         }
         guard !q.isEmpty else { return pool }
-        return pool.filter { t in
-            if t.title.lowercased().contains(q) { return true }
-            if let a = t.artist, a.lowercased().contains(q) { return true }
-            if let k = t.key {
-                if k.lowercased() == q { return true }
-                if KeyNormalizer.toMusical(k).lowercased() == q { return true }
-            }
-            if let b = t.bpm, Formatters.bpm(b) == q { return true }
-            return false
-        }
+        return pool.filter { $0.matches(q) }
     }
 
     // Folder view defaults to newest-added first; playlist to its # order.
@@ -66,19 +57,11 @@ struct TrackListView: View {
     }
 
     private var unanalysedCount: Int {
-        library.tracks.filter { $0.bpm == nil || $0.key == nil }.count
+        library.tracks.filter(\.isUnanalysed).count
     }
 
     private var unformattedCount: Int {
         library.tracks.filter { !$0.isDJFormatted }.count
-    }
-
-    private var unanalysedURLs: [URL] {
-        library.tracks.filter { $0.bpm == nil || $0.key == nil }.map(\.url)
-    }
-
-    private var unformattedURLs: [URL] {
-        library.tracks.filter { !$0.isDJFormatted }.map(\.url)
     }
 
     private var currentKey: String? {
@@ -91,6 +74,14 @@ struct TrackListView: View {
     private var compatKeys: Set<String> {
         guard let k = currentKey else { return [] }
         return KeyNormalizer.compatibleMusicals(of: k)
+    }
+
+    // A musical key that mixes with the playing track: bold and green, else `base`.
+    private func keyText(_ text: Text, musical: String, base: Color) -> Text {
+        let isCompat = !musical.isEmpty && compatKeys.contains(musical)
+        return text
+            .foregroundStyle(isCompat ? Theme.keyMatch : base)
+            .fontWeight(isCompat ? .semibold : .regular)
     }
 
     var body: some View {
@@ -120,14 +111,7 @@ struct TrackListView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Text("\(library.tracks.count) tracks")
-                if library.source == .playlist && !library.tracks.isEmpty {
-                    Text("|").foregroundStyle(.tertiary)
-                    Text(totalDurationDisplay)
-                }
-            }
-            .font(.caption).foregroundStyle(.secondary)
+            statsLine
 
             if !editingOrder {
                 SearchPill(placeholder: "Search title, key, BPM…", text: $search) {
@@ -138,163 +122,209 @@ struct TrackListView: View {
             }
 
             if editingOrder {
-                Menu("Sort") {
-                    Button("BPM ascending") { withAnimation { editItems.sort { ($0.bpm ?? 0) < ($1.bpm ?? 0) } } }
-                    Button("BPM descending") { withAnimation { editItems.sort { ($0.bpm ?? 0) > ($1.bpm ?? 0) } } }
-                    Button("Key") { withAnimation { editItems.sort { ($0.key ?? "") < ($1.key ?? "") } } }
-                    Button("Title") { withAnimation { editItems.sort { $0.title < $1.title } } }
-                    Button("Reverse") { withAnimation { editItems.reverse() } }
-                }
-                .fixedSize()
+                editSortMenu
             }
 
             Spacer()
 
             if !editingOrder && !library.tracks.isEmpty {
-                Button {
-                    showReanalyse = true
-                } label: {
-                    Label("Re-analyse…", systemImage: "arrow.clockwise")
-                }
-                .toolbarButton()
-                .help("Pick tracks to force fresh BPM and key detection, ignoring existing tags")
-                .sheet(isPresented: $showReanalyse) {
-                    ReanalyseSheet(tracks: sorted) { picked in
-                        analyzer.reanalyseFiles(picked.map(\.url)) { library.reloadCurrent() }
-                        showAnalyze = true
-                    }
-                }
+                reanalyseButton
             }
 
-            if !editingOrder && library.source == .playlist, let playlist = library.currentPlaylist {
-                Button {
-                    showAddTracks = true
-                } label: {
-                    Label("Add Tracks…", systemImage: "text.badge.plus")
-                }
-                .toolbarButton()
-                .tint(Theme.playlist)
-                .help("Choose a folder and add tracks to this playlist")
-                .sheet(isPresented: $showAddTracks) {
-                    AddToPlaylistSheet(
-                        playlistID: playlist.id,
-                        playlistName: playlist.name,
-                        existingURLs: Set(playlist.trackURLs)
-                    )
-                    .environmentObject(library)
-                }
-            }
-
-            if !editingOrder && library.source == .playlist && !library.tracks.isEmpty {
-                Button {
-                    editItems = sorted
-                    editingOrder = true
-                } label: {
-                    Label("Edit Order", systemImage: "arrow.up.arrow.down")
-                }
-                .toolbarButton()
-                .help("Drag to reorder. Apply writes track numbers.")
-
-                Button {
-                    showMove = true
-                } label: {
-                    Label("Move…", systemImage: "folder.badge.gearshape")
-                }
-                .toolbarButton()
-                .tint(Theme.folder)
-                .help("Move selected playlist tracks into one folder")
-                .sheet(isPresented: $showMove) {
-                    if let p = library.currentPlaylist {
-                        MoveSheet(playlistID: p.id, playlistName: p.name, tracks: sorted)
-                            .environmentObject(library)
-                    }
-                }
-
-                if let playlist = library.currentPlaylist, features.rekordboxEnabled {
-                    Button {
-                        rekordbox.request(playlist)
-                    } label: {
-                        Label(rekordbox.sending ? "Syncing…" : "Sync rekordbox", systemImage: "arrow.triangle.2.circlepath")
-                    }
-                    .toolbarButton()
-                    .disabled(rekordbox.sending)
-                    .help(rekordboxSync.status.label.isEmpty
-                          ? "Playlists sync with rekordbox by themselves while it is closed. This syncs now, quitting rekordbox first if it is open."
-                          : rekordboxSync.status.label + ". Click to sync now, quitting rekordbox first if it is open.")
-                }
-            }
-
-            if !editingOrder && library.source == .folder && !library.tracks.isEmpty {
-                Button {
-                    showDuplicates = true
-                } label: {
-                    Label("Duplicates…", systemImage: "square.on.square")
-                }
-                .toolbarButton()
-                .help("Find duplicate tracks in this crate without touching files rekordbox uses")
-                .sheet(isPresented: $showDuplicates) {
-                    DuplicatesSheet()
-                        .environmentObject(library)
-                        .environmentObject(quality)
-                }
+            if !editingOrder && library.source == .playlist {
+                playlistActions
             }
 
             if !editingOrder && library.source == .folder {
-                Toggle(isOn: $unanalysedOnly) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "waveform.badge.exclamationmark")
-                        Text("Un-analysed\(unanalysedCount > 0 ? " (\(unanalysedCount))" : "")")
-                    }
-                }
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .help("Show only tracks missing BPM or key")
-
-                if unanalysedOnly && unanalysedCount > 0 {
-                    Button {
-                        analyzer.prepareFiles(unanalysedURLs) { library.reloadCurrent() }
-                        showAnalyze = true
-                    } label: {
-                        Label("Analyse \(unanalysedCount)", systemImage: "waveform.badge.magnifyingglass")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.color(for: library.source))
-                    .controlSize(.small)
-                    .help("Detect BPM and key for these tracks, then rename to DJ format.")
-                }
-
-                Toggle(isOn: $unformattedOnly) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "textformat.abc")
-                        Text("Unformatted\(unformattedCount > 0 ? " (\(unformattedCount))" : "")")
-                    }
-                }
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .help("Show only tracks not in DJ format")
-
-                if unformattedOnly && unformattedCount > 0 {
-                    Button {
-                        analyzer.prepareFiles(unformattedURLs) { library.reloadCurrent() }
-                        showAnalyze = true
-                    } label: {
-                        Label("Format \(unformattedCount)", systemImage: "wand.and.stars")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.color(for: library.source))
-                    .controlSize(.small)
-                    .help("Rename to DJ format. Untagged tracks are analysed first; existing BPM and key are kept.")
-                }
+                folderActions
             }
 
             if editingOrder {
-                Button("Cancel") { editingOrder = false }.disabled(applying)
-                Button(applying ? "Applying…" : "Apply") { applyEdit() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(editItems.isEmpty || applying)
+                editControls
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+
+    private var statsLine: some View {
+        HStack(spacing: 6) {
+            Text("\(library.tracks.count) tracks")
+            if library.source == .playlist && !library.tracks.isEmpty {
+                Text("|").foregroundStyle(.tertiary)
+                Text(totalDurationDisplay)
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary)
+    }
+
+    private var editSortMenu: some View {
+        Menu("Sort") {
+            Button("BPM ascending") { withAnimation { editItems.sort { ($0.bpm ?? 0) < ($1.bpm ?? 0) } } }
+            Button("BPM descending") { withAnimation { editItems.sort { ($0.bpm ?? 0) > ($1.bpm ?? 0) } } }
+            Button("Key") { withAnimation { editItems.sort { ($0.key ?? "") < ($1.key ?? "") } } }
+            Button("Title") { withAnimation { editItems.sort { $0.title < $1.title } } }
+            Button("Reverse") { withAnimation { editItems.reverse() } }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private var editControls: some View {
+        Button("Cancel") { editingOrder = false }.disabled(applying)
+        Button(applying ? "Applying…" : "Apply") { applyEdit() }
+            .keyboardShortcut(.defaultAction)
+            .disabled(editItems.isEmpty || applying)
+    }
+
+    private var reanalyseButton: some View {
+        Button {
+            showReanalyse = true
+        } label: {
+            Label("Re-analyse…", systemImage: "arrow.clockwise")
+        }
+        .toolbarButton()
+        .help("Pick tracks to force fresh BPM and key detection, ignoring existing tags")
+        .sheet(isPresented: $showReanalyse) {
+            ReanalyseSheet(tracks: sorted) { picked in
+                analyzer.reanalyseFiles(picked.map(\.url)) { library.reloadCurrent() }
+                showAnalyze = true
+            }
+        }
+    }
+
+    /**
+     * Playlist actions
+     * Add Tracks shows for any playlist; Edit Order, Move and the rekordbox
+     * sync only once the playlist has tracks.
+     */
+    @ViewBuilder
+    private var playlistActions: some View {
+        if let playlist = library.currentPlaylist {
+            Button {
+                showAddTracks = true
+            } label: {
+                Label("Add Tracks…", systemImage: "text.badge.plus")
+            }
+            .toolbarButton()
+            .tint(Theme.playlist)
+            .help("Choose a folder and add tracks to this playlist")
+            .sheet(isPresented: $showAddTracks) {
+                AddToPlaylistSheet(
+                    playlistID: playlist.id,
+                    playlistName: playlist.name,
+                    existingURLs: Set(playlist.trackURLs)
+                )
+                .environmentObject(library)
+            }
+        }
+
+        if !library.tracks.isEmpty {
+            Button {
+                editItems = sorted
+                editingOrder = true
+            } label: {
+                Label("Edit Order", systemImage: "arrow.up.arrow.down")
+            }
+            .toolbarButton()
+            .help("Drag to reorder. Apply writes track numbers.")
+
+            Button {
+                showMove = true
+            } label: {
+                Label("Move…", systemImage: "folder.badge.gearshape")
+            }
+            .toolbarButton()
+            .tint(Theme.folder)
+            .help("Move selected playlist tracks into one folder")
+            .sheet(isPresented: $showMove) {
+                if let p = library.currentPlaylist {
+                    MoveSheet(playlistID: p.id, playlistName: p.name, tracks: sorted)
+                        .environmentObject(library)
+                }
+            }
+
+            if let playlist = library.currentPlaylist, features.rekordboxEnabled {
+                Button {
+                    rekordbox.request(playlist)
+                } label: {
+                    Label(rekordbox.sending ? "Syncing…" : "Sync rekordbox", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .toolbarButton()
+                .disabled(rekordbox.sending)
+                .help(rekordboxSync.status.label.isEmpty
+                      ? "Playlists sync with rekordbox by themselves while it is closed. This syncs now, quitting rekordbox first if it is open."
+                      : rekordboxSync.status.label + ". Click to sync now, quitting rekordbox first if it is open.")
+            }
+        }
+    }
+
+    /**
+     * Folder actions
+     * Duplicates finder, then the Un-analysed and Unformatted filters, each
+     * followed by a bulk action over its matches while it is on.
+     */
+    @ViewBuilder
+    private var folderActions: some View {
+        if !library.tracks.isEmpty {
+            Button {
+                showDuplicates = true
+            } label: {
+                Label("Duplicates…", systemImage: "square.on.square")
+            }
+            .toolbarButton()
+            .help("Find duplicate tracks in this crate without touching files rekordbox uses")
+            .sheet(isPresented: $showDuplicates) {
+                DuplicatesSheet()
+                    .environmentObject(library)
+                    .environmentObject(quality)
+            }
+        }
+
+        filterToggle($unanalysedOnly, title: "Un-analysed", systemImage: "waveform.badge.exclamationmark",
+                     count: unanalysedCount, help: "Show only tracks missing BPM or key")
+
+        if unanalysedOnly && unanalysedCount > 0 {
+            filterAction("Analyse \(unanalysedCount)", systemImage: "waveform.badge.magnifyingglass",
+                         help: "Detect BPM and key for these tracks, then rename to DJ format.",
+                         matching: \.isUnanalysed)
+        }
+
+        filterToggle($unformattedOnly, title: "Unformatted", systemImage: "textformat.abc",
+                     count: unformattedCount, help: "Show only tracks not in DJ format")
+
+        if unformattedOnly && unformattedCount > 0 {
+            filterAction("Format \(unformattedCount)", systemImage: "wand.and.stars",
+                         help: "Rename to DJ format. Untagged tracks are analysed first; existing BPM and key are kept.",
+                         matching: { !$0.isDJFormatted })
+        }
+    }
+
+    private func filterToggle(_ isOn: Binding<Bool>, title: String, systemImage: String,
+                              count: Int, help: String) -> some View {
+        Toggle(isOn: isOn) {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                Text("\(title)\(count > 0 ? " (\(count))" : "")")
+            }
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .help(help)
+    }
+
+    // Prepares every track in the open list that passes `matching`.
+    private func filterAction(_ title: String, systemImage: String, help: String,
+                              matching: @escaping (Track) -> Bool) -> some View {
+        Button {
+            analyzer.prepareFiles(library.tracks.filter(matching).map(\.url)) { library.reloadCurrent() }
+            showAnalyze = true
+        } label: {
+            Label(title, systemImage: systemImage)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Theme.color(for: library.source))
+        .controlSize(.small)
+        .help(help)
     }
 
     private var tableBody: some View {
@@ -333,10 +363,7 @@ struct TrackListView: View {
 
             TableColumn("Key", value: \.keySort) { t in
                 let musical = t.key.map { KeyNormalizer.toMusical($0) } ?? ""
-                let isCompat = !musical.isEmpty && compatKeys.contains(musical)
-                Text(t.keyDisplay)
-                    .foregroundStyle(isCompat ? Theme.keyMatch : .primary)
-                    .fontWeight(isCompat ? .semibold : .regular)
+                keyText(Text(t.keyDisplay), musical: musical, base: .primary)
             }
             .width(min: 50, ideal: 60, max: 80)
 
@@ -420,7 +447,7 @@ struct TrackListView: View {
                         .foregroundStyle(.white)
                 }
                 .padding(24)
-                .background(.black.opacity(0.85))
+                .background(Theme.playerBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             }
         }
@@ -447,11 +474,7 @@ struct TrackListView: View {
                 if let bpm = t.bpm { Text(Formatters.bpm(bpm)).font(.caption).foregroundStyle(.secondary) }
                 if let k = t.key {
                     let musical = KeyNormalizer.toMusical(k)
-                    let isCompat = compatKeys.contains(musical)
-                    Text(musical)
-                        .font(.caption)
-                        .fontWeight(isCompat ? .semibold : .regular)
-                        .foregroundStyle(isCompat ? Theme.keyMatch : .secondary)
+                    keyText(Text(musical).font(.caption), musical: musical, base: .secondary)
                 }
             }
             .padding(.leading, 12)
@@ -487,6 +510,4 @@ struct TrackListView: View {
             }
         }
     }
-
-
 }

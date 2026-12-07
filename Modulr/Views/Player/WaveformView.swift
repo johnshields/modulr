@@ -27,12 +27,12 @@ struct WaveformView: View {
                 .frame(width: 64)
                 .padding(.vertical, 6)
                 .padding(.trailing, 6)
-                .background(Color.black.opacity(0.85))
+                .background(Theme.playerBackground)
         }
         .frame(height: 180)
         .overlay(alignment: .bottom) {
             HStack(spacing: 14) {
-                Button { prevTrack() } label: { Image(systemName: "backward.end.fill") }
+                Button { player.playPrevious(in: library) } label: { Image(systemName: "backward.end.fill") }
                     .help("Previous track")
                 Button { skip(-10) } label: { Image(systemName: "backward.fill") }
                     .help("Back 10s")
@@ -43,13 +43,13 @@ struct WaveformView: View {
                 }
                 Button { skip(10) } label: { Image(systemName: "forward.fill") }
                     .help("Forward 10s")
-                Button { nextTrack() } label: { Image(systemName: "forward.end.fill") }
+                Button { player.playNext(in: library) } label: { Image(systemName: "forward.end.fill") }
                     .help("Next track")
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.black.opacity(0.6))
+            .background(Theme.playerOverlay)
             .cornerRadius(8)
             .padding(.bottom, 8)
         }
@@ -78,172 +78,204 @@ struct WaveformView: View {
     @ViewBuilder
     private var artworkAndWaveform: some View {
         Group {
-            ZStack {
-                Color.black.opacity(0.85)
-                if let art = artwork {
-                    Image(nsImage: art)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 48))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 180, height: 180)
-            .clipped()
+            artworkTile
 
             GeometryReader { geo in
                 let contentWidth = geo.size.width * zoom
 
                 ZStack(alignment: .topLeading) {
-                    ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: zoom > 1) {
-                        ZStack(alignment: .topLeading) {
-                            HStack(spacing: 0) {
-                                ForEach(0..<100, id: \.self) { i in
-                                    Color.clear
-                                        .frame(width: contentWidth / 100, height: 1)
-                                        .id("mark-\(i)")
-                                }
-                            }
-                            .frame(width: contentWidth, height: 1)
-
-                            Canvas { ctx, size in
-                                guard !slices.isEmpty else { return }
-                                let mid = size.height / 2
-                                let step = size.width / CGFloat(slices.count)
-                                let progress = player.duration > 0 ? monitor.currentTime / player.duration : 0
-                                let progressX = size.width * CGFloat(progress)
-
-                                func bandColor(_ s: WaveSlice, played: Bool) -> Color {
-                                    let gamma = 0.85
-                                    var r = pow(Double(s.low), gamma) * 1.7
-                                    var g = pow(Double(s.mid), gamma) * 0.8
-                                    var b = pow(Double(s.high), gamma) * 1.2
-                                    let floor = min(r, min(g, b)) * 0.6
-                                    r -= floor; g -= floor; b -= floor
-                                    let gain = played ? 1.3 : 0.5
-                                    return Color(red: max(0, min(1, r * gain)),
-                                                 green: max(0, min(1, g * gain)),
-                                                 blue: max(0, min(1, b * gain)))
-                                }
-
-                                for (i, s) in slices.enumerated() {
-                                    let x = CGFloat(i) * step
-                                    let h = CGFloat(s.peak) * size.height
-                                    let rect = CGRect(x: x, y: mid - h/2, width: max(1, step - 0.5), height: h)
-                                    ctx.fill(Path(rect), with: .color(bandColor(s, played: x < progressX)))
-                                }
-
-                                drawCues(in: ctx, size: size)
-
-                                let head = Color(red: 1.0, green: 0.25, blue: 0.32)
-                                var glow = Path()
-                                glow.move(to: CGPoint(x: progressX, y: 0))
-                                glow.addLine(to: CGPoint(x: progressX, y: size.height))
-                                ctx.stroke(glow, with: .color(head.opacity(0.25)), lineWidth: 6)
-                                ctx.stroke(glow, with: .color(head.opacity(0.5)), lineWidth: 3)
-                                ctx.stroke(glow, with: .color(head), lineWidth: 1.5)
-
-                                if let hx = self.hoverX {
-                                    var hover = Path()
-                                    hover.move(to: CGPoint(x: hx, y: 0))
-                                    hover.addLine(to: CGPoint(x: hx, y: size.height))
-                                    ctx.stroke(hover, with: .color(head.opacity(0.15)), lineWidth: 6)
-                                    ctx.stroke(hover, with: .color(head.opacity(0.35)), lineWidth: 3)
-                                    ctx.stroke(hover, with: .color(head.opacity(0.7)), lineWidth: 1)
-                                }
-                            }
-                            .frame(width: contentWidth, height: geo.size.height)
-                            .contentShape(Rectangle())
-                            .onContinuousHover { phase in
-                                switch phase {
-                                case .active(let pt): hoverX = max(0, min(contentWidth, pt.x))
-                                case .ended: hoverX = nil
-                                }
-                            }
-                            .gesture(
-                                DragGesture(minimumDistance: 0)
-                                    .onChanged { value in
-                                        let ratio = max(0, min(1, value.location.x / contentWidth))
-                                        player.seek(to: player.duration * Double(ratio))
-                                    }
-                            )
-
-                            if let hx = hoverX {
-                                let ratio = max(0, min(1, hx / contentWidth))
-                                let t = player.duration * Double(ratio)
-                                Text(Formatters.mmss(t))
-                                    .font(.system(.caption, design: .monospaced))
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(.black.opacity(0.7))
-                                    .foregroundStyle(.white)
-                                    .cornerRadius(4)
-                                    .offset(x: min(max(hx - 30, 4), contentWidth - 64), y: 30)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                        .frame(width: contentWidth, height: geo.size.height)
-                    }
-                    .onChange(of: zoom) { _, _ in
-                        let ratio = player.duration > 0 ? monitor.currentTime / player.duration : 0
-                        let idx = max(0, min(99, Int(ratio * 100)))
-                        DispatchQueue.main.async {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                proxy.scrollTo("mark-\(idx)", anchor: .center)
-                            }
-                        }
-                    }
-                    }
-
-                    HStack {
-                        Text(Formatters.mmss(monitor.currentTime))
-                        Spacer()
-                        Text("-" + Formatters.mmss(max(0, player.duration - monitor.currentTime)))
-                    }
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .padding(8)
-                    .allowsHitTesting(false)
-
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-
-                            HStack(spacing: 4) {
-                                Button { setZoom(zoom / 2) } label: {
-                                    Image(systemName: "minus.magnifyingglass")
-                                }
-                                .disabled(zoom <= minZoom)
-
-                                Button { setZoom(1) } label: {
-                                    Text("\(Int(zoom))x")
-                                        .font(.system(.caption, design: .monospaced))
-                                        .frame(minWidth: 28)
-                                        .foregroundStyle(.white)
-                                }
-                                .help("Reset zoom")
-                                .disabled(zoom == 1)
-
-                                Button { setZoom(zoom * 2) } label: {
-                                    Image(systemName: "plus.magnifyingglass")
-                                }
-                                .disabled(zoom >= maxZoom)
-                            }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.white)
-                            .padding(6)
-                            .background(.black.opacity(0.6))
-                            .cornerRadius(6)
-                        }
-                        .padding(8)
-                    }
+                    waveformScroller(contentWidth: contentWidth, height: geo.size.height)
+                    timeLabels
+                    zoomControls
                 }
                 .cursor(.iBeam)
             }
-            .background(Color.black.opacity(0.85))
+            .background(Theme.playerBackground)
+        }
+    }
+
+    private var artworkTile: some View {
+        ZStack {
+            Theme.playerBackground
+            if let art = artwork {
+                Image(nsImage: art)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                Image(systemName: "music.note")
+                    .font(.system(size: 48))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 180, height: 180)
+        .clipped()
+    }
+
+    /**
+     * Waveform scroller
+     * The zoomable waveform: 100 invisible marks to scroll to on zoom, the
+     * canvas (click or drag to seek) and the hover time tooltip.
+     */
+    private func waveformScroller(contentWidth: CGFloat, height: CGFloat) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: zoom > 1) {
+                ZStack(alignment: .topLeading) {
+                    HStack(spacing: 0) {
+                        ForEach(0..<100, id: \.self) { i in
+                            Color.clear
+                                .frame(width: contentWidth / 100, height: 1)
+                                .id("mark-\(i)")
+                        }
+                    }
+                    .frame(width: contentWidth, height: 1)
+
+                    Canvas { ctx, size in
+                        drawWaveform(in: ctx, size: size)
+                    }
+                    .frame(width: contentWidth, height: height)
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let pt): hoverX = max(0, min(contentWidth, pt.x))
+                        case .ended: hoverX = nil
+                        }
+                    }
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                let ratio = max(0, min(1, value.location.x / contentWidth))
+                                player.seek(to: player.duration * Double(ratio))
+                            }
+                    )
+
+                    if let hx = hoverX {
+                        let ratio = max(0, min(1, hx / contentWidth))
+                        let t = player.duration * Double(ratio)
+                        Text(Formatters.mmss(t))
+                            .font(.system(.caption, design: .monospaced))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(.black.opacity(0.7))
+                            .foregroundStyle(.white)
+                            .cornerRadius(4)
+                            .offset(x: min(max(hx - 30, 4), contentWidth - 64), y: 30)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .frame(width: contentWidth, height: height)
+            }
+            .onChange(of: zoom) { _, _ in
+                let ratio = player.duration > 0 ? monitor.currentTime / player.duration : 0
+                let idx = max(0, min(99, Int(ratio * 100)))
+                DispatchQueue.main.async {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        proxy.scrollTo("mark-\(idx)", anchor: .center)
+                    }
+                }
+            }
+        }
+    }
+
+    private var timeLabels: some View {
+        HStack {
+            Text(Formatters.mmss(monitor.currentTime))
+            Spacer()
+            Text("-" + Formatters.mmss(max(0, player.duration - monitor.currentTime)))
+        }
+        .font(.system(.caption, design: .monospaced))
+        .foregroundStyle(.white.opacity(0.85))
+        .padding(8)
+        .allowsHitTesting(false)
+    }
+
+    private var zoomControls: some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+
+                HStack(spacing: 4) {
+                    Button { setZoom(zoom / 2) } label: {
+                        Image(systemName: "minus.magnifyingglass")
+                    }
+                    .disabled(zoom <= minZoom)
+
+                    Button { setZoom(1) } label: {
+                        Text("\(Int(zoom))x")
+                            .font(.system(.caption, design: .monospaced))
+                            .frame(minWidth: 28)
+                            .foregroundStyle(.white)
+                    }
+                    .help("Reset zoom")
+                    .disabled(zoom == 1)
+
+                    Button { setZoom(zoom * 2) } label: {
+                        Image(systemName: "plus.magnifyingglass")
+                    }
+                    .disabled(zoom >= maxZoom)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.white)
+                .padding(6)
+                .background(Theme.playerOverlay)
+                .cornerRadius(6)
+            }
+            .padding(8)
+        }
+    }
+
+    /**
+     * Waveform canvas
+     * One bar per slice coloured by band, brighter once played, then the
+     * cues, the glowing playhead and the fainter hover line.
+     */
+    private func drawWaveform(in ctx: GraphicsContext, size: CGSize) {
+        guard !slices.isEmpty else { return }
+        let mid = size.height / 2
+        let step = size.width / CGFloat(slices.count)
+        let progress = player.duration > 0 ? monitor.currentTime / player.duration : 0
+        let progressX = size.width * CGFloat(progress)
+
+        for (i, s) in slices.enumerated() {
+            let x = CGFloat(i) * step
+            let h = CGFloat(s.peak) * size.height
+            let rect = CGRect(x: x, y: mid - h/2, width: max(1, step - 0.5), height: h)
+            ctx.fill(Path(rect), with: .color(Self.bandColor(s, played: x < progressX)))
+        }
+
+        drawCues(in: ctx, size: size)
+
+        let head = Color(red: 1.0, green: 0.25, blue: 0.32)
+        Self.strokeGlow(in: ctx, x: progressX, height: size.height, colour: head,
+                        layers: [(0.25, 6), (0.5, 3), (1, 1.5)])
+
+        if let hx = self.hoverX {
+            Self.strokeGlow(in: ctx, x: hx, height: size.height, colour: head,
+                            layers: [(0.15, 6), (0.35, 3), (0.7, 1)])
+        }
+    }
+
+    private static func bandColor(_ s: WaveSlice, played: Bool) -> Color {
+        let gamma = 0.85
+        var r = pow(Double(s.low), gamma) * 1.7
+        var g = pow(Double(s.mid), gamma) * 0.8
+        var b = pow(Double(s.high), gamma) * 1.2
+        let floor = min(r, min(g, b)) * 0.6
+        r -= floor; g -= floor; b -= floor
+        let gain = played ? 1.3 : 0.5
+        return Color(red: max(0, min(1, r * gain)),
+                     green: max(0, min(1, g * gain)),
+                     blue: max(0, min(1, b * gain)))
+    }
+
+    // A full-height vertical line stroked widest and faintest first; opacity 1 keeps the colour as is.
+    private static func strokeGlow(in ctx: GraphicsContext, x: CGFloat, height: CGFloat, colour: Color,
+                                   layers: [(opacity: Double, width: CGFloat)]) {
+        var line = Path()
+        line.move(to: CGPoint(x: x, y: 0))
+        line.addLine(to: CGPoint(x: x, y: height))
+        for layer in layers {
+            let shade = layer.opacity == 1 ? colour : colour.opacity(layer.opacity)
+            ctx.stroke(line, with: .color(shade), lineWidth: layer.width)
         }
     }
 
@@ -256,15 +288,6 @@ struct WaveformView: View {
     private func skip(_ delta: TimeInterval) {
         player.seek(to: monitor.currentTime + delta)
     }
-
-    private func nextTrack() {
-        player.playNext(in: library.tracks)
-    }
-
-    private func prevTrack() {
-        player.playPrevious(in: library.tracks, elapsed: monitor.currentTime)
-    }
-
 
     /**
      * Cues

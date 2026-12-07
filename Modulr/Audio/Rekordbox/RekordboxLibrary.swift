@@ -44,30 +44,22 @@ struct RekordboxLibrary {
     // The default macOS volume is case-insensitive and paths may differ in
     // Unicode form, so paths are compared folded.
     private static func key(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.path
-            .precomposedStringWithCanonicalMapping.lowercased()
+        PathKey.fold(URL(fileURLWithPath: path).standardizedFileURL.path)
     }
-
-    private static let marker = "REKORDBOX: "
 
     // Calls back on the main queue.
     static func load(completion: @escaping (RekordboxLibrary) -> Void) {
-        var payload: String?
-        let task = PythonRunner.shared.runStreaming(
-            ["--rekordbox-tracks"],
-            onLine: { line in
-                if line.hasPrefix(marker) { payload = String(line.dropFirst(marker.count)) }
-            },
-            onExit: { completion(parse(payload)) }
-        )
-        if task == nil && PythonRunner.shared.scriptURL() == nil {
+        guard PythonRunner.shared.scriptURL() != nil else {
             completion(RekordboxLibrary(entries: [:], error: "analyze.py not found in the app bundle"))
+            return
+        }
+        PythonRunner.shared.runJSON(["--rekordbox-tracks"], marker: AnalyzeOutput.rekordbox) { obj in
+            completion(parse(obj))
         }
     }
 
-    static func parse(_ payload: String?) -> RekordboxLibrary {
-        guard let payload,
-              let obj = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any] else {
+    static func parse(_ obj: [String: Any]?) -> RekordboxLibrary {
+        guard let obj else {
             return RekordboxLibrary(entries: [:], error: "No answer from the rekordbox reader")
         }
         var entries: [String: Entry] = [:]

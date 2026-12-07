@@ -7,13 +7,11 @@ import Foundation
  * UserDefaults keys are imported once, then those keys cleared.
  */
 final class RecentsStore {
-    private let db: Database
+    private let db = Database.shared
     private let settings = SettingsStore()
     private let maxRecents = 10
 
     init() {
-        self.db = Database(path: Database.modulrPath)
-        db.execScript(LibrarySchema.sql)
         migrateDefaults()
     }
 
