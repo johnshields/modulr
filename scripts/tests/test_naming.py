@@ -92,6 +92,10 @@ class FlattenedTitleTests(unittest.TestCase):
         self.assertEqual(restore_remix("let it happen (soulwax remix)", "Tame Impala"), "let it happen (soulwax remix)")
         self.assertEqual(restore_remix("never come back", "Caribou"), "never come back")
 
+    def test_repeated_remix_word_is_said_once(self):
+        self.assertEqual(restore_remix("so hot a g cook remix remix", "Caroline Polachek, A. G. Cook Remix"),
+                         "so hot (a g cook remix)")
+
     def test_co_artists_are_not_remixers(self):
         self.assertEqual(restore_remix("for a feeling caldas theordem edit", "Camelphat X ARTBAT"),
                          "for a feeling caldas theordem (edit)")

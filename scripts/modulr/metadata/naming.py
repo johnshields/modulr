@@ -228,6 +228,9 @@ def restore_remix(title, artist=None, known=(), album=None):
     if found:
         return re.sub(r"\s+", " ", _FEAT.sub(" ", _GENERIC_EDITION.sub("", found))).strip()
     kind, before = words[-1], words[:-1]
+    # "a g cook remix remix" says remix once.
+    while len(before) > 1 and before[-1].lower() == kind.lower():
+        before = before[:-1]
     from_album = parse(album) if album else None
     if from_album:
         phrase = _clean_phrase(from_album[1])
