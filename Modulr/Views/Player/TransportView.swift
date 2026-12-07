@@ -5,6 +5,7 @@ struct TransportView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var analyzer: Analyzer
     @ObservedObject private var naming = NamingSettings.shared
+    @ObservedObject private var features = AppFeatures.shared
     @Binding var showAnalyze: Bool
 
     private var currentTaggable: URL? {
@@ -58,6 +59,10 @@ struct TransportView: View {
             loudnessMenu
 
             PitchPanel(player: player)
+
+            if features.rekordboxEnabled {
+                chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
+            }
 
             Spacer()
 
