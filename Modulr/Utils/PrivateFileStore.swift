@@ -40,7 +40,7 @@ struct PrivateFileStore {
         return all
     }
 
-    /// Creates the file with 0600 before any secret is written, then replaces its contents.
+    // Creates the file with 0600 before any secret is written, then replaces its contents.
     @discardableResult
     private func write(_ all: [String: String]) -> Bool {
         guard let data = try? JSONEncoder().encode(all) else { return false }

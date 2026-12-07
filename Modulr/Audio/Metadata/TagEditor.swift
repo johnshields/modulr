@@ -172,8 +172,3 @@ enum TagService {
         PythonRunner.shared.runSync(["--set-tag", url.path, frame, value])
     }
 }
-
-/**
- * Backwards-compat alias so older call sites still compile.
- */
-typealias TagIO = TagService

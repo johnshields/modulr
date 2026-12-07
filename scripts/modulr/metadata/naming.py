@@ -1,12 +1,5 @@
 """Filename and title conventions, read from environment variables set by
 PythonRunner.swift. Unknown values fall back to the original `title_KEY_BPM`.
-
-  MODULR_NAME_FORMAT   slug_key_bpm | title | title_key_bpm | artist_title | artist_title_key_bpm
-  MODULR_KEY_NOTATION  musical | camelot | open_key
-  MODULR_NAME_CASE     lower | upper | title | sentence | as_tagged
-  MODULR_KEY_BRACKETS  square | round   (remix groups take the other style)
-  MODULR_TITLE_TAG     filename | clean
-  MODULR_ARTIST_CASE   credited | follow   (artist and remixer spelling)
 """
 import os
 import re
@@ -52,6 +45,15 @@ EDITION_WORDS = ("extended", "original", "radio")
 
 @dataclass(frozen=True)
 class Settings:
+    """Naming options, one per environment variable:
+
+      MODULR_NAME_FORMAT   slug_key_bpm | title | title_key_bpm | artist_title | artist_title_key_bpm
+      MODULR_KEY_NOTATION  musical | camelot | open_key
+      MODULR_NAME_CASE     lower | upper | title | sentence | as_tagged
+      MODULR_KEY_BRACKETS  square | round   (remix groups take the other style)
+      MODULR_TITLE_TAG     filename | clean
+      MODULR_ARTIST_CASE   credited | follow   (artist and remixer spelling)
+    """
     name_format: str = FORMATS[0]
     key_notation: str = KEY_NOTATIONS[0]
     case: str = CASES[0]

@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 /**
  * DuplicatesSheet
@@ -11,9 +10,9 @@ import AppKit
 struct DuplicatesSheet: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var quality: QualityCache
-    /// Copies to review. Nil reviews the whole open crate.
+    // Copies to review. Nil reviews the whole open crate.
     var tracks: [Track]? = nil
-    /// Called after extras have been moved.
+    // Called after extras have been moved.
     var onMoved: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 

@@ -22,14 +22,14 @@ final class SoulseekClient: ObservableObject {
         let bitrate: Int?
         let sampleRate: Int?
         let freeSlot: Bool
-        /// Peer's reported upload speed in MB/s, as Sockseek prints it.
+        // Peer's reported upload speed in MB/s, as Sockseek prints it.
         let uploadSpeed: Double
 
         var bitrateSort: Int { bitrate ?? 0 }
         var durationSort: Int { duration ?? 0 }
         var freeSlotSort: Int { freeSlot ? 1 : 0 }
 
-        /// "320 kbps" when the peer reports a bitrate, else "44.1k" from the sample rate.
+        // "320 kbps" when the peer reports a bitrate, else "44.1k" from the sample rate.
         var quality: String {
             if let bitrate { return "\(bitrate) kbps" }
             if let sampleRate { return "\(String(format: "%g", Double(sampleRate) / 1000))k" }
@@ -41,53 +41,47 @@ final class SoulseekClient: ObservableObject {
         case waiting, searching, downloading, complete, failed, cancelled
     }
 
-    /// One downloaded file in the history table.
+    // One downloaded file in the history table.
     struct HistoryRow: Identifiable, Hashable {
         let entry: SockseekHistoryStore.Entry
         let track: Track
-        /// Position in newest-first order; the table's default sort.
+        // Position in newest-first order; the table's default sort.
         let order: Int
 
         var id: String { entry.id }
         var title: String { track.title }
-        var artist: String { track.artistSort }
-        var bpm: Double { track.bpmSort }
-        var key: String { track.keySort }
-        var duration: TimeInterval { track.duration }
-        var fileType: String { track.fileType }
         var username: String { entry.username }
-        var added: Date { track.dateAddedSort }
     }
 
     struct Download: Identifiable {
         let id: String
         let title: String
-        /// What Sockseek is asked for; changes when a fallback search is tried.
+        // What Sockseek is asked for; changes when a fallback search is tried.
         var input: String
-        /// Fallback searches still to try if this one finds nothing.
+        // Fallback searches still to try if this one finds nothing.
         var attempts: [String] = []
-        /// How the current search differs from the request, e.g. "title only".
+        // How the current search differs from the request, e.g. "title only".
         var note: String?
-        /// The last run ended with no search results.
+        // The last run ended with no search results.
         var noResults = false
-        /// A bulk row moved on to its next search; it runs in a new bulk
-        /// run once the current one ends.
+        // A bulk row moved on to its next search; it runs in a new bulk
+        // run once the current one ends.
         var retryPending = false
-        /// Playlist this download is added to once it lands.
+        // Playlist this download is added to once it lands.
         var playlistID: String?
         var state: DownloadState = .waiting
         var username: String?
         var percent = 0
-        /// The peer's path for the file being fetched, once a source is chosen.
+        // The peer's path for the file being fetched, once a source is chosen.
         var sourcePath: String?
-        /// Sources Sockseek has started on; above one means it fell back.
+        // Sources Sockseek has started on; above one means it fell back.
         var sourcesTried = 0
         var localPath: String?
         var reason: String?
-        /// Sockseek's own explanation of a failure, when it printed one.
+        // Sockseek's own explanation of a failure, when it printed one.
         var detail: String?
-        /// Set for rows of a bulk run, which share one Sockseek process and
-        /// report no per-track percentage.
+        // Set for rows of a bulk run, which share one Sockseek process and
+        // report no per-track percentage.
         var batch: String?
 
         var progress: Double { Double(percent) / 100 }
@@ -98,8 +92,8 @@ final class SoulseekClient: ObservableObject {
     private enum Job {
         case search(String)
         case get(String)
-        /// A title-only fallback: search, keep results by the right artist,
-        /// then fetch the best of those as a pinned file.
+        // A title-only fallback: search, keep results by the right artist,
+        // then fetch the best of those as a pinned file.
         case verify(String)
         case bulk(String)
         case trackList(String)
@@ -112,10 +106,10 @@ final class SoulseekClient: ObservableObject {
     @Published private(set) var lastError: String?
     @Published private(set) var hasSavedPassword = false
     @Published private(set) var recentSearches: [String]
-    /// Files fetched through Sockseek, newest first, with their track metadata.
+    // Files fetched through Sockseek, newest first, with the track metadata.
     @Published private(set) var history: [HistoryRow] = []
-    /// History row id to every copy of that track in its folder, for rows
-    /// whose download duplicated something already there.
+    // History row id to every copy of that track in its folder, for rows
+    // whose download duplicated something already there.
     @Published private(set) var duplicates: [String: [Track]] = [:]
     @Published var editingAccount = false
     @Published var username: String {
@@ -127,14 +121,14 @@ final class SoulseekClient: ObservableObject {
     @Published var downloadFolder: URL? {
         didSet { defaults.set(downloadFolder?.path, forKey: kFolder) }
     }
-    /// Ask for the extended mix first on Get Best and bulk downloads.
+    // Ask for the extended mix first on Get Best and bulk downloads.
     @Published var preferExtended: Bool {
         didSet { defaults.set(preferExtended, forKey: kPreferExtended) }
     }
-    /// Why the results on screen are for a different search than the one typed.
+    // Why the results on screen are for a different search than the one typed.
     @Published private(set) var searchNote: String?
 
-    /// Called on the main queue with the download id and local file once a download completes.
+    // Called on the main queue with the download id and local file once a download completes.
     var onDownloadComplete: ((String, URL) -> Void)?
 
     var sockseekPath: String? { SockseekRunner.binaryPath }
@@ -161,7 +155,7 @@ final class SoulseekClient: ObservableObject {
     private let kPreferExtended = "modulr.soulseek.preferExtended"
     private let maxRecentSearches = 10
     private let keychainService = (Bundle.main.bundleIdentifier ?? "modulr") + ".soulseek"
-    /// Sockseek's wording when the server refuses the username or password.
+    // Sockseek's wording when the server refuses the username or password.
     private static let rejectedLoginMarker = "rejected login"
     private let jobFlags = ["-s"]
     private let kIgnored = "sockseek-ignored-users"
@@ -181,12 +175,12 @@ final class SoulseekClient: ObservableObject {
     /**
      * History
      * Persisted in SQLite. Rows whose file has gone are skipped, not deleted,
-     * so they return if the file does.
+     * so a row returns if the file does.
      */
     private let historyStore = SockseekHistoryStore()
 
-    /// Records a finished (and post-processed) download. The tray row goes
-    /// unless `keepInTray`, used when a post-download step has something to say.
+    // Records a finished (and post-processed) download. The tray row goes
+    // unless `keepInTray`, used when a post-download step has something to say.
     func recordDownload(id: String, file: URL, keepInTray: Bool) {
         let d = downloads.first { $0.id == id }
         historyStore.record(file: file, username: d?.username ?? "", query: d?.title ?? "")
@@ -235,8 +229,8 @@ final class SoulseekClient: ObservableObject {
     /**
      * Ignored users
      * Peers that list a file and then refuse it with "File not shared" are
-     * remembered and passed to Sockseek as banned users, so their files drop
-     * out of searches and Get Best never picks them. Kept in the settings
+     * remembered and passed to Sockseek as banned users, so files from those peers
+     * drop out of searches and Get Best never picks one. Kept in the settings
      * table, one name per line.
      */
     @Published private(set) var ignoredUsers: [String] = []
@@ -307,7 +301,7 @@ final class SoulseekClient: ObservableObject {
         return cachedPassword
     }
 
-    /// One-off move out of the Keychain; the read may raise a final access prompt.
+    // One-off move out of the Keychain; the read may raise a final access prompt.
     private func migrateKeychainPassword() -> String? {
         guard let old = Keychain.read(service: keychainService, account: username),
               passwordStore.save(old, for: username) else { return nil }
@@ -343,7 +337,7 @@ final class SoulseekClient: ObservableObject {
         hasSavedPassword = false
     }
 
-    /// Drops the search and its results, back to the downloads table.
+    // Drops the search and its results, back to the downloads table.
     func clearSearch() {
         queue.removeAll(where: Self.isSearch)
         searching = nil
@@ -382,7 +376,7 @@ final class SoulseekClient: ObservableObject {
         next()
     }
 
-    /// A download for a typed query, with its fallback searches lined up.
+    // A download for a typed query, with its fallback searches lined up.
     private func queryDownload(_ query: String, id: String = UUID().uuidString, batch: String? = nil) -> Download {
         var attempts = SockseekRunner.attempts(for: query, preferExtended: preferExtended)
         let first = attempts.removeFirst()
@@ -390,8 +384,8 @@ final class SoulseekClient: ObservableObject {
                         note: SockseekRunner.describe(attempt: first, of: query), batch: batch)
     }
 
-    /// Moves a download that found nothing on to its next fallback search.
-    /// Returns false when there is none left.
+    // Moves a download that found nothing on to its next fallback search.
+    // Returns false when there is none left.
     @discardableResult
     private func tryNextAttempt(_ id: String) -> Bool {
         guard let d = downloads.first(where: { $0.id == id }),
@@ -426,7 +420,7 @@ final class SoulseekClient: ObservableObject {
         if case .search = job { return true } else { return false }
     }
 
-    /// A title-only search must be checked for the artist; anything else runs as is.
+    // A title-only search must be checked for the artist; anything else runs as is.
     private func job(for id: String) -> Job {
         guard let d = downloads.first(where: { $0.id == id }),
               SockseekRunner.isTitleOnly(d.input, of: d.title) else { return .get(id) }
@@ -447,7 +441,7 @@ final class SoulseekClient: ObservableObject {
     static func bulkLines(_ text: String) -> [String] {
         var seen: Set<String> = []
         return text.components(separatedBy: .newlines)
-            // Double quotes delimit a list line, so they become single quotes
+            // Double quotes delimit a list line, so double quotes become single quotes
             // here and the row, its key and the list file all agree.
             .map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\"", with: "'") }
             .filter { !$0.isEmpty && seen.insert(SockseekRunner.trackKey(line: $0)).inserted }
@@ -462,11 +456,11 @@ final class SoulseekClient: ObservableObject {
     @Published private(set) var importError: String?
     @Published private(set) var hasSpotifyApp = false
     private var imports: [String: (input: String, spotify: Bool, done: ([String]) -> Void)] = [:]
-    /// The settings table. Spotify app credentials are stored under the same
-    /// keys Sockseek's config uses.
+    // The settings table. Spotify app credentials are stored under the same
+    // keys Sockseek's config uses.
     private let settings = SettingsStore()
-    /// Reading a track list is quick; a run still going after this is stuck,
-    /// typically waiting on a Spotify browser sign-in.
+    // Reading a track list is quick; a run still going after this is stuck,
+    // typically waiting on a Spotify browser sign-in.
     private let importTimeout: TimeInterval = 45
 
     static func isSpotifyLink(_ text: String) -> Bool {
@@ -478,7 +472,7 @@ final class SoulseekClient: ObservableObject {
         hasSpotifyApp = savedSpotifyApp() != nil
     }
 
-    /// The saved credentials, for the masked fields in the Bulk sheet.
+    // The saved credentials, for the masked fields in the Bulk sheet.
     func savedSpotifyApp() -> (id: String, secret: String)? {
         guard let id = settings.read(SockseekRunner.spotifyID),
               let secret = settings.read(SockseekRunner.spotifySecret) else { return nil }
@@ -517,7 +511,7 @@ final class SoulseekClient: ObservableObject {
     /**
      * Bulk into a playlist
      * Finished tracks of a bulk run go into one playlist in list order,
-     * after whatever the playlist already held. Tracks land as they finish,
+     * after whatever the playlist already held. Tracks land one by one,
      * so the order is rebuilt on each one; `onPlaylistTracks` hands the
      * landed files, in order, to the library.
      */
@@ -549,7 +543,7 @@ final class SoulseekClient: ObservableObject {
         next()
     }
 
-    /// A bulk run is one process, so cancelling any of its rows stops them all.
+    // A bulk run is one process, so cancelling any of its rows stops every row.
     private func cancelBatch(_ batch: String) {
         if activeBatch == batch {
             running?.process?.terminate()
@@ -609,8 +603,8 @@ final class SoulseekClient: ObservableObject {
         next()
     }
 
-    /// A pinned file is retried as it is; a query starts its fallbacks again
-    /// (in `batch` when retried as part of a bulk run).
+    // A pinned file is retried as it is; a query starts its fallbacks again
+    // (in `batch` when retried as part of a bulk run).
     private func freshDownload(from d: Download, batch: String? = nil) -> Download {
         var fresh = SockseekRunner.isLink(d.input)
             ? Download(id: d.id, title: d.title, input: d.input)
@@ -627,8 +621,8 @@ final class SoulseekClient: ObservableObject {
         download(for: hit).map { !$0.isFinished } ?? false
     }
 
-    /// The download fetching this exact result: one pinned to it, or a Get
-    /// Best or bulk row whose chosen source is this file.
+    // The download fetching this exact result: one pinned to it, or a Get
+    // Best or bulk row whose chosen source is this file.
     func download(for hit: Hit) -> Download? {
         let link = SockseekRunner.link(username: hit.username, path: hit.path)
         return downloads.first { $0.input == link }
@@ -813,11 +807,11 @@ final class SoulseekClient: ObservableObject {
                             d.detail = error == nil ? nil : detail
                         }
                     }
-                    // Rows that found nothing go again together with their next search.
+                    // Rows that found nothing go again together, each with its next search.
                     let waiting = self.downloads.filter {
                         $0.batch == batch && $0.retryPending && $0.state == .waiting
                     }
-                    // Title-only searches need the artist check, so they run one by one.
+                    // Title-only searches need the artist check, so those run one by one.
                     let checked = waiting.filter { SockseekRunner.isTitleOnly($0.input, of: $0.title) }
                     for d in checked.reversed() {
                         self.update(d.id) { $0.batch = nil; $0.retryPending = false }
@@ -838,7 +832,7 @@ final class SoulseekClient: ObservableObject {
         }
     }
 
-    /// Bulk events carry the track they belong to; progress events do not.
+    // Bulk events carry the track each one belongs to; progress events do not.
     private func handleBulk(_ line: String, ids: [String: String]) {
         guard let event = SockseekRunner.parseEvent(line) else { return }
         switch event {

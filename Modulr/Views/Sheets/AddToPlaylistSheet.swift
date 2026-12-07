@@ -2,7 +2,7 @@ import SwiftUI
 
 /**
  * AddToPlaylistSheet
- * Bulk-add modal: choose a source folder, pick tracks, add them to the playlist.
+ * Bulk-add modal: choose a source folder, pick tracks, add the picks to the playlist.
  * Tracks already in the playlist are hidden. Mirrors MoveSheet's selection UI.
  */
 struct AddToPlaylistSheet: View {

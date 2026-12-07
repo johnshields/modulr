@@ -2,7 +2,7 @@ import Foundation
 
 /**
  * PlaylistSchema
- * Playlists and their ordered track references: uid public id, sort_order, ISO
+ * Playlists and the ordered track references of each: uid public id, sort_order, ISO
  * timestamps, updated_at trigger, indexes and soft delete via deleted_at. The
  * track list is an ordered join rather than an inline array.
  */

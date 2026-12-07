@@ -31,42 +31,6 @@ enum KeyNormalizer {
     ]
 
     /**
-     * Shift a key by N semitones. Accepts musical (e.g. "Bm") or Camelot (e.g. "10A").
-     * Returns musical notation. Returns nil if input cannot be parsed.
-     */
-    static func shift(_ raw: String, by semitones: Int) -> String? {
-        guard let (pitch, mode) = parse(raw) else { return nil }
-        let shifted = ((pitch + semitones) % 12 + 12) % 12
-        return camelotToMusical[camelot["\(shifted)_\(mode)"] ?? ""] ?? camelot["\(shifted)_\(mode)"]
-    }
-
-    /**
-     * Semitone distance between two keys (signed). nil if either unparseable.
-     */
-    static func semitones(from a: String, to b: String) -> Int? {
-        guard let (pa, _) = parse(a), let (pb, _) = parse(b) else { return nil }
-        var diff = (pb - pa) % 12
-        if diff > 6 { diff -= 12 }
-        if diff < -6 { diff += 12 }
-        return diff
-    }
-
-    private static func parse(_ raw: String) -> (Int, Int)? {
-        let s = raw.trimmingCharacters(in: .whitespaces).uppercased()
-        guard !s.isEmpty else { return nil }
-        // Camelot first
-        if let (_, last) = camelotParts(s) {
-            // Reverse-lookup
-            let mode = (last == "B") ? 1 : 0
-            for p in 0..<12 {
-                if camelot["\(p)_\(mode)"] == s { return (p, mode) }
-            }
-            return nil
-        }
-        return parseMusical(s)
-    }
-
-    /**
      * Musical notation, already trimmed and uppercased: pitch + optional
      * accidental + optional 'm/min/maj'. Returns (pitch class, mode) with
      * mode 0 for minor and 1 for major.
@@ -112,9 +76,9 @@ enum KeyNormalizer {
      * Camelot-wheel compatible neighbours for harmonic mixing.
      * Returns set of musical labels covering both strict and practical rules:
      *   - same key (perfect match)
-     *   - ±1 same letter (adjacent energy)
+     *   - +/-1 same letter (adjacent energy)
      *   - same number, opposite letter (relative major/minor)
-     *   - ±1 opposite letter (diagonal "mood shift", e.g. F#m -> D)
+     *   - +/-1 opposite letter (diagonal "mood shift", e.g. F#m -> D)
      * Empty set if raw cannot be parsed.
      */
     static func compatibleMusicals(of raw: String) -> Set<String> {
@@ -134,7 +98,7 @@ enum KeyNormalizer {
         return Set(neighbours.compactMap { camelotToMusical[$0] })
     }
 
-    /// Number and letter of a Camelot key ("1A" to "12B"); nil for anything else.
+    // Number and letter of a Camelot key ("1A" to "12B"); nil for anything else.
     private static func camelotParts(_ s: String) -> (Int, Character)? {
         guard s.count >= 2, s.count <= 3,
               let last = s.last, last == "A" || last == "B",

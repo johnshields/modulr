@@ -1,9 +1,6 @@
-"""Tag IO across MP3, WAV and M4A.
-
-Backends dispatch on extension:
-  * `_ID3Backend` -- handles mp3 + wav (both expose ID3 frames via mutagen)
-  * `_MP4Backend` -- handles m4a/mp4/aac via MP4 atoms
-TagIO is the public facade; pipelines + CLI use it without caring about format.
+"""Tag IO across MP3, WAV, AIFF and M4A. Backends dispatch on extension:
+`_ID3Backend` for mp3, wav and aiff (ID3 frames via mutagen), `_MP4Backend`
+for m4a/mp4/aac (MP4 atoms). TagIO is the format-agnostic public facade.
 """
 import os
 import re
@@ -394,7 +391,7 @@ class _MP4Backend(_Backend):
 
 
 class TagIO:
-    """Format-aware tag IO. Public API mirrors the legacy mp3-only TagIO."""
+    """Format-aware tag IO."""
 
     _id3_backend = _ID3Backend()
     _mp4_backend = _MP4Backend()

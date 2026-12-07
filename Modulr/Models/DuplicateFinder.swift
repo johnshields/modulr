@@ -12,10 +12,10 @@ enum DuplicateFinder {
         let tracks: [Track]
     }
 
-    /// Seconds two copies of one track may differ by (encoder padding, tails).
+    // Seconds two copies of one track may differ by (encoder padding, tails).
     static let durationTolerance: TimeInterval = 2
 
-    /// Lossless containers, preferred when nothing else decides.
+    // Lossless containers, preferred when nothing else decides.
     private static let lossless: Set<String> = ["flac", "wav", "aif", "aiff"]
 
     static func groups(in tracks: [Track]) -> [Group] {
@@ -69,8 +69,8 @@ enum DuplicateFinder {
         return (withoutArtist.isEmpty ? tokens : withoutArtist).joined(separator: " ")
     }
 
-    /// From the artist tag, else the part before " - " in an untagged
-    /// "Artist - Title" filename.
+    // From the artist tag, else the part before " - " in an untagged
+    // "Artist - Title" filename.
     private static func artistWords(_ track: Track) -> Set<String> {
         if let artist = track.artist, !artist.isEmpty { return Set(TrackText.words(artist.lowercased())) }
         let stem = track.url.deletingPathExtension().lastPathComponent.lowercased()
@@ -98,7 +98,7 @@ enum DuplicateFinder {
         }
     }
 
-    /// "Head Rush (Radio Edit)" and "Head Rush - Extended Mix" become "Head Rush".
+    // "Head Rush (Radio Edit)" and "Head Rush - Extended Mix" become "Head Rush".
     private static func coreTitle(_ title: String) -> String {
         var core = title
         for marker in ["(", "[", TrackText.artistTitleSeparator] {
@@ -107,7 +107,7 @@ enum DuplicateFinder {
         return core
     }
 
-    /// Every word of the filename stem, artist included.
+    // Every word of the filename stem, artist included.
     private static func stemWords(_ track: Track) -> Set<String> {
         Set(TrackText.looseWords(track.url.deletingPathExtension().lastPathComponent))
     }

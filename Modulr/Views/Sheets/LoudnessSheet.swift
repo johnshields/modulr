@@ -1,12 +1,11 @@
 import SwiftUI
-import AppKit
 
 /**
  * LoudnessSheet
  * Measures peak via ffmpeg, computes a safe-headroom boost, and writes a
- * `<stem>_loud` sibling. User previews, then either replaces the original
- * (trash + rename) or keeps both. Shares state and buttons with BrightenSheet
- * via EnhancementPhase + Primary/Secondary button views.
+ * `<stem>_loud` sibling. After a preview, the original is either replaced
+ * (trash + rename) or both are kept. Built on EnhancementSheetShell, shared
+ * with Brighten and Convert.
  */
 struct LoudnessSheet: View {
     let track: Track
@@ -79,7 +78,7 @@ struct LoudnessSheet: View {
         }
     }
 
-    // MARK: - Actions
+    // Actions
 
     private func showError(_ message: String) {
         errorMessage = message

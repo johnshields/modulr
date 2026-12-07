@@ -5,8 +5,7 @@ import shutil
 import subprocess
 
 from .ffmpeg import FfmpegRunner, err_excerpt
-from ..logger import log, log_batch, log_error, log_progress
-from ..metadata.files import list_audio
+from ..logger import log, log_error, log_progress
 
 
 class SilenceTrimmer:
@@ -40,9 +39,6 @@ class SilenceTrimmer:
             return
         shutil.move(out, path)
         log(f"TRIMMED: {name} (-{trailing:.1f}s)")
-
-    def trim_folder(self, folder):
-        log_batch(list_audio(folder), self.trim_one)
 
     def _analyse(self, path):
         cmd = [self._ff.binary(), "-hide_banner", "-i", path,

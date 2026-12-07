@@ -10,9 +10,9 @@ struct QualityVerdict: Hashable {
     let label: String
     let color: Color
     let detail: String
-    /// Spectral cutoff in Hz. Nil for `.unknown`.
+    // Spectral cutoff in Hz. Nil for `.unknown`.
     var cutoffHz: Double? = nil
-    /// Source sample rate in Hz.
+    // Source sample rate in Hz.
     var sampleRateHz: Double? = nil
 
     static let unknown = QualityVerdict(
@@ -31,9 +31,9 @@ struct QualityVerdict: Hashable {
         }
     }
 
-    /// True when the cutoff sits at or above the healthy floor (default 19 kHz,
-    /// proportional for low-Nyquist files). Used by BrightenSheet to nudge
-    /// against exciting sources that already carry real top-end.
+    // True when the cutoff sits at or above the healthy floor (default 19 kHz,
+    // proportional for low-Nyquist files). Used by BrightenSheet to nudge
+    // against exciting sources that already carry real top-end.
     var hasHealthyTop: Bool {
         guard let cutoff = cutoffHz, let sampleRate = sampleRateHz else { return false }
         let nyquist = sampleRate / 2
@@ -44,26 +44,20 @@ struct QualityVerdict: Hashable {
 
 /**
  * SpectrumAnalysis
- * Quality verdict from the detected cutoff. Content reaching Nyquist is Crisp
- * (full bandwidth); a hard lossy shelf maps to a tier by its frequency in kHz:
- *
- *   Nyquist  -> Crisp   (no lossy shelf)
- *   >= 19.5  -> Punchy  (320 MP3 or transparent AAC >= 256 kbps)
- *   >= 17.5  -> Muddy   (192-256 kbps)
- *   >= 15.5  -> Cooked  (128-192 kbps)
- *   <  15.5  -> Cooked  (<= 128 kbps)
- *
- * AAC / m4a containers get a 1.5 kHz leniency offset.
+ * Quality verdict from the detected cutoff. Content reaching Nyquist is Crisp;
+ * a hard lossy shelf maps to a tier by its frequency: >= 19.5 kHz Punchy
+ * (320 MP3 or transparent AAC), >= 17.5 kHz Muddy (192-256 kbps), anything
+ * lower Cooked. AAC / m4a containers get a 1.5 kHz leniency offset.
  */
 enum SpectrumAnalysis {
-    /// Cutoff floor for the healthy-top check used by BrightenSheet.
+    // Cutoff floor for the healthy-top check used by BrightenSheet.
     static let healthyCutoffHz: Double = 19_000
 
-    /// File extensions treated as AAC for the container offset.
+    // File extensions treated as AAC for the container offset.
     private static let aacExtensions: Set<String> = ["m4a", "aac", "mp4"]
     private static let aacOffsetHz: Double = 1_500
 
-    /// Shelf-frequency minimums (Hz) mapping a lossy ceiling to a codec tier.
+    // Shelf-frequency minimums (Hz) mapping a lossy ceiling to a codec tier.
     private static let punchyMinHz: Double = 19_500
     private static let muddyMinHz: Double = 17_500
     private static let cookedMinHz: Double = 15_500
@@ -109,7 +103,7 @@ enum SpectrumAnalysis {
                      "\(shelf). Likely 128 kbps or below.")
     }
 
-    /// Verdict from an already-rendered Spectrum, using the same cutoff detection as findCutoff.
+    // Verdict from an already-rendered Spectrum, using the same cutoff detection as findCutoff.
     static func verdict(spectrum: SpectrumGenerator.Spectrum,
                         sourceURL: URL? = nil) -> QualityVerdict {
         guard spectrum.timeColumns > 0, spectrum.freqBins > 1 else { return .unknown }

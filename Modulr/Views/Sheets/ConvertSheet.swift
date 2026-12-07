@@ -1,14 +1,10 @@
 import SwiftUI
-import AppKit
 
 /**
  * ConvertSheet
- * Two-step modal styled like DeleteSheet for wav/m4a -> 320 kbps MP3:
- *   1. Confirm + run ffmpeg.
- *   2. After success, preview the new MP3 then decide what happens to the
- *      original (move to Trash or keep both).
- * Shares EnhancementPhase / Primary+Secondary button views with Brighten +
- * Loudness so the three modals feel like one family.
+ * Converts wav/m4a to 320 kbps MP3 via ffmpeg. After success, the new MP3 can
+ * be previewed, then the original is moved to the Trash or both are kept.
+ * Built on EnhancementSheetShell, shared with Brighten and Loudness.
  */
 struct ConvertSheet: View {
     let track: Track
@@ -113,7 +109,7 @@ struct ConvertSheet: View {
         }
     }
 
-    // MARK: - Actions
+    // Actions
 
     private func showError(_ message: String) {
         errorMessage = message

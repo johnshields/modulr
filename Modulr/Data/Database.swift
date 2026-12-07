@@ -14,7 +14,7 @@ final class Database {
         case null
     }
 
-    /// The app's library database. Each store opens its own connection to it.
+    // The app's library database. Each store opens its own connection to it.
     static let modulrPath = AppSupport.directory.appendingPathComponent("modulr.sqlite")
 
     private var handle: OpaquePointer?
@@ -31,7 +31,7 @@ final class Database {
 
     deinit { sqlite3_close(handle) }
 
-    /// Run one or more statements with no result set.
+    // Run one or more statements with no result set.
     @discardableResult
     func exec(_ sql: String, _ params: [Value] = []) -> Bool {
         guard let stmt = prepare(sql, params) else { return false }
@@ -39,7 +39,7 @@ final class Database {
         return sqlite3_step(stmt) == SQLITE_DONE
     }
 
-    /// Run a script of statements separated by ; (schema migration).
+    // Run a script of statements separated by ; (schema migration).
     func execScript(_ sql: String) {
         sqlite3_exec(handle, sql, nil, nil, nil)
     }

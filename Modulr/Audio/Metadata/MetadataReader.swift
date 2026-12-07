@@ -57,7 +57,7 @@ enum MetadataReader {
 
     /**
      * Approximate bitrate in kbps. Tries AVAssetTrack.estimatedDataRate first,
-     * falls back to file size ÷ duration for VBR mp3s where AVFoundation reports 0.
+     * falls back to file size / duration for VBR mp3s where AVFoundation reports 0.
      * Pass a pre-loaded duration to avoid re-loading the asset.
      */
     static func bitrateKbps(_ asset: AVURLAsset, knownDuration: Double) async -> Int? {

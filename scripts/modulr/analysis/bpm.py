@@ -1,9 +1,6 @@
 """BPM detection. Strategy pattern: each detector implements detect(path).
-
-EssentiaBPMDetector -- RhythmExtractor2013 multifeature (fast, accurate for 4/4).
-MadmomBPMDetector  -- DL-based RNN+DBN tracker (SOTA, ~9x slower).
-LibrosaBPMDetector -- librosa beat_track fallback (fast, less robust).
-FallbackBPMDetector -- chains primary -> fallback on exception.
+Essentia RhythmExtractor2013 (fast), madmom RNN+DBN (slower, robust) and
+librosa beat_track (fallback); FallbackBPMDetector chains the detectors on exception.
 """
 from abc import ABC, abstractmethod
 

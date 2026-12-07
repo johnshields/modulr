@@ -33,7 +33,7 @@ final class RekordboxSync: ObservableObject {
         }
     }
 
-    /// Per-playlist outcome of one run, for Send to rekordbox's summary.
+    // Per-playlist outcome of one run, for Send to rekordbox's summary.
     struct Result {
         var pushed = false
         var pulled = false
@@ -54,10 +54,10 @@ final class RekordboxSync: ObservableObject {
     static let log = FileLog(filename: "rekordbox.log")
     private static let marker = "REKORDBOX_SYNC: "
     private static let statePrefix = "rekordbox-sync:"
-    /// Quiet time after the last playlist edit before syncing.
+    // Quiet time after the last playlist edit before syncing.
     private static let editDelay: TimeInterval = 4
 
-    /// What both sides held after the last sync of one playlist.
+    // What both sides held after the last sync of one playlist.
     private struct Linked: Codable {
         var id: String
         var name: String
@@ -155,7 +155,7 @@ final class RekordboxSync: ObservableObject {
             if error == nil { self.relocations.clear(moves) }
             self.running = false
             self.status = error.map { .failed($0) } ?? (skipped > 0 ? .syncedWithSkips(skipped) : .synced)
-            // Cues may have changed in rekordbox, or files moved; the waveform reads them fresh.
+            // Cues may have changed in rekordbox, or files moved; the waveform rereads the cues.
             if error == nil { RekordboxCues.shared.refresh() }
             completion?(results, error)
             if self.rerun {

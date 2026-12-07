@@ -3,12 +3,10 @@ import AppKit
 
 /**
  * SoulseekView
- * Main-pane Sockseek screen: a banner, a header bar and one table. With no
- * search it is a track-list of everything fetched: downloads in progress or
- * failed first, then the saved history. A search swaps it for Sockseek's
- * ranked results; clearing the search field brings it back. Without an
- * account it shows the account panel. State lives in SoulseekClient so
- * downloads continue when the pane switches away.
+ * Main-pane Sockseek screen: a banner, a header bar and one table, either
+ * everything fetched (in progress or failed first, then history) or, during
+ * a search, Sockseek's ranked results. Without an account it shows the
+ * account panel. State lives in SoulseekClient so downloads continue.
  */
 struct SoulseekView: View {
     @ObservedObject var client: SoulseekClient
@@ -31,12 +29,12 @@ struct SoulseekView: View {
     @State private var reviewing: DuplicateReview?
     @State private var selection: Set<SoulseekClient.Hit.ID> = []
     @State private var downloadSelection: Set<DownloadsRow.ID> = []
-    /// Newest download first.
+    // Newest download first.
     @State private var downloadSort: [KeyPathComparator<DownloadsRow>] = [.init(\.order)]
-    /// Sockseek's own ranking first.
+    // Sockseek's own ranking first.
     @State private var sortOrder: [KeyPathComparator<SoulseekClient.Hit>] = [.init(\.rank)]
 
-    /// Audio-only keeps the formats the library itself lists.
+    // Audio-only keeps the formats the library itself lists.
     private var visibleHits: [SoulseekClient.Hit] {
         guard audioOnly else { return client.hits }
         return client.hits.filter { LibraryScanner.supportedExtensions.contains($0.ext) }
@@ -79,7 +77,7 @@ struct SoulseekView: View {
         }
     }
 
-    /// A search swaps the downloads table for its results.
+    // A search swaps the downloads table for its results.
     private var showingResults: Bool { client.searching != nil }
 
     private var showAccount: Bool {
@@ -173,7 +171,7 @@ struct SoulseekView: View {
         .help(optionsHelp)
     }
 
-    /// The current settings at a glance, on hover.
+    // The current settings at a glance, on hover.
     private var optionsHelp: String {
         var lines = ["Saves to \(client.downloadFolder?.path ?? "no folder yet")"]
         lines.append(client.preferExtended ? "Extended mixes first" : "Any version")
@@ -525,7 +523,7 @@ struct SoulseekView: View {
         }
     }
 
-    /// Icon, status text and, while a download runs, its progress and a cancel button.
+    // Icon, status text and, while a download runs, its progress and a cancel button.
     @ViewBuilder
     private func statusCell(_ r: DownloadsRow) -> some View {
         if let d = r.download {
@@ -623,7 +621,7 @@ struct SoulseekView: View {
         }
     }
 
-    /// A download's state icon; while downloading, a ring that fills with progress.
+    // A download's state icon; while downloading, a ring that fills with progress.
     private func statusGlyph(_ d: SoulseekClient.Download) -> some View {
         Group {
             if d.state == .downloading {
@@ -640,7 +638,7 @@ struct SoulseekView: View {
         .frame(width: 14, height: 14)
     }
 
-    /// Download state, or the post-download stage once the file has landed.
+    // Download state, or the post-download stage once the file has landed.
     @ViewBuilder
     private func rowIcon(_ d: SoulseekClient.Download) -> some View {
         switch d.state == .complete ? processor.stages[d.id] : nil {
@@ -696,9 +694,7 @@ struct SoulseekView: View {
         }
     }
 
-    /**
-     * Actions
-     */
+    // Actions
     private var canSave: Bool {
         !client.username.isEmpty && !password.isEmpty && client.downloadFolder != nil
     }
@@ -723,7 +719,7 @@ struct SoulseekView: View {
     }
 }
 
-/// The copies of one track handed to DuplicatesSheet.
+// The copies of one track handed to DuplicatesSheet.
 private struct DuplicateReview: Identifiable {
     let id = UUID()
     let tracks: [Track]
@@ -759,7 +755,7 @@ private struct DownloadsRow: Identifiable {
     static let downloadedStatus = "Downloaded"
 
     let id: String
-    /// Tray rows first, in tray order, then history newest first.
+    // Tray rows first, in tray order, then history newest first.
     let order: Int
     let download: SoulseekClient.Download?
     let history: SoulseekClient.HistoryRow?

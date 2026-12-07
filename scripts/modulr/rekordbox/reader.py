@@ -58,7 +58,7 @@ def marks(cues):
 
 def summarise(contents, cues, playlist_songs):
     """Tracks with a real file path, how many cues and playlist slots use each,
-    and the cues themselves."""
+    and the cue marks."""
     cue_counts = Counter(str(c.ContentID) for c in cues)
     cue_marks = marks(cues)
     playlist_counts = Counter(str(s.ContentID) for s in playlist_songs)

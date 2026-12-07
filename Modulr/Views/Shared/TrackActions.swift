@@ -17,7 +17,7 @@ final class TrackActionState: ObservableObject {
     @Published var trash: TrashRequest?
 }
 
-/// The tracks a Move to Trash confirmation is for.
+// The tracks a Move to Trash confirmation is for.
 struct TrashRequest: Identifiable {
     let id = UUID()
     let tracks: [Track]
@@ -35,9 +35,9 @@ struct TrackActionsMenu: View {
     @ObservedObject var analyzer: Analyzer
     @Binding var showAnalyze: Bool
     let onPlay: (URL) -> Void
-    /// Called after an action changes the file, so the caller can reload.
+    // Called after an action changes the file, so the caller can reload.
     let onChanged: () -> Void
-    /// Set only where removing from the open playlist makes sense.
+    // Set only where removing from the open playlist makes sense.
     var removeFromPlaylist: (() -> Void)?
 
     var body: some View {
@@ -58,12 +58,12 @@ struct TrackActionsMenu: View {
     private func single(_ t: Track) -> some View {
         Button { onPlay(t.url) } label: { Label("Play", systemImage: "play.fill") }
         Button { state.tagTrack = t } label: { Label("Edit Track Info…", systemImage: "info.circle") }
-            .disabled(!TagIO.supportsTags(t.url))
+            .disabled(!TagService.supportsTags(t.url))
         Button {
             analyzer.analyzeFile(t.url, rename: analyzer.renameAfter || t.isDJFormatted) { onChanged() }
             showAnalyze = true
         } label: { Label("Re-analyse BPM/Key", systemImage: "waveform.badge.magnifyingglass") }
-            .disabled(!TagIO.supportsTags(t.url))
+            .disabled(!TagService.supportsTags(t.url))
         Button { state.spectrumTrack = t } label: {
             Label("Show Spectrum", systemImage: "waveform.path")
         }
@@ -87,7 +87,7 @@ struct TrackActionsMenu: View {
         shared
     }
 
-    /// Actions that apply to every selected track.
+    // Actions that apply to every selected track.
     @ViewBuilder
     private var shared: some View {
         let urls = tracks.map(\.url)
@@ -120,14 +120,14 @@ struct TrackActionsMenu: View {
     }
 }
 
-/// Attaches the sheets the track menu opens.
+// Attaches the sheets the track menu opens.
 struct TrackActionSheets: ViewModifier {
     @ObservedObject var state: TrackActionState
     @ObservedObject var library: Library
     @ObservedObject var analyzer: Analyzer
     @ObservedObject var player: AudioPlayer
     @ObservedObject var quality: QualityCache
-    /// Moves the track to the Trash once confirmed.
+    // Moves the track to the Trash once confirmed.
     let onTrash: (Track) -> Void
 
     func body(content: Content) -> some View {

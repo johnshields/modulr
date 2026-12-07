@@ -430,7 +430,7 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
             else:
                 songs = sorted(playlist.Songs, key=lambda s: s.TrackNo)
                 theirs = [s.Content.FolderPath for s in songs if is_file_path(s.Content.FolderPath)]
-                # Streaming and other non-file entries cannot live in Modulr; they stay in rekordbox.
+                # Streaming and other non-file entries cannot live in Modulr, so those entries stay in rekordbox.
                 other = [s.Content for s in songs if not is_file_path(s.Content.FolderPath)]
                 their_name = playlist.Name
                 final_paths = merge(base_paths, mine, theirs)

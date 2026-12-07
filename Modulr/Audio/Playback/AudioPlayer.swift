@@ -4,10 +4,6 @@ import CoreAudio
 import Combine
 
 /**
- * AudioPlayer
- * Wraps AVAudioEngine + AVAudioPlayerNode for playback, EQ, and metering
- */
-/**
  * High-frequency observable for currentTime + level meters
  * Kept separate so 50ms updates don't re-render the whole app
  */
@@ -17,30 +13,27 @@ final class PlaybackMonitor: ObservableObject {
     @Published var levelR: Float = -60
 }
 
+/**
+ * AudioPlayer
+ * Wraps AVAudioEngine + AVAudioPlayerNode for playback, EQ, and metering
+ */
 final class AudioPlayer: ObservableObject {
     @Published var isPlaying = false
     @Published var currentURL: URL?
     @Published var duration: TimeInterval = 0
     @Published var volume: Float = 1.0 { didSet { engine.mainMixerNode.outputVolume = volume } }
     @Published var isShuffled = false
-    /// Moves on to the next track when one ends.
+    // Moves on to the next track when one ends.
     @Published var autoPlay = true
-    @Published var isMuted = false { didSet { engine.mainMixerNode.outputVolume = isMuted ? 0 : volume } }
     @Published var tempoRate: Float = 1.0 { didSet { applyRateAndPitch() } }
     @Published var pitchCents: Float = 0.0 { didSet { applyRateAndPitch() } }
 
-    /// Fires on the main queue when the currently-scheduled file finishes playing
-    /// naturally (not when stopped, seeked or replaced). Owner wires this to
-    /// the next-track advancer.
+    // Fires on the main queue when the currently-scheduled file finishes playing
+    // naturally (not when stopped, seeked or replaced). Owner wires this to
+    // the next-track advancer.
     var onPlaybackFinished: (() -> Void)?
-    let pitchMode: PitchMode = .independent
 
-    enum PitchMode: String, CaseIterable {
-        case independent  // TimePitch — tempo + pitch independent
-        case vinyl        // Varispeed — coupled, more natural for small tempo nudges
-    }
-
-    // Hot updates — own ObservableObject so they don't re-render the rest of the UI
+    // Hot updates live in a separate ObservableObject so the rest of the UI does not re-render
     let monitor = PlaybackMonitor()
     var currentTime: TimeInterval {
         get { monitor.currentTime }
@@ -63,8 +56,8 @@ final class AudioPlayer: ObservableObject {
     private var audioFile: AVAudioFile?
     private var displayLink: Timer?
     private var seekOffset: TimeInterval = 0
-    /// One-shot guard so `onPlaybackFinished` fires once per track even if the
-    /// playhead clock briefly oscillates around the duration cutoff.
+    // One-shot guard so `onPlaybackFinished` fires once per track even if the
+    // playhead clock briefly oscillates around the duration cutoff.
     private var didFireFinish = false
 
     init() {
@@ -72,7 +65,6 @@ final class AudioPlayer: ObservableObject {
         engine.attach(eq)
         engine.attach(timePitch)
         engine.attach(varispeed)
-        // Max overlap = best phase-vocoder quality, more CPU/latency
         // Max overlap = best phase-vocoder quality (more CPU/latency)
         timePitch.overlap = 32
         // Force peak-locking on AUNewTimePitch for phase coherence.
@@ -143,11 +135,6 @@ final class AudioPlayer: ObservableObject {
     }
 
     /**
-     * Route tempo/pitch through TimePitch (independent) or Varispeed (coupled).
-     * Vinyl mode gives more natural small adjustments; Independent for key changes
-     * decoupled from tempo.
-     */
-    /**
      * Hybrid pipeline:
      *   - varispeed handles the tempo change (vinyl quality, no vocoder)
      *   - timePitch corrects the pitch back to the user's target
@@ -162,13 +149,6 @@ final class AudioPlayer: ObservableObject {
         timePitch.rate = 1.0
         // Cancel the pitch lift from varispeed and apply the user's target pitch
         timePitch.pitch = p - varispeedPitchCents
-    }
-
-    /**
-     * Shift pitch by integer semitones. 100 cents = 1 semitone.
-     */
-    func setPitchSemitones(_ semis: Int) {
-        pitchCents = Float(semis) * 100
     }
 
     func resetTempoAndPitch() {

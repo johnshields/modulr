@@ -30,9 +30,9 @@ struct RekordboxLibrary {
     }
 
     private let entries: [String: Entry]
-    // Per-pad colours (0xRRGGBB) of the scheme selected in rekordbox, for cues without their own.
+    // Per-pad colours (0xRRGGBB) of the scheme selected in rekordbox, for cues with no colour set.
     var padColours: [String: UInt32] = [:]
-    /// Why the collection could not be read, when it could not.
+    // Why the collection could not be read, when it could not.
     let error: String?
 
     var isEmpty: Bool { entries.isEmpty }
@@ -41,8 +41,8 @@ struct RekordboxLibrary {
         entries[Self.key(url.path)]
     }
 
-    /// The default macOS volume is case-insensitive and paths may differ in
-    /// Unicode form, so paths are compared folded.
+    // The default macOS volume is case-insensitive and paths may differ in
+    // Unicode form, so paths are compared folded.
     private static func key(_ path: String) -> String {
         URL(fileURLWithPath: path).standardizedFileURL.path
             .precomposedStringWithCanonicalMapping.lowercased()
@@ -50,7 +50,7 @@ struct RekordboxLibrary {
 
     private static let marker = "REKORDBOX: "
 
-    /// Calls back on the main queue.
+    // Calls back on the main queue.
     static func load(completion: @escaping (RekordboxLibrary) -> Void) {
         var payload: String?
         let task = PythonRunner.shared.runStreaming(
@@ -103,7 +103,7 @@ struct RekordboxLibrary {
  */
 enum RekordboxApp {
     static let bundleID = "com.pioneerdj.rekordboxdj"
-    /// How long to wait for rekordbox to quit before giving up.
+    // How long to wait for rekordbox to quit before giving up.
     private static let quitTimeout: TimeInterval = 20
     private static let quitPoll: TimeInterval = 0.5
 
@@ -112,7 +112,7 @@ enum RekordboxApp {
     }
     static var isRunning: Bool { running != nil }
 
-    /// Asks rekordbox to quit and reports on the main queue whether it did.
+    // Asks rekordbox to quit and reports on the main queue whether it did.
     static func quit(_ done: @escaping (Bool) -> Void) {
         guard let app = running else { done(true); return }
         app.terminate()

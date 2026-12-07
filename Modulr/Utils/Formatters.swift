@@ -1,10 +1,9 @@
 import Foundation
 
 /**
- * Shared display formatters. Each modal/view used to declare its own private
- * `format(TimeInterval)` helper — three copies of the same MM:SS code lived in
- * WaveformView, TrackListView and SpectrumSheet. Centralised here so callers
- * use the same humanisation everywhere.
+ * Formatters
+ * Shared formatters for BPM, durations, frequencies, byte counts and file
+ * timestamps, so every caller renders these values the same way.
  */
 enum Formatters {
     // BPM as tags and names carry it: whole tempos whole, else up to two decimals (127.5).
@@ -13,26 +12,26 @@ enum Formatters {
         return rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%g", rounded)
     }
 
-    /// Zero-padded `MM:SS` for table durations and waveform timers.
+    // Zero-padded `MM:SS` for table durations and waveform timers.
     static func mmss(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "00:00" }
         let total = Int(seconds)
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
-    /// Compact `M:SS` for axis labels and other tight contexts.
+    // Compact `M:SS` for axis labels and other tight contexts.
     static func mss(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
         let total = Int(seconds)
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 
-    /// "5 kHz" above 1k, "850 Hz" below. Drops decimals so axes stay tidy.
+    // "5 kHz" above 1k, "850 Hz" below. Drops decimals so axes stay tidy.
     static func hertz(_ hz: Double) -> String {
         hz >= 1_000 ? "\(Int(hz / 1_000)) kHz" : "\(Int(hz)) Hz"
     }
 
-    /// "9.6 MB" file-style byte count for sizes and transfer rates.
+    // "9.6 MB" file-style byte count for sizes and transfer rates.
     static func bytes(_ count: Int) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
     }
@@ -51,7 +50,7 @@ enum Formatters {
         let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"; return f
     }()
 
-    /// "1h 30m 27s" total duration. Hours segment dropped when under one hour.
+    // "1h 30m 27s" total duration. Hours segment dropped when under one hour.
     static func hms(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0m 0s" }
         let total = Int(seconds.rounded())

@@ -78,7 +78,7 @@ struct TagEditSheet: View {
             guard !loaded else { return }
             loaded = true
             do {
-                meta = try TagIO.read(track.url)
+                meta = try TagService.read(track.url)
                 if meta.title.trimmingCharacters(in: .whitespaces).isEmpty {
                     meta.title = track.url.deletingPathExtension().lastPathComponent
                 }

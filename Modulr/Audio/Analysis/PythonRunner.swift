@@ -22,7 +22,7 @@ final class PythonRunner {
      * analysis wheels. Picks the newest Homebrew python@3.x that can import the
      * analysis engine, falling back to `python3`. Resolved once per launch.
      */
-    /// Homebrew prefixes on Apple silicon and Intel; shared with other tool lookups.
+    // Homebrew prefixes on Apple silicon and Intel; shared with other tool lookups.
     static let brewPrefixes = ["/opt/homebrew", "/usr/local"]
     private static let requiredModule = "essentia"
 

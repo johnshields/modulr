@@ -1,5 +1,5 @@
 """Stdout protocol consumed by Swift PythonRunner streaming mode.
-PROGRESS i/n filename, DONE, ERROR x — see Audio/PythonRunner.swift onLine.
+PROGRESS i/n filename, DONE, ERROR x — see Modulr/Audio/Analysis/PythonRunner.swift onLine.
 """
 
 

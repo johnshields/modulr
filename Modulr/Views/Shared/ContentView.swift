@@ -15,7 +15,7 @@ struct ContentView: View {
     @ObservedObject private var features = AppFeatures.shared
     @State private var showAnalyze = false
     @State private var editingOrder = false
-    /// "Artist - Title" from the playing file's tags, read when it changes.
+    // "Artist - Title" from the playing file's tags, read when it changes.
     @State private var nowPlayingName: String?
 
     var windowTitle: String {
@@ -25,9 +25,8 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            SidebarView(showAnalyze: $showAnalyze)
+            SidebarView()
                 .environmentObject(library)
-                .environmentObject(analyzer)
                 .environmentObject(soulseek)
         } detail: {
             VStack(spacing: 0) {

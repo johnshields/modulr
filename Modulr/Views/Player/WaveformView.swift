@@ -269,7 +269,7 @@ struct WaveformView: View {
     /**
      * Cues
      * rekordbox's hot cues (pad letter on top), memory cues (marker at the
-     * foot) and loops (a band) for the playing track, at their real times.
+     * foot) and loops (a band) for the playing track, each at its real time.
      */
     private func drawCues(in ctx: GraphicsContext, size: CGSize) {
         let durationMs = player.duration * 1000

@@ -13,7 +13,7 @@ enum SockseekRunner {
         let password: String
     }
 
-    /// One row of `--print json-all`, in Sockseek's ranked order.
+    // One row of `--print json-all`, in Sockseek's ranked order.
     struct Result {
         let rank: Int
         let username: String
@@ -26,7 +26,7 @@ enum SockseekRunner {
         let sampleRate: Int?
     }
 
-    /// The `--progress-json` events Modulr acts on.
+    // The `--progress-json` events Modulr acts on.
     enum Event {
         case searchStart(track: String)
         case downloadStart(username: String, path: String?, track: String)
@@ -51,11 +51,11 @@ enum SockseekRunner {
             .first { fm.isExecutableFile(atPath: $0) }
     }
 
-    /// The user's terminal config; its preferences are copied into each run.
+    // The user's terminal config; its preferences are copied into each run.
     static let userConfig = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".config/sockseek/sockseek.conf")
 
-    /// Keys Modulr supplies itself; never copied from the user's config.
+    // Keys Modulr supplies itself; never copied from the user's config.
     private static let ownedKeys: Set<String> = ["username", "password", "user", "pass", "output-dir"]
 
     /**
@@ -67,7 +67,7 @@ enum SockseekRunner {
      */
     static let log = FileLog(filename: "sockseek.log")
     private static var runCounter = 0
-    /// How much of a search's JSON output the log keeps; "[]" means no results.
+    // How much of a search's JSON output the log keeps; "[]" means no results.
     private static let stdoutHeadLength = 60
 
     /**
@@ -169,12 +169,12 @@ enum SockseekRunner {
     private static let configPrefix = "modulr-sockseek-"
     private static let bannedUsersKey = "banned-users"
 
-    /// Sockseek's wording when a peer refuses a file it listed. Peers that do
-    /// this are added to the ignore list.
+    // Sockseek's wording when a peer refuses a file it listed. Peers that do
+    // this are added to the ignore list.
     static let notSharedMarker = "File not shared"
 
-    /// Per-run configs hold credentials. One survives only if Modulr was
-    /// killed mid-run, so they are swept at launch.
+    // Per-run configs hold credentials. One survives only if Modulr was
+    // killed mid-run, so stale ones are swept at launch.
     static func removeStaleConfigs() {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory
@@ -184,7 +184,7 @@ enum SockseekRunner {
         }
     }
 
-    /// "[cli] Soulseek login failed: …" → "Soulseek login failed: …"
+    // "[cli] Soulseek login failed: ..." to "Soulseek login failed: ..."
     private static func cleanError(_ raw: String) -> String {
         var s = raw.trimmingCharacters(in: .whitespaces)
         while s.hasPrefix("["), let close = s.firstIndex(of: "]") {
@@ -193,7 +193,7 @@ enum SockseekRunner {
         return s
     }
 
-    /// Non-credential settings from the user's sockseek.conf, in file order.
+    // Non-credential settings from the user's sockseek.conf, in file order.
     static var userPreferences: [(key: String, value: String)] {
         guard let text = try? String(contentsOf: userConfig, encoding: .utf8) else { return [] }
         return text.components(separatedBy: .newlines).compactMap { line in
@@ -209,7 +209,8 @@ enum SockseekRunner {
     /**
      * Per-run config
      * username, password and output-dir from Modulr, per-run secrets such as
-     * Spotify credentials, and every other key from the user's sockseek.conf. Owner-only permissions; deleted when the run ends.
+     * Spotify credentials, and every other key from the user's sockseek.conf.
+     * Owner-only permissions; deleted when the run ends.
      */
     private static func writeConfig(credentials: Credentials, outputDir: URL,
                                     extra: [String: String], ignoredUsers: [String]) -> URL? {
@@ -238,9 +239,6 @@ enum SockseekRunner {
         return created ? url : nil
     }
 
-    /**
-     * Parsing
-     */
     static func parseResults(_ data: Data) -> [Result] {
         guard let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [] }
         return rows.enumerated().compactMap { index, row in
@@ -324,10 +322,10 @@ enum SockseekRunner {
     static let listFlags = ["--input-type", "list", "-s", "--name-format", "{slsk-filename}"]
     private static let extendedSuffix = " Extended Mix"
     private static let extendedWord = "extended"
-    /// Sockseek's failure reason when a search finds nothing.
+    // Sockseek's failure reason when a search finds nothing.
     static let noSearchResults = "NoSearchResults"
 
-    /// The title part of "Artist - Title", or nil when there is no artist.
+    // The title part of "Artist - Title", or nil when there is no artist.
     static func titleOnly(_ query: String) -> String? {
         let parts = TrackText.splitArtistTitle(query)
         guard parts.artist != nil, !parts.title.isEmpty else { return nil }
@@ -362,15 +360,15 @@ enum SockseekRunner {
         return artist
     }
 
-    /// Whether `attempt` is one of `query`'s searches without the artist.
+    // Whether `attempt` is one of `query`'s searches without the artist.
     static func isTitleOnly(_ attempt: String, of query: String) -> Bool {
         guard let title = titleOnly(query) else { return false }
         let a = attempt.lowercased()
         return a == title.lowercased() || a == (title + extendedSuffix).lowercased()
     }
 
-    /// True when every word of at least one of the credited artists appears
-    /// in the remote path ("Fred again.." matches ".../Fred Again - ...").
+    // True when every word of at least one of the credited artists appears
+    // in the remote path ("Fred again.." matches ".../Fred Again - ...").
     static func pathHasArtist(_ path: String, artist: String) -> Bool {
         let pathWords = Set(TrackText.looseWords(path))
         let names = artist.lowercased()
@@ -383,7 +381,7 @@ enum SockseekRunner {
         }
     }
 
-    /// How `attempt` differs from what was asked for, for the status line.
+    // How `attempt` differs from what was asked for, for the status line.
     static func describe(attempt: String, of query: String) -> String? {
         var parts: [String] = []
         if isTitleOnly(attempt, of: query) { parts.append("title only") }
@@ -391,8 +389,8 @@ enum SockseekRunner {
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
-    /// Identity of a track within one run: Sockseek splits "Artist - Title"
-    /// on the first separator.
+    // Identity of a track within one run: Sockseek splits "Artist - Title"
+    // on the first separator.
     static func trackKey(artist: String?, title: String?) -> String {
         "\(artist ?? "")\n\(title ?? "")".lowercased()
     }
@@ -402,7 +400,7 @@ enum SockseekRunner {
         return trackKey(artist: parts.artist, title: parts.title)
     }
 
-    /// Writes a list file for `lines`; the caller deletes it when the run ends.
+    // Writes a list file for `lines`; the caller deletes it when the run ends.
     static func writeList(_ lines: [String]) -> URL? {
         let body = lines
             .map { "s:\"" + $0.replacingOccurrences(of: "\"", with: "'") + "\"" }
@@ -412,17 +410,17 @@ enum SockseekRunner {
         return (try? body.write(to: url, atomically: true, encoding: .utf8)) != nil ? url : nil
     }
 
-    /// slsk:// link for one exact file; Sockseek accepts forward slashes.
+    // slsk:// link for one exact file; Sockseek accepts forward slashes.
     static func link(username: String, path: String) -> String {
         "slsk://\(username)/" + path.replacingOccurrences(of: "\\", with: "/")
     }
 
-    /// True for an input made by `link(username:path:)` rather than a search query.
+    // True for an input made by `link(username:path:)` rather than a search query.
     static func isLink(_ input: String) -> Bool {
         input.hasPrefix("slsk://")
     }
 
-    /// "AllDownloadsFailed" → "All downloads failed"
+    // "AllDownloadsFailed" to "All downloads failed"
     static func humanise(_ code: String) -> String {
         let spaced = code.replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
         return spaced.prefix(1).uppercased() + spaced.dropFirst().lowercased()

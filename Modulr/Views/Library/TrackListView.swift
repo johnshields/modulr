@@ -356,7 +356,7 @@ struct TrackListView: View {
             .width(min: 100, ideal: 120, max: 150)
         } rows: {
             // Rows drag as file URLs: onto a sidebar playlist, Finder or rekordbox.
-            // In a playlist shown in its own order they also drop back in to reorder.
+            // In a playlist shown in its own order, rows also drop back in to reorder.
             if canReorder {
                 ForEach(visible) { t in
                     TableRow(t).itemProvider { TrackDrag.begin(t, selection: selection, in: visible) }

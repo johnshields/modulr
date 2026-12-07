@@ -8,7 +8,7 @@ struct TransportView: View {
     @Binding var showAnalyze: Bool
 
     private var currentTaggable: URL? {
-        guard let u = player.currentURL, TagIO.supportsTags(u) else { return nil }
+        guard let u = player.currentURL, TagService.supportsTags(u) else { return nil }
         return u
     }
 

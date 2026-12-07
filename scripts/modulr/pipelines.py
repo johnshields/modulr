@@ -1,10 +1,6 @@
-"""End-to-end pipelines orchestrating analysers + tag IO + filename ops.
-Each pipeline class owns one CLI-facing operation:
-  AnalysePipeline        -- detect BPM/key, write tags, optional rename
-  ResetPipeline          -- rename to the chosen format without key and BPM
-  SyncFilenamePipeline   -- rename to the chosen format using existing tags
-  ConvertPipeline        -- transcode wav/m4a to 320 kbps MP3 via ffmpeg
-  BrightenPipeline       -- ffmpeg exciter + high-shelf for dull / lossy tracks
+"""End-to-end pipelines over analysers, tag IO and filename ops, one class per
+CLI operation: analyse, reset, sync filename, convert to MP3, brighten and
+adopt rekordbox BPM/key.
 """
 import os
 
@@ -111,7 +107,7 @@ class AnalysePipeline(_BasePipeline):
             self.tag_io.write_pair(path, bpm, musical)
             return musical, bpm
         try:
-            _, musical, bpm = self.analyser.analyse(path)
+            musical, bpm = self.analyser.analyse(path)
         except Exception as e:
             log_error(f"{filename}: {e}")
             return None, None

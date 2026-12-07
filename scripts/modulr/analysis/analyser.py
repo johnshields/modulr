@@ -1,5 +1,5 @@
 """Composite track analyser — combines BPM + Key detection into one DJ result."""
-from ..theory.constants import CAMELOT, MUSICAL
+from ..theory.constants import MUSICAL
 from .bpm import (
     BPMDetector,
     EssentiaBPMDetector,
@@ -33,7 +33,7 @@ class TrackAnalyser:
         audio = self._preload(path)
         bpm = self._clamp_bpm(self._bpm_detector.detect(path, audio=audio))
         pc, mode = self._key_detector.detect(path, audio=audio)
-        return CAMELOT[(pc, mode)], MUSICAL[(pc, mode)], bpm
+        return MUSICAL[(pc, mode)], bpm
 
     @staticmethod
     def _preload(path):

@@ -3,7 +3,7 @@ import Foundation
 /**
  * PlaylistStore
  * SQLite persistence for playlists in `~/Library/Application Support/Modulr/`.
- * Playlists and their ordered track URLs live in two tables.
+ * Playlists and the ordered track URLs of each live in two tables.
  */
 final class PlaylistStore {
     private let db: Database

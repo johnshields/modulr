@@ -19,8 +19,8 @@ enum Theme {
         Color(red: 1, green: 0.4, blue: 0.4),
     ]
 
-    /// Sockseek's logo (github.com/fiso64/sockseek, AGPL-3.0), copied into
-    /// the app bundle by run.sh. Nil when running outside the bundle.
+    // Sockseek's logo (github.com/fiso64/sockseek, AGPL-3.0), copied into
+    // the app bundle by run.sh. Nil when running outside the bundle.
     static let sockseekLogo: NSImage? = Bundle.main
         .url(forResource: "sockseek-logo", withExtension: "svg")
         .flatMap { NSImage(contentsOf: $0) }

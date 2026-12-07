@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 /**
  * SidebarView
@@ -9,9 +8,7 @@ import AppKit
  */
 struct SidebarView: View {
     @EnvironmentObject var library: Library
-    @EnvironmentObject var analyzer: Analyzer
     @EnvironmentObject var soulseek: SoulseekClient
-    @Binding var showAnalyze: Bool
 
     @AppStorage("modulr.sidebar.favourites.open")  private var favouritesOpen  = true
     @AppStorage("modulr.sidebar.folder.open")      private var folderOpen      = true
@@ -193,7 +190,7 @@ struct SidebarView: View {
         .buttonStyle(.plain)
     }
 
-    /// Section title, with a trailing + button when the section can grow.
+    // Section title, with a trailing + button when the section can grow.
     private func sectionLabel(_ title: String, add help: String? = nil,
                               action: (() -> Void)? = nil) -> some View {
         HStack {

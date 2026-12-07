@@ -67,9 +67,6 @@ final class Analyzer: ObservableObject {
         if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
     }
 
-    /**
-     * Public entry points. `rename` only applies to analyse-mode invocations.
-     */
     func analyzeFile(_ url: URL, rename: Bool = false, completion: @escaping () -> Void) {
         mode = .analyse
         var args = ["--file", url.path]
@@ -152,18 +149,6 @@ final class Analyzer: ObservableObject {
     func reanalyseFiles(_ urls: [URL], completion: @escaping () -> Void) {
         mode = .analyse
         run(args: ["--reanalyse-files"] + urls.map(\.path), completion: completion)
-    }
-
-    func bakeTweak(_ url: URL, rate: Float, cents: Float, bpm: Int?, key: String?, completion: @escaping () -> Void) {
-        mode = .normalize
-        let args = [
-            "--bake-tweak", url.path,
-            String(format: "%.4f", rate),
-            String(format: "%.1f", cents),
-            bpm.map(String.init) ?? "-",
-            key ?? "-"
-        ]
-        run(args: args, completion: completion)
     }
 
     func cancel() {

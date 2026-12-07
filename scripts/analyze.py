@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Modulr analyse + tag CLI.
 Thin dispatcher over the modulr package. Maintains the stdout protocol
-consumed by Audio/PythonRunner.swift (PROGRESS / DONE / ERROR lines).
+consumed by Modulr/Audio/Analysis/PythonRunner.swift (PROGRESS / DONE / ERROR lines).
 """
 import argparse
 import os
@@ -16,7 +16,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modulr.logger import log_batch, log_error
 from modulr.mastering.loudness import LoudnessNormaliser
 from modulr.mastering.silence import SilenceTrimmer
-from modulr.mastering.tweak import TempoPitchBaker
 from modulr.metadata.tags import TagIO
 from modulr.pipelines import (
     AdoptRekordboxPipeline,
@@ -49,9 +48,6 @@ def _build_parser():
                    help="With --normalize/--normalize-file, re-encode to apply gain")
     p.add_argument("--sync-filename", metavar="FOLDER",
                    help="Append _KEY_BPM to filenames using existing tags")
-    p.add_argument("--bake-tweak", nargs=5,
-                   metavar=("PATH", "RATE", "CENTS", "BPM", "KEY"),
-                   help="Bake tempo+pitch into a track. Use - for missing BPM/KEY.")
     p.add_argument("--set-title", nargs=2, metavar=("PATH", "TITLE"))
     p.add_argument("--set-tag", nargs=3, metavar=("PATH", "FRAME", "VALUE"))
     p.add_argument("--set-artwork", nargs=3, metavar=("PATH", "IMAGE", "MIME"))
@@ -66,8 +62,6 @@ def _build_parser():
                    help="Run ffmpeg exciter + high-shelf on FILE; writes a _bright sibling")
     p.add_argument("--trim-silence", metavar="FILE",
                    help="Trim trailing silence over 10s from FILE")
-    p.add_argument("--trim-silence-folder", metavar="FOLDER",
-                   help="Trim trailing silence over 10s from every track in FOLDER")
     p.add_argument("--boost-file-sibling", metavar="FILE",
                    help="Measure peak + write a _loud sibling lifted to ~ -0.3 dBFS")
     p.add_argument("--rekordbox-sync", metavar="REQUEST",
@@ -109,24 +103,6 @@ def _analyse_files(files, allow_skip):
     log_batch(files, pipeline.run_one, do_rename=True, allow_skip=allow_skip)
 
 
-def _number(text, default):
-    try:
-        return float(text)
-    except (ValueError, TypeError):
-        return default
-
-
-def _given(text):
-    """None for a value passed as "-" (not known)."""
-    return text if text and text != "-" else None
-
-
-def _bake(args):
-    path, rate, cents, bpm, key = args.bake_tweak
-    TempoPitchBaker().bake(path, _number(rate, 1.0), _number(cents, 0.0),
-                           new_bpm=int(bpm) if _given(bpm) else None, new_key=_given(key))
-
-
 def _rekordbox_sync(args):
     from modulr.rekordbox.writer import sync_from_file
     sync_from_file(args.rekordbox_sync)
@@ -148,7 +124,6 @@ ACTIONS = (
     ("normalize", lambda a: LoudnessNormaliser().match_folder(a.normalize, apply=a.apply)),
     ("normalize_file", lambda a: LoudnessNormaliser().boost_one(a.normalize_file, apply=a.apply)),
     ("sync_filename", lambda a: SyncFilenamePipeline().run(a.sync_filename)),
-    ("bake_tweak", _bake),
     ("set_title", lambda a: TagIO().set_title(*a.set_title)),
     ("set_tag", lambda a: TagIO().set_tag(*a.set_tag)),
     ("set_artwork", lambda a: TagIO().set_artwork(*a.set_artwork)),
@@ -159,7 +134,6 @@ ACTIONS = (
     ("brighten", lambda a: BrightenPipeline().brighten(a.brighten)),
     ("boost_file_sibling", lambda a: LoudnessNormaliser().boost_to_sibling(a.boost_file_sibling)),
     ("trim_silence", lambda a: SilenceTrimmer().trim_one(a.trim_silence)),
-    ("trim_silence_folder", lambda a: SilenceTrimmer().trim_folder(a.trim_silence_folder)),
     ("reset", _reset),
 )
 
