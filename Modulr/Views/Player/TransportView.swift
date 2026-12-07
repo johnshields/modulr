@@ -5,6 +5,7 @@ struct TransportView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var analyzer: Analyzer
     @ObservedObject private var naming = NamingSettings.shared
+    @ObservedObject private var features = AppFeatures.shared
     @Binding var showAnalyze: Bool
 
     private var currentTaggable: URL? {
@@ -53,6 +54,9 @@ struct TransportView: View {
         HStack(spacing: 12) {
             chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
             chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
+            if features.rekordboxEnabled {
+                chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
+            }
 
             analyseMenu
             loudnessMenu
