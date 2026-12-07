@@ -54,6 +54,17 @@ struct TrackListView: View {
         }
     }
 
+    // Folder view defaults to newest-added first; playlist to its # order.
+    private static func defaultSort(for source: LibrarySource) -> [KeyPathComparator<Track>] {
+        source == .playlist ? [.init(\.trackNumberSort)] : [.init(\.dateAddedSort, order: .reverse)]
+    }
+
+    // Drag-to-reorder only when rows show the playlist's own order, unfiltered.
+    private var canReorder: Bool {
+        library.source == .playlist && sortOrder == Self.defaultSort(for: .playlist)
+            && search.trimmingCharacters(in: .whitespaces).isEmpty && !unanalysedOnly && !unformattedOnly
+    }
+
     private var unanalysedCount: Int {
         library.tracks.filter { $0.bpm == nil || $0.key == nil }.count
     }
@@ -88,13 +99,9 @@ struct TrackListView: View {
             if editingOrder { editBody } else { tableBody }
         }
         .tint(Theme.color(for: library.source))
-        .onChange(of: library.source) { _, new in
-            // Folder view defaults to newest-added first; playlist to its # order.
-            switch new {
-            case .folder, .favourites: sortOrder = [.init(\.dateAddedSort, order: .reverse)]
-            case .playlist: sortOrder = [.init(\.trackNumberSort)]
-            }
-        }
+        // The view is rebuilt when coming back from Seek, so the default sort is set on appear too.
+        .onAppear { sortOrder = Self.defaultSort(for: library.source) }
+        .onChange(of: library.source) { _, new in sortOrder = Self.defaultSort(for: new) }
         .onChange(of: unanalysedCount) { _, count in
             if unanalysedOnly && count == 0 { unanalysedOnly = false }
         }
@@ -349,8 +356,18 @@ struct TrackListView: View {
             .width(min: 100, ideal: 120, max: 150)
         } rows: {
             // Rows drag as file URLs: onto a sidebar playlist, Finder or rekordbox.
-            ForEach(visible) { t in
-                TableRow(t).itemProvider { NSItemProvider(object: t.url as NSURL) }
+            // In a playlist shown in its own order they also drop back in to reorder.
+            if canReorder {
+                ForEach(visible) { t in
+                    TableRow(t).itemProvider { NSItemProvider(object: t.url as NSURL) }
+                }
+                .dropDestination(for: URL.self) { index, urls in
+                    library.placeInCurrentPlaylist(urls, at: index)
+                }
+            } else {
+                ForEach(visible) { t in
+                    TableRow(t).itemProvider { NSItemProvider(object: t.url as NSURL) }
+                }
             }
         }
         .contextMenu(forSelectionType: Track.ID.self) { ids in

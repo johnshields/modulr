@@ -21,6 +21,8 @@ struct SidebarView: View {
     @State private var newPlaylistName = ""
     @State private var showNewPlaylistAlert = false
     @State private var renamingPlaylist: Playlist?
+    // Playlist a drag is hovering over, highlighted so the drop target is clear.
+    @State private var dropTarget: String?
     @State private var renamingName = ""
     @State private var consolidating = false
     @State private var consolidateSummary: String?
@@ -253,14 +255,24 @@ struct SidebarView: View {
             HStack(spacing: 6) {
                 Image(systemName: "music.note.list")
                 Text(playlist.name)
+                Spacer(minLength: 0)
             }
             .foregroundStyle(active ? Theme.playlist : .primary)
+            // The whole row takes the drop, not only the icon and name.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("\(playlist.trackURLs.count) tracks")
+        .background(
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Theme.playlist.opacity(dropTarget == playlist.id ? 0.25 : 0))
+        )
         .dropDestination(for: URL.self) { urls, _ in
             library.addToPlaylist(playlist.id, trackURLs: urls)
             return !urls.isEmpty
+        } isTargeted: { over in
+            if over { dropTarget = playlist.id } else if dropTarget == playlist.id { dropTarget = nil }
         }
         .contextMenu {
             Button("Rename…") {
