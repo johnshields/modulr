@@ -17,6 +17,13 @@ struct OutputDeviceMenu: View {
         deviceList.devices.first { $0.id == deviceList.currentDeviceID }
     }
 
+    // Accent while playing through AirPlay or Bluetooth, white on the Mac's own output, dimmed when muted.
+    private var iconColour: Color {
+        if muted { return .white.opacity(0.5) }
+        if let device = currentDevice, device.isAirPlay || device.isBluetooth { return Theme.accent }
+        return .white
+    }
+
     var body: some View {
         Menu {
             ForEach(deviceList.devices) { device in
@@ -44,7 +51,7 @@ struct OutputDeviceMenu: View {
             }
         } label: {
             Image(systemName: muted ? "speaker.slash.fill" : currentDevice?.iconName ?? "airplayaudio")
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(iconColour)
                 .font(.system(size: 13, weight: .medium))
         }
         // A plain button menu keeps the label's own colour instead of the accent tint.
