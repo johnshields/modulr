@@ -42,7 +42,7 @@ _GROUP = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
 # Credits inside one artist tag, co-artists included.
 _ANY_CREDIT_SPLIT = re.compile(r"\s*(?:[,;/&]|\bx\b|\bfeat\.?|\bft\.?)\s*", re.IGNORECASE)
 # Remix words that end a title flattened by the old slug names.
-_KINDS = ("remix", "mix", "dub", "edit", "bootleg", "vip", "flip", "rework", "refix", "remake")
+REMIX_KINDS = ("remix", "mix", "dub", "edit", "bootleg", "vip", "flip", "rework", "refix", "remake")
 # Separators Modulr and download tags use before a remixer credit.
 _REMIXER_SPLIT = re.compile(r"\s*[,;/]\s*")
 _KEY_REMNANT = re.compile(r"^[a-g]$")
@@ -188,13 +188,9 @@ def strip_key_remnants(title, key=None):
         return title
     before = words[-1 - tail].lower()
     root = (normalise_musical(key) or "")[:1].lower() if key else ""
-    if tail >= 2 or before in _KINDS or (tail == 1 and words[-1].lower() == root):
+    if tail >= 2 or before in REMIX_KINDS or (tail == 1 and words[-1].lower() == root):
         return " ".join(words[:-tail])
     return title
-
-
-def _key_word(word):
-    return re.sub(r"[^a-z0-9]", "", word.lower())
 
 
 def remix_credits(artist):
@@ -204,55 +200,89 @@ def remix_credits(artist):
     return [p for p in parts[1:] if p.lower() != parts[0].lower()]
 
 
-def _clean_phrase(phrase):
-    # "HAAi Remix / Extended Edit" keeps its first part.
-    return phrase.split(" / ")[0].strip()
+class RemixTitle:
+    """
+    A title flattened by the old slug names ("on hold jamie remix"), with its
+    bracket rebuilt from the best source available, tried in order: Sockseek
+    history, the album tag, a remixer credit already in the title, the last
+    remixer credit, else the remix word alone.
+    """
 
+    def __init__(self, title, artist=None, known=(), album=None):
+        self.title, self.artist, self.known, self.album = title, artist, known, album
+        words = title.split()
+        self.kind, self.before = (words[-1], words[:-1]) if words else ("", [])
+        # "a g cook remix remix" says remix once.
+        while len(self.before) > 1 and self.before[-1].lower() == self.kind.lower():
+            self.before = self.before[:-1]
 
-def _drop_echo(before, phrase):
-    """Title words at the end that repeat the remixer: "man i need tobiahs"
-    with "Tobiahs Remix" loses "tobiahs"."""
-    named = {_key_word(w) for w in phrase.split()[:-1]}
-    while len(before) > 1 and _key_word(before[-1]) in named:
-        before = before[:-1]
-    return before
+    @property
+    def flattened(self):
+        """Ends in a remix word with no bracket anywhere."""
+        return (not _GROUP.search(self.title) and len(self.title.split()) >= 2
+                and self.kind.lower() in REMIX_KINDS)
+
+    def restored(self):
+        if not self.flattened:
+            return self.title
+        for source in (self.from_history, self.from_album, self.from_mix_name,
+                       self.from_title_credit, self.from_last_credit):
+            found = source()
+            if found:
+                return found
+        return self._bracket(self.before, self.kind)
+
+    def from_history(self):
+        from .history import lookup
+        found = lookup(self.title, self.artist, self.known)
+        return re.sub(r"\s+", " ", _FEAT.sub(" ", _GENERIC_EDITION.sub("", found))).strip() if found else None
+
+    def from_album(self):
+        from .history import parse
+        hit = parse(self.album) if self.album else None
+        if not hit:
+            return None
+        # "HAAi Remix / Extended Edit" keeps its first part.
+        phrase = hit[1].split(" / ")[0].strip()
+        named = {self._key(w) for w in phrase.split()[:-1]}
+        before = self.before
+        # Title words that repeat the remixer go: "man i need tobiahs" with "Tobiahs Remix".
+        while len(before) > 1 and self._key(before[-1]) in named:
+            before = before[:-1]
+        return f"{' '.join(before)} ({phrase})"
+
+    def from_mix_name(self):
+        # "Epic Mix", "7 Mix": a mix is named by the word before it, not a credit.
+        if self.kind.lower() != "mix":
+            return None
+        if len(self.before) == 1:
+            return self._bracket(self.before, self.kind)
+        return self._bracket(self.before[:-1], f"{self.before[-1]} {self.kind}")
+
+    def from_title_credit(self):
+        credits = remix_credits(self.artist)
+        starts = [i for i, w in enumerate(self.before) if i > 0
+                  and any(self._key(w) == self._key(c.split()[0]) for c in credits)]
+        if not starts:
+            return None
+        return self._bracket(self.before[:starts[0]], f"{' '.join(self.before[starts[0]:])} {self.kind}")
+
+    def from_last_credit(self):
+        usable = [c for c in remix_credits(self.artist) if c.split()[-1].lower() not in REMIX_KINDS]
+        return self._bracket(self.before, f"{usable[-1]} {self.kind}") if usable else None
+
+    @staticmethod
+    def _bracket(words, inside):
+        return f"{' '.join(words)} ({inside})"
+
+    @staticmethod
+    def _key(word):
+        return re.sub(r"[^a-z0-9]", "", word.lower())
 
 
 def restore_remix(title, artist=None, known=(), album=None):
-    """Puts back the bracket a flattened title lost, from the best source:
-    Sockseek history ("On Hold (Jamie xx Remix)"), an album tag such as
-    "Haul - Max Cooper Remix", a remixer credit already in the title
-    ("careless whisper (reg schranz edit)"), the last remixer credit
-    ("dreams (Gigamesh edit)"), else the remix word alone ("now u do (edit)").
-    Titles with a bracket are kept."""
-    from .history import lookup, parse
-
-    words = title.split()
-    if _GROUP.search(title) or len(words) < 2 or words[-1].lower() not in _KINDS:
-        return title
-    found = lookup(title, artist, known)
-    if found:
-        return re.sub(r"\s+", " ", _FEAT.sub(" ", _GENERIC_EDITION.sub("", found))).strip()
-    kind, before = words[-1], words[:-1]
-    # "a g cook remix remix" says remix once.
-    while len(before) > 1 and before[-1].lower() == kind.lower():
-        before = before[:-1]
-    from_album = parse(album) if album else None
-    if from_album:
-        phrase = _clean_phrase(from_album[1])
-        return f"{' '.join(_drop_echo(before, phrase))} ({phrase})"
-    # "Epic Mix", "7 Mix": a mix is usually named by the word before it, not a credit.
-    if kind.lower() == "mix":
-        return f"{' '.join(before[:-1])} ({before[-1]} {kind})" if len(before) > 1 else f"{before[0]} ({kind})"
-    credits = remix_credits(artist)
-    starts = [i for i, w in enumerate(before) if i > 0
-              and any(_key_word(w) == _key_word(c.split()[0]) for c in credits)]
-    if starts:
-        return f"{' '.join(before[:starts[0]])} ({' '.join(before[starts[0]:])} {kind})"
-    usable = [c for c in credits if c.split()[-1].lower() not in _KINDS]
-    if usable:
-        return f"{' '.join(before)} ({usable[-1]} {kind})"
-    return f"{' '.join(before)} ({kind})"
+    """Puts back the bracket a flattened title lost (RemixTitle). Titles with a bracket are kept."""
+    return RemixTitle(title, artist, known, album).restored()
 
 
 def filename_artist(artist, title):
@@ -285,7 +315,7 @@ def credited_names(artist, title=""):
     names = [c for c in _ANY_CREDIT_SPLIT.split(artist or "") if c.strip()]
     for group in _GROUP.findall(title or ""):
         words = group.split()
-        while words and words[-1].lower() in _KINDS + EDITION_WORDS:
+        while words and words[-1].lower() in REMIX_KINDS + EDITION_WORDS:
             words.pop()
         if words and any(ch.isupper() for ch in " ".join(words)):
             names.append(" ".join(words))

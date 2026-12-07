@@ -281,7 +281,7 @@ struct WaveformView: View {
                 ctx.fill(Path(CGRect(x: x, y: 0, width: max(1, endX - x), height: size.height)),
                          with: .color(Self.loopColour.opacity(0.18)))
             }
-            let custom = cues.colour(of: mark).map { Color(red: $0.red, green: $0.green, blue: $0.blue) }
+            let custom = cues.colour(of: mark).map(RekordboxPalette.color)
             let colour = custom ?? (mark.isMemory ? Self.memoryCueColour : Self.hotCueColour)
             var line = Path()
             line.move(to: CGPoint(x: x, y: 0))

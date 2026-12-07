@@ -291,6 +291,36 @@ class Details:
             tags = TagIO()
         self.tags = tags
 
+    @staticmethod
+    def needed(content):
+        """Cheap check before any tag is read: no artist, an artist ending in an
+        edition word ("HAAi Extended"), or a stale filename title."""
+        path = content.FolderPath
+        return (not content.ArtistID or Details.edition_tailed(Details.artist_name(content))
+                or (is_filename_title(content.Title) and content.Title != stem(path)))
+
+    @staticmethod
+    def nfc(text):
+        """Tags may spell "ö" as o plus a combining mark; rekordbox uses one character."""
+        return unicodedata.normalize("NFC", text).strip()
+
+    @staticmethod
+    def artist_name(content):
+        artist = getattr(content, "Artist", None)
+        return (artist.Name or "").strip() if artist is not None else ""
+
+    @staticmethod
+    def without_edition(name):
+        """The artist without a trailing edition word an old remix parse added."""
+        words = name.split()
+        while len(words) > 1 and words[-1].lower() in EDITION_WORDS:
+            words.pop()
+        return " ".join(words)
+
+    @staticmethod
+    def edition_tailed(name):
+        return Details.without_edition(name) != name
+
     def artist(self, name):
         if name not in self._artists:
             from pyrekordbox.masterdb.models import DjmdArtist
@@ -302,13 +332,13 @@ class Details:
         """{"title", "artist"} to set from the file's tags: a missing or
         edition-tailed artist and a filename-only title. Empty when right."""
         out = {}
-        title = nfc(self.tags.read_title(path) or "") or stem(path)
+        title = self.nfc(self.tags.read_title(path) or "") or stem(path)
         if is_filename_title(content.Title, old_path or path) and content.Title != title:
             out["title"] = title
-        current = artist_name(content)
-        if not content.ArtistID or edition_tailed(current):
-            name = nfc(self.tags.read_artist(path) or "")
-            if name and (not content.ArtistID or nfc(without_edition(current)) == name):
+        current = self.artist_name(content)
+        if not content.ArtistID or self.edition_tailed(current):
+            name = self.nfc(self.tags.read_artist(path) or "")
+            if name and (not content.ArtistID or self.nfc(self.without_edition(current)) == name):
                 out["artist"] = name
         return out
 
@@ -323,36 +353,6 @@ class Details:
         found = self.changes(content, path, old_path)
         self.apply(content, found)
         return bool(found)
-
-
-def nfc(text):
-    """Tags may spell "ö" as o plus a combining mark; rekordbox uses one character."""
-    return unicodedata.normalize("NFC", text).strip()
-
-
-def artist_name(content):
-    artist = getattr(content, "Artist", None)
-    return (artist.Name or "").strip() if artist is not None else ""
-
-
-def without_edition(name):
-    """The artist without a trailing edition word an old remix parse added."""
-    words = name.split()
-    while len(words) > 1 and words[-1].lower() in EDITION_WORDS:
-        words.pop()
-    return " ".join(words)
-
-
-def edition_tailed(name):
-    return without_edition(name) != name
-
-
-def needs_details(content):
-    """Cheap check before any tag is read: no artist, an artist ending in an
-    edition word ("HAAi Extended"), or a stale filename title."""
-    path = content.FolderPath
-    return (not content.ArtistID or edition_tailed(artist_name(content))
-            or (is_filename_title(content.Title) and content.Title != stem(path)))
 
 
 def rekordbox_running():
@@ -401,7 +401,7 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         # Entries Modulr added before titles and artists were carried over, and
         # titles left on an old filename, are repaired from the file's tags.
         stale = [(c, details.changes(c, c.FolderPath)) for c in known.values()
-                 if needs_details(c) and exists(c.FolderPath)]
+                 if Details.needed(c) and exists(c.FolderPath)]
         stale = [(c, found) for c, found in stale if found]
         if stale and not saved:
             saved = backup(db_path, backup_dir)

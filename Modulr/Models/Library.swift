@@ -204,8 +204,8 @@ final class Library: ObservableObject {
         return (moved, failed)
     }
 
-    /// Puts `urls` at `index` in the open playlist, in the order given. Tracks
-    /// already in it move; new files are added there. Rows update in place.
+    // Puts `urls` at `index` in the open playlist, in the order given. Tracks
+    // already in it move; new files are added there. Rows update in place.
     func placeInCurrentPlaylist(_ urls: [URL], at index: Int) {
         guard let cur = currentPlaylist,
               let idx = playlists.firstIndex(where: { $0.id == cur.id }) else { return }
