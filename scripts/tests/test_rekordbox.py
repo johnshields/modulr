@@ -9,7 +9,10 @@ from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.pipelines import AnalysePipeline
-from modulr.rekordbox.reader import analysed, preferred, read, summarise
+import json
+import tempfile
+
+from modulr.rekordbox.reader import analysed, pad_colours, preferred, read, summarise
 
 
 def content(cid, path, deleted=0):
@@ -21,10 +24,19 @@ class SummariseTests(unittest.TestCase):
         contents = [content(1, "/m/a.mp3"), content(2, "/m/b.mp3")]
         cues = [NS(ContentID=1), NS(ContentID=1), NS(ContentID="2")]
         songs = [NS(ContentID="1")]
-        self.assertEqual(summarise(contents, cues, songs), [
+        self.assertEqual([{k: t[k] for k in ("path", "cues", "playlists")} for t in summarise(contents, cues, songs)], [
             {"path": "/m/a.mp3", "cues": 2, "playlists": 1},
             {"path": "/m/b.mp3", "cues": 1, "playlists": 0},
         ])
+
+    def test_marks_in_time_order_with_loops(self):
+        cues = [NS(ContentID=1, InMsec=9000, Kind=0, OutMsec=-1, ColorTableIndex=None),
+                NS(ContentID=1, InMsec=500, Kind=5, OutMsec=4500, ColorTableIndex=43),
+                NS(ContentID=1, InMsec=None, Kind=1, OutMsec=-1, ColorTableIndex=0),
+                NS(ContentID=1, InMsec=7000, Kind=2, OutMsec=-1, ColorTableIndex=99)]
+        track = summarise([content(1, "/m/a.mp3")], cues, [])[0]
+        self.assertEqual(track["marks"], [{"ms": 500, "kind": 5, "end": 4500, "colour": 43},
+                                          {"ms": 7000, "kind": 2}, {"ms": 9000, "kind": 0}])
 
     def test_skips_streaming_and_missing_paths(self):
         contents = [content(1, "spotify:track:abc"), content(2, None), content(3, "/m/c.mp3")]
@@ -32,6 +44,22 @@ class SummariseTests(unittest.TestCase):
 
     def test_skips_locally_deleted(self):
         self.assertEqual(summarise([content(1, "/m/a.mp3", deleted=1)], [], []), [])
+
+
+class PadColourTests(unittest.TestCase):
+    def test_selected_scheme_is_read(self):
+        settings = {"hotCueColor": {"selectPallet": "COLORFULL", "pallets": [
+            {"name": "OTHER", "A": {"red": "1", "green": "2", "blue": "3"}},
+            {"name": "COLORFULL", "A": {"red": "255", "green": "0", "blue": "23"}, "B": {"red": "0", "green": "196", "blue": "255"}}]}}
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(settings, f)
+        try:
+            self.assertEqual(pad_colours(f.name), {"A": [255, 0, 23], "B": [0, 196, 255]})
+        finally:
+            os.unlink(f.name)
+
+    def test_missing_settings_give_nothing(self):
+        self.assertEqual(pad_colours("/nonexistent/settings.json"), {})
 
 
 class AnalysisTests(unittest.TestCase):

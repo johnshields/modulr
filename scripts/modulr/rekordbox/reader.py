@@ -16,9 +16,51 @@ DEFAULT_DB = os.path.expanduser("~/Library/Pioneer/rekordbox/master.db")
 SIDECARS = ("-wal", "-shm")
 
 
+# rekordbox's hot cue palette has codes 1-62; 0 or none is the default colour.
+PALETTE_SIZE = 62
+# rekordbox's own settings, holding the per-pad colour scheme it shows for uncoloured cues.
+SETTINGS_JSON = os.path.expanduser("~/Library/Application Support/Pioneer/rekordbox6/rekordbox_export_settings.json")
+
+
+def pad_colours(path=SETTINGS_JSON):
+    """{"A": [r, g, b], ...} from the pad colour scheme selected in rekordbox,
+    or {} when the settings are missing or unreadable."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            scheme = json.load(f)["hotCueColor"]
+        chosen = next(p for p in scheme["pallets"] if p.get("name") == scheme.get("selectPallet"))
+        return {pad: [int(rgb["red"]), int(rgb["green"]), int(rgb["blue"])]
+                for pad, rgb in chosen.items() if pad != "name" and isinstance(rgb, dict)}
+    except (OSError, ValueError, KeyError, StopIteration, TypeError):
+        return {}
+
+
+def marks(cues):
+    """{content id: [{"ms", "kind", "end"?}]} in time order, for the waveform.
+    Kind 0 is a memory cue; 1-3 and 5-9 are hot cue pads A-H; "end" marks a loop."""
+    out = {}
+    for c in cues:
+        ms = getattr(c, "InMsec", None)
+        if ms is None or ms < 0:
+            continue
+        mark = {"ms": int(ms), "kind": int(getattr(c, "Kind", 0) or 0)}
+        colour = getattr(c, "ColorTableIndex", None)
+        if colour and 1 <= colour <= PALETTE_SIZE:
+            mark["colour"] = int(colour)
+        end = getattr(c, "OutMsec", None)
+        if end is not None and end > ms:
+            mark["end"] = int(end)
+        out.setdefault(str(c.ContentID), []).append(mark)
+    for found in out.values():
+        found.sort(key=lambda m: m["ms"])
+    return out
+
+
 def summarise(contents, cues, playlist_songs):
-    """Tracks with a real file path, plus how many cues and playlist slots use each."""
+    """Tracks with a real file path, how many cues and playlist slots use each,
+    and the cues themselves."""
     cue_counts = Counter(str(c.ContentID) for c in cues)
+    cue_marks = marks(cues)
     playlist_counts = Counter(str(s.ContentID) for s in playlist_songs)
     tracks = []
     for c in contents:
@@ -26,7 +68,8 @@ def summarise(contents, cues, playlist_songs):
         if not path or not path.startswith("/") or getattr(c, "rb_local_deleted", 0):
             continue
         cid = str(c.ID)
-        tracks.append({"path": path, "cues": cue_counts[cid], "playlists": playlist_counts[cid]})
+        tracks.append({"path": path, "cues": cue_counts[cid], "playlists": playlist_counts[cid],
+                       "marks": cue_marks.get(cid, [])})
     return tracks
 
 
@@ -78,7 +121,8 @@ def open_copy(db_path=DEFAULT_DB):
 def read(db_path=DEFAULT_DB):
     try:
         with open_copy(db_path) as db:
-            return {"tracks": summarise(db.get_content(), db.get_cue(), db.get_playlist_songs())}
+            return {"tracks": summarise(db.get_content(), db.get_cue(), db.get_playlist_songs()),
+                    "pads": pad_colours()}
     except Unavailable as exc:
         return {"tracks": [], "error": str(exc)}
     except Exception as exc:  # reported to the UI; duplicates still work without rekordbox

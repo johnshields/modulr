@@ -67,6 +67,7 @@ final class RekordboxSync: ObservableObject {
     func start(library: Library) {
         guard self.library == nil else { return }
         self.library = library
+        if features.rekordboxEnabled { RekordboxCues.shared.refresh() }
         library.$playlists
             .dropFirst()
             .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
@@ -154,6 +155,8 @@ final class RekordboxSync: ObservableObject {
             if error == nil { self.relocations.clear(moves) }
             self.running = false
             self.status = error.map { .failed($0) } ?? (skipped > 0 ? .syncedWithSkips(skipped) : .synced)
+            // Cues may have changed in rekordbox, or files moved; the waveform reads them fresh.
+            if error == nil { RekordboxCues.shared.refresh() }
             completion?(results, error)
             if self.rerun {
                 self.rerun = false

@@ -204,6 +204,36 @@ final class Library: ObservableObject {
         return (moved, failed)
     }
 
+    /// Puts `urls` at `index` in the open playlist, in the order given. Tracks
+    /// already in it move; new files are added there. Rows update in place.
+    func placeInCurrentPlaylist(_ urls: [URL], at index: Int) {
+        guard let cur = currentPlaylist,
+              let idx = playlists.firstIndex(where: { $0.id == cur.id }) else { return }
+        var order = playlists[idx].trackURLs
+        // A dragged row's URL can differ in form from the stored one; match by path.
+        let stored = Dictionary(order.map { ($0.standardizedFileURL.path, $0) }, uniquingKeysWith: { a, _ in a })
+        var moving: [URL] = []
+        for url in urls {
+            let match = stored[url.standardizedFileURL.path] ?? url
+            if !moving.contains(match) { moving.append(match) }
+        }
+        guard !moving.isEmpty else { return }
+        let movingSet = Set(moving)
+        let above = order.prefix(index).filter(movingSet.contains).count
+        order.removeAll(where: movingSet.contains)
+        order.insert(contentsOf: moving, at: min(max(index - above, 0), order.count))
+        guard order != playlists[idx].trackURLs else { return }
+        playlists[idx].trackURLs = order
+        playlistStore.save(playlists[idx])
+        currentPlaylist = playlists[idx]
+        let byURL = Dictionary(tracks.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
+        if order.allSatisfy({ byURL[$0] != nil }) {
+            tracks = order.enumerated().compactMap { byURL[$1]?.with(trackNumber: .some($0 + 1)) }
+        } else {
+            openPlaylist(playlists[idx])
+        }
+    }
+
     func reorderCurrentPlaylist(orderedURLs: [URL]) {
         guard let cur = currentPlaylist,
               let idx = playlists.firstIndex(where: { $0.id == cur.id }) else { return }

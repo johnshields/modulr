@@ -9,6 +9,13 @@ struct WaveformView: View {
     @State private var artwork: NSImage?
     @State private var hoverX: CGFloat?
     @State private var zoom: CGFloat = 1.0
+    @ObservedObject private var cues = RekordboxCues.shared
+    @ObservedObject private var features = AppFeatures.shared
+
+    // Fallbacks when neither the cue nor rekordbox's pad scheme gives a colour; loops orange.
+    private static let hotCueColour = Color(red: 0.16, green: 0.82, blue: 0.36)
+    private static let memoryCueColour = Color(red: 0.95, green: 0.22, blue: 0.2)
+    private static let loopColour = Color(red: 1.0, green: 0.6, blue: 0.1)
 
     private let minZoom: CGFloat = 1.0
     private let maxZoom: CGFloat = 32.0
@@ -128,6 +135,8 @@ struct WaveformView: View {
                                     let rect = CGRect(x: x, y: mid - h/2, width: max(1, step - 0.5), height: h)
                                     ctx.fill(Path(rect), with: .color(bandColor(s, played: x < progressX)))
                                 }
+
+                                drawCues(in: ctx, size: size)
 
                                 let head = Color(red: 1.0, green: 0.25, blue: 0.32)
                                 var glow = Path()
@@ -256,4 +265,40 @@ struct WaveformView: View {
         player.playPrevious(in: library.tracks, elapsed: monitor.currentTime)
     }
 
+
+    /**
+     * Cues
+     * rekordbox's hot cues (pad letter on top), memory cues (marker at the
+     * foot) and loops (a band) for the playing track, at their real times.
+     */
+    private func drawCues(in ctx: GraphicsContext, size: CGSize) {
+        let durationMs = player.duration * 1000
+        guard features.rekordboxEnabled, durationMs > 0 else { return }
+        for mark in cues.marks(for: player.currentURL) {
+            let x = size.width * CGFloat(Double(mark.ms) / durationMs)
+            if let end = mark.endMs {
+                let endX = size.width * CGFloat(Double(end) / durationMs)
+                ctx.fill(Path(CGRect(x: x, y: 0, width: max(1, endX - x), height: size.height)),
+                         with: .color(Self.loopColour.opacity(0.18)))
+            }
+            let custom = cues.colour(of: mark).map { Color(red: $0.red, green: $0.green, blue: $0.blue) }
+            let colour = custom ?? (mark.isMemory ? Self.memoryCueColour : Self.hotCueColour)
+            var line = Path()
+            line.move(to: CGPoint(x: x, y: 0))
+            line.addLine(to: CGPoint(x: x, y: size.height))
+            ctx.stroke(line, with: .color(colour.opacity(0.9)), lineWidth: 1)
+            if let pad = mark.pad {
+                ctx.fill(Path(roundedRect: CGRect(x: x, y: 0, width: 13, height: 12), cornerRadius: 2), with: .color(colour))
+                ctx.draw(Text(pad).font(.system(size: 9, weight: .bold)).foregroundColor(.black),
+                         at: CGPoint(x: x + 6.5, y: 6))
+            } else {
+                var marker = Path()
+                marker.move(to: CGPoint(x: x - 4, y: size.height))
+                marker.addLine(to: CGPoint(x: x + 4, y: size.height))
+                marker.addLine(to: CGPoint(x: x, y: size.height - 6))
+                marker.closeSubpath()
+                ctx.fill(marker, with: .color(colour))
+            }
+        }
+    }
 }
