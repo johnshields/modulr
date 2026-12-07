@@ -1,9 +1,6 @@
-"""Tag IO across MP3, WAV and M4A.
-
-Backends dispatch on extension:
-  * `_ID3Backend` -- handles mp3 + wav (both expose ID3 frames via mutagen)
-  * `_MP4Backend` -- handles m4a/mp4/aac via MP4 atoms
-TagIO is the public facade; pipelines + CLI use it without caring about format.
+"""Tag IO across MP3, WAV, AIFF and M4A. Backends dispatch on extension:
+`_ID3Backend` for mp3, wav and aiff (ID3 frames via mutagen), `_MP4Backend`
+for m4a/mp4/aac (MP4 atoms). TagIO is the format-agnostic public facade.
 """
 import os
 import re
@@ -41,9 +38,8 @@ _MP4_TRACKNUM_ATOM = "trkn"
 
 _ID3_EXTS = {"mp3", "wav", "aif", "aiff"}
 _MP4_EXTS = {"m4a", "mp4", "aac"}
-
-# "Artist - Title" separator: a hyphen, en dash or em dash between spaces.
-_ARTIST_DASH = re.compile(r"\s[-–—]\s")
+# Every extension a tag backend reads and writes, dotted for endswith().
+TAG_EXTS = tuple(sorted(f".{ext}" for ext in _ID3_EXTS | _MP4_EXTS))
 
 
 class _Backend(ABC):
@@ -52,9 +48,7 @@ class _Backend(ABC):
     @abstractmethod
     def read_pair(self, path) -> tuple: ...
     @abstractmethod
-    def read_artist(self, path) -> str | None: ...
-    @abstractmethod
-    def read_title(self, path) -> str | None: ...
+    def read_frame(self, path, frame) -> str | None: ...
     @abstractmethod
     def write_pair(self, path, bpm, musical, title=None, artist=None): ...
     @abstractmethod
@@ -73,6 +67,17 @@ class _Backend(ABC):
     def rewrite_normalised_key(self, path, musical): ...
     @abstractmethod
     def sync_title_to_filename(self, path): ...
+
+    @staticmethod
+    def _tidy(text):
+        """A read_frame value as read_artist and read_title return it."""
+        return text
+
+    def read_artist(self, path):
+        return self._tidy(self.read_frame(path, "artist"))
+
+    def read_title(self, path):
+        return self._tidy(self.read_frame(path, "title"))
 
 
 class _ID3Backend(_Backend):
@@ -114,30 +119,16 @@ class _ID3Backend(_Backend):
             bpm = naming.bpm_value(tag.text[0])
         return key, bpm
 
-    def read_artist(self, path):
+    def read_frame(self, path, frame):
+        """One FRAME_MAP field as text, or None when absent."""
         audio = self._open(path)
-        if audio is None or audio.tags is None:
-            return None
-        tag = audio.tags.get("TPE1")
-        if not tag or not tag.text:
-            return None
-        try:
-            return tag.text[0] or None
-        except Exception:
-            return None
-
-    def read_title(self, path):
-        audio = self._open(path)
-        if audio is None or audio.tags is None:
-            return None
-        tag = audio.tags.get("TIT2")
-        if not tag or not tag.text:
-            return None
-        try:
-            raw = tag.text[0] or None
-        except Exception:
-            return None
-        return raw or None
+        if audio is None: return None
+        cls = FRAME_MAP.get(frame)
+        if cls is None or audio.tags is None: return None
+        tag = audio.tags.get(cls.__name__)
+        if not tag or not tag.text: return None
+        try: return str(tag.text[0]) or None
+        except Exception: return None
 
     def write_pair(self, path, bpm, musical, title=None, artist=None):
         audio = self._open(path)
@@ -155,16 +146,9 @@ class _ID3Backend(_Backend):
         self._save(audio)
 
     def set_tag(self, path, frame, value):
-        cls = FRAME_MAP.get(frame)
-        if cls is None:
+        if FRAME_MAP.get(frame) is None:
             log_error(f"unknown frame {frame}"); return
-        audio = self._open(path)
-        if audio is None: log_error(path); return
-        if value == "":
-            audio.tags.delall(cls.__name__)
-        else:
-            audio.tags.add(cls(encoding=3, text=str(value)))
-        self._save(audio)
+        self.set_tags(path, {frame: value})
 
     def set_tags(self, path, kvs):
         audio = self._open(path)
@@ -263,21 +247,28 @@ class _MP4Backend(_Backend):
         key = normalise_musical(raw_key) if raw_key else None
         return key, bpm
 
-    def read_artist(self, path):
+    def read_frame(self, path, frame):
+        """One logical frame as text ("5/12" for a track number), or None when absent."""
         audio = self._open(path)
         if audio is None: return None
-        v = audio.get(_MP4_ATOMS["artist"])
+        atom, kind = self._atom_for(frame)
+        if atom is None: return None
+        v = audio.get(atom)
         if not v: return None
-        try: return str(v[0]).strip() or None
+        if kind == "trkn":
+            pair = v[0]
+            try:
+                n, total = pair
+                return f"{n}/{total}" if total else str(n)
+            except Exception:
+                return str(pair)
+        try: return str(v[0]) or None
         except Exception: return None
 
-    def read_title(self, path):
-        audio = self._open(path)
-        if audio is None: return None
-        v = audio.get(_MP4_ATOMS["title"])
-        if not v: return None
-        try: return str(v[0]).strip() or None
-        except Exception: return None
+    @staticmethod
+    def _tidy(text):
+        """Artist and title atoms come back stripped."""
+        return (text.strip() or None) if text else None
 
     def write_pair(self, path, bpm, musical, title=None, artist=None):
         audio = self._open(path)
@@ -305,22 +296,12 @@ class _MP4Backend(_Backend):
         atom, kind = self._atom_for(frame)
         if atom is None:
             log_error(f"unknown frame {frame}"); return
-        audio = self._open(path)
-        if audio is None: log_error(path); return
-        if value == "":
-            audio.pop(atom, None)
-        elif kind == "int":
-            try: audio[atom] = [round(float(value))]
+        # set_tags skips a bad number quietly; a single write reports it.
+        if kind == "int" and value != "":
+            try: round(float(value))
             except (ValueError, TypeError):
                 log_error(f"{frame} expects int"); return
-        elif kind == "freeform":
-            audio[atom] = [self._freeform(str(value))]
-        elif kind == "trkn":
-            n, total = self._parse_trkn(str(value))
-            audio[atom] = [(n, total)]
-        else:
-            audio[atom] = [str(value)]
-        self._save(audio)
+        self.set_tags(path, {frame: value})
 
     @staticmethod
     def _parse_trkn(raw):
@@ -343,7 +324,8 @@ class _MP4Backend(_Backend):
                 audio.pop(atom, None)
                 continue
             if kind == "int":
-                try: audio[atom] = [int(v)]
+                # Same as set_tag: the tempo atom holds whole numbers, so 127.5 rounds.
+                try: audio[atom] = [round(float(v))]
                 except (ValueError, TypeError): continue
             elif kind == "freeform":
                 audio[atom] = [self._freeform(str(v))]
@@ -393,7 +375,7 @@ class _MP4Backend(_Backend):
 
 
 class TagIO:
-    """Format-aware tag IO. Public API mirrors the legacy mp3-only TagIO."""
+    """Format-aware tag IO."""
 
     _id3_backend = _ID3Backend()
     _mp4_backend = _MP4Backend()
@@ -460,7 +442,7 @@ class TagIO:
         if bpm: kvs["bpm"] = bpm
         if artist: kvs["artist"] = artist
         for frame in ("title", "album", "genre", "year", "tracknum"):
-            value = self._read_frame_text(src_b, src, frame)
+            value = src_b.read_frame(src, frame)
             if value is not None:
                 kvs[frame] = value
         if kvs:
@@ -470,36 +452,6 @@ class TagIO:
         data, mime = src_b.read_artwork(src)
         if data and mime:
             dst_b.set_artwork(dst, data, mime)
-
-    @staticmethod
-    def _read_frame_text(backend, path, frame):
-        """Backend-agnostic single-frame read for the fields covered by
-        FRAME_MAP / _MP4_ATOMS. Returns the raw string value or None.
-        """
-        audio = backend._open(path)
-        if audio is None: return None
-        if isinstance(backend, _ID3Backend):
-            cls = FRAME_MAP.get(frame)
-            if cls is None or audio.tags is None: return None
-            tag = audio.tags.get(cls.__name__)
-            if not tag or not tag.text: return None
-            try: return str(tag.text[0]) or None
-            except Exception: return None
-        if isinstance(backend, _MP4Backend):
-            atom, kind = backend._atom_for(frame)
-            if atom is None: return None
-            v = audio.get(atom)
-            if not v: return None
-            if kind == "trkn":
-                pair = v[0]
-                try:
-                    n, total = pair
-                    return f"{n}/{total}" if total else str(n)
-                except Exception:
-                    return str(pair)
-            try: return str(v[0]) or None
-            except Exception: return None
-        return None
 
     def set_artwork(self, path, image_path, mime):
         b = self._backend(path)
@@ -562,22 +514,22 @@ class TagIO:
             raw = title_tag
             # Drop a leading "Artist - " from the title when no ARTIST tag exists.
             if not artist:
-                halves = _ARTIST_DASH.split(raw, maxsplit=1)
+                halves = naming.ARTIST_DASH.split(raw, maxsplit=1)
                 if len(halves) == 2:
                     raw = halves[1]
             # Strip a trailing _KEY_BPM (musical, Camelot or Open Key) before slugging.
-            raw = re.sub(r"_(?:[A-G][#b]?m?|\d{1,2}[abmd])_\d{2,3}(?:\.\d{1,2})?$", "", raw, flags=re.IGNORECASE)
+            raw = re.sub(rf"_{naming.KEY}_{naming.BPM}$", "", raw, flags=re.IGNORECASE)
             title_part = slug(raw)
             # Drop a trailing slugged digit key.
             title_part = re.sub(r"-\d{1,2}[abmd]-\d{2,3}$", "", title_part)
         else:
             stem, _ext = os.path.splitext(filename)
-            halves = _ARTIST_DASH.split(stem, maxsplit=1)
+            halves = naming.ARTIST_DASH.split(stem, maxsplit=1)
             if len(halves) == 2:
                 stem = halves[1]
             parts = stem.split("_")
             while (len(parts) >= 3
-                   and re.fullmatch(r"\d{2,3}(?:\.\d{1,2})?", parts[-1])
+                   and re.fullmatch(naming.BPM, parts[-1])
                    and re.match(r"^[A-Za-z0-9#]{1,6}$", parts[-2])):
                 parts = parts[:-2]
             if len(parts) >= 2 and re.match(r"^\d{2,3}$", parts[0]):
@@ -631,7 +583,7 @@ class TagIO:
     def _extract_remix_phrase(cls, raw):
         """Full '(Name Remix/Edit/...)' phrase, e.g. 'Han Conscious Remix'; '' for generic editions."""
         editions = set(cls._EDITIONS)
-        for grp in re.findall(r"[(\[]([^()\[\]]*)[)\]]", raw or ""):
+        for grp in naming.GROUP.findall(raw or ""):
             grp = grp.strip()
             if not grp or slug(grp) in editions:
                 continue
@@ -644,9 +596,7 @@ class TagIO:
     def _remixer_name(cls, raw):
         """Remixer name without the kind or edition words, e.g. 'Han Conscious'."""
         words = cls._extract_remix_phrase(raw).split()[:-1]
-        while words and words[-1].lower() in naming.EDITION_WORDS:
-            words.pop()
-        return " ".join(words)
+        return " ".join(naming.drop_trailing(words, naming.EDITION_WORDS))
 
     def derived_artist(self, path, filename):
         """Artist credit: original artist plus any remixer named in the title or filename.
@@ -659,7 +609,7 @@ class TagIO:
         if existing:
             original = existing
         else:
-            halves = _ARTIST_DASH.split(raw, maxsplit=1)
+            halves = naming.ARTIST_DASH.split(raw, maxsplit=1)
             original = halves[0].strip() if len(halves) == 2 else ""
         if not remixer or remixer.lower() in original.lower():
             return original

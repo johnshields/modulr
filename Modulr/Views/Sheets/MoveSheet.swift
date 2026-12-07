@@ -22,17 +22,23 @@ struct MoveSheet: View {
         _selected = State(initialValue: Set(tracks.map(\.id)))
     }
 
-    private var selectedTracks: [Track] {
-        tracks.filter { selected.contains($0.id) }
-    }
-
     private var canMove: Bool {
         destination != nil && !selected.isEmpty
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
+        SelectionSheetShell(
+            icon: result == nil ? "folder.badge.gearshape" : "checkmark.circle.fill",
+            iconTint: result == nil ? Theme.accent : .green,
+            title: result == nil ? "Move Tracks" : "Move Complete",
+            subtitle: result == nil ? playlistName : "Files moved on disk and playlist paths updated",
+            tint: Theme.accent,
+            action: result == nil
+                ? SelectionAction(title: "Move \(selected.count)", systemImage: "folder.badge.plus",
+                                  disabled: !canMove) { move() }
+                : nil,
+            onClose: { dismiss() }
+        ) {
             if let result {
                 summarySection(result)
             } else {
@@ -41,39 +47,12 @@ struct MoveSheet: View {
                     tracks: tracks, selected: $selected, tint: Theme.accent,
                     subtitle: { $0.url.deletingLastPathComponent().lastPathComponent }
                 )
-                footer
             }
-        }
-        .padding(20)
-        .frame(width: 600, height: 540)
-        .tint(Theme.accent)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { dismiss() }
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: result == nil ? "folder.badge.gearshape" : "checkmark.circle.fill")
-                .font(.title2)
-                .foregroundStyle(result == nil ? Theme.accent : .green)
-
-            sheetTitle(result == nil ? "Move Tracks" : "Move Complete",
-                       result == nil ? playlistName : "Files moved on disk and playlist paths updated")
-            Spacer()
         }
     }
 
     private var destinationSection: some View {
         FolderChooserRow(label: "DESTINATION", folder: destination, tint: Theme.accent) { chooseFolder() }
-    }
-
-    private var footer: some View {
-        HStack {
-            Spacer()
-            SheetActionButton(title: "Move \(selected.count)", systemImage: "folder.badge.plus",
-                              tint: Theme.accent, disabled: !canMove) { move() }
-        }
     }
 
     private func summarySection(_ r: Library.ConsolidateResult) -> some View {
@@ -117,7 +96,7 @@ struct MoveSheet: View {
         result = library.consolidatePlaylist(
             id: playlistID,
             to: dest,
-            urls: selectedTracks.map(\.url)
+            urls: tracks.selected(by: selected).map(\.url)
         )
     }
 }

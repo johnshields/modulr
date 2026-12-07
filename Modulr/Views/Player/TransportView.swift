@@ -8,7 +8,7 @@ struct TransportView: View {
     @Binding var showAnalyze: Bool
 
     private var currentTaggable: URL? {
-        guard let u = player.currentURL, TagIO.supportsTags(u) else { return nil }
+        guard let u = player.currentURL, TagService.supportsTags(u) else { return nil }
         return u
     }
 
@@ -19,23 +19,25 @@ struct TransportView: View {
 
     private func chip(_ label: String, system: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Group {
-                if isCompact {
-                    Image(systemName: system)
-                } else {
-                    Label(label, systemImage: system)
-                        .labelStyle(.titleAndIcon)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            .foregroundStyle(on ? .white : .white.opacity(0.6))
+            compactLabel(label, systemImage: system)
+                .labelStyle(.titleAndIcon)
+                .foregroundStyle(on ? .white : .white.opacity(0.6))
         }
         .buttonStyle(.borderless)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(on ? tint.opacity(0.85) : Color.white.opacity(0.08))
-        .cornerRadius(6)
+        .transportPill(fill: on ? tint.opacity(0.85) : Theme.pillFill)
         .help(label)
+    }
+
+    // Icon only when the row is narrow, otherwise icon and title on one line.
+    @ViewBuilder
+    private func compactLabel(_ title: String, systemImage: String) -> some View {
+        if isCompact {
+            Image(systemName: systemImage)
+        } else {
+            Label(title, systemImage: systemImage)
+                .lineLimit(1)
+                .fixedSize()
+        }
     }
 
     var body: some View {
@@ -52,150 +54,8 @@ struct TransportView: View {
             chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
             chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
 
-            Menu {
-                Section("Analyse") {
-                    Button {
-                        guard let u = currentTaggable else { return }
-                        analyzer.analyzeFile(u, rename: analyzer.renameAfter) {}
-                        showAnalyze = true
-                    } label: {
-                        Label("Current Track", systemImage: "music.note")
-                    }
-                    .disabled(currentTaggable == nil)
-
-                    Button {
-                        guard let cur = library.currentFolder else { return }
-                        analyzer.analyzeFolder(cur, rename: analyzer.renameAfter) {}
-                        showAnalyze = true
-                    } label: {
-                        Label("Whole Folder", systemImage: "folder")
-                    }
-                    .disabled(library.currentFolder == nil)
-                }
-
-                Section("Options") {
-                    Toggle(isOn: $analyzer.renameAfter) {
-                        Label("Rename file after analyse", systemImage: "pencil.line")
-                    }
-                    namingMenu
-                }
-
-                Section("Cleanup") {
-                    Button {
-                        guard let cur = library.currentFolder else { return }
-                        analyzer.syncFilenameToTags(cur) {}
-                        showAnalyze = true
-                    } label: {
-                        Label("Rename to DJ Format", systemImage: "textformat.abc")
-                    }
-                    .disabled(library.currentFolder == nil)
-                    Button {
-                        guard let cur = library.currentFolder else { return }
-                        analyzer.resetFolder(cur) {}
-                        showAnalyze = true
-                    } label: {
-                        Label("Reset Names (clean)", systemImage: "arrow.counterclockwise")
-                    }
-                    .disabled(library.currentFolder == nil)
-                }
-
-                Section("Convert") {
-                    Button {
-                        guard let cur = library.currentFolder else { return }
-                        analyzer.convertFolderToMP3(cur, deleteSource: false) {}
-                        showAnalyze = true
-                    } label: {
-                        Label("Folder to MP3 (keep originals)",
-                              systemImage: "waveform.path.badge.plus")
-                    }
-                    Button {
-                        guard let cur = library.currentFolder else { return }
-                        analyzer.convertFolderToMP3(cur, deleteSource: true) {}
-                        showAnalyze = true
-                    } label: {
-                        Label("Folder to MP3 (delete originals)",
-                              systemImage: "trash")
-                    }
-                    .disabled(library.currentFolder == nil)
-                }
-            } label: {
-                Group {
-                    if isCompact {
-                        Image(systemName: "waveform.badge.magnifyingglass")
-                    } else {
-                        Label("Analyse", systemImage: "waveform.badge.magnifyingglass")
-                            .lineLimit(1).fixedSize()
-                    }
-                }
-                .foregroundStyle(.white)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.visible)
-            .fixedSize()
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Theme.accent.opacity(0.25))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(Theme.accent.opacity(0.5), lineWidth: 1)
-            )
-            .cornerRadius(6)
-            .help("Analyse")
-
-            Menu {
-                Section("Current Track") {
-                    Button {
-                        guard let u = currentTaggable else { return }
-                        analyzer.normalizeFilePreview(u) {}
-                        showAnalyze = true
-                    } label: {
-                        Label("Preview Gain", systemImage: "eye")
-                    }
-                    .disabled(currentTaggable == nil)
-                    Button {
-                        guard let u = currentTaggable else { return }
-                        analyzer.normalizeFileApply(u) {}
-                        showAnalyze = true
-                    } label: {
-                        Label("Boost Safe", systemImage: "wand.and.stars")
-                    }
-                    .disabled(currentTaggable == nil)
-                }
-                Section("Whole Folder") {
-                    Button {
-                        guard let cur = library.currentFolder else { return }
-                        analyzer.normalizePreview(cur) {}
-                        showAnalyze = true
-                    } label: {
-                        Label("Preview Gain Plan", systemImage: "eye")
-                    }
-                    .disabled(library.currentFolder == nil)
-                    Button {
-                        guard let cur = library.currentFolder else { return }
-                        analyzer.normalizeApply(cur) {}
-                        showAnalyze = true
-                    } label: {
-                        Label("Match Loudest", systemImage: "wand.and.stars")
-                    }
-                    .disabled(library.currentFolder == nil)
-                }
-            } label: {
-                Group {
-                    if isCompact {
-                        Image(systemName: "speaker.wave.2.fill")
-                    } else {
-                        Label("Loudness", systemImage: "speaker.wave.2.fill")
-                            .lineLimit(1).fixedSize()
-                    }
-                }
-                .foregroundStyle(.white)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.visible)
-            .fixedSize()
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Color.white.opacity(0.08))
-            .cornerRadius(6)
-            .help("Loudness")
+            analyseMenu
+            loudnessMenu
 
             PitchPanel(player: player)
 
@@ -212,7 +72,117 @@ struct TransportView: View {
         .tint(Theme.accent)
         .buttonStyle(.borderless)
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color.black.opacity(0.85))
+        .background(Theme.playerBackground)
+    }
+
+    private var analyseMenu: some View {
+        Menu {
+            Section("Analyse") {
+                currentButton("Current Track", systemImage: "music.note") {
+                    analyzer.analyzeFile($0, rename: analyzer.renameAfter) {}
+                }
+                folderButton("Whole Folder", systemImage: "folder") {
+                    analyzer.analyzeFolder($0, rename: analyzer.renameAfter) {}
+                }
+            }
+
+            Section("Options") {
+                Toggle(isOn: $analyzer.renameAfter) {
+                    Label("Rename file after analyse", systemImage: "pencil.line")
+                }
+                namingMenu
+            }
+
+            Section("Cleanup") {
+                folderButton("Rename to DJ Format", systemImage: "textformat.abc") {
+                    analyzer.syncFilenameToTags($0) {}
+                }
+                folderButton("Reset Names (clean)", systemImage: "arrow.counterclockwise") {
+                    analyzer.resetFolder($0) {}
+                }
+            }
+
+            Section("Convert") {
+                folderButton("Folder to MP3 (keep originals)", systemImage: "waveform.path.badge.plus") {
+                    analyzer.convertFolderToMP3($0, deleteSource: false) {}
+                }
+                folderButton("Folder to MP3 (delete originals)", systemImage: "trash") {
+                    analyzer.convertFolderToMP3($0, deleteSource: true) {}
+                }
+            }
+        } label: {
+            compactLabel("Analyse", systemImage: "waveform.badge.magnifyingglass")
+                .foregroundStyle(.white)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.visible)
+        .fixedSize()
+        .transportPill(fill: Theme.accent.opacity(0.25), stroke: Theme.accent.opacity(0.5))
+        .help("Analyse")
+    }
+
+    private var loudnessMenu: some View {
+        Menu {
+            Section("Current Track") {
+                currentButton("Preview Gain", systemImage: "eye") {
+                    analyzer.normalizeFilePreview($0) {}
+                }
+                currentButton("Boost Safe", systemImage: "wand.and.stars") {
+                    analyzer.normalizeFileApply($0) {}
+                }
+            }
+            Section("Whole Folder") {
+                folderButton("Preview Gain Plan", systemImage: "eye") {
+                    analyzer.normalizePreview($0) {}
+                }
+                folderButton("Match Loudest", systemImage: "wand.and.stars") {
+                    analyzer.normalizeApply($0) {}
+                }
+            }
+        } label: {
+            compactLabel("Loudness", systemImage: "speaker.wave.2.fill")
+                .foregroundStyle(.white)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.visible)
+        .fixedSize()
+        .transportPill()
+        .help("Loudness")
+    }
+
+    /**
+     * Menu jobs
+     * Each job runs on the open folder or the playing (taggable) track, then
+     * opens the analyse sheet. Disabled while there is nothing to run on.
+     */
+    private func folderButton(_ title: String, systemImage: String, job: @escaping (URL) -> Void) -> some View {
+        Button {
+            runOnFolder(job)
+        } label: {
+            Label(title, systemImage: systemImage)
+        }
+        .disabled(library.currentFolder == nil)
+    }
+
+    private func currentButton(_ title: String, systemImage: String, job: @escaping (URL) -> Void) -> some View {
+        Button {
+            runOnCurrent(job)
+        } label: {
+            Label(title, systemImage: systemImage)
+        }
+        .disabled(currentTaggable == nil)
+    }
+
+    private func runOnFolder(_ job: (URL) -> Void) {
+        guard let cur = library.currentFolder else { return }
+        job(cur)
+        showAnalyze = true
+    }
+
+    private func runOnCurrent(_ job: (URL) -> Void) {
+        guard let u = currentTaggable else { return }
+        job(u)
+        showAnalyze = true
     }
 
     /**

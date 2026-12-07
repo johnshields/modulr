@@ -3,12 +3,10 @@ import AppKit
 
 /**
  * OutputDeviceMenu
- * Single button + popover menu listing all currently-known output devices.
- * The icon changes to reflect the active device's transport (built-in, AirPlay,
- * Bluetooth, headphones), or a muted speaker at zero volume; the tooltip
- * shows its name. The footer button opens
- * macOS Sound settings so users can pair fresh AirPlay receivers — once paired
- * they appear in this list immediately.
+ * Button + popover listing every known output device. The icon shows the
+ * active device's transport (built-in, AirPlay, Bluetooth, headphones), or a
+ * muted speaker at zero volume; the tooltip shows its name. The footer opens
+ * macOS Sound settings for pairing new AirPlay receivers.
  */
 struct OutputDeviceMenu: View {
     // True at zero volume, so this one icon also shows the mute state.

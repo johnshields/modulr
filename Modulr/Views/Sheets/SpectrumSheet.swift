@@ -60,9 +60,7 @@ struct SpectrumSheet: View {
         .padding(16)
         .frame(minWidth: 880, minHeight: 540)
         .background(Color.black)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { dismiss() }
-        }
+        .sheetCloseButton { dismiss() }
         .task { await analyse() }
     }
 

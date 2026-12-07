@@ -1,9 +1,6 @@
 """Key detection. Strategy pattern: each detector returns (pitch_class, mode).
-
-EssentiaKeyDetector -- HPCP + edmm profile (matches rekordbox / DJ-tool key calls).
-MadmomKeyDetector  -- CNN classifier (SOTA, pretrained).
-LibrosaKeyDetector -- HPSS chroma + Temperley profile (fallback, less accurate).
-FallbackKeyDetector -- chains primary -> fallback on exception.
+Essentia HPCP + edmm profile (rekordbox-like), madmom CNN classifier and
+librosa chroma + Temperley profile (fallback); FallbackKeyDetector chains the detectors.
 """
 from abc import ABC, abstractmethod
 

@@ -14,10 +14,25 @@ final class Database {
         case null
     }
 
-    /// The app's library database. Each store opens its own connection to it.
+    // The app's library database.
     static let modulrPath = AppSupport.directory.appendingPathComponent("modulr.sqlite")
 
+    /**
+     * Shared connection
+     * One connection to modulrPath for every store, opened on first use with
+     * every schema applied once.
+     */
+    static let shared: Database = {
+        let db = Database(path: modulrPath)
+        db.execScript(LibrarySchema.sql)
+        db.execScript(PlaylistSchema.sql)
+        db.execScript(SockseekSchema.sql)
+        return db
+    }()
+
     private var handle: OpaquePointer?
+    // Stores share one connection, so a statement or transaction runs whole before the next.
+    private let lock = NSRecursiveLock()
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     init(path: URL) {
@@ -31,20 +46,26 @@ final class Database {
 
     deinit { sqlite3_close(handle) }
 
-    /// Run one or more statements with no result set.
+    // Run one or more statements with no result set.
     @discardableResult
     func exec(_ sql: String, _ params: [Value] = []) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
         guard let stmt = prepare(sql, params) else { return false }
         defer { sqlite3_finalize(stmt) }
         return sqlite3_step(stmt) == SQLITE_DONE
     }
 
-    /// Run a script of statements separated by ; (schema migration).
+    // Run a script of statements separated by ; (schema migration).
     func execScript(_ sql: String) {
+        lock.lock()
+        defer { lock.unlock() }
         sqlite3_exec(handle, sql, nil, nil, nil)
     }
 
     func fetchAll(_ sql: String, _ params: [Value] = []) -> [[String: Any]] {
+        lock.lock()
+        defer { lock.unlock() }
         guard let stmt = prepare(sql, params) else { return [] }
         defer { sqlite3_finalize(stmt) }
         var rows: [[String: Any]] = []
@@ -59,6 +80,8 @@ final class Database {
     }
 
     func transaction(_ body: () -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
         execScript("BEGIN;")
         body()
         execScript("COMMIT;")

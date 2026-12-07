@@ -3,17 +3,15 @@ import Foundation
 /**
  * RecentsStore
  * SQLite-backed store for the last opened folder, recents and favourites in
- * `~/Library/Application Support/Modulr/`. Public surface is unchanged. Values
- * from the earlier UserDefaults store are imported once, then those keys cleared.
+ * `~/Library/Application Support/Modulr/`. Values found in the legacy
+ * UserDefaults keys are imported once, then those keys cleared.
  */
 final class RecentsStore {
-    private let db: Database
+    private let db = Database.shared
     private let settings = SettingsStore()
     private let maxRecents = 10
 
     init() {
-        self.db = Database(path: Database.modulrPath)
-        db.execScript(LibrarySchema.sql)
         migrateDefaults()
     }
 

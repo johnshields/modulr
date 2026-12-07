@@ -1,12 +1,11 @@
 import SwiftUI
-import AppKit
 
 /**
  * LoudnessSheet
  * Measures peak via ffmpeg, computes a safe-headroom boost, and writes a
- * `<stem>_loud` sibling. User previews, then either replaces the original
- * (trash + rename) or keeps both. Shares state and buttons with BrightenSheet
- * via EnhancementPhase + Primary/Secondary button views.
+ * `<stem>_loud` sibling. After a preview, the original is either replaced
+ * (trash + rename) or both are kept. Built on EnhancementSheetShell, shared
+ * with Brighten and Convert.
  */
 struct LoudnessSheet: View {
     let track: Track
@@ -25,9 +24,7 @@ struct LoudnessSheet: View {
     private var lifecycle: SheetLifecycle {
         .init(library: library, analyzer: analyzer, targetURL: targetURL, dismiss: dismiss)
     }
-    private var targetExists: Bool {
-        phase == .preview && FileManager.default.fileExists(atPath: targetURL.path)
-    }
+    private var targetExists: Bool { lifecycle.targetExists(in: phase) }
 
     var body: some View {
         EnhancementSheetShell(
@@ -50,7 +47,6 @@ struct LoudnessSheet: View {
         } doneButtons: {
             doneButtons
         }
-        .task { library.reloadCurrent() }
     }
 
     private var previewButtons: some View {
@@ -79,7 +75,7 @@ struct LoudnessSheet: View {
         }
     }
 
-    // MARK: - Actions
+    // Actions
 
     private func showError(_ message: String) {
         errorMessage = message
@@ -87,26 +83,16 @@ struct LoudnessSheet: View {
     }
 
     private func startBoost() {
-        guard lifecycle.sourceStillPresent(sourceURL, onError: showError) else { return }
-        phase = .working
-        errorMessage = nil
-        let target = targetURL
-        analyzer.boostFileSibling(sourceURL) {
-            DispatchQueue.main.async {
-                let boostedLine = analyzer.log.last(where: { $0.hasPrefix("BOOSTED:") })
-                if FileManager.default.fileExists(atPath: target.path) {
-                    gainSummary = boostedLine?
-                        .replacingOccurrences(of: "BOOSTED:", with: "Gain applied:")
-                    phase = .done
-                    return
-                }
-                if analyzer.log.contains(where: { $0.contains("already loud") }) {
-                    errorMessage = "Track is already near peak — no boost applied."
-                } else {
-                    errorMessage = "Boost failed. Check Console for ffmpeg output."
-                }
-                phase = .error
-            }
-        }
+        lifecycle.run(sourceURL, phase: $phase, errorMessage: $errorMessage,
+                      process: analyzer.boostFileSibling,
+                      failure: {
+                          analyzer.log.contains(where: { $0.contains("already loud") })
+                              ? "Track is already near peak — no boost applied."
+                              : "Boost failed. Check Console for ffmpeg output."
+                      },
+                      onSuccess: {
+                          gainSummary = analyzer.log.last(where: { $0.hasPrefix("BOOSTED:") })?
+                              .replacingOccurrences(of: "BOOSTED:", with: "Gain applied:")
+                      })
     }
 }

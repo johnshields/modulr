@@ -1,14 +1,10 @@
 import SwiftUI
-import AppKit
 
 /**
  * ConvertSheet
- * Two-step modal styled like DeleteSheet for wav/m4a -> 320 kbps MP3:
- *   1. Confirm + run ffmpeg.
- *   2. After success, preview the new MP3 then decide what happens to the
- *      original (move to Trash or keep both).
- * Shares EnhancementPhase / Primary+Secondary button views with Brighten +
- * Loudness so the three modals feel like one family.
+ * Converts wav/m4a to 320 kbps MP3 via ffmpeg. After success, the new MP3 can
+ * be previewed, then the original is moved to the Trash or both are kept.
+ * Built on EnhancementSheetShell, shared with Brighten and Loudness.
  */
 struct ConvertSheet: View {
     let track: Track
@@ -27,9 +23,7 @@ struct ConvertSheet: View {
     private var lifecycle: SheetLifecycle {
         .init(library: library, analyzer: analyzer, targetURL: targetURL, dismiss: dismiss)
     }
-    private var targetExists: Bool {
-        phase == .preview && FileManager.default.fileExists(atPath: targetURL.path)
-    }
+    private var targetExists: Bool { lifecycle.targetExists(in: phase) }
     private var convertedVerdict: QualityVerdict? {
         guard phase == .done else { return nil }
         return quality.verdict(for: targetURL)
@@ -59,7 +53,6 @@ struct ConvertSheet: View {
         .onChange(of: phase) { _, new in
             if new == .done { quality.requestVerdict(targetURL) }
         }
-        .task { library.reloadCurrent() }
         .sheet(isPresented: $showSpectrum) {
             SpectrumSheet(trackURL: targetURL)
         }
@@ -113,7 +106,7 @@ struct ConvertSheet: View {
         }
     }
 
-    // MARK: - Actions
+    // Actions
 
     private func showError(_ message: String) {
         errorMessage = message
@@ -121,19 +114,9 @@ struct ConvertSheet: View {
     }
 
     private func startConvert() {
-        guard lifecycle.sourceStillPresent(sourceURL, onError: showError) else { return }
-        phase = .working
-        errorMessage = nil
-        let target = targetURL
-        analyzer.convertToMP3(sourceURL) {
-            DispatchQueue.main.async {
-                guard FileManager.default.fileExists(atPath: target.path) else {
-                    showError("Convert failed. Check Console for ffmpeg output.")
-                    return
-                }
-                phase = .done
-            }
-        }
+        lifecycle.run(sourceURL, phase: $phase, errorMessage: $errorMessage,
+                      process: analyzer.convertToMP3,
+                      failure: { "Convert failed. Check Console for ffmpeg output." })
     }
 
     private func trashOriginalAndClose() {

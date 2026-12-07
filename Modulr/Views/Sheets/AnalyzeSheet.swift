@@ -2,7 +2,6 @@ import SwiftUI
 
 struct AnalyzeSheet: View {
     @ObservedObject var analyzer: Analyzer
-    @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss
     var onDone: () -> Void
 
@@ -37,11 +36,9 @@ struct AnalyzeSheet: View {
         .padding(20)
         .frame(width: 600, height: 540)
         .tint(Theme.accent)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton {
-                if analyzer.running { analyzer.cancel() }
-                onDone(); dismiss()
-            }
+        .sheetCloseButton {
+            if analyzer.running { analyzer.cancel() }
+            onDone(); dismiss()
         }
     }
 
@@ -55,18 +52,11 @@ struct AnalyzeSheet: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: analyzer.running ? headerIcon : "checkmark.circle.fill")
-                .font(.title2)
-                .foregroundStyle(analyzer.running ? Theme.accent : .green)
-                .symbolEffect(.pulse, isActive: analyzer.running)
-
-            sheetTitle(analyzer.running ? analyzer.mode.title : "Done",
-                       analyzer.running ? analyzer.mode.subtitle : "Operation complete",
-                       subtitleLines: nil)
-
-            Spacer()
-        }
+        sheetHeader(icon: analyzer.running ? headerIcon : "checkmark.circle.fill",
+                    tint: analyzer.running ? Theme.accent : .green,
+                    title: analyzer.running ? analyzer.mode.title : "Done",
+                    subtitle: analyzer.running ? analyzer.mode.subtitle : "Operation complete",
+                    subtitleLines: nil, pulsing: analyzer.running)
     }
 
     private var progressSection: some View {

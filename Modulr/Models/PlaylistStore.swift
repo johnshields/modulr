@@ -3,15 +3,10 @@ import Foundation
 /**
  * PlaylistStore
  * SQLite persistence for playlists in `~/Library/Application Support/Modulr/`.
- * Playlists and their ordered track URLs live in two tables.
+ * Playlists and the ordered track URLs of each live in two tables.
  */
 final class PlaylistStore {
-    private let db: Database
-
-    init() {
-        self.db = Database(path: Database.modulrPath)
-        db.execScript(PlaylistSchema.sql)
-    }
+    private let db = Database.shared
 
     func loadAll() -> [Playlist] {
         db.fetchAll(PlaylistQueries.findAll).compactMap { row in

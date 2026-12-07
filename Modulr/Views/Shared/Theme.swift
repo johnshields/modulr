@@ -18,9 +18,14 @@ enum Theme {
         Color(red: 0xff/255, green: 0x8a/255, blue: 0x1e/255),
         Color(red: 1, green: 0.4, blue: 0.4),
     ]
+    // The near-black behind the player strip, and the darker badges floating on it.
+    static let playerBackground = Color.black.opacity(0.85)
+    static let playerOverlay    = Color.black.opacity(0.6)
+    // The faint fill behind a transport row pill that is off.
+    static let pillFill = Color.white.opacity(0.08)
 
-    /// Sockseek's logo (github.com/fiso64/sockseek, AGPL-3.0), copied into
-    /// the app bundle by run.sh. Nil when running outside the bundle.
+    // Sockseek's logo (github.com/fiso64/sockseek, AGPL-3.0), copied into
+    // the app bundle by run.sh. Nil when running outside the bundle.
     static let sockseekLogo: NSImage? = Bundle.main
         .url(forResource: "sockseek-logo", withExtension: "svg")
         .flatMap { NSImage(contentsOf: $0) }
@@ -38,5 +43,21 @@ extension View {
     // The small bordered button used in the list headers.
     func toolbarButton() -> some View {
         self.buttonStyle(.bordered).controlSize(.small)
+    }
+
+    /**
+     * The rounded pill behind each control in the transport row. A stroke,
+     * when given, is drawn before the corner clip, as the Analyse menu has it.
+     */
+    func transportPill(fill: Color = Theme.pillFill, stroke: Color? = nil) -> some View {
+        self.padding(.horizontal, 10).padding(.vertical, 5)
+            .background(fill)
+            .overlay {
+                if let stroke {
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(stroke, lineWidth: 1)
+                }
+            }
+            .cornerRadius(6)
     }
 }

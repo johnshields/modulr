@@ -7,9 +7,9 @@ import re
 import sqlite3
 
 from .files import slug
+from .naming import REMIX_KINDS
 
 DEFAULT_DB = os.path.expanduser("~/Library/Application Support/Modulr/modulr.sqlite")
-REMIX_KINDS = ("remix", "edit", "bootleg", "vip", "flip", "rework", "refix", "remake", "mix")
 _AUDIO_EXT = re.compile(r"\.(mp3|flac|wav|aiff?|m4a|ogg|opus)$", re.IGNORECASE)
 _TRACK_NO = re.compile(r"^\d{1,3}[.\s-]+")
 _LAST_GROUP = re.compile(r"\s*[(\[]([^()\[\]]+)[)\]]\s*$")

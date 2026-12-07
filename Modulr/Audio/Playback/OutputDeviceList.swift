@@ -3,7 +3,7 @@ import CoreAudio
 
 /**
  * OutputDevice
- * Represents one CoreAudio output device — built-in speakers, headphones, AirPlay,
+ * Represents one CoreAudio output device: built-in speakers, headphones, AirPlay,
  * Bluetooth, USB, virtual aggregates, etc.
  */
 struct OutputDevice: Identifiable, Hashable {
@@ -13,11 +13,6 @@ struct OutputDevice: Identifiable, Hashable {
 
     var isAirPlay: Bool { transportType == kAudioDeviceTransportTypeAirPlay }
     var isBluetooth: Bool { transportType == kAudioDeviceTransportTypeBluetooth }
-    var isHeadphones: Bool {
-        // Heuristic: built-in headphones report kAudioDeviceTransportTypeBuiltIn
-        // and the user usually distinguishes by name in the menu.
-        false
-    }
 
     var iconName: String {
         switch true {
@@ -93,8 +88,6 @@ final class OutputDeviceList: ObservableObject {
         }
     }
 
-    // CoreAudio queries
-
     static func defaultOutputDeviceID() -> AudioDeviceID? {
         var id: AudioDeviceID = 0
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
@@ -138,7 +131,7 @@ final class OutputDeviceList: ObservableObject {
         return OutputDevice(id: id, name: name, transportType: transportType(id))
     }
 
-    /// Skip devices CoreAudio marks as hidden (HAL plugins, helper aggregates).
+    // Skip devices CoreAudio marks as hidden (HAL plugins, helper aggregates).
     private static func isHidden(_ id: AudioDeviceID) -> Bool {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyIsHidden,
@@ -153,8 +146,8 @@ final class OutputDeviceList: ObservableObject {
         return value != 0
     }
 
-    /// Drop pure-software transports (aggregates, virtual drivers, unknown).
-    /// All real hardware + AirPlay surface naturally.
+    // Drop pure-software transports (aggregates, virtual drivers, unknown).
+    // All real hardware + AirPlay surface naturally.
     private static func isSoftwareTransport(_ id: AudioDeviceID) -> Bool {
         let t = transportType(id)
         return t == kAudioDeviceTransportTypeAggregate

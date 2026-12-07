@@ -27,9 +27,7 @@ struct PitchPanel: View {
             .lineLimit(1)
             .fixedSize()
             .foregroundStyle(.white)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Color.white.opacity(0.08))
-            .cornerRadius(6)
+            .transportPill()
             .help("Track BPM and key — \(summary)")
     }
 }

@@ -11,8 +11,8 @@ extension AudioPlayer {
         play()
     }
 
-    /// Plays the track after the current one in `tracks` (a random one when
-    /// shuffled), wrapping round to the first.
+    // Plays the track after the current one in `tracks` (a random one when
+    // shuffled), wrapping round to the first.
     func playNext(in tracks: [Track]) {
         guard !tracks.isEmpty else { return }
         let next: Track
@@ -28,8 +28,8 @@ extension AudioPlayer {
         loadAndPlay(next.url)
     }
 
-    /// Restarts the current track once `elapsed` passes 3 seconds; otherwise
-    /// plays the one before it in `tracks`, wrapping round to the last.
+    // Restarts the current track once `elapsed` passes 3 seconds; otherwise
+    // plays the one before it in `tracks`, wrapping round to the last.
     func playPrevious(in tracks: [Track], elapsed: TimeInterval) {
         guard !tracks.isEmpty else { return }
         if elapsed > 3 { seek(to: 0); return }

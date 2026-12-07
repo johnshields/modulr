@@ -8,9 +8,10 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.rekordbox.writer import (analysis_has_cues, backup, common_bit_depths, dedupe, fold, merge,
-                                     merge_name, plan_relocations, relocate, remap, save_analysis, shift_cue,
-                                     shift_grid, stale_backups, sync, Details, is_filename_title, needs_details)
+from modulr.rekordbox.backup import backup, stale_backups
+from modulr.rekordbox.relocate import (analysis_has_cues, common_bit_depths, plan_relocations, relocate, remap,
+                                       save_analysis, shift_cue, shift_grid)
+from modulr.rekordbox.writer import Details, dedupe, fold, is_filename_title, merge, merge_name, sync
 
 A, B, C, D = "/m/a.mp3", "/m/b.mp3", "/m/c.mp3", "/m/d.mp3"
 
@@ -244,7 +245,7 @@ class DetailsTests(unittest.TestCase):
     def test_edition_tailed_artist_is_repaired_only_when_the_file_agrees(self):
         tailed = type("E", (), {"Title": "escalate", "ArtistID": 7, "FolderPath": "/m/escalate.mp3",
                                 "Artist": type("A", (), {"Name": "Jonah, Ben Böhmer, HAAi Extended"})()})()
-        self.assertTrue(needs_details(tailed))
+        self.assertTrue(Details.needed(tailed))
         fixed = Details(None, FakeTags("escalate", "Jonah, Ben Böhmer, HAAi")).changes(tailed, tailed.FolderPath)
         self.assertEqual(fixed, {"artist": "Jonah, Ben Böhmer, HAAi"})
         other = Details(None, FakeTags("escalate", "Someone Else")).changes(tailed, tailed.FolderPath)
@@ -255,12 +256,12 @@ class DetailsTests(unittest.TestCase):
         self.assertEqual(decomposed.changes(umlaut, umlaut.FolderPath), {"artist": "Jonah, Ben B\u00f6hmer, HAAi"})
         radio = type("E", (), {"Title": "plasma", "ArtistID": 8, "FolderPath": "/m/plasma.mp3",
                                "Artist": type("A", (), {"Name": "Radiotrance"})()})()
-        self.assertFalse(needs_details(radio))
+        self.assertFalse(Details.needed(radio))
 
     def test_cheap_prefilter(self):
-        self.assertTrue(needs_details(self.entry("bunny_Abm_117")))
-        self.assertFalse(needs_details(self.entry("bunny_Abm_117", artist_id=1)))
-        self.assertTrue(needs_details(self.entry("old_Abm_123", artist_id=1)))
+        self.assertTrue(Details.needed(self.entry("bunny_Abm_117")))
+        self.assertFalse(Details.needed(self.entry("bunny_Abm_117", artist_id=1)))
+        self.assertTrue(Details.needed(self.entry("old_Abm_123", artist_id=1)))
 
 
 class SyncTests(unittest.TestCase):

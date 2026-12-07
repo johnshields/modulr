@@ -47,6 +47,34 @@ class FfmpegRunner:
                 return p
         raise FileNotFoundError("ffmpeg not found. Install via `brew install ffmpeg`.")
 
+    def ffprobe(self):
+        """ffprobe, taken to sit beside the resolved ffmpeg binary."""
+        return os.path.join(os.path.dirname(self.binary()), "ffprobe")
+
+    def command(self, *args, write=True):
+        """ffmpeg argv: the binary, -hide_banner and `args`. A job that writes
+        a file also overwrites it (-y) and logs errors only."""
+        if write:
+            return [self.binary(), "-y", "-hide_banner", "-loglevel", "error", *args]
+        return [self.binary(), "-hide_banner", *args]
+
+    @staticmethod
+    def _temp_like(src):
+        """A closed temp file with src's extension, for in-place jobs."""
+        tmp = tempfile.NamedTemporaryFile(suffix=os.path.splitext(src)[1].lower(), delete=False)
+        tmp.close()
+        return tmp.name
+
+    @staticmethod
+    def _run_to(cmd, out):
+        """Runs cmd; on failure removes `out` and returns the stderr text, else None."""
+        proc = subprocess.run(cmd, stderr=subprocess.PIPE)
+        if proc.returncode != 0:
+            try: os.unlink(out)
+            except Exception: pass
+            return proc.stderr.decode("utf-8", errors="ignore")
+        return None
+
     def available(self):
         """True when ffmpeg resolves; otherwise logs the error plus DONE."""
         try:
@@ -65,30 +93,23 @@ class FfmpegRunner:
         Used by the in-place ops (loudness boost, tempo/pitch bake) that swap
         the result back over the original via shutil.move.
         """
-        ext = os.path.splitext(src)[1].lower()
-        tmp = tempfile.NamedTemporaryFile(suffix=ext, delete=False)
-        tmp.close()
-        ok, err = self.transcode(src, tmp.name, filters=filter_chain, quality="0")
+        tmp = self._temp_like(src)
+        ok, err = self.transcode(src, tmp, filters=filter_chain, quality="0")
         if not ok:
             return None, err
-        return tmp.name, None
+        return tmp, None
 
     def trim_tail(self, src, end_seconds):
         """Copy src up to end_seconds into a temp file, no re-encode.
         Returns (out_path, err_text).
         """
-        ext = os.path.splitext(src)[1].lower()
-        tmp = tempfile.NamedTemporaryFile(suffix=ext, delete=False)
-        tmp.close()
-        cmd = [self.binary(), "-y", "-hide_banner", "-loglevel", "error",
-               "-i", src, "-t", f"{end_seconds:.3f}", "-c", "copy",
-               "-map_metadata", "0", tmp.name]
-        proc = subprocess.run(cmd, stderr=subprocess.PIPE)
-        if proc.returncode != 0:
-            try: os.unlink(tmp.name)
-            except Exception: pass
-            return None, proc.stderr.decode("utf-8", errors="ignore")
-        return tmp.name, None
+        tmp = self._temp_like(src)
+        cmd = self.command("-i", src, "-t", f"{end_seconds:.3f}", "-c", "copy",
+                           "-map_metadata", "0", tmp)
+        err = self._run_to(cmd, tmp)
+        if err is not None:
+            return None, err
+        return tmp, None
 
     def transcode(self, src, dst, *, filters=None, codec=None, bitrate=None,
                   quality=None, extra_args=None):
@@ -96,7 +117,7 @@ class FfmpegRunner:
         codec override, bitrate and codec-specific extras (e.g. LAME -cutoff).
         Returns (ok: bool, err_text: Optional[str]).
         """
-        cmd = [self.binary(), "-y", "-hide_banner", "-loglevel", "error", "-i", src]
+        cmd = self.command("-i", src)
         if filters:
             cmd += ["-af", filters]
         cmd += ["-c:a", codec or self.codec_for(dst)]
@@ -107,11 +128,9 @@ class FfmpegRunner:
         if extra_args:
             cmd += list(extra_args)
         cmd += ["-map_metadata", "0", "-id3v2_version", "3", dst]
-        proc = subprocess.run(cmd, stderr=subprocess.PIPE)
-        if proc.returncode != 0:
-            try: os.unlink(dst)
-            except Exception: pass
-            return False, proc.stderr.decode("utf-8", errors="ignore")
+        err = self._run_to(cmd, dst)
+        if err is not None:
+            return False, err
         return True, None
 
 
@@ -124,8 +143,8 @@ class VolumeMeter:
     def measure(self, path):
         """Returns (mean_db, peak_db). Either may be None on parse fail."""
         proc = subprocess.run(
-            [self._ffmpeg.binary(), "-hide_banner", "-nostats", "-i", path,
-             "-af", "volumedetect", "-f", "null", "-"],
+            self._ffmpeg.command("-nostats", "-i", path, "-af", "volumedetect",
+                                 "-f", "null", "-", write=False),
             stderr=subprocess.PIPE, stdout=subprocess.PIPE,
         )
         text = proc.stderr.decode("utf-8", errors="ignore")

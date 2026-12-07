@@ -106,7 +106,7 @@ final class NamingSettings: ObservableObject {
     @Published var nameCase: Case { didSet { save(nameCase.rawValue, Keys.nameCase) } }
     @Published var brackets: Brackets { didSet { save(brackets.rawValue, Keys.brackets) } }
     @Published var titleTag: TitleTag { didSet { save(titleTag.rawValue, Keys.titleTag) } }
-    // Artist and remixer names keep their credited spelling, or follow the case setting.
+    // Artist and remixer names keep the credited spelling, or follow the case setting.
     @Published var artistCase: ArtistCase { didSet { save(artistCase.rawValue, Keys.artistCase) } }
 
     // UserDefaults key and environment variable for each setting.

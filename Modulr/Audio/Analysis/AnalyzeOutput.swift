@@ -1,0 +1,21 @@
+import Foundation
+
+/**
+ * AnalyzeOutput
+ * Line markers analyze.py prints for Modulr to parse, and the splitter for
+ * the tab-separated fields after a marker.
+ */
+enum AnalyzeOutput {
+    static let moved = "MOVED: "
+    static let aligned = "ALIGNED: "
+    static let replaced = "REPLACED: "
+    static let adopted = "ADOPTED: "
+    static let rekordbox = "REKORDBOX: "
+    static let rekordboxSync = "REKORDBOX_SYNC: "
+
+    // Tab-separated fields after `marker`, or nil when the line is not one.
+    static func fields(_ line: String, _ marker: String) -> [String]? {
+        guard line.hasPrefix(marker) else { return nil }
+        return line.dropFirst(marker.count).components(separatedBy: "\t")
+    }
+}

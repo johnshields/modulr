@@ -41,7 +41,7 @@ enum LibraryScanner {
         return await buildConcurrently(files)
     }
 
-    /// Build tracks with at most `maxConcurrency` files in flight, preserving input order.
+    // Build tracks with at most `maxConcurrency` files in flight, preserving input order.
     private static func buildConcurrently(_ files: [URL]) async -> [Track] {
         guard !files.isEmpty else { return [] }
         return await withTaskGroup(of: (Int, Track).self) { group in

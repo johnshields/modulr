@@ -2,7 +2,7 @@ import SwiftUI
 
 /**
  * AddToPlaylistSheet
- * Bulk-add modal: choose a source folder, pick tracks, add them to the playlist.
+ * Bulk-add modal: choose a source folder, pick tracks, add the picks to the playlist.
  * Tracks already in the playlist are hidden. Mirrors MoveSheet's selection UI.
  */
 struct AddToPlaylistSheet: View {
@@ -17,13 +17,14 @@ struct AddToPlaylistSheet: View {
     @State private var selected: Set<Track.ID> = []
     @State private var scanning = false
 
-    private var selectedTracks: [Track] {
-        candidates.filter { selected.contains($0.id) }
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
+        SelectionSheetShell(
+            icon: "text.badge.plus", title: "Add Tracks", subtitle: playlistName,
+            tint: Theme.playlist,
+            action: SelectionAction(title: "Add \(selected.count)", systemImage: "text.badge.plus",
+                                    disabled: selected.isEmpty) { add() },
+            onClose: { dismiss() }
+        ) {
             sourceSection
             TrackSelectList(
                 tracks: candidates, selected: $selected, tint: Theme.playlist,
@@ -31,36 +32,11 @@ struct AddToPlaylistSheet: View {
                 emptyText: source == nil ? "Choose a folder to add tracks from."
                                          : "No new tracks in this folder."
             )
-            footer
-        }
-        .padding(20)
-        .frame(width: 600, height: 540)
-        .tint(Theme.playlist)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { dismiss() }
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "text.badge.plus")
-                .font(.title2)
-                .foregroundStyle(Theme.playlist)
-            sheetTitle("Add Tracks", playlistName)
-            Spacer()
         }
     }
 
     private var sourceSection: some View {
         FolderChooserRow(label: "SOURCE FOLDER", folder: source, tint: Theme.playlist) { chooseFolder() }
-    }
-
-    private var footer: some View {
-        HStack {
-            Spacer()
-            SheetActionButton(title: "Add \(selected.count)", systemImage: "text.badge.plus",
-                              tint: Theme.playlist, disabled: selected.isEmpty) { add() }
-        }
     }
 
     private func chooseFolder() {
@@ -85,7 +61,7 @@ struct AddToPlaylistSheet: View {
     }
 
     private func add() {
-        let urls = selectedTracks.map(\.url)
+        let urls = candidates.selected(by: selected).map(\.url)
         guard !urls.isEmpty else { return }
         library.addToPlaylist(playlistID, trackURLs: urls)
         dismiss()

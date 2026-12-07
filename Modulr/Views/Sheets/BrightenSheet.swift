@@ -1,15 +1,11 @@
 import SwiftUI
-import AppKit
 
 /**
  * BrightenSheet
  * Runs an ffmpeg harmonic exciter + high-shelf on a track, writing a `_bright`
- * sibling next to the source. User previews, scores quality, then either
- * replaces the original (trash the dull one + rename bright) or keeps both.
- *
- * NOTE: This cannot restore information lost to lossy compression — it just
- * fakes more "air" via synthesised harmonics. Use on MUDDY / COOKED sources;
- * already CRISP tracks tend to get harsh.
+ * sibling next to the source. After a preview, the original is either replaced
+ * (dull one trashed, bright one renamed) or both are kept. Synthesised
+ * harmonics add "air" to muddy sources; already crisp tracks tend to get harsh.
  */
 struct BrightenSheet: View {
     let track: Track
@@ -28,9 +24,7 @@ struct BrightenSheet: View {
     private var lifecycle: SheetLifecycle {
         .init(library: library, analyzer: analyzer, targetURL: targetURL, dismiss: dismiss)
     }
-    private var targetExists: Bool {
-        phase == .preview && FileManager.default.fileExists(atPath: targetURL.path)
-    }
+    private var targetExists: Bool { lifecycle.targetExists(in: phase) }
     private var brightVerdict: QualityVerdict? {
         guard phase == .done else { return nil }
         return quality.verdict(for: targetURL)
@@ -57,7 +51,6 @@ struct BrightenSheet: View {
         .onChange(of: phase) { _, new in
             if new == .done { quality.requestVerdict(targetURL) }
         }
-        .task { library.reloadCurrent() }
         .sheet(isPresented: $showSpectrum) {
             SpectrumSheet(trackURL: targetURL)
         }
@@ -169,7 +162,7 @@ struct BrightenSheet: View {
         }
     }
 
-    // MARK: - Actions
+    // Actions
 
     private func showError(_ message: String) {
         errorMessage = message
@@ -177,18 +170,8 @@ struct BrightenSheet: View {
     }
 
     private func startBrighten() {
-        guard lifecycle.sourceStillPresent(sourceURL, onError: showError) else { return }
-        phase = .working
-        errorMessage = nil
-        let target = targetURL
-        analyzer.brightenFile(sourceURL) {
-            DispatchQueue.main.async {
-                guard FileManager.default.fileExists(atPath: target.path) else {
-                    showError("Brighten failed. Check Console for ffmpeg output.")
-                    return
-                }
-                phase = .done
-            }
-        }
+        lifecycle.run(sourceURL, phase: $phase, errorMessage: $errorMessage,
+                      process: analyzer.brightenFile,
+                      failure: { "Brighten failed. Check Console for ffmpeg output." })
     }
 }

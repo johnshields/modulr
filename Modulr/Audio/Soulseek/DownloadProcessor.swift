@@ -35,15 +35,13 @@ final class DownloadProcessor: ObservableObject {
     }
 
     @Published private(set) var stages: [String: Stage] = [:]
-    /// Where each processed file ended up, after any rename.
-    @Published private(set) var finalURLs: [String: URL] = [:]
     @Published var analyse: Bool { didSet { defaults.set(analyse, forKey: kAnalyse) } }
     @Published var rename: Bool { didSet { defaults.set(rename, forKey: kRename) } }
     @Published var artwork: Bool { didSet { defaults.set(artwork, forKey: kArtwork) } }
 
-    /// Called on the main queue with the file's final URL (after any rename).
+    // Called on the main queue with the file's final URL (after any rename).
     var onFinished: ((_ id: String, _ file: URL) -> Void)?
-    /// Writes artwork through Library so open views refresh their thumbnails.
+    // Writes artwork through Library so open views refresh the thumbnails.
     var applyArtwork: ((URL, Data, String) -> Void)?
 
     var anyEnabled: Bool { analyse || artwork }
@@ -69,9 +67,6 @@ final class DownloadProcessor: ObservableObject {
         next()
     }
 
-    /**
-     * Pipeline
-     */
     private func next() {
         guard !busy, !queue.isEmpty else { return }
         busy = true
@@ -79,7 +74,6 @@ final class DownloadProcessor: ObservableObject {
         Task { @MainActor in
             let (stage, url) = await process(id: item.id, file: item.file)
             stages[item.id] = stage
-            finalURLs[item.id] = url
             busy = false
             onFinished?(item.id, url)
             next()
@@ -124,7 +118,7 @@ final class DownloadProcessor: ObservableObject {
         var error: String?
     }
 
-    /// Same CLI path as Analyzer.analyzeFile: forced detection, optional rename.
+    // Same CLI path as Analyzer.analyzeFile: forced detection, optional rename.
     @MainActor
     private func runAnalyse(_ url: URL, rename: Bool) async -> AnalyseResult {
         // runStreaming returns nil without calling onExit when the script is missing.
@@ -161,7 +155,7 @@ final class DownloadProcessor: ObservableObject {
 
     private enum ArtworkOutcome { case added, existing, notFound }
 
-    /// First iTunes match for the track's title + artist, only when none is embedded.
+    // First iTunes match for the track's title + artist, only when none is embedded.
     @MainActor
     private func findArtwork(_ url: URL) async -> ArtworkOutcome {
         if await ArtworkLoader.load(url) != nil { return .existing }

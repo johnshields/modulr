@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 
 /**
  * ArtworkFinder
@@ -13,21 +12,21 @@ struct ArtworkCandidate: Identifiable {
     let thumbURL: URL
     let highResURL: URL
 
-    /// Image type of the high-res file, for the APIC/covr frame.
+    // Image type of the high-res file, for the APIC/covr frame.
     var mime: String {
         highResURL.absoluteString.lowercased().hasSuffix(".png") ? "image/png" : "image/jpeg"
     }
 }
 
 enum ArtworkFinder {
-    /// Edition / remix words dropped from the title.
+    // Edition / remix words dropped from the title.
     private static let noise: Set<String> = [
         "remix", "mix", "edit", "dub", "extended", "original", "radio", "club",
         "vip", "bootleg", "rework", "version", "flip", "refix", "remake",
         "instrumental", "remastered", "feat", "ft", "featuring",
     ]
 
-    /// Query iTunes, trying progressively looser terms until one returns results.
+    // Query iTunes, trying progressively looser terms until one returns results.
     static func search(title: String, artist: String?) async -> [ArtworkCandidate] {
         let words = looseWords(title)
         let primary = primaryArtist(artist)
@@ -80,14 +79,14 @@ enum ArtworkFinder {
         }
     }
 
-    /// Title split into lowercase words with punctuation and edition noise removed.
+    // Title split into lowercase words with punctuation and edition noise removed.
     private static func looseWords(_ title: String) -> [String] {
         title.lowercased()
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty && !noise.contains($0) }
     }
 
-    /// First credited artist only (before a comma, ampersand or "feat").
+    // First credited artist only (before a comma, ampersand or "feat").
     private static func primaryArtist(_ artist: String?) -> String {
         guard let artist else { return "" }
         return artist

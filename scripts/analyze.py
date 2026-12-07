@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Modulr analyse + tag CLI.
 Thin dispatcher over the modulr package. Maintains the stdout protocol
-consumed by Audio/PythonRunner.swift (PROGRESS / DONE / ERROR lines).
+consumed by Modulr/Audio/Analysis/PythonRunner.swift (PROGRESS / DONE / ERROR lines).
 """
 import argparse
 import os
@@ -16,9 +16,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modulr.logger import log_batch, log_error
 from modulr.mastering.loudness import LoudnessNormaliser
 from modulr.mastering.silence import SilenceTrimmer
-from modulr.mastering.tweak import TempoPitchBaker
 from modulr.metadata.tags import TagIO
 from modulr.pipelines import (
+    AdoptRekordboxPipeline,
     AnalysePipeline,
     BrightenPipeline,
     ConvertPipeline,
@@ -48,9 +48,6 @@ def _build_parser():
                    help="With --normalize/--normalize-file, re-encode to apply gain")
     p.add_argument("--sync-filename", metavar="FOLDER",
                    help="Append _KEY_BPM to filenames using existing tags")
-    p.add_argument("--bake-tweak", nargs=5,
-                   metavar=("PATH", "RATE", "CENTS", "BPM", "KEY"),
-                   help="Bake tempo+pitch into a track. Use - for missing BPM/KEY.")
     p.add_argument("--set-title", nargs=2, metavar=("PATH", "TITLE"))
     p.add_argument("--set-tag", nargs=3, metavar=("PATH", "FRAME", "VALUE"))
     p.add_argument("--set-artwork", nargs=3, metavar=("PATH", "IMAGE", "MIME"))
@@ -65,8 +62,6 @@ def _build_parser():
                    help="Run ffmpeg exciter + high-shelf on FILE; writes a _bright sibling")
     p.add_argument("--trim-silence", metavar="FILE",
                    help="Trim trailing silence over 10s from FILE")
-    p.add_argument("--trim-silence-folder", metavar="FOLDER",
-                   help="Trim trailing silence over 10s from every track in FOLDER")
     p.add_argument("--boost-file-sibling", metavar="FILE",
                    help="Measure peak + write a _loud sibling lifted to ~ -0.3 dBFS")
     p.add_argument("--rekordbox-sync", metavar="REQUEST",
@@ -78,92 +73,75 @@ def _build_parser():
     return p
 
 
-def _dispatch_analyse(args):
+def _require_target(args, missing):
+    """Exits with an error unless --file or --folder is given."""
+    if not args.file and not args.folder:
+        log_error(missing)
+        sys.exit(1)
+
+
+def _analyse(args):
     pipeline = AnalysePipeline()
     if args.file:
         pipeline.run_one(args.file, args.rename, allow_skip=False)
         return
-    if not args.folder:
-        log_error("need --folder or --file")
-        sys.exit(1)
+    _require_target(args, "need --folder or --file")
     pipeline.run_folder(args.folder, args.rename, only_untagged=args.only_untagged)
 
 
-def _dispatch_reset(args):
+def _reset(args):
     pipeline = ResetPipeline()
     if args.file:
         pipeline.run_one(args.file)
         return
-    if not args.folder:
-        log_error("--reset needs --folder or --file")
-        sys.exit(1)
+    _require_target(args, "--reset needs --folder or --file")
     pipeline.run_folder(args.folder)
 
 
-def _dispatch_bake(args):
-    bk_path, rate_s, cents_s, bpm_s, key_s = args.bake_tweak
-    try: rate = float(rate_s)
-    except (ValueError, TypeError): rate = 1.0
-    try: cents = float(cents_s)
-    except (ValueError, TypeError): cents = 0.0
-    bpm = int(bpm_s) if bpm_s and bpm_s != "-" else None
-    key = key_s if key_s and key_s != "-" else None
-    TempoPitchBaker().bake(bk_path, rate, cents, new_bpm=bpm, new_key=key)
+def _analyse_files(files, allow_skip):
+    pipeline = AnalysePipeline()
+    log_batch(files, pipeline.run_one, do_rename=True, allow_skip=allow_skip)
+
+
+def _rekordbox_sync(args):
+    from modulr.rekordbox.writer import sync_from_file
+    sync_from_file(args.rekordbox_sync)
+
+
+def _rekordbox_tracks(args):
+    from modulr.rekordbox.reader import print_tracks
+    print_tracks()
+
+
+# Flag and action, checked in order: the first flag given runs, else analyse.
+ACTIONS = (
+    ("rekordbox_sync", _rekordbox_sync),
+    ("rekordbox_adopt", lambda a: AdoptRekordboxPipeline().run()),
+    ("rekordbox_tracks", _rekordbox_tracks),
+    # --prepare-files keeps existing tags; --reanalyse-files forces detection.
+    ("prepare_files", lambda a: _analyse_files(a.prepare_files, allow_skip=True)),
+    ("reanalyse_files", lambda a: _analyse_files(a.reanalyse_files, allow_skip=False)),
+    ("normalize", lambda a: LoudnessNormaliser().match_folder(a.normalize, apply=a.apply)),
+    ("normalize_file", lambda a: LoudnessNormaliser().boost_one(a.normalize_file, apply=a.apply)),
+    ("sync_filename", lambda a: SyncFilenamePipeline().run(a.sync_filename)),
+    ("set_title", lambda a: TagIO().set_title(*a.set_title)),
+    ("set_tag", lambda a: TagIO().set_tag(*a.set_tag)),
+    ("set_artwork", lambda a: TagIO().set_artwork(*a.set_artwork)),
+    ("remove_artwork", lambda a: TagIO().remove_artwork(a.remove_artwork)),
+    ("convert_mp3", lambda a: ConvertPipeline().convert_to_mp3(a.convert_mp3)),
+    ("convert_folder_mp3", lambda a: ConvertPipeline().convert_folder(
+        a.convert_folder_mp3, delete_original=a.delete_source)),
+    ("brighten", lambda a: BrightenPipeline().brighten(a.brighten)),
+    ("boost_file_sibling", lambda a: LoudnessNormaliser().boost_to_sibling(a.boost_file_sibling)),
+    ("trim_silence", lambda a: SilenceTrimmer().trim_one(a.trim_silence)),
+    ("reset", _reset),
+)
 
 
 def main():
     args = _build_parser().parse_args()
-    if args.rekordbox_sync:
-        from modulr.rekordbox.writer import sync_from_file
-        sync_from_file(args.rekordbox_sync); return
-    if args.rekordbox_adopt:
-        AdoptRekordboxPipeline().run(); return
-    if args.rekordbox_tracks:
-        from modulr.rekordbox.reader import print_tracks
-        print_tracks(); return
-    tag_io = TagIO()
-
-    # --prepare-files keeps existing tags; --reanalyse-files forces detection.
-    if files := args.prepare_files or args.reanalyse_files:
-        pipeline = AnalysePipeline()
-        log_batch(files, pipeline.run_one,
-                  do_rename=True, allow_skip=bool(args.prepare_files))
-        return
-    if args.normalize:
-        LoudnessNormaliser().match_folder(args.normalize, apply=args.apply); return
-    if args.normalize_file:
-        LoudnessNormaliser().boost_one(args.normalize_file, apply=args.apply); return
-    if args.sync_filename:
-        SyncFilenamePipeline().run(args.sync_filename); return
-    if args.bake_tweak:
-        _dispatch_bake(args); return
-    if args.set_title:
-        tag_io.set_title(*args.set_title); return
-    if args.set_tag:
-        tag_io.set_tag(*args.set_tag); return
-    if args.set_artwork:
-        tag_io.set_artwork(*args.set_artwork); return
-    if args.remove_artwork:
-        tag_io.remove_artwork(args.remove_artwork); return
-    if args.convert_mp3:
-        ConvertPipeline().convert_to_mp3(args.convert_mp3); return
-    if args.convert_folder_mp3:
-        ConvertPipeline().convert_folder(
-            args.convert_folder_mp3, delete_original=args.delete_source
-        ); return
-    if args.brighten:
-        BrightenPipeline().brighten(args.brighten); return
-    if args.boost_file_sibling:
-        LoudnessNormaliser().boost_to_sibling(args.boost_file_sibling); return
-    if args.trim_silence:
-        SilenceTrimmer().trim_one(args.trim_silence); return
-    if args.trim_silence_folder:
-        SilenceTrimmer().trim_folder(args.trim_silence_folder); return
-
-    if args.reset:
-        _dispatch_reset(args); return
-
-    _dispatch_analyse(args)
+    run = next((action for flag, action in ACTIONS if getattr(args, flag)), _analyse)
+    run(args)
 
 
 if __name__ == "__main__":

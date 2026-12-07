@@ -53,6 +53,41 @@ struct SheetLifecycle {
         return true
     }
 
+    // True while previewing and the target file is already on disk.
+    func targetExists(in phase: EnhancementPhase) -> Bool {
+        phase == .preview && FileManager.default.fileExists(atPath: targetURL.path)
+    }
+
+    /**
+     * Shared start flow: checks the source is still there, moves to working
+     * and runs `process` on it. Back on the main queue, moves to done when
+     * the target was written (after `onSuccess`), else to error with
+     * `failure()`.
+     */
+    func run(_ source: URL, phase: Binding<EnhancementPhase>, errorMessage: Binding<String?>,
+             process: (URL, @escaping () -> Void) -> Void,
+             failure: @escaping () -> String,
+             onSuccess: @escaping () -> Void = {}) {
+        let fail = { (message: String) in
+            errorMessage.wrappedValue = message
+            phase.wrappedValue = .error
+        }
+        guard sourceStillPresent(source, onError: fail) else { return }
+        phase.wrappedValue = .working
+        errorMessage.wrappedValue = nil
+        let target = targetURL
+        process(source) {
+            DispatchQueue.main.async {
+                guard FileManager.default.fileExists(atPath: target.path) else {
+                    fail(failure())
+                    return
+                }
+                onSuccess()
+                phase.wrappedValue = .done
+            }
+        }
+    }
+
     func preview(in player: AudioPlayer) {
         player.loadAndPlay(targetURL)
     }
@@ -121,7 +156,7 @@ func enhancementWorkingNote(_ text: String) -> some View {
  * EnhancementSheetShell
  * Common frame of the enhancement modals: phase header, error or
  * target-exists warning, per-sheet details, divider, then the phase's
- * buttons, with the close button in the corner.
+ * buttons, with the close button in the corner. Reloads the folder on open.
  */
 struct EnhancementSheetShell<Details: View, PreviewButtons: View, DoneButtons: View>: View {
     @Binding var phase: EnhancementPhase
@@ -169,8 +204,7 @@ struct EnhancementSheetShell<Details: View, PreviewButtons: View, DoneButtons: V
         }
         .padding(20)
         .frame(width: 380)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { lifecycle.closeFromX(phase: phase) }
-        }
+        .sheetCloseButton { lifecycle.closeFromX(phase: phase) }
+        .task { lifecycle.library.reloadCurrent() }
     }
 }

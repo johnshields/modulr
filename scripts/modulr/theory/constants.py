@@ -2,23 +2,7 @@
 from mutagen.id3 import TIT2, TPE1, TALB, TCON, TBPM, TKEY, TDRC, TRCK
 
 
-# (pitch_class, mode) -> Camelot wheel label. major=1, minor=0
-CAMELOT = {
-    (0,  1): "8B",  (0,  0): "5A",
-    (1,  1): "3B",  (1,  0): "12A",
-    (2,  1): "10B", (2,  0): "7A",
-    (3,  1): "5B",  (3,  0): "2A",
-    (4,  1): "12B", (4,  0): "9A",
-    (5,  1): "7B",  (5,  0): "4A",
-    (6,  1): "2B",  (6,  0): "11A",
-    (7,  1): "9B",  (7,  0): "6A",
-    (8,  1): "4B",  (8,  0): "1A",
-    (9,  1): "11B", (9,  0): "8A",
-    (10, 1): "6B",  (10, 0): "3A",
-    (11, 1): "1B",  (11, 0): "10A",
-}
-
-# (pitch_class, mode) -> short musical label
+# (pitch_class, mode) -> short musical label. major=1, minor=0
 MUSICAL = {
     (0,  1): "C",   (0,  0): "Cm",
     (1,  1): "Db",  (1,  0): "Dbm",

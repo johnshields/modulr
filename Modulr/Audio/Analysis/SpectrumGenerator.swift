@@ -4,14 +4,10 @@ import AVFoundation
 
 /**
  * SpectrumGenerator
- * Offline STFT via vDSP (Accelerate). Three entry points:
- *   - `generate(url:)` -- full time x frequency dB matrix (SpectrumSheet).
- *   - `collectBinRanges(url:ranges:sampleStride:)` -- streams the STFT and
- *     keeps only the requested bins (low-memory band sampling).
- *   - `findCutoff(url:)` -- averages magnitudes across time, then finds the hard
- *     lossy shelf used by QualityCache.
- * All three share `iterateSTFT`, so FFT params stay consistent: 4096-sample
- * Hann window, 50% overlap, dB-clamped to [minDB, maxDB].
+ * Offline STFT via vDSP (Accelerate). `generate(url:)` builds the full time x
+ * frequency dB matrix (SpectrumSheet); `findCutoff(url:)` finds the hard lossy
+ * shelf used by QualityCache. Both share `iterateSTFT`: 4096-sample Hann window,
+ * 50% overlap, dB-clamped to [minDB, maxDB].
  */
 enum SpectrumGenerator {
     static let fftSize = 4096
@@ -27,18 +23,9 @@ enum SpectrumGenerator {
         let duration: TimeInterval
     }
 
-    /// Spectrum-frequency bins corresponding to [hzLow, hzHigh] for a given sample rate.
-    static func binRange(hzLow: Double, hzHigh: Double, sampleRate: Double) -> ClosedRange<Int> {
-        let bins = fftSize / 2
-        let nyquist = sampleRate / 2
-        let lo = max(0, min(bins - 1, Int(Double(bins - 1) * hzLow / nyquist)))
-        let hi = max(lo, min(bins - 1, Int(Double(bins - 1) * hzHigh / nyquist)))
-        return lo...hi
-    }
-
     enum GenerateError: Error { case openFailed, allocFailed, readFailed }
 
-    /// Full spectrum for visualisation.
+    // Full spectrum for visualisation.
     static func generate(url: URL) async throws -> Spectrum {
         let pcm = try loadMonoPCM(url: url)
         let bins = fftSize / 2
@@ -61,18 +48,9 @@ enum SpectrumGenerator {
         )
     }
 
-    /// Streaming verdict pipeline. Collects dB values only in the provided bin
-    /// ranges so memory stays tiny regardless of track length. `sampleStride`
-    /// skips windows for speed when sub-sampling is acceptable (e.g. >1 keeps
-    /// every Nth window).
-    struct RangeSample {
-        let range: ClosedRange<Int>
-        var values: [Float] = []
-    }
-
-    /// Detect the spectral cutoff (Hz): average across time, smooth, find the hard shelf.
     struct CutoffResult { let cutoffHz: Double; let sampleRate: Double }
 
+    // Detect the spectral cutoff (Hz): average across time, smooth, find the hard shelf.
     static func findCutoff(url: URL, windowStride: Int = 4) async throws -> CutoffResult {
         let pcm = try loadMonoPCM(url: url)
         let bins = fftSize / 2
@@ -93,7 +71,7 @@ enum SpectrumGenerator {
         return CutoffResult(cutoffHz: cutoff, sampleRate: pcm.sampleRate)
     }
 
-    /// Per-bin 90th percentile over time: keeps frequent transients, drops rare click spikes.
+    // Per-bin 90th percentile over time: keeps frequent transients, drops rare click spikes.
     static func percentileProfile(data: [Float], columns: Int, bins: Int,
                                   pct: Double = 0.90) -> [Float] {
         guard columns > 0 else { return [Float](repeating: minDB, count: bins) }
@@ -108,7 +86,7 @@ enum SpectrumGenerator {
         return out
     }
 
-    /// Highest hard shelf (>= 20 dB drop over 1 kHz into a flat floor), else Nyquist.
+    // Highest hard shelf (>= 20 dB drop over 1 kHz into a flat floor), else Nyquist.
     static func detectCutoff(spectrum: [Float], sampleRate: Double) -> Double {
         let bins = spectrum.count
         guard bins > 16 else { return sampleRate / 2 }
@@ -130,7 +108,7 @@ enum SpectrumGenerator {
         return sorted[sorted.count / 2]
     }
 
-    /// Public so SpectrumAnalysis can reuse the same smoothing the cache path uses.
+    // Public so SpectrumAnalysis can reuse the same smoothing the cache path uses.
     static func smoothSpectrum(_ values: [Float]) -> [Float] {
         let width = max(5, values.count / 100)
         return movingAverage(values, width: width)
@@ -156,30 +134,6 @@ enum SpectrumGenerator {
         return out
     }
 
-    static func collectBinRanges(
-        url: URL,
-        ranges: [ClosedRange<Int>],
-        sampleStride: Int = 1
-    ) async throws -> (sampleRate: Double, samples: [RangeSample]) {
-        let pcm = try loadMonoPCM(url: url)
-        var samples = ranges.map { RangeSample(range: $0) }
-        try iterateSTFT(
-            mono: pcm.mono,
-            frames: pcm.frames,
-            stride: max(1, sampleStride)
-        ) { _, magsDB in
-            for i in 0..<samples.count {
-                let r = samples[i].range
-                for b in r.lowerBound...r.upperBound {
-                    samples[i].values.append(magsDB[b])
-                }
-            }
-        }
-        return (pcm.sampleRate, samples)
-    }
-
-    // Shared STFT plumbing
-
     private struct MonoPCM {
         let mono: [Float]
         let frames: Int
@@ -201,8 +155,8 @@ enum SpectrumGenerator {
         return MonoPCM(mono: mono, frames: frames, sampleRate: format.sampleRate)
     }
 
-    /// Runs the STFT and yields each window's dB magnitudes (length `bins`)
-    /// to `onWindow`. `stride` skips windows (1 = every window).
+    // Runs the STFT and yields each window's dB magnitudes (length `bins`)
+    // to `onWindow`. `stride` skips windows (1 = every window).
     private static func iterateSTFT(
         mono: [Float],
         frames: Int,

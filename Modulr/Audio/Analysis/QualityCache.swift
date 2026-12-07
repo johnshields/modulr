@@ -1,11 +1,10 @@
 import Foundation
-import SwiftUI
 
 /**
  * QualityCache
  * Lazy per-URL verdicts via `SpectrumGenerator.findCutoff`. Cells request
  * scores from `.onAppear`; results live in memory for the session, keyed by URL.
- * Content-changing edits invalidate their own URL; a folder reload keeps verdicts.
+ * A content-changing edit invalidates its own URL; a folder reload keeps verdicts.
  * Two concurrent operations cap CPU while scrolling large folders.
  */
 @MainActor
@@ -40,7 +39,7 @@ final class QualityCache: ObservableObject {
         }
     }
 
-    /// Runs on the operation queue, off the main actor, so it must not touch instance state.
+    // Runs on the operation queue, off the main actor, so it must not touch instance state.
     nonisolated private static func computeBlocking(url: URL) -> QualityVerdict? {
         let semaphore = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var result: QualityVerdict?

@@ -6,8 +6,8 @@ import Foundation
  * SockseekRunner.
  */
 enum ProcessLines {
-    /// Delivers each non-empty line on the main queue, buffering partial chunks
-    /// until their newline arrives.
+    // Delivers each non-empty line on the main queue, buffering partial chunks
+    // until the newline arrives.
     static func stream(from pipe: Pipe, to onLine: @escaping (String) -> Void) {
         var buffer = ""
         pipe.fileHandleForReading.readabilityHandler = { handle in

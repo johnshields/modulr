@@ -1,12 +1,6 @@
 import Foundation
-import AVFoundation
 import Combine
 
-/**
- * Library
- * Holds the current track list, favourites, recents.
- * Mutations route through TagService for tag/file ops; persistence delegated to RecentsStore.
- */
 extension Notification.Name {
     static let artworkChanged = Notification.Name("modulr.artworkChanged")
     static let libraryFolderReloaded = Notification.Name("modulr.libraryFolderReloaded")
@@ -14,6 +8,12 @@ extension Notification.Name {
 
 enum LibrarySource: Equatable { case folder, playlist, favourites }
 
+/**
+ * Library
+ * Holds the current track list, playlists, favourites and recents.
+ * Tag and file ops route through TagService; persistence goes to RecentsStore
+ * and PlaylistStore.
+ */
 final class Library: ObservableObject {
     @Published var tracks: [Track] = []
     @Published var favouriteTracks: Set<URL> = []
@@ -24,8 +24,8 @@ final class Library: ObservableObject {
     @Published var playlists: [Playlist] = []
     @Published var currentPlaylist: Playlist?
     @Published var source: LibrarySource = .folder
-    /// Main pane shows the Soulseek screen instead of the track list. Any
-    /// folder, playlist or favourites open switches back.
+    // Main pane shows the Soulseek screen instead of the track list. Any
+    // folder, playlist or favourites open switches back.
     @Published var showingSoulseek = false
 
     private let store = RecentsStore()
@@ -39,8 +39,6 @@ final class Library: ObservableObject {
         if let url = store.lastFolder { openFolder(url) }
     }
 
-    // MARK: - Playlists
-
     func createPlaylist(name: String) -> Playlist {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let playlist = Playlist(name: trimmed.isEmpty ? "New Playlist" : trimmed)
@@ -50,9 +48,9 @@ final class Library: ObservableObject {
         return playlist
     }
 
-    /// Applies a playlist as merged by RekordboxSync: its name and its tracks, in order.
+    // Applies a playlist as merged by RekordboxSync: its name and its tracks, in order.
     func applySyncedPlaylist(id: String, name: String, urls: [URL]) {
-        guard let idx = playlists.firstIndex(where: { $0.id == id }) else { return }
+        guard let idx = playlistIndex(id) else { return }
         guard playlists[idx].name != name || playlists[idx].trackURLs != urls else { return }
         playlists[idx].name = name
         playlists[idx].trackURLs = urls
@@ -65,7 +63,7 @@ final class Library: ObservableObject {
     func renamePlaylist(id: String, to newName: String) {
         let trimmed = newName.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty,
-              let idx = playlists.firstIndex(where: { $0.id == id }) else { return }
+              let idx = playlistIndex(id) else { return }
         playlists[idx].name = trimmed
         sortPlaylists()
         // Re-find after the sort: the previous index now points at a different playlist.
@@ -94,14 +92,14 @@ final class Library: ObservableObject {
     }
 
     func removeFromPlaylist(_ playlistID: String, trackURL: URL) {
-        guard let idx = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        guard let idx = playlistIndex(playlistID) else { return }
         playlists[idx].trackURLs.removeAll { $0 == trackURL }
         playlistStore.save(playlists[idx])
         if currentPlaylist?.id == playlistID { openPlaylist(playlists[idx]) }
     }
 
     func addToPlaylist(_ playlistID: String, trackURLs: [URL]) {
-        guard let idx = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        guard let idx = playlistIndex(playlistID) else { return }
         let existing = Set(playlists[idx].trackURLs)
         let added = trackURLs.filter { !existing.contains($0) }
         playlists[idx].trackURLs.append(contentsOf: added)
@@ -142,8 +140,8 @@ final class Library: ObservableObject {
         remapPlaylistURLs { $0 == old ? new : nil }
     }
 
-    /// Rewrites playlist track URLs that `mapped` returns a replacement for,
-    /// saves each changed playlist and refreshes the open one.
+    // Rewrites playlist track URLs that `mapped` returns a replacement for,
+    // saves each changed playlist and refreshes the open one.
     private func remapPlaylistURLs(_ mapped: (URL) -> URL?) {
         for (idx, var playlist) in playlists.enumerated() {
             var dirty = false
@@ -164,18 +162,21 @@ final class Library: ObservableObject {
         }
     }
 
+    private func playlistIndex(_ id: String) -> Int? {
+        playlists.firstIndex(where: { $0.id == id })
+    }
+
     private func sortPlaylists() {
         playlists.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    static let duplicatesFolderName = "_duplicates"
+
     /**
-     * Duplicates
      * Moves each extra copy into `_duplicates` inside its own folder and
      * repoints playlists and favourites at the copy that stays. Nothing is
      * deleted, and the kept copy is never moved or renamed.
      */
-    static let duplicatesFolderName = "_duplicates"
-
     @discardableResult
     func moveDuplicates(_ moves: [(extra: URL, kept: URL)]) -> (moved: Int, failed: [String]) {
         let fm = FileManager.default
@@ -186,12 +187,9 @@ final class Library: ObservableObject {
                 .appendingPathComponent(Self.duplicatesFolderName, isDirectory: true)
             do {
                 try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-                var target = folder.appendingPathComponent(move.extra.lastPathComponent)
-                var n = 2
-                while fm.fileExists(atPath: target.path) {
-                    let stem = move.extra.deletingPathExtension().lastPathComponent
-                    target = folder.appendingPathComponent("\(stem)-\(n).\(move.extra.pathExtension)")
-                    n += 1
+                let stem = move.extra.deletingPathExtension().lastPathComponent
+                let target = fm.freeURL(folder.appendingPathComponent(move.extra.lastPathComponent), startingAt: 2) { n in
+                    folder.appendingPathComponent("\(stem)-\(n).\(move.extra.pathExtension)")
                 }
                 try fm.moveItem(at: move.extra, to: target)
                 updatePlaylistURL(from: move.extra, to: move.kept)
@@ -204,11 +202,11 @@ final class Library: ObservableObject {
         return (moved, failed)
     }
 
-    /// Puts `urls` at `index` in the open playlist, in the order given. Tracks
-    /// already in it move; new files are added there. Rows update in place.
+    // Puts `urls` at `index` in the open playlist, in the order given. Tracks
+    // already in it move; new files are added there. Rows update in place.
     func placeInCurrentPlaylist(_ urls: [URL], at index: Int) {
         guard let cur = currentPlaylist,
-              let idx = playlists.firstIndex(where: { $0.id == cur.id }) else { return }
+              let idx = playlistIndex(cur.id) else { return }
         var order = playlists[idx].trackURLs
         // A dragged row's URL can differ in form from the stored one; match by path.
         let stored = Dictionary(order.map { ($0.standardizedFileURL.path, $0) }, uniquingKeysWith: { a, _ in a })
@@ -228,6 +226,7 @@ final class Library: ObservableObject {
         currentPlaylist = playlists[idx]
         let byURL = Dictionary(tracks.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
         if order.allSatisfy({ byURL[$0] != nil }) {
+            _ = beginLoad()
             tracks = order.enumerated().compactMap { byURL[$1]?.with(trackNumber: .some($0 + 1)) }
         } else {
             openPlaylist(playlists[idx])
@@ -236,7 +235,7 @@ final class Library: ObservableObject {
 
     func reorderCurrentPlaylist(orderedURLs: [URL]) {
         guard let cur = currentPlaylist,
-              let idx = playlists.firstIndex(where: { $0.id == cur.id }) else { return }
+              let idx = playlistIndex(cur.id) else { return }
         var playlist = playlists[idx]
         let existing = Set(playlist.trackURLs)
         let filtered = orderedURLs.filter { existing.contains($0) }
@@ -255,7 +254,7 @@ final class Library: ObservableObject {
     }
 
     func consolidatePlaylist(id: String, to destination: URL, urls: [URL]? = nil) -> ConsolidateResult {
-        guard let idx = playlists.firstIndex(where: { $0.id == id }) else {
+        guard let idx = playlistIndex(id) else {
             return ConsolidateResult()
         }
         var result = ConsolidateResult()
@@ -270,15 +269,12 @@ final class Library: ObservableObject {
                 result.alreadyThere += 1
                 continue
             }
-            var target = destination.appendingPathComponent(url.lastPathComponent)
-            var collision = 1
-            while fm.fileExists(atPath: target.path) {
-                let stem = url.deletingPathExtension().lastPathComponent
-                let ext = url.pathExtension
-                target = destination
+            let stem = url.deletingPathExtension().lastPathComponent
+            let ext = url.pathExtension
+            let target = fm.freeURL(destination.appendingPathComponent(url.lastPathComponent), startingAt: 1) { collision in
+                destination
                     .appendingPathComponent("\(stem) (\(collision))")
                     .appendingPathExtension(ext)
-                collision += 1
             }
             let wasRenamed = target.lastPathComponent != url.lastPathComponent
             do {
@@ -312,20 +308,38 @@ final class Library: ObservableObject {
         showingSoulseek = true
     }
 
+    // Each open gets a new id; a scan only lands if no later open has started.
+    private var loadID = UUID()
+
+    private func beginLoad() -> UUID {
+        loadID = UUID()
+        return loadID
+    }
+
+    // Clears the list, announces the reload, then shows what `scan` finds
+    // unless a later open has started meanwhile.
+    private func loadTracks(_ scan: @escaping () async -> [Track]) {
+        tracks = []
+        NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
+        let load = beginLoad()
+        Task { [weak self] in
+            let scanned = await scan()
+            await MainActor.run { [weak self] in
+                guard self?.loadID == load else { return }
+                self?.tracks = scanned
+            }
+        }
+    }
+
     func openPlaylist(_ playlist: Playlist) {
         showingSoulseek = false
         currentPlaylist = playlist
         source = .playlist
-        tracks = []
-        NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
-        Task { [weak self] in
+        loadTracks {
             let scanned = await LibraryScanner.scanURLs(playlist.trackURLs)
-            let positioned = playlist.trackURLs.enumerated().compactMap { (idx, url) -> Track? in
+            return playlist.trackURLs.enumerated().compactMap { (idx, url) -> Track? in
                 guard let t = scanned.first(where: { $0.url == url }) else { return nil }
                 return t.with(trackNumber: .some(idx + 1))
-            }
-            await MainActor.run { [weak self] in
-                self?.tracks = positioned
             }
         }
     }
@@ -350,14 +364,7 @@ final class Library: ObservableObject {
         currentFolder = url
         store.setLastFolder(url)
         recents = store.addRecent(url, current: recents)
-        tracks = []
-        NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
-        Task { [weak self] in
-            let scanned = await LibraryScanner.scan(url)
-            await MainActor.run { [weak self] in
-                self?.tracks = scanned
-            }
-        }
+        loadTracks { await LibraryScanner.scan(url) }
     }
 
     func isFavouriteTrack(_ url: URL) -> Bool {
@@ -378,13 +385,8 @@ final class Library: ObservableObject {
         showingSoulseek = false
         source = .favourites
         currentPlaylist = nil
-        tracks = []
-        NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
         let urls = Array(favouriteTracks).filter { FileManager.default.fileExists(atPath: $0.path) }
-        Task { [weak self] in
-            let scanned = await LibraryScanner.scanURLs(urls)
-            await MainActor.run { [weak self] in self?.tracks = scanned }
-        }
+        loadTracks { await LibraryScanner.scanURLs(urls) }
     }
 
     func rename(_ id: UUID, to newName: String) throws {
@@ -397,8 +399,8 @@ final class Library: ObservableObject {
         trackMoved(from: oldURL, to: newURL)
     }
 
-    /// Moves any track file to the Trash, wherever it lives, and drops it
-    /// from the open list and favourites.
+    // Moves any track file to the Trash, wherever it lives, and drops it
+    // from the open list and favourites.
     func trashTrack(at url: URL) throws {
         var resultingURL: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
@@ -408,8 +410,8 @@ final class Library: ObservableObject {
         }
     }
 
-    /// Trashes the file and drops every row for it, not only the one clicked:
-    /// a playlist can list the same file more than once.
+    // Trashes the file and drops every row for it, not only the one clicked:
+    // a playlist can list the same file more than once.
     func deleteTrack(_ id: UUID) throws {
         guard let url = tracks.first(where: { $0.id == id })?.url else { return }
         try trashTrack(at: url)
@@ -446,19 +448,21 @@ final class Library: ObservableObject {
         NotificationCenter.default.post(name: .artworkChanged, object: url)
     }
 
-    func renumberByTag(orderedIDs: [UUID], onProgress: ((Int, Int) -> Void)? = nil) {
+    // Writes track numbers in `orderedIDs` order. Runs off the main thread, so it
+    // reads `snapshot` (taken on main) rather than the published `tracks`.
+    func renumberByTag(orderedIDs: [UUID], snapshot: [Track], onProgress: ((Int, Int) -> Void)? = nil) {
         let total = orderedIDs.count
         var newOrder: [Track] = []
         newOrder.reserveCapacity(total)
         for (i, id) in orderedIDs.enumerated() {
-            guard let idx = tracks.firstIndex(where: { $0.id == id }) else { continue }
+            guard let track = snapshot.first(where: { $0.id == id }) else { continue }
             let index = i + 1
-            TagService.setTrackNumber(tracks[idx].url, index: index, total: total)
-            newOrder.append(tracks[idx].with(trackNumber: .some(index)))
+            TagService.setTrackNumber(track.url, index: index, total: total)
+            newOrder.append(track.with(trackNumber: .some(index)))
             onProgress?(index, total)
         }
         let orderedSet = Set(orderedIDs)
-        let leftovers = tracks.filter { !orderedSet.contains($0.id) }
+        let leftovers = snapshot.filter { !orderedSet.contains($0.id) }
         DispatchQueue.main.async { [newOrder, leftovers] in
             self.tracks = newOrder + leftovers
         }

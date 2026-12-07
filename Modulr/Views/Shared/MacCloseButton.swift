@@ -36,3 +36,12 @@ struct MacCloseButton: View {
         .help("Close")
     }
 }
+
+extension View {
+    // Pins a MacCloseButton to the top-trailing corner of a sheet.
+    func sheetCloseButton(_ action: @escaping () -> Void) -> some View {
+        overlay(alignment: .topTrailing) {
+            MacCloseButton(action: action)
+        }
+    }
+}

@@ -10,10 +10,10 @@ import SwiftUI
 final class RekordboxSendFlow: ObservableObject {
     static let shared = RekordboxSendFlow()
 
-    /// Playlist waiting on the "quit rekordbox?" confirmation.
+    // Playlist waiting on the "quit rekordbox?" confirmation.
     @Published var quitPrompt: Playlist?
     @Published private(set) var sending = false
-    /// Result text for the alert shown after a send.
+    // Result text for the alert shown after a send.
     @Published var summary: String?
 
     func request(_ playlist: Playlist) {
