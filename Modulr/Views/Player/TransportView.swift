@@ -108,6 +108,7 @@ struct TransportView: View {
                         Label("Folder to MP3 (keep originals)",
                               systemImage: "waveform.path.badge.plus")
                     }
+                    .disabled(library.currentFolder == nil)
                     Button {
                         guard let cur = library.currentFolder else { return }
                         analyzer.convertFolderToMP3(cur, deleteSource: true) {}

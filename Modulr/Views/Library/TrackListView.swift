@@ -470,6 +470,7 @@ struct TrackListView: View {
         let ids = editItems.map(\.id)
         let urls = editItems.map(\.url)
         let lib = library
+        let snapshot = library.tracks
         let inPlaylist = library.source == .playlist
         applyProgress = (0, ids.count)
         applying = true
@@ -477,7 +478,7 @@ struct TrackListView: View {
             if inPlaylist {
                 DispatchQueue.main.sync { lib.reorderCurrentPlaylist(orderedURLs: urls) }
             }
-            lib.renumberByTag(orderedIDs: ids) { done, total in
+            lib.renumberByTag(orderedIDs: ids, snapshot: snapshot) { done, total in
                 DispatchQueue.main.async { applyProgress = (done, total) }
             }
             DispatchQueue.main.async {

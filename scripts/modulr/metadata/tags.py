@@ -343,7 +343,8 @@ class _MP4Backend(_Backend):
                 audio.pop(atom, None)
                 continue
             if kind == "int":
-                try: audio[atom] = [int(v)]
+                # Same as set_tag: the tempo atom holds whole numbers, so 127.5 rounds.
+                try: audio[atom] = [round(float(v))]
                 except (ValueError, TypeError): continue
             elif kind == "freeform":
                 audio[atom] = [self._freeform(str(v))]

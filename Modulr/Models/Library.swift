@@ -228,6 +228,7 @@ final class Library: ObservableObject {
         currentPlaylist = playlists[idx]
         let byURL = Dictionary(tracks.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
         if order.allSatisfy({ byURL[$0] != nil }) {
+            _ = beginLoad()
             tracks = order.enumerated().compactMap { byURL[$1]?.with(trackNumber: .some($0 + 1)) }
         } else {
             openPlaylist(playlists[idx])
@@ -312,12 +313,21 @@ final class Library: ObservableObject {
         showingSoulseek = true
     }
 
+    // Each open gets a new id; a scan only lands if no later open has started.
+    private var loadID = UUID()
+
+    private func beginLoad() -> UUID {
+        loadID = UUID()
+        return loadID
+    }
+
     func openPlaylist(_ playlist: Playlist) {
         showingSoulseek = false
         currentPlaylist = playlist
         source = .playlist
         tracks = []
         NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
+        let load = beginLoad()
         Task { [weak self] in
             let scanned = await LibraryScanner.scanURLs(playlist.trackURLs)
             let positioned = playlist.trackURLs.enumerated().compactMap { (idx, url) -> Track? in
@@ -325,6 +335,7 @@ final class Library: ObservableObject {
                 return t.with(trackNumber: .some(idx + 1))
             }
             await MainActor.run { [weak self] in
+                guard self?.loadID == load else { return }
                 self?.tracks = positioned
             }
         }
@@ -352,9 +363,11 @@ final class Library: ObservableObject {
         recents = store.addRecent(url, current: recents)
         tracks = []
         NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
+        let load = beginLoad()
         Task { [weak self] in
             let scanned = await LibraryScanner.scan(url)
             await MainActor.run { [weak self] in
+                guard self?.loadID == load else { return }
                 self?.tracks = scanned
             }
         }
@@ -381,9 +394,13 @@ final class Library: ObservableObject {
         tracks = []
         NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
         let urls = Array(favouriteTracks).filter { FileManager.default.fileExists(atPath: $0.path) }
+        let load = beginLoad()
         Task { [weak self] in
             let scanned = await LibraryScanner.scanURLs(urls)
-            await MainActor.run { [weak self] in self?.tracks = scanned }
+            await MainActor.run { [weak self] in
+                guard self?.loadID == load else { return }
+                self?.tracks = scanned
+            }
         }
     }
 
@@ -446,19 +463,21 @@ final class Library: ObservableObject {
         NotificationCenter.default.post(name: .artworkChanged, object: url)
     }
 
-    func renumberByTag(orderedIDs: [UUID], onProgress: ((Int, Int) -> Void)? = nil) {
+    // Writes track numbers in `orderedIDs` order. Runs off the main thread, so it
+    // reads `snapshot` (taken on main) rather than the published `tracks`.
+    func renumberByTag(orderedIDs: [UUID], snapshot: [Track], onProgress: ((Int, Int) -> Void)? = nil) {
         let total = orderedIDs.count
         var newOrder: [Track] = []
         newOrder.reserveCapacity(total)
         for (i, id) in orderedIDs.enumerated() {
-            guard let idx = tracks.firstIndex(where: { $0.id == id }) else { continue }
+            guard let track = snapshot.first(where: { $0.id == id }) else { continue }
             let index = i + 1
-            TagService.setTrackNumber(tracks[idx].url, index: index, total: total)
-            newOrder.append(tracks[idx].with(trackNumber: .some(index)))
+            TagService.setTrackNumber(track.url, index: index, total: total)
+            newOrder.append(track.with(trackNumber: .some(index)))
             onProgress?(index, total)
         }
         let orderedSet = Set(orderedIDs)
-        let leftovers = tracks.filter { !orderedSet.contains($0.id) }
+        let leftovers = snapshot.filter { !orderedSet.contains($0.id) }
         DispatchQueue.main.async { [newOrder, leftovers] in
             self.tracks = newOrder + leftovers
         }

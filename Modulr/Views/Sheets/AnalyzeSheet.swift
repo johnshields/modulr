@@ -2,7 +2,6 @@ import SwiftUI
 
 struct AnalyzeSheet: View {
     @ObservedObject var analyzer: Analyzer
-    @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss
     var onDone: () -> Void
 
