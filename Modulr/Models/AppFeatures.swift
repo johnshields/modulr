@@ -19,6 +19,8 @@ final class AppFeatures: ObservableObject {
     @Published var rekordboxEnabled: Bool { didSet { defaults.set(rekordboxEnabled, forKey: Keys.rekordbox) } }
     // The Seek screen and Sockseek downloads.
     @Published var sockseekEnabled: Bool { didSet { defaults.set(sockseekEnabled, forKey: Keys.sockseek) } }
+    // rekordbox hot cues, memory cues and loops drawn on the waveform.
+    @Published var showCues: Bool { didSet { defaults.set(showCues, forKey: Keys.showCues) } }
     @Published var analysisSource: AnalysisSource {
         didSet { defaults.set(analysisSource.rawValue, forKey: Keys.analysisSource) }
     }
@@ -29,12 +31,14 @@ final class AppFeatures: ObservableObject {
         static let rekordbox = "modulr.rekordboxEnabled"
         static let sockseek = "modulr.sockseekEnabled"
         static let analysisSource = "modulr.analysisSource"
+        static let showCues = "modulr.showCues"
     }
 
     private init() {
         let d = UserDefaults.standard
         rekordboxEnabled = d.object(forKey: Keys.rekordbox) as? Bool ?? true
         sockseekEnabled = d.object(forKey: Keys.sockseek) as? Bool ?? true
+        showCues = d.object(forKey: Keys.showCues) as? Bool ?? true
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }
 
