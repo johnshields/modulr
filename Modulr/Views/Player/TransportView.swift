@@ -60,11 +60,11 @@ struct TransportView: View {
 
             PitchPanel(player: player)
 
-            Spacer()
-
             if features.rekordboxEnabled {
                 chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
             }
+
+            Spacer()
 
             HStack(spacing: 8) {
                 OutputDeviceMenu(muted: player.volume == 0)
