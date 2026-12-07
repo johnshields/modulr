@@ -106,9 +106,12 @@ final class DownloadProcessor: ObservableObject {
             case .existing: summary.append("Artwork kept")
             case .notFound: summary.append("No artwork found")
             }
-            if let track = await LibraryScanner.scanURLs([url]).first,
-               await GenreFinder.fill([track]) > 0 {
-                summary.append("Genre added")
+            if let track = await LibraryScanner.scanURLs([url]).first {
+                if await GenreFinder.fill([track]) > 0 {
+                    summary.append("Genre added")
+                } else if await GenreTidy.apply([track]) > 0 {
+                    summary.append("Genre tidied")
+                }
             }
         }
 
