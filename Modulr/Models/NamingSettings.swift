@@ -149,8 +149,10 @@ final class NamingSettings: ObservableObject {
      * `_KEY_BPM`, ` [KEY, BPM]` and ` (KEY, BPM)`. Mirrors naming.py.
      */
     private static let key = #"(?:[A-G][#b]?m?|\d{1,2}[ABabmd])"#
-    private static let slugBlock = "_\(key)_\\d{2,3}$"
-    private static let bracketBlock = #"\s*[\[(]"# + key + #",?\s+\d{2,3}[\])]$"#
+    // Whole or decimal BPM, e.g. 126 or 125.9 from rekordbox's analysis.
+    private static let bpm = #"\d{2,3}(?:\.\d{1,2})?"#
+    private static let slugBlock = "_\(key)_\(bpm)$"
+    private static let bracketBlock = #"\s*[\[(]"# + key + #",?\s+"# + bpm + #"[\])]$"#
 
     // The stem without any trailing key/BPM blocks.
     static func stripDecorations(_ stem: String) -> String {
