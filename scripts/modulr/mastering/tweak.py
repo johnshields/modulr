@@ -8,6 +8,7 @@ import os
 import shutil
 
 from ..logger import log, log_done, log_error, log_progress
+from ..metadata.files import taken_by_other
 from ..metadata.tags import TagIO
 from .ffmpeg import FfmpegRunner, err_excerpt
 
@@ -84,7 +85,7 @@ class TempoPitchBaker:
         )
         # derived_dj_name uses current path; rename in original dir
         new_path = os.path.join(os.path.dirname(path), new_filename)
-        if new_path != path and not os.path.exists(new_path):
+        if new_path != path and not taken_by_other(path, new_path):
             if self._tag_io.rename_and_sync_title(path, new_path):
                 log(f"RENAMED: {original_name} -> {new_filename}")
         else:

@@ -95,11 +95,19 @@ final class NamingSettings: ObservableObject {
         var label: String { self == .filename ? "Match Filename" : "Clean Title" }
     }
 
+    enum ArtistCase: String, CaseIterable, Identifiable {
+        case credited, follow
+        var id: String { rawValue }
+        var label: String { self == .credited ? "As Credited" : "Follow Case" }
+    }
+
     @Published var format: Format { didSet { save(format.rawValue, Keys.format) } }
     @Published var keyNotation: KeyNotation { didSet { save(keyNotation.rawValue, Keys.keyNotation) } }
     @Published var nameCase: Case { didSet { save(nameCase.rawValue, Keys.nameCase) } }
     @Published var brackets: Brackets { didSet { save(brackets.rawValue, Keys.brackets) } }
     @Published var titleTag: TitleTag { didSet { save(titleTag.rawValue, Keys.titleTag) } }
+    // Artist and remixer names keep their credited spelling, or follow the case setting.
+    @Published var artistCase: ArtistCase { didSet { save(artistCase.rawValue, Keys.artistCase) } }
 
     // UserDefaults key and environment variable for each setting.
     private enum Keys {
@@ -108,7 +116,8 @@ final class NamingSettings: ObservableObject {
         static let nameCase = ("modulr.nameCase", "MODULR_NAME_CASE")
         static let brackets = ("modulr.keyBrackets", "MODULR_KEY_BRACKETS")
         static let titleTag = ("modulr.titleTag", "MODULR_TITLE_TAG")
-        static let all = [format, keyNotation, nameCase, brackets, titleTag]
+        static let artistCase = ("modulr.artistCase", "MODULR_ARTIST_CASE")
+        static let all = [format, keyNotation, nameCase, brackets, titleTag, artistCase]
     }
 
     private init() {
@@ -118,6 +127,7 @@ final class NamingSettings: ObservableObject {
         nameCase = d.string(forKey: Keys.nameCase.0).flatMap(Case.init) ?? .lower
         brackets = d.string(forKey: Keys.brackets.0).flatMap(Brackets.init) ?? .square
         titleTag = d.string(forKey: Keys.titleTag.0).flatMap(TitleTag.init) ?? .filename
+        artistCase = d.string(forKey: Keys.artistCase.0).flatMap(ArtistCase.init) ?? .credited
     }
 
     private func save(_ value: String, _ key: (String, String)) {

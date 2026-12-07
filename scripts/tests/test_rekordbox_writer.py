@@ -241,6 +241,22 @@ class DetailsTests(unittest.TestCase):
         details = Details(db=None, tags=FakeTags("bunny_Abm_117", "Tourist"))
         self.assertEqual(details.changes(self.entry("Bunny (my edit)", artist_id=5), "/m/bunny_Abm_117.mp3"), {})
 
+    def test_edition_tailed_artist_is_repaired_only_when_the_file_agrees(self):
+        tailed = type("E", (), {"Title": "escalate", "ArtistID": 7, "FolderPath": "/m/escalate.mp3",
+                                "Artist": type("A", (), {"Name": "Jonah, Ben Böhmer, HAAi Extended"})()})()
+        self.assertTrue(needs_details(tailed))
+        fixed = Details(None, FakeTags("escalate", "Jonah, Ben Böhmer, HAAi")).changes(tailed, tailed.FolderPath)
+        self.assertEqual(fixed, {"artist": "Jonah, Ben Böhmer, HAAi"})
+        other = Details(None, FakeTags("escalate", "Someone Else")).changes(tailed, tailed.FolderPath)
+        self.assertEqual(other, {})
+        decomposed = Details(None, FakeTags("escalate", "Jonah, Ben Bo\u0308hmer, HAAi"))
+        umlaut = type("E", (), {"Title": "escalate", "ArtistID": 9, "FolderPath": "/m/escalate.mp3",
+                                "Artist": type("A", (), {"Name": "Jonah, Ben B\u00f6hmer, HAAi Extended"})()})()
+        self.assertEqual(decomposed.changes(umlaut, umlaut.FolderPath), {"artist": "Jonah, Ben B\u00f6hmer, HAAi"})
+        radio = type("E", (), {"Title": "plasma", "ArtistID": 8, "FolderPath": "/m/plasma.mp3",
+                               "Artist": type("A", (), {"Name": "Radiotrance"})()})()
+        self.assertFalse(needs_details(radio))
+
     def test_cheap_prefilter(self):
         self.assertTrue(needs_details(self.entry("bunny_Abm_117")))
         self.assertFalse(needs_details(self.entry("bunny_Abm_117", artist_id=1)))

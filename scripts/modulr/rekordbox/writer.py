@@ -7,10 +7,11 @@ Nothing is written while rekordbox runs or when it already matches.
 """
 import json
 import os
+import unicodedata
 import time
 from collections import Counter
 
-from ..metadata.naming import strip_decorations
+from ..metadata.naming import EDITION_WORDS, strip_decorations
 from .reader import DEFAULT_DB, SIDECARS, copy_with_sidecars, database_class, fold
 
 MARKER = "REKORDBOX_SYNC: "
@@ -298,15 +299,16 @@ class Details:
         return self._artists[name]
 
     def changes(self, content, path, old_path=None):
-        """{"title", "artist"} to set from the file's tags: a missing artist
-        and a filename-only title. Empty when the entry is already right."""
+        """{"title", "artist"} to set from the file's tags: a missing or
+        edition-tailed artist and a filename-only title. Empty when right."""
         out = {}
-        title = (self.tags.read_title(path) or "").strip() or stem(path)
+        title = nfc(self.tags.read_title(path) or "") or stem(path)
         if is_filename_title(content.Title, old_path or path) and content.Title != title:
             out["title"] = title
-        if not content.ArtistID:
-            name = (self.tags.read_artist(path) or "").strip()
-            if name:
+        current = artist_name(content)
+        if not content.ArtistID or edition_tailed(current):
+            name = nfc(self.tags.read_artist(path) or "")
+            if name and (not content.ArtistID or nfc(without_edition(current)) == name):
                 out["artist"] = name
         return out
 
@@ -323,10 +325,34 @@ class Details:
         return bool(found)
 
 
+def nfc(text):
+    """Tags may spell "ö" as o plus a combining mark; rekordbox uses one character."""
+    return unicodedata.normalize("NFC", text).strip()
+
+
+def artist_name(content):
+    artist = getattr(content, "Artist", None)
+    return (artist.Name or "").strip() if artist is not None else ""
+
+
+def without_edition(name):
+    """The artist without a trailing edition word an old remix parse added."""
+    words = name.split()
+    while len(words) > 1 and words[-1].lower() in EDITION_WORDS:
+        words.pop()
+    return " ".join(words)
+
+
+def edition_tailed(name):
+    return without_edition(name) != name
+
+
 def needs_details(content):
-    """Cheap check before any tag is read: no artist, or a stale filename title."""
+    """Cheap check before any tag is read: no artist, an artist ending in an
+    edition word ("HAAi Extended"), or a stale filename title."""
     path = content.FolderPath
-    return not content.ArtistID or (is_filename_title(content.Title) and content.Title != stem(path))
+    return (not content.ArtistID or edition_tailed(artist_name(content))
+            or (is_filename_title(content.Title) and content.Title != stem(path)))
 
 
 def rekordbox_running():

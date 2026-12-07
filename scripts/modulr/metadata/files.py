@@ -39,3 +39,14 @@ def preserve_nnn_prefix(orig_filename, new_name):
     if m and not new_name.startswith(m.group(0)):
         return m.group(0) + new_name
     return new_name
+
+
+def taken_by_other(path, new_path):
+    """True when new_path is a different file. On the default case-insensitive
+    volume a case-only rename ("haai" to "HAAi") points at the same file."""
+    if not os.path.exists(new_path):
+        return False
+    try:
+        return not os.path.samefile(path, new_path)
+    except OSError:
+        return True
