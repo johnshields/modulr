@@ -4,7 +4,7 @@ Modulr is a native macOS companion for DJs. It analyses, tags, and organises a
 music library for harmonic mixing, with rekordbox-style RGB waveforms and
 spectrograms.
 
-![Modulr main window](img/modulr.png)
+![Modulr main window](img/modulr_v_2.png)
 
 ## The main window
 
