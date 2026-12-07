@@ -13,7 +13,7 @@ from .logger import log, log_batch, log_done, log_error, log_progress
 from .mastering import align
 from .mastering.ffmpeg import FfmpegRunner, err_excerpt
 from .metadata import naming
-from .metadata.files import list_audio
+from .metadata.files import list_audio, taken_by_other
 from .metadata.tags import TagIO
 from .rekordbox import reader as rekordbox_reader
 
@@ -43,7 +43,7 @@ class _BasePipeline:
             self.tag_io.sync_title_to_filename(path)
             log(f"OK: {name} (synced title)")
             return
-        if os.path.exists(new_path):
+        if taken_by_other(path, new_path):
             log(f"SKIP: {name} -> {new_name} (collision)")
             return
         if self.tag_io.rename_and_sync_title(path, new_path):
@@ -131,7 +131,7 @@ class AnalysePipeline(_BasePipeline):
             return
         # Number a clashing target, keeping the key/BPM block last.
         n = 2
-        while os.path.exists(new_path) and os.path.normcase(new_path) != os.path.normcase(path):
+        while taken_by_other(path, new_path):
             new_name = self.tag_io.derived_name(path, filename, musical, bpm, copy=n)
             new_path = os.path.join(directory, new_name)
             n += 1
@@ -171,7 +171,7 @@ class AdoptRekordboxPipeline(_BasePipeline):
                 continue
             new_name = self.tag_io.derived_dj_name(path, key, bpm, keep_numbers=True)
             new_path = os.path.join(os.path.dirname(path), new_name)
-            if new_name != name and not os.path.exists(new_path):
+            if new_name != name and not taken_by_other(path, new_path):
                 if self.tag_io.rename_and_sync_title(path, new_path):
                     log(f"RENAMED: {name} -> {new_name}")
         log(f"ADOPT_DONE: {changed}")

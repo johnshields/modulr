@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.metadata.naming import (Settings, apply_case, bpm_text, bpm_value, build_stem, clean_title,
-                                    filename_artist, key_label, readable_title, restore_remix, safe, settings,
+                                    case_keeping, credited_names, filename_artist, key_label, readable_title, restore_remix, safe, settings,
                                     strip_decorations, strip_key_remnants)
 
 
@@ -92,6 +92,12 @@ class FlattenedTitleTests(unittest.TestCase):
         self.assertEqual(restore_remix("let it happen (soulwax remix)", "Tame Impala"), "let it happen (soulwax remix)")
         self.assertEqual(restore_remix("never come back", "Caribou"), "never come back")
 
+    def test_mix_counts_as_a_remix_word(self):
+        self.assertEqual(restore_remix("serendipity mas mix", "Kolsch"), "serendipity (mas mix)")
+        self.assertEqual(restore_remix("insomnia epic mix", "Faithless, Sister Bliss"), "insomnia (epic mix)")
+        self.assertEqual(restore_remix("silence average citizens dub", "Delerium, Average Citizens"),
+                         "silence (average citizens dub)")
+
     def test_repeated_remix_word_is_said_once(self):
         self.assertEqual(restore_remix("so hot a g cook remix remix", "Caroline Polachek, A. G. Cook Remix"),
                          "so hot (a g cook remix)")
@@ -105,6 +111,26 @@ class FlattenedTitleTests(unittest.TestCase):
     def test_history_titles_drop_featuring(self):
         self.assertEqual(restore_remix("lights out haai remix", "Romy", [("Lights Out (feat. Fred again..)", "HAAi Remix")]),
                          "Lights Out (HAAi Remix)")
+
+
+class ArtistCaseTests(unittest.TestCase):
+    def test_credited_spelling_survives_any_case(self):
+        names = credited_names("Rüfüs Du Sol, Hans Zimmer", "always time (hans zimmer remix)")
+        self.assertEqual(case_keeping("always time (hans zimmer remix)", "lower", names), "always time (Hans Zimmer remix)")
+        self.assertEqual(case_keeping("lights out (haai remix)", "title", credited_names("Romy, HAAi")),
+                         "Lights Out (HAAi Remix)")
+
+    def test_history_remixer_with_capitals_is_kept(self):
+        self.assertIn("Jamie xx", credited_names("The xx", "On Hold (Jamie xx Remix)"))
+        self.assertNotIn("jamie xx", credited_names("The xx", "on hold (jamie xx remix)"))
+
+    def test_follow_case_lowercases_everything(self):
+        s = Settings(name_format="title_key_bpm", case="lower", artist_case="follow")
+        self.assertEqual(build_stem(s, "", "On Hold (Jamie xx Remix)", "The xx", "Cm", 128), "on hold (jamie xx remix) [Cm, 128]")
+
+    def test_artist_format_keeps_artist(self):
+        s = Settings(name_format="artist_title", case="lower")
+        self.assertEqual(build_stem(s, "", "lights out (haai remix)", "Romy, HAAi"), "Romy - lights out (HAAi remix)")
 
 
 class RemixerTests(unittest.TestCase):
@@ -138,7 +164,8 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(apply_case("LiFe", "as_tagged"), "LiFe")
 
     def test_case_never_touches_key(self):
-        self.assertEqual(build("title_key_bpm", key="Am", case="upper"), "LIFETIME (HAAI REMIX) [Am, 127]")
+        self.assertEqual(build("title_key_bpm", key="Am", case="upper", artist_case="follow"),
+                         "LIFETIME (HAAI REMIX) [Am, 127]")
         self.assertEqual(build("slug_key_bpm", key="Am", case="upper"), "LIFETIME-HAAI-REMIX_Am_127")
 
 

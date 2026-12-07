@@ -16,6 +16,9 @@ struct NamingPickers: View {
         Picker("Case", selection: $naming.nameCase) {
             ForEach(NamingSettings.Case.allCases) { Text($0.label).tag($0) }
         }
+        Picker("Artist Names", selection: $naming.artistCase) {
+            ForEach(NamingSettings.ArtistCase.allCases) { Text($0.label).tag($0) }
+        }
         Picker("Key Notation", selection: $naming.keyNotation) {
             ForEach(NamingSettings.KeyNotation.allCases) { Text($0.label).tag($0) }
         }

@@ -23,7 +23,7 @@ from ..logger import log, log_error
 from ..theory.constants import FRAME_MAP
 from ..theory.keys import normalise_musical
 from . import naming
-from .files import preserve_nnn_prefix, slug
+from .files import preserve_nnn_prefix, slug, taken_by_other
 
 
 # Logical frame name -> MP4 atom key. Custom key uses iTunes-style freeform atom.
@@ -535,14 +535,14 @@ class TagIO:
             b.sync_title_to_filename(path)
             return
         stem = os.path.splitext(os.path.basename(path))[0]
-        title = naming.clean_title(stem, self.read_artist(path), s.case)
+        title = naming.clean_title(stem, self.read_artist(path), s.case, s.artist_case == "credited")
         if title:
             b.set_tag(path, "title", title)
 
     def rename_and_sync_title(self, old_path, new_path):
         """Move file then sync title tag to new stem. Returns True iff moved."""
         if old_path != new_path:
-            if os.path.exists(new_path):
+            if taken_by_other(old_path, new_path):
                 return False
             shutil.move(old_path, new_path)
             # Full paths, so Modulr can follow the file in playlists and rekordbox.

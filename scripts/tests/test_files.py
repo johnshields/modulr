@@ -7,7 +7,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.metadata.files import preserve_nnn_prefix, slug
+import tempfile
+
+from modulr.metadata.files import preserve_nnn_prefix, slug, taken_by_other
 
 
 class SlugTests(unittest.TestCase):
@@ -64,6 +66,20 @@ class PreserveNnnPrefixTests(unittest.TestCase):
             preserve_nnn_prefix("0042_track.mp3", "track.mp3"),
             "0042_track.mp3",
         )
+
+
+
+class TakenByOtherTests(unittest.TestCase):
+    def test_other_file_case_change_and_free_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "copper kiss (haai remix).mp3"), os.path.join(d, "other.mp3")
+            for p in (a, b):
+                open(p, "w").close()
+            self.assertTrue(taken_by_other(a, b))
+            self.assertFalse(taken_by_other(a, os.path.join(d, "free.mp3")))
+            upper = os.path.join(d, "copper kiss (HAAi remix).mp3")
+            # Case-insensitive volumes see the same file; case-sensitive ones see a free name.
+            self.assertFalse(taken_by_other(a, upper))
 
 
 if __name__ == "__main__":
