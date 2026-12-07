@@ -117,6 +117,13 @@ struct TrackActionsMenu: View {
         Button { state.genre = TrashRequest(tracks: tracks) } label: {
             Label("Set Genre…", systemImage: "tag")
         }
+        Button {
+            Task {
+                _ = await GenreTidy.apply(tracks)
+                onChanged()
+            }
+        } label: { Label("Tidy Genre", systemImage: "wand.and.rays") }
+        .disabled(!tracks.contains { GenreTidy.needsTidy($0.genre) })
         if let removeFromPlaylist {
             Button(role: .destructive, action: removeFromPlaylist) {
                 Label("Remove from Playlist", systemImage: "text.badge.minus")
