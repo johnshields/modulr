@@ -12,7 +12,7 @@ struct MidiMessage: Equatable {
 /**
  * MidiController
  * Finds a DDJ-FLX4 over CoreMIDI, plays its controls into the player and the
- * library as a single CDJ-style deck, and lights its PLAY and CUE LEDs.
+ * library as a single CDJ-style deck, and lights its PLAY, CUE and pad LEDs.
  */
 final class MidiController: ObservableObject {
     static let shared = MidiController()
@@ -74,6 +74,10 @@ final class MidiController: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.applyFaderTempo() }
             .store(in: &subscriptions)
+        CueStore.shared.$cues.combineLatest(player.$currentURL)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _, url in self?.lightPads(for: url) }
+            .store(in: &subscriptions)
 
         rescan()
     }
@@ -105,6 +109,7 @@ final class MidiController: ObservableObject {
         }
         sendKeepAlive()
         lightLEDs(playing: player?.isPlaying ?? false, loaded: player?.currentURL != nil)
+        lightPads(for: player?.currentURL)
     }
 
     private static func endpoint(count: Int, at index: (Int) -> MIDIEndpointRef) -> MIDIEndpointRef? {
@@ -166,11 +171,16 @@ final class MidiController: ObservableObject {
         case .browse(let steps):
             library.stepSelection(by: steps)
         case .load:
-            // A deck loads a track cued at its start, waiting for PLAY, unless set to play on load.
+            // A deck loads a track cued at its CUE point, waiting for PLAY, unless set to play on load.
             guard let track = library.selectedTrack else { return }
             player.pause()
             player.load(track.url)
+            if player.cuePoint > 0 { player.seek(to: player.cuePoint) }
             if AppFeatures.shared.playOnLoad { player.play() }
+        case .hotCue(let pad):
+            CueStore.shared.triggerHotCue(pad, on: player)
+        case .clearHotCue(let pad):
+            if let url = player.currentURL { CueStore.shared.clearHotCue(pad, for: url) }
         case .jogTouch(let touched):
             platterTouched = touched
         case .jogPlatter(let ticks):
@@ -219,6 +229,13 @@ final class MidiController: ObservableObject {
     private func lightLEDs(playing: Bool, loaded: Bool) {
         send(DDJFLX4Map.message(for: .play, on: playing))
         send(DDJFLX4Map.message(for: .cue, on: loaded))
+    }
+
+    // Each pad is lit while the loaded track has a hot cue on it.
+    private func lightPads(for url: URL?) {
+        for pad in 0..<DDJFLX4Map.padCount {
+            DDJFLX4Map.messages(forPad: pad, on: CueStore.shared.hotCue(pad, for: url) != nil).forEach(send)
+        }
     }
 
     private func send(_ message: MidiMessage) {

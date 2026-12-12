@@ -142,6 +142,7 @@ final class Library: ObservableObject {
     // and rekordbox is told at its next sync so its cues stay attached.
     func trackMoved(from old: URL, to new: URL) {
         updatePlaylistURL(from: old, to: new)
+        CueStore.shared.move(from: old, to: new)
         RekordboxRelocations.shared.record(from: old, to: new)
     }
 
@@ -151,6 +152,7 @@ final class Library: ObservableObject {
     func trackConverted(from old: URL, to new: URL, offsetMs: Double?) {
         updatePlaylistURL(from: old, to: new)
         if let offsetMs {
+            CueStore.shared.move(from: old, to: new, offsetMs: offsetMs)
             RekordboxRelocations.shared.record(from: old, to: new, offsetMs: offsetMs)
         } else {
             RekordboxRelocations.note(from: old.path, to: new.path, change: "converted, cues stay with the original")

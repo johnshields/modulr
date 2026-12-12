@@ -11,6 +11,9 @@ struct WaveformView: View {
     @State private var zoom: CGFloat = 1.0
     // Where the waveform's left edge sat when a seek drag began.
     @State private var dragOrigin: CGFloat?
+    // Where the pointer last was over the waveform; a right-click menu acts on this point.
+    @State private var menuX: CGFloat?
+    @ObservedObject private var cueStore = CueStore.shared
     @ObservedObject private var cues = RekordboxCues.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var midi = MidiController.shared
@@ -172,8 +175,15 @@ struct WaveformView: View {
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {
-                case .active(let pt): hoverX = max(0, min(viewWidth, pt.x))
+                case .active(let pt):
+                    hoverX = max(0, min(viewWidth, pt.x))
+                    menuX = hoverX
                 case .ended: hoverX = nil
+                }
+            }
+            .contextMenu {
+                if let url = player.currentURL, let x = menuX {
+                    cueMenu(at: time(at: x, origin: origin), for: url)
                 }
             }
             .gesture(
@@ -202,6 +212,41 @@ struct WaveformView: View {
         .frame(width: viewWidth, height: height)
     }
 
+    /**
+     * Cue menu
+     * Right-click on the waveform: set a hot cue or a memory cue at that point,
+     * and clear the ones the track has.
+     */
+    @ViewBuilder
+    private func cueMenu(at time: TimeInterval, for url: URL) -> some View {
+        let marks = cueStore.marks(for: url)
+        let pads = RekordboxLibrary.Mark.padNames
+        Section("At \(Formatters.mmss(time))") {
+            Menu("Set Hot Cue") {
+                ForEach(pads.indices, id: \.self) { pad in
+                    Button(pads[pad]) { cueStore.setHotCue(pad, at: time, for: url) }
+                }
+            }
+            Button("Add Memory Cue") { cueStore.addMemoryCue(at: time, for: url) }
+        }
+        let hot = pads.indices.filter { cueStore.hotCue($0, for: url) != nil }
+        if !hot.isEmpty {
+            Menu("Clear Hot Cue") {
+                ForEach(hot, id: \.self) { pad in
+                    Button(pads[pad]) { cueStore.clearHotCue(pad, for: url) }
+                }
+            }
+        }
+        let memory = marks.filter(\.isMemory)
+        if !memory.isEmpty {
+            Menu("Remove Memory Cue") {
+                ForEach(memory, id: \.self) { mark in
+                    Button(Formatters.mmss(Double(mark.ms) / 1000)) { cueStore.removeMemoryCue(mark, for: url) }
+                }
+            }
+        }
+    }
+
     private var timeLabels: some View {
         HStack {
             Text(Formatters.mmss(monitor.currentTime))
@@ -221,12 +266,10 @@ struct WaveformView: View {
                 Spacer()
 
                 HStack(spacing: 4) {
-                    if features.rekordboxEnabled {
-                        Button { features.showCues.toggle() } label: {
-                            Image(systemName: features.showCues ? "flag.fill" : "flag.slash")
-                        }
-                        .help(features.showCues ? "Hide cues" : "Show cues")
+                    Button { features.showCues.toggle() } label: {
+                        Image(systemName: features.showCues ? "flag.fill" : "flag.slash")
                     }
+                    .help(features.showCues ? "Hide cues" : "Show cues")
 
                     Button { setZoom(zoom / 2) } label: {
                         Image(systemName: "minus.magnifyingglass")
@@ -330,13 +373,13 @@ struct WaveformView: View {
 
     /**
      * Cues
-     * rekordbox's hot cues (pad letter on top), memory cues (marker at the
-     * foot) and loops (a band) for the playing track, each at its real time.
+     * Hot cues (pad letter on top), memory cues (marker at the foot) and
+     * rekordbox's loops (a band) for the playing track, each at its real time.
      */
     private func drawCues(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         let durationMs = player.duration * 1000
-        guard features.rekordboxEnabled, features.showCues, durationMs > 0 else { return }
-        for mark in cues.marks(for: player.currentURL) {
+        guard features.showCues, durationMs > 0 else { return }
+        for mark in cueStore.marks(for: player.currentURL) {
             let x = origin + contentWidth * CGFloat(Double(mark.ms) / durationMs)
             if let end = mark.endMs {
                 let endX = origin + contentWidth * CGFloat(Double(end) / durationMs)

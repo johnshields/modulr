@@ -60,12 +60,15 @@ final class AudioPlayer: ObservableObject {
     // playhead clock briefly oscillates around the duration cutoff.
     private var didFireFinish = false
 
-    // Deck cue point of the loaded track: the track start until CUE moves it, and not saved.
+    // Deck cue point of the loaded track: its saved point, else the track start, until CUE moves it.
     private(set) var cuePoint: TimeInterval = 0
     // True while CUE is held on the cue point and the track plays for as long as it is held.
     private(set) var cuePreviewing = false
     // Passing tempo offset from a jog nudge, on top of `tempoRate`.
     private var nudgeRate: Float = 0
+    // The cue point saved for a file, asked for on load, and the place to save a moved one.
+    var savedCuePoint: ((URL) -> TimeInterval?)?
+    var onCuePointMoved: ((URL, TimeInterval) -> Void)?
     // How close to the cue point a paused playhead counts as sitting on it: one playhead tick.
     private static let cueTolerance: TimeInterval = 0.05
 
@@ -204,7 +207,7 @@ final class AudioPlayer: ObservableObject {
             duration = Double(file.length) / file.processingFormat.sampleRate
             seekOffset = 0
             currentTime = 0
-            cuePoint = 0
+            cuePoint = savedCuePoint?(url) ?? 0
             cuePreviewing = false
             nudgeRate = 0
             resetTempoAndPitch()
@@ -270,6 +273,7 @@ final class AudioPlayer: ObservableObject {
             play()
         } else {
             cuePoint = currentTime
+            if let url = currentURL { onCuePointMoved?(url, cuePoint) }
         }
     }
 

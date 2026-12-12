@@ -27,6 +27,7 @@ final class Database {
         db.execScript(LibrarySchema.sql)
         db.execScript(PlaylistSchema.sql)
         db.execScript(SockseekSchema.sql)
+        db.execScript(CueSchema.sql)
         return db
     }()
 

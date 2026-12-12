@@ -22,14 +22,19 @@ struct RekordboxLibrary {
         // rekordbox hot cue palette code, 1-62; nil for the default colour.
         var colour: Int? = nil
 
-        private static let pads: [Int: String] = [1: "A", 2: "B", 3: "C", 5: "D", 6: "E", 7: "F", 8: "G", 9: "H"]
+        static let memoryKind = 0
+        // The kinds of pads A to H, in pad order, and their letters.
+        static let padKinds = [1, 2, 3, 5, 6, 7, 8, 9]
+        static let padNames = ["A", "B", "C", "D", "E", "F", "G", "H"]
 
-        var isMemory: Bool { kind == 0 }
+        var isMemory: Bool { kind == Self.memoryKind }
         // Pad letter for a hot cue, nil for a memory cue.
-        var pad: String? { Self.pads[kind] }
+        var pad: String? { Self.padKinds.firstIndex(of: kind).map { Self.padNames[$0] } }
     }
 
     private let entries: [String: Entry]
+    // Every track's cues, by folded path.
+    var marksByKey: [String: [Mark]] { entries.mapValues(\.marks) }
     // Per-pad colours (0xRRGGBB) of the scheme selected in rekordbox, for cues with no colour set.
     var padColours: [String: UInt32] = [:]
     // Why the collection could not be read, when it could not.
@@ -43,7 +48,7 @@ struct RekordboxLibrary {
 
     // The default macOS volume is case-insensitive and paths may differ in
     // Unicode form, so paths are compared folded.
-    private static func key(_ path: String) -> String {
+    static func key(_ path: String) -> String {
         PathKey.fold(URL(fileURLWithPath: path).standardizedFileURL.path)
     }
 

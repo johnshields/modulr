@@ -12,6 +12,9 @@ enum DeckAction: Equatable {
     case jogTouch(Bool)
     case jogPlatter(ticks: Int)
     case jogSide(ticks: Int)
+    // Pads count 0 to 7 for hot cues A to H.
+    case hotCue(pad: Int)
+    case clearHotCue(pad: Int)
 }
 
 /**
@@ -51,6 +54,9 @@ struct DDJFLX4Map {
         static let deckControl: UInt8 = 0xB0
         static let browseNote: UInt8 = 0x96
         static let browseControl: UInt8 = 0xB6
+        // Deck 1's pads in hot cue mode, plain and with SHIFT held.
+        static let pad: UInt8 = 0x97
+        static let padShifted: UInt8 = 0x98
     }
 
     private enum Note {
@@ -71,6 +77,8 @@ struct DDJFLX4Map {
     }
 
     private static let pressed: UInt8 = 0x7F
+    // The eight pads send notes 0 to 7.
+    static let padCount = RekordboxLibrary.Mark.padKinds.count
     // Relative controls count from here: above is clockwise, below anticlockwise.
     private static let jogCentre = 64
     // The 14-bit tempo fader reads this at its centre detent.
@@ -89,6 +97,10 @@ struct DDJFLX4Map {
             return deckControl(message.data1, value: message.data2)
         case Status.browseNote:
             return message.data1 == Note.load && message.data2 == Self.pressed ? .load : nil
+        case Status.pad:
+            return padIndex(message).map { .hotCue(pad: $0) }
+        case Status.padShifted:
+            return padIndex(message).map { .clearHotCue(pad: $0) }
         case Status.browseControl:
             guard message.data1 == Control.browse else { return nil }
             // One click clockwise reads 1, one anticlockwise 127.
@@ -102,6 +114,18 @@ struct DDJFLX4Map {
     static func message(for led: LED, on: Bool) -> MidiMessage {
         let note = led == .play ? Note.play : Note.cue
         return MidiMessage(status: Status.deckNote, data1: note, data2: on ? pressed : 0)
+    }
+
+    // A pad's LED, on both its plain and SHIFT layers so it stays lit while SHIFT is held.
+    static func messages(forPad pad: Int, on: Bool) -> [MidiMessage] {
+        [Status.pad, Status.padShifted].map {
+            MidiMessage(status: $0, data1: UInt8(pad), data2: on ? pressed : 0)
+        }
+    }
+
+    // The pad a press came from; releases and the other pad modes' notes are passed over.
+    private func padIndex(_ message: MidiMessage) -> Int? {
+        message.data2 == Self.pressed && Int(message.data1) < Self.padCount ? Int(message.data1) : nil
     }
 
     private func deckButton(_ note: UInt8, down: Bool) -> DeckAction? {

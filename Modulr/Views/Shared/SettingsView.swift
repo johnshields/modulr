@@ -58,7 +58,9 @@ struct SettingsView: View {
 
             Section("Controller") {
                 Toggle("Play a track as soon as Load is pressed", isOn: $features.playOnLoad)
-                note("Off, a loaded track waits cued at its start, as on a CDJ.")
+                note("Off, a loaded track waits cued, as on a CDJ.")
+                Toggle("Keep each track's CUE point", isOn: $features.keepCuePoints)
+                note("Off, every track loads with its CUE point back at the start.")
             }
         }
         .formStyle(.grouped)
