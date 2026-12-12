@@ -55,6 +55,11 @@ struct SettingsView: View {
                 Toggle("Seek screen and Soulseek downloads", isOn: $features.sockseekEnabled)
                 note(SockseekRunner.binaryPath.map { "Using \($0)" } ?? "Sockseek is not installed. Run just install to add it.")
             }
+
+            Section("Controller") {
+                Toggle("Play a track as soon as Load is pressed", isOn: $features.playOnLoad)
+                note("Off, a loaded track waits cued at its start, as on a CDJ.")
+            }
         }
         .formStyle(.grouped)
         .frame(width: 480)

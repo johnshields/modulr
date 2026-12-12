@@ -28,6 +28,11 @@ final class Library: ObservableObject {
     // folder, playlist or favourites open switches back.
     @Published var showingSoulseek = false
 
+    // Selected rows of the track list, held here so a hardware controller can browse and load.
+    @Published var selection: Set<Track.ID> = []
+    // The track list as shown, sorted and filtered; TrackListView keeps it current.
+    var browseOrder: [Track] = []
+
     private let store = RecentsStore()
     private let playlistStore = PlaylistStore()
 
@@ -37,6 +42,27 @@ final class Library: ObservableObject {
         favouriteTracks = Set(store.loadFavouriteTracks())
         playlists = playlistStore.loadAll()
         if let url = store.lastFolder { openFolder(url) }
+    }
+
+    /**
+     * Browsing
+     * The selection as a controller's browse knob and Load button see it.
+     */
+    // The first selected track in shown order.
+    var selectedTrack: Track? {
+        browseOrder.first { selection.contains($0.id) }
+    }
+
+    // Moves the selection `steps` rows through the shown list, stopping at either end.
+    func stepSelection(by steps: Int) {
+        guard !browseOrder.isEmpty else { return }
+        let current = browseOrder.firstIndex { selection.contains($0.id) }
+        let target = current.map { max(0, min(browseOrder.count - 1, $0 + steps)) } ?? 0
+        selection = [browseOrder[target].id]
+    }
+
+    func track(at url: URL?) -> Track? {
+        url.flatMap { url in tracks.first { $0.url == url } }
     }
 
     func createPlaylist(name: String) -> Playlist {

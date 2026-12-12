@@ -76,6 +76,7 @@ struct ContentView: View {
                                     onNext: { player.playNext(in: library) },
                                     onPrev: { player.playPrevious(in: library) })
             RekordboxSync.shared.start(library: library)
+            MidiController.shared.start(player: player, library: library)
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
             soulseek.onDownloadComplete = { id, file in

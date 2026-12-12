@@ -1,0 +1,251 @@
+import Foundation
+import CoreMIDI
+import Combine
+
+// One MIDI 1.0 channel voice message: status byte and its two data bytes.
+struct MidiMessage: Equatable {
+    let status: UInt8
+    let data1: UInt8
+    let data2: UInt8
+}
+
+/**
+ * MidiController
+ * Finds a DDJ-FLX4 over CoreMIDI, plays its controls into the player and the
+ * library as a single CDJ-style deck, and lights its PLAY and CUE LEDs.
+ */
+final class MidiController: ObservableObject {
+    static let shared = MidiController()
+
+    @Published private(set) var isConnected = false
+
+    private var client = MIDIClientRef()
+    private var inPort = MIDIPortRef()
+    private var outPort = MIDIPortRef()
+    private var source: MIDIEndpointRef?
+    private var destination: MIDIEndpointRef?
+
+    private var map = DDJFLX4Map()
+    private weak var player: AudioPlayer?
+    private weak var library: Library?
+    private var subscriptions: Set<AnyCancellable> = []
+    private var keepAlive: Timer?
+
+    // Where the tempo fader sits, so a newly loaded track takes its tempo; nil after Sync.
+    private var faderPosition: Double?
+    private var platterTouched = false
+    private var pendingScrub: TimeInterval = 0
+    private var scrubScheduled = false
+    private var nudgeReset: DispatchWorkItem?
+
+    // Jog ticks are gathered for this long so a spin seeks a few times, not hundreds.
+    private static let scrubInterval: TimeInterval = 0.03
+    // Room in an outgoing event list, in 32-bit words.
+    private static let sendCapacity = 64
+
+    private init() {}
+
+    func start(player: AudioPlayer, library: Library) {
+        guard client == 0 else { return }
+        self.player = player
+        self.library = library
+
+        MIDIClientCreateWithBlock("Modulr" as CFString, &client) { [weak self] _ in
+            // Any device coming or going is answered by looking again.
+            DispatchQueue.main.async { self?.rescan() }
+        }
+        MIDIInputPortCreateWithProtocol(client, "Modulr In" as CFString, ._1_0, &inPort) { [weak self] list, _ in
+            let messages = Self.messages(in: list)
+            guard !messages.isEmpty else { return }
+            DispatchQueue.main.async { messages.forEach { self?.receive($0) } }
+        }
+        MIDIOutputPortCreate(client, "Modulr Out" as CFString, &outPort)
+
+        player.$isPlaying.combineLatest(player.$currentURL)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] playing, url in self?.lightLEDs(playing: playing, loaded: url != nil) }
+            .store(in: &subscriptions)
+        // Loading resets the tempo; a deck keeps the tempo its fader shows.
+        player.$currentURL.dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyFaderTempo() }
+            .store(in: &subscriptions)
+
+        rescan()
+    }
+
+    /**
+     * Connection
+     * The controller is matched by name among the MIDI sources and destinations.
+     */
+    private func rescan() {
+        let found = Self.endpoint(count: MIDIGetNumberOfSources(), at: MIDIGetSource)
+        if found != source {
+            if let old = source { MIDIPortDisconnectSource(inPort, old) }
+            if let new = found { MIDIPortConnectSource(inPort, new, nil) }
+            source = found
+        }
+        destination = Self.endpoint(count: MIDIGetNumberOfDestinations(), at: MIDIGetDestination)
+
+        let connected = source != nil
+        guard connected != isConnected else { return }
+        isConnected = connected
+        keepAlive?.invalidate()
+        keepAlive = nil
+        guard connected else { return }
+        map = DDJFLX4Map()
+        faderPosition = nil
+        platterTouched = false
+        keepAlive = Timer.scheduledTimer(withTimeInterval: DDJFLX4Map.keepAliveInterval, repeats: true) { [weak self] _ in
+            self?.sendKeepAlive()
+        }
+        sendKeepAlive()
+        lightLEDs(playing: player?.isPlaying ?? false, loaded: player?.currentURL != nil)
+    }
+
+    private static func endpoint(count: Int, at index: (Int) -> MIDIEndpointRef) -> MIDIEndpointRef? {
+        (0..<count).map(index).first { endpoint in
+            var name: Unmanaged<CFString>?
+            guard MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr,
+                  let value = name?.takeRetainedValue() as String? else { return false }
+            return value.localizedCaseInsensitiveContains(DDJFLX4Map.deviceName)
+        }
+    }
+
+    /**
+     * Receiving
+     * Channel voice messages are picked out of the incoming packets and turned
+     * into deck actions on the main queue.
+     */
+    private static func messages(in list: UnsafePointer<MIDIEventList>) -> [MidiMessage] {
+        var found: [MidiMessage] = []
+        for packet in list.unsafeSequence() {
+            let words = Array(packet.words())
+            var index = 0
+            while index < words.count {
+                let word = words[index]
+                let type = word >> 28
+                if type == 0x2 {
+                    found.append(MidiMessage(status: UInt8((word >> 16) & 0xFF),
+                                             data1: UInt8((word >> 8) & 0x7F),
+                                             data2: UInt8(word & 0x7F)))
+                }
+                index += wordCount(ofType: type)
+            }
+        }
+        return found
+    }
+
+    // Length in 32-bit words of a Universal MIDI Packet, by its message type.
+    private static func wordCount(ofType type: UInt32) -> Int {
+        switch type {
+        case 0x3, 0x4, 0x8, 0x9, 0xA: return 2
+        case 0xB, 0xC: return 3
+        case 0x5, 0xD, 0xE, 0xF: return 4
+        default: return 1
+        }
+    }
+
+    private func receive(_ message: MidiMessage) {
+        guard let action = map.action(for: message), let player, let library else { return }
+        switch action {
+        case .playPause:
+            player.deckPlayPause()
+        case .cue(let pressed):
+            if pressed { player.cuePressed() } else { player.cueReleased() }
+        case .sync:
+            faderPosition = nil
+            player.resetTempoAndPitch()
+        case .tempo(let position):
+            faderPosition = position
+            applyFaderTempo()
+        case .browse(let steps):
+            library.stepSelection(by: steps)
+        case .load:
+            // A deck loads a track cued at its start, waiting for PLAY, unless set to play on load.
+            guard let track = library.selectedTrack else { return }
+            player.pause()
+            player.load(track.url)
+            if AppFeatures.shared.playOnLoad { player.play() }
+        case .jogTouch(let touched):
+            platterTouched = touched
+        case .jogPlatter(let ticks):
+            if platterTouched || !player.isPlaying { scrub(ticks) } else { nudge(ticks) }
+        case .jogSide(let ticks):
+            if player.isPlaying { nudge(ticks) } else { scrub(ticks) }
+        }
+    }
+
+    private func applyFaderTempo() {
+        guard let position = faderPosition else { return }
+        player?.tempoRate = Float(1 + position * DDJFLX4Map.tempoRange)
+    }
+
+    /**
+     * Jog wheel
+     * A held platter, or any turn while paused, moves the playhead; a turn
+     * while playing bends the tempo for as long as the wheel keeps moving.
+     */
+    private func scrub(_ ticks: Int) {
+        pendingScrub += Double(ticks) * DDJFLX4Map.secondsPerJogTick
+        guard !scrubScheduled else { return }
+        scrubScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.scrubInterval) { [weak self] in
+            guard let self else { return }
+            let delta = self.pendingScrub
+            self.pendingScrub = 0
+            self.scrubScheduled = false
+            self.player?.scrub(by: delta)
+        }
+    }
+
+    private func nudge(_ ticks: Int) {
+        let limit = DDJFLX4Map.nudgeRateLimit
+        player?.nudge(rate: max(-limit, min(limit, Float(ticks) * DDJFLX4Map.nudgeRatePerTick)))
+        nudgeReset?.cancel()
+        let reset = DispatchWorkItem { [weak self] in self?.player?.nudge(rate: 0) }
+        nudgeReset = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + DDJFLX4Map.nudgeHold, execute: reset)
+    }
+
+    /**
+     * Sending
+     * LED states and the keep-alive go out as Universal MIDI Packets.
+     */
+    private func lightLEDs(playing: Bool, loaded: Bool) {
+        send(DDJFLX4Map.message(for: .play, on: playing))
+        send(DDJFLX4Map.message(for: .cue, on: loaded))
+    }
+
+    private func send(_ message: MidiMessage) {
+        send(words: [0x2000_0000 | UInt32(message.status) << 16 | UInt32(message.data1) << 8 | UInt32(message.data2)])
+    }
+
+    private func sendKeepAlive() {
+        send(words: Self.sysExWords(DDJFLX4Map.keepAlive))
+    }
+
+    private func send(words: [UInt32]) {
+        guard let destination else { return }
+        let builder = MIDIEventList.Builder(inProtocol: ._1_0, wordSize: Self.sendCapacity)
+        builder.append(timestamp: 0, words: words)
+        builder.withUnsafePointer { _ = MIDISendEventList(outPort, destination, $0) }
+    }
+
+    // A SysEx body as 7-bit SysEx packets: six bytes each, flagged complete, start, continue or end.
+    private static func sysExWords(_ body: [UInt8]) -> [UInt32] {
+        let chunks = stride(from: 0, to: body.count, by: 6).map { Array(body[$0..<min($0 + 6, body.count)]) }
+        var words: [UInt32] = []
+        for (index, chunk) in chunks.enumerated() {
+            let position: UInt32
+            if chunks.count == 1 { position = 0 }
+            else if index == 0 { position = 1 }
+            else if index == chunks.count - 1 { position = 3 }
+            else { position = 2 }
+            let bytes = (chunk + [UInt8](repeating: 0, count: 6 - chunk.count)).map(UInt32.init)
+            words.append(0x3000_0000 | position << 20 | UInt32(chunk.count) << 16 | bytes[0] << 8 | bytes[1])
+            words.append(bytes[2] << 24 | bytes[3] << 16 | bytes[4] << 8 | bytes[5])
+        }
+        return words
+    }
+}

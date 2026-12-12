@@ -60,6 +60,15 @@ final class AudioPlayer: ObservableObject {
     // playhead clock briefly oscillates around the duration cutoff.
     private var didFireFinish = false
 
+    // Deck cue point of the loaded track: the track start until CUE moves it, and not saved.
+    private(set) var cuePoint: TimeInterval = 0
+    // True while CUE is held on the cue point and the track plays for as long as it is held.
+    private(set) var cuePreviewing = false
+    // Passing tempo offset from a jog nudge, on top of `tempoRate`.
+    private var nudgeRate: Float = 0
+    // How close to the cue point a paused playhead counts as sitting on it: one playhead tick.
+    private static let cueTolerance: TimeInterval = 0.05
+
     init() {
         engine.attach(playerNode)
         engine.attach(eq)
@@ -142,7 +151,7 @@ final class AudioPlayer: ObservableObject {
      * tempo axis benefits from varispeed's smoother resampling.
      */
     private func applyRateAndPitch() {
-        let r = max(0.5, min(2.0, tempoRate))
+        let r = max(0.5, min(2.0, tempoRate + nudgeRate))
         let p = max(-2400, min(2400, pitchCents))
         let varispeedPitchCents = Float(log2(Double(r)) * 1200)
         varispeed.rate = r
@@ -195,6 +204,9 @@ final class AudioPlayer: ObservableObject {
             duration = Double(file.length) / file.processingFormat.sampleRate
             seekOffset = 0
             currentTime = 0
+            cuePoint = 0
+            cuePreviewing = false
+            nudgeRate = 0
             resetTempoAndPitch()
             playerNode.stop()
             didFireFinish = false
@@ -241,6 +253,47 @@ final class AudioPlayer: ObservableObject {
     }
 
     func toggle() { isPlaying ? pause() : play() }
+
+    /**
+     * Deck controls
+     * CUE, PLAY and the jog wheel as a CDJ has them, for a hardware controller.
+     */
+    // Playing: back to the cue point, paused. Paused on the cue point: plays
+    // while held. Paused anywhere else: the cue point moves here.
+    func cuePressed() {
+        guard audioFile != nil else { return }
+        if isPlaying {
+            pause()
+            seek(to: cuePoint)
+        } else if abs(currentTime - cuePoint) <= Self.cueTolerance {
+            cuePreviewing = true
+            play()
+        } else {
+            cuePoint = currentTime
+        }
+    }
+
+    func cueReleased() {
+        guard cuePreviewing else { return }
+        cuePreviewing = false
+        pause()
+        seek(to: cuePoint)
+    }
+
+    // PLAY pressed while CUE is held lets the track carry on once CUE is let go.
+    func deckPlayPause() {
+        if cuePreviewing { cuePreviewing = false } else { toggle() }
+    }
+
+    // Bends the tempo by `rate` (0.02 is 2% faster) until set back to 0.
+    func nudge(rate: Float) {
+        nudgeRate = rate
+        applyRateAndPitch()
+    }
+
+    func scrub(by seconds: TimeInterval) {
+        seek(to: currentTime + seconds)
+    }
 
     func stop() {
         playerNode.stop()

@@ -9,8 +9,11 @@ struct WaveformView: View {
     @State private var artwork: NSImage?
     @State private var hoverX: CGFloat?
     @State private var zoom: CGFloat = 1.0
+    // Where the waveform's left edge sat when a seek drag began.
+    @State private var dragOrigin: CGFloat?
     @ObservedObject private var cues = RekordboxCues.shared
     @ObservedObject private var features = AppFeatures.shared
+    @ObservedObject private var midi = MidiController.shared
 
     // Fallbacks when neither the cue nor rekordbox's pad scheme gives a colour; loops orange.
     private static let hotCueColour = Color(red: 0.16, green: 0.82, blue: 0.36)
@@ -81,10 +84,8 @@ struct WaveformView: View {
             artworkTile
 
             GeometryReader { geo in
-                let contentWidth = geo.size.width * zoom
-
                 ZStack(alignment: .topLeading) {
-                    waveformScroller(contentWidth: contentWidth, height: geo.size.height)
+                    waveformCanvas(viewWidth: geo.size.width, height: geo.size.height)
                     timeLabels
                     zoomControls
                 }
@@ -108,71 +109,97 @@ struct WaveformView: View {
             }
         }
         .frame(width: 180, height: 180)
+        .overlay(alignment: .bottom) {
+            if midi.isConnected, player.currentURL != nil { deckReadout }
+        }
         .clipped()
     }
 
     /**
-     * Waveform scroller
-     * The zoomable waveform: 100 invisible marks to scroll to on zoom, the
-     * canvas (click or drag to seek) and the hover time tooltip.
+     * Deck readout
+     * Live BPM, key and tempo offset on a shadow at the foot of the artwork,
+     * shown while a controller is connected.
      */
-    private func waveformScroller(contentWidth: CGFloat, height: CGFloat) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: zoom > 1) {
-                ZStack(alignment: .topLeading) {
-                    HStack(spacing: 0) {
-                        ForEach(0..<100, id: \.self) { i in
-                            Color.clear
-                                .frame(width: contentWidth / 100, height: 1)
-                                .id("mark-\(i)")
-                        }
-                    }
-                    .frame(width: contentWidth, height: 1)
-
-                    Canvas { ctx, size in
-                        drawWaveform(in: ctx, size: size)
-                    }
-                    .frame(width: contentWidth, height: height)
-                    .contentShape(Rectangle())
-                    .onContinuousHover { phase in
-                        switch phase {
-                        case .active(let pt): hoverX = max(0, min(contentWidth, pt.x))
-                        case .ended: hoverX = nil
-                        }
-                    }
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                let ratio = max(0, min(1, value.location.x / contentWidth))
-                                player.seek(to: player.duration * Double(ratio))
-                            }
-                    )
-
-                    if let hx = hoverX {
-                        let ratio = max(0, min(1, hx / contentWidth))
-                        let t = player.duration * Double(ratio)
-                        Text(Formatters.mmss(t))
-                            .font(.system(.caption, design: .monospaced))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.black.opacity(0.7))
-                            .foregroundStyle(.white)
-                            .cornerRadius(4)
-                            .offset(x: min(max(hx - 30, 4), contentWidth - 64), y: 30)
-                            .allowsHitTesting(false)
-                    }
+    private var deckReadout: some View {
+        let track = library.track(at: player.currentURL)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                if let bpm = track?.bpm {
+                    Text("\(Formatters.bpm(bpm * Double(player.tempoRate))) BPM")
                 }
-                .frame(width: contentWidth, height: height)
+                Spacer()
+                Text(track?.keyDisplay ?? "")
             }
-            .onChange(of: zoom) { _, _ in
-                let ratio = player.duration > 0 ? monitor.currentTime / player.duration : 0
-                let idx = max(0, min(99, Int(ratio * 100)))
-                DispatchQueue.main.async {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        proxy.scrollTo("mark-\(idx)", anchor: .center)
-                    }
+            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            Text(String(format: "%+.1f%%", (Double(player.tempoRate) - 1) * 100))
+                .font(.system(.caption, design: .monospaced))
+                .opacity(0.85)
+        }
+        .lineLimit(1)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 8).padding(.top, 24).padding(.bottom, 6)
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+        .allowsHitTesting(false)
+    }
+
+    // Progress through the track, 0 to 1.
+    private var progress: CGFloat {
+        player.duration > 0 ? CGFloat(monitor.currentTime / player.duration) : 0
+    }
+
+    // Left edge of the waveform within the view: zoomed in, the playhead holds
+    // the centre and the waveform passes under it; at 1x the whole track fits.
+    private func waveformOrigin(viewWidth: CGFloat) -> CGFloat {
+        zoom > 1 ? viewWidth / 2 - viewWidth * zoom * progress : 0
+    }
+
+    /**
+     * Waveform canvas
+     * The zoomable waveform (click or drag to seek) and the hover time tooltip.
+     */
+    private func waveformCanvas(viewWidth: CGFloat, height: CGFloat) -> some View {
+        let contentWidth = viewWidth * zoom
+        let origin = waveformOrigin(viewWidth: viewWidth)
+        // Time at a point of the view, for a waveform whose left edge is at `origin`.
+        func time(at x: CGFloat, origin: CGFloat) -> TimeInterval {
+            player.duration * Double(max(0, min(1, (x - origin) / contentWidth)))
+        }
+
+        return ZStack(alignment: .topLeading) {
+            Canvas { ctx, size in
+                drawWaveform(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
+            }
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let pt): hoverX = max(0, min(viewWidth, pt.x))
+                case .ended: hoverX = nil
                 }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        // Zoomed in, each seek slides the waveform, so the drag is
+                        // read against where the waveform sat when it began.
+                        let start = dragOrigin ?? origin
+                        dragOrigin = start
+                        player.seek(to: time(at: value.location.x, origin: start))
+                    }
+                    .onEnded { _ in dragOrigin = nil }
+            )
+
+            if let hx = hoverX {
+                Text(Formatters.mmss(time(at: hx, origin: origin)))
+                    .font(.system(.caption, design: .monospaced))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(.black.opacity(0.7))
+                    .foregroundStyle(.white)
+                    .cornerRadius(4)
+                    .offset(x: min(max(hx - 30, 4), viewWidth - 64), y: 30)
+                    .allowsHitTesting(false)
             }
         }
+        .frame(width: viewWidth, height: height)
     }
 
     private var timeLabels: some View {
@@ -233,23 +260,28 @@ struct WaveformView: View {
     /**
      * Waveform canvas
      * One bar per slice coloured by band, brighter once played, then the
-     * cues, the glowing playhead and the fainter hover line.
+     * cues, the glowing playhead and the fainter hover line. The track spans
+     * `contentWidth` from `origin`; only the slices inside the view are drawn.
      */
-    private func drawWaveform(in ctx: GraphicsContext, size: CGSize) {
+    private func drawWaveform(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         guard !slices.isEmpty else { return }
         let mid = size.height / 2
-        let step = size.width / CGFloat(slices.count)
-        let progress = player.duration > 0 ? monitor.currentTime / player.duration : 0
-        let progressX = size.width * CGFloat(progress)
+        let step = contentWidth / CGFloat(slices.count)
+        let progressX = origin + contentWidth * progress
 
-        for (i, s) in slices.enumerated() {
-            let x = CGFloat(i) * step
-            let h = CGFloat(s.peak) * size.height
-            let rect = CGRect(x: x, y: mid - h/2, width: max(1, step - 0.5), height: h)
-            ctx.fill(Path(rect), with: .color(Self.bandColor(s, played: x < progressX)))
+        let first = max(0, Int((-origin / step).rounded(.down)))
+        let last = min(slices.count - 1, Int(((size.width - origin) / step).rounded(.up)))
+        if first <= last {
+            for i in first...last {
+                let s = slices[i]
+                let x = origin + CGFloat(i) * step
+                let h = CGFloat(s.peak) * size.height
+                let rect = CGRect(x: x, y: mid - h/2, width: max(1, step - 0.5), height: h)
+                ctx.fill(Path(rect), with: .color(Self.bandColor(s, played: x < progressX)))
+            }
         }
 
-        drawCues(in: ctx, size: size)
+        drawCues(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
 
         let head = Color(red: 1.0, green: 0.25, blue: 0.32)
         Self.strokeGlow(in: ctx, x: progressX, height: size.height, colour: head,
@@ -301,13 +333,13 @@ struct WaveformView: View {
      * rekordbox's hot cues (pad letter on top), memory cues (marker at the
      * foot) and loops (a band) for the playing track, each at its real time.
      */
-    private func drawCues(in ctx: GraphicsContext, size: CGSize) {
+    private func drawCues(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         let durationMs = player.duration * 1000
         guard features.rekordboxEnabled, features.showCues, durationMs > 0 else { return }
         for mark in cues.marks(for: player.currentURL) {
-            let x = size.width * CGFloat(Double(mark.ms) / durationMs)
+            let x = origin + contentWidth * CGFloat(Double(mark.ms) / durationMs)
             if let end = mark.endMs {
-                let endX = size.width * CGFloat(Double(end) / durationMs)
+                let endX = origin + contentWidth * CGFloat(Double(end) / durationMs)
                 ctx.fill(Path(CGRect(x: x, y: 0, width: max(1, endX - x), height: size.height)),
                          with: .color(Self.loopColour.opacity(0.18)))
             }
