@@ -42,6 +42,10 @@ final class MidiController: ObservableObject {
     private static let scrubInterval: TimeInterval = 0.03
     // Room in an outgoing event list, in 32-bit words.
     private static let sendCapacity = 64
+    // Universal MIDI Packet message types, and the SysEx bytes one packet carries.
+    private static let channelVoiceType: UInt32 = 0x2
+    private static let sysExType: UInt32 = 0x3
+    private static let sysExBytesPerPacket = 6
 
     private init() {}
 
@@ -125,7 +129,7 @@ final class MidiController: ObservableObject {
             while index < words.count {
                 let word = words[index]
                 let type = word >> 28
-                if type == 0x2 {
+                if type == channelVoiceType {
                     found.append(MidiMessage(status: UInt8((word >> 16) & 0xFF),
                                              data1: UInt8((word >> 8) & 0x7F),
                                              data2: UInt8(word & 0x7F)))
@@ -218,7 +222,8 @@ final class MidiController: ObservableObject {
     }
 
     private func send(_ message: MidiMessage) {
-        send(words: [0x2000_0000 | UInt32(message.status) << 16 | UInt32(message.data1) << 8 | UInt32(message.data2)])
+        send(words: [Self.channelVoiceType << 28 | UInt32(message.status) << 16
+                     | UInt32(message.data1) << 8 | UInt32(message.data2)])
     }
 
     private func sendKeepAlive() {
@@ -234,7 +239,8 @@ final class MidiController: ObservableObject {
 
     // A SysEx body as 7-bit SysEx packets: six bytes each, flagged complete, start, continue or end.
     private static func sysExWords(_ body: [UInt8]) -> [UInt32] {
-        let chunks = stride(from: 0, to: body.count, by: 6).map { Array(body[$0..<min($0 + 6, body.count)]) }
+        let size = sysExBytesPerPacket
+        let chunks = stride(from: 0, to: body.count, by: size).map { Array(body[$0..<min($0 + size, body.count)]) }
         var words: [UInt32] = []
         for (index, chunk) in chunks.enumerated() {
             let position: UInt32
@@ -242,8 +248,8 @@ final class MidiController: ObservableObject {
             else if index == 0 { position = 1 }
             else if index == chunks.count - 1 { position = 3 }
             else { position = 2 }
-            let bytes = (chunk + [UInt8](repeating: 0, count: 6 - chunk.count)).map(UInt32.init)
-            words.append(0x3000_0000 | position << 20 | UInt32(chunk.count) << 16 | bytes[0] << 8 | bytes[1])
+            let bytes = (chunk + [UInt8](repeating: 0, count: size - chunk.count)).map(UInt32.init)
+            words.append(sysExType << 28 | position << 20 | UInt32(chunk.count) << 16 | bytes[0] << 8 | bytes[1])
             words.append(bytes[2] << 24 | bytes[3] << 16 | bytes[4] << 8 | bytes[5])
         }
         return words
