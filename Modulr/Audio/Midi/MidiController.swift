@@ -239,8 +239,11 @@ final class MidiController: ObservableObject {
     }
 
     private func send(_ message: MidiMessage) {
-        send(words: [Self.channelVoiceType << 28 | UInt32(message.status) << 16
-                     | UInt32(message.data1) << 8 | UInt32(message.data2)])
+        var word: UInt32 = Self.channelVoiceType << 28
+        word |= UInt32(message.status) << 16
+        word |= UInt32(message.data1) << 8
+        word |= UInt32(message.data2)
+        send(words: [word])
     }
 
     private func sendKeepAlive() {
@@ -265,9 +268,20 @@ final class MidiController: ObservableObject {
             else if index == 0 { position = 1 }
             else if index == chunks.count - 1 { position = 3 }
             else { position = 2 }
-            let bytes = (chunk + [UInt8](repeating: 0, count: size - chunk.count)).map(UInt32.init)
-            words.append(sysExType << 28 | position << 20 | UInt32(chunk.count) << 16 | bytes[0] << 8 | bytes[1])
-            words.append(bytes[2] << 24 | bytes[3] << 16 | bytes[4] << 8 | bytes[5])
+            let padded = chunk + [UInt8](repeating: 0, count: size - chunk.count)
+            let bytes: [UInt32] = padded.map { UInt32($0) }
+            // Built a step at a time: older compilers give up on the whole expression at once.
+            var first: UInt32 = sysExType << 28
+            first |= position << 20
+            first |= UInt32(chunk.count) << 16
+            first |= bytes[0] << 8
+            first |= bytes[1]
+            var second: UInt32 = bytes[2] << 24
+            second |= bytes[3] << 16
+            second |= bytes[4] << 8
+            second |= bytes[5]
+            words.append(first)
+            words.append(second)
         }
         return words
     }
