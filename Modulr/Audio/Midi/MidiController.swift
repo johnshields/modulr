@@ -40,8 +40,6 @@ final class MidiController: ObservableObject {
 
     // Jog ticks are gathered for this long so a spin seeks a few times, not hundreds.
     private static let scrubInterval: TimeInterval = 0.03
-    // Room in an outgoing event list, in 32-bit words.
-    private static let sendCapacity = 64
     // Universal MIDI Packet message types, and the SysEx bytes one packet carries.
     private static let channelVoiceType: UInt32 = 0x2
     private static let sysExType: UInt32 = 0x3
@@ -252,9 +250,11 @@ final class MidiController: ObservableObject {
 
     private func send(words: [UInt32]) {
         guard let destination else { return }
-        let builder = MIDIEventList.Builder(inProtocol: ._1_0, wordSize: Self.sendCapacity)
-        builder.append(timestamp: 0, words: words)
-        builder.withUnsafePointer { _ = MIDISendEventList(outPort, destination, $0) }
+        // A plain event list holds one packet of up to 64 words, room for every message sent here.
+        var list = MIDIEventList()
+        let packet = MIDIEventListInit(&list, ._1_0)
+        _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, words.count, words)
+        MIDISendEventList(outPort, destination, &list)
     }
 
     // A SysEx body as 7-bit SysEx packets: six bytes each, flagged complete, start, continue or end.
