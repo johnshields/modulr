@@ -68,7 +68,7 @@ struct TransportView: View {
 
             HStack(spacing: 8) {
                 OutputDeviceMenu(muted: player.volume == 0)
-                    .frame(width: 22, height: 22)
+                    .frame(height: 22)
                 VolumeSlider(value: $player.volume)
                     .frame(width: 110, height: 16)
             }
