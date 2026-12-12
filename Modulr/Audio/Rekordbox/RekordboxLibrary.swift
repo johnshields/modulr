@@ -12,6 +12,16 @@ struct RekordboxLibrary {
         let cues: Int
         let playlists: Int
         var marks: [Mark] = []
+        var grid: [GridRun] = []
+    }
+
+    // A stretch of rekordbox's beat grid at one tempo: `count` beats from `start` seconds.
+    struct GridRun: Hashable {
+        let start: Double
+        let bpm: Double
+        let count: Int
+        // The first beat's place in its bar, 1 to 4.
+        let barBeat: Int
     }
 
     // One cue as rekordbox stores it: kind 0 is a memory cue, 1-3 and 5-9 are pads A-H.
@@ -76,9 +86,14 @@ struct RekordboxLibrary {
                             endMs: (m["end"] as? NSNumber)?.intValue,
                             colour: (m["colour"] as? NSNumber)?.intValue)
             }
+            let grid = (row["grid"] as? [[NSNumber]] ?? []).compactMap { run -> GridRun? in
+                guard run.count == 4, run[1].doubleValue > 0 else { return nil }
+                return GridRun(start: run[0].doubleValue, bpm: run[1].doubleValue,
+                               count: run[2].intValue, barBeat: run[3].intValue)
+            }
             let entry = Entry(cues: (row["cues"] as? NSNumber)?.intValue ?? 0,
                               playlists: (row["playlists"] as? NSNumber)?.intValue ?? 0,
-                              marks: marks)
+                              marks: marks, grid: grid)
             // Two rekordbox rows for one file: keep the busier one.
             let k = key(path)
             if let old = entries[k], old.cues + old.playlists >= entry.cues + entry.playlists { continue }

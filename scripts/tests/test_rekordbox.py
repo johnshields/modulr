@@ -12,7 +12,8 @@ from modulr.pipelines import AnalysePipeline
 import json
 import tempfile
 
-from modulr.rekordbox.reader import analysed, pad_colours, playlist_rows, preferred, read, summarise
+from modulr.rekordbox.reader import (analysed, grid_runs, pad_colours, playlist_rows, preferred, read,
+                                     summarise)
 
 
 def content(cid, path, deleted=0):
@@ -44,6 +45,25 @@ class SummariseTests(unittest.TestCase):
 
     def test_skips_locally_deleted(self):
         self.assertEqual(summarise([content(1, "/m/a.mp3", deleted=1)], [], []), [])
+
+
+class GridTests(unittest.TestCase):
+    def test_steady_grid_is_one_run(self):
+        times = [0.025, 0.494, 0.963, 1.431]
+        self.assertEqual(grid_runs(times, [128.0] * 4, [1, 2, 3, 4]), [[0.025, 128.0, 4, 1]])
+
+    def test_tempo_change_or_jump_starts_a_new_run(self):
+        times = [0.0, 0.5, 1.0, 1.4, 1.8, 5.0]
+        runs = grid_runs(times, [120.0, 120.0, 120.0, 150.0, 150.0, 150.0], [3, 4, 1, 2, 3, 4])
+        self.assertEqual(runs, [[0.0, 120.0, 3, 3], [1.4, 150.0, 2, 2], [5.0, 150.0, 1, 4]])
+
+    def test_beats_without_a_tempo_are_dropped(self):
+        self.assertEqual(grid_runs([0.0, 0.5], [0.0, 120.0], [1, 2]), [[0.5, 120.0, 1, 2]])
+
+    def test_grid_joins_its_track(self):
+        tracks = summarise([content(1, "/m/a.mp3"), content(2, "/m/b.mp3")], [], [], {"1": [[0.0, 120.0, 8, 1]]})
+        self.assertEqual(tracks[0]["grid"], [[0.0, 120.0, 8, 1]])
+        self.assertNotIn("grid", tracks[1])
 
 
 def song(number, path):

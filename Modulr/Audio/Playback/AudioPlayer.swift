@@ -70,7 +70,7 @@ final class AudioPlayer: ObservableObject {
     var savedCuePoint: ((URL) -> TimeInterval?)?
     var onCuePointMoved: ((URL, TimeInterval) -> Void)?
     // How close to the cue point a paused playhead counts as sitting on it: one playhead tick.
-    private static let cueTolerance: TimeInterval = 0.05
+    static let cueTolerance: TimeInterval = 0.05
 
     init() {
         engine.attach(playerNode)
@@ -297,6 +297,16 @@ final class AudioPlayer: ObservableObject {
 
     func scrub(by seconds: TimeInterval) {
         seek(to: currentTime + seconds)
+    }
+
+    // Moves to a stored cue and waits there paused, making it the deck's cue point.
+    func callCue(at time: TimeInterval) {
+        guard audioFile != nil else { return }
+        cuePreviewing = false
+        pause()
+        seek(to: time)
+        cuePoint = currentTime
+        if let url = currentURL { onCuePointMoved?(url, cuePoint) }
     }
 
     func stop() {

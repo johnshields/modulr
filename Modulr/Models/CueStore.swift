@@ -111,6 +111,16 @@ final class CueStore: ObservableObject {
         }
     }
 
+    // CUE/LOOP CALL: moves to the memory cue after or before the playhead and waits there, as a CDJ does.
+    func callMemoryCue(forward: Bool, on player: AudioPlayer) {
+        let now = Self.ms(player.currentTime)
+        // A playhead sitting on a memory cue steps to the one beyond it.
+        let near = Self.ms(AudioPlayer.cueTolerance)
+        let memory = marks(for: player.currentURL).filter(\.isMemory)
+        let target = forward ? memory.first { $0.ms > now + near } : memory.last { $0.ms < now - near }
+        if let target { player.callCue(at: Double(target.ms) / 1000) }
+    }
+
     // The deck's CUE point is kept per track, unless that is turned off in Settings.
     func attach(to player: AudioPlayer) {
         player.savedCuePoint = { [weak self] url in

@@ -18,6 +18,8 @@ final class MidiController: ObservableObject {
     static let shared = MidiController()
 
     @Published private(set) var isConnected = false
+    // Waveform zoom steps from the controller, positive to zoom in.
+    let zoomSteps = PassthroughSubject<Int, Never>()
 
     private var client = MIDIClientRef()
     private var inPort = MIDIPortRef()
@@ -179,6 +181,10 @@ final class MidiController: ObservableObject {
             CueStore.shared.triggerHotCue(pad, on: player)
         case .clearHotCue(let pad):
             if let url = player.currentURL { CueStore.shared.clearHotCue(pad, for: url) }
+        case .callCue(let forward):
+            CueStore.shared.callMemoryCue(forward: forward, on: player)
+        case .zoom(let steps):
+            zoomSteps.send(steps)
         case .jogTouch(let touched):
             platterTouched = touched
         case .jogPlatter(let ticks):

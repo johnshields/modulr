@@ -15,6 +15,10 @@ enum DeckAction: Equatable {
     // Pads count 0 to 7 for hot cues A to H.
     case hotCue(pad: Int)
     case clearHotCue(pad: Int)
+    // CUE/LOOP CALL: to the memory cue after or before the playhead.
+    case callCue(forward: Bool)
+    // Waveform zoom, positive to zoom in.
+    case zoom(steps: Int)
 }
 
 /**
@@ -64,6 +68,8 @@ struct DDJFLX4Map {
         static let cue: UInt8 = 0x0C
         static let jogTouch: UInt8 = 0x36
         static let sync: UInt8 = 0x58
+        static let cueCallBack: UInt8 = 0x51
+        static let cueCallForward: UInt8 = 0x53
         static let load: UInt8 = 0x46
     }
 
@@ -74,6 +80,8 @@ struct DDJFLX4Map {
         static let jogPlatterVinyl: UInt8 = 0x22
         static let jogPlatter: UInt8 = 0x23
         static let browse: UInt8 = 0x40
+        // The browse knob turned with SHIFT held.
+        static let zoom: UInt8 = 0x64
     }
 
     private static let pressed: UInt8 = 0x7F
@@ -102,10 +110,14 @@ struct DDJFLX4Map {
         case Status.padShifted:
             return padIndex(message).map { .clearHotCue(pad: $0) }
         case Status.browseControl:
-            guard message.data1 == Control.browse else { return nil }
             // One click clockwise reads 1, one anticlockwise 127.
             let value = Int(message.data2)
-            return .browse(steps: value < Self.jogCentre ? value : value - 128)
+            let steps = value < Self.jogCentre ? value : value - 128
+            switch message.data1 {
+            case Control.browse: return .browse(steps: steps)
+            case Control.zoom: return .zoom(steps: steps)
+            default: return nil
+            }
         default:
             return nil
         }
@@ -133,6 +145,8 @@ struct DDJFLX4Map {
         case Note.play: return down ? .playPause : nil
         case Note.cue: return .cue(pressed: down)
         case Note.sync: return down ? .sync : nil
+        case Note.cueCallBack: return down ? .callCue(forward: false) : nil
+        case Note.cueCallForward: return down ? .callCue(forward: true) : nil
         case Note.jogTouch: return .jogTouch(down)
         default: return nil
         }

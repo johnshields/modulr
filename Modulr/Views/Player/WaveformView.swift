@@ -23,6 +23,10 @@ struct WaveformView: View {
     private static let memoryCueColour = Color(red: 0.95, green: 0.22, blue: 0.2)
     private static let loopColour = Color(red: 1.0, green: 0.6, blue: 0.1)
 
+    // Beat grid lines are thinned to bars, then groups of bars, to stay at least this far apart.
+    private static let gridMinGap: CGFloat = 8
+    private static let beatsPerBar = 4
+
     private let minZoom: CGFloat = 1.0
     private let maxZoom: CGFloat = 32.0
 
@@ -59,6 +63,8 @@ struct WaveformView: View {
             .cornerRadius(8)
             .padding(.bottom, 8)
         }
+        // Each step from the controller's zoom control doubles or halves the zoom.
+        .onReceive(midi.zoomSteps) { steps in setZoom(zoom * pow(2, CGFloat(steps))) }
         .task(id: player.currentURL) {
             guard let url = player.currentURL else {
                 slices = []
@@ -271,6 +277,13 @@ struct WaveformView: View {
                     }
                     .help(features.showCues ? "Hide cues" : "Show cues")
 
+                    if features.rekordboxEnabled {
+                        Button { features.showGrid.toggle() } label: {
+                            Image(systemName: features.showGrid ? "ruler.fill" : "ruler")
+                        }
+                        .help(features.showGrid ? "Hide beat grid" : "Show beat grid")
+                    }
+
                     Button { setZoom(zoom / 2) } label: {
                         Image(systemName: "minus.magnifyingglass")
                     }
@@ -324,6 +337,7 @@ struct WaveformView: View {
             }
         }
 
+        drawGrid(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
         drawCues(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
 
         let head = Color(red: 1.0, green: 0.25, blue: 0.32)
@@ -369,6 +383,39 @@ struct WaveformView: View {
 
     private func skip(_ delta: TimeInterval) {
         player.seek(to: monitor.currentTime + delta)
+    }
+
+    /**
+     * Beat grid
+     * rekordbox's beat grid for the playing track: a line a beat, bar starts
+     * brighter. Zoomed out, only bars are drawn, then every 4th and 16th bar.
+     */
+    private func drawGrid(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
+        guard features.rekordboxEnabled, features.showGrid, player.duration > 0 else { return }
+        let pointsPerSecond = contentWidth / CGFloat(player.duration)
+        let bar = Self.beatsPerBar
+        for run in cues.grid(for: player.currentURL) {
+            let beat = 60 / run.bpm
+            let beatGap = CGFloat(beat) * pointsPerSecond
+            // Lines fall on every beat, bar, 4th bar or 16th bar: the finest that leaves room.
+            let spacings = [1, bar, bar * 4, bar * 16]
+            let every = spacings.first { beatGap * CGFloat($0) >= Self.gridMinGap } ?? bar * 16
+            // The run's first bar start, counted in beats from its first beat.
+            let firstBar = (bar - (run.barBeat - 1) % bar) % bar
+            let first = max(0, Int((Double(-origin / pointsPerSecond) - run.start) / beat))
+            let last = min(run.count - 1, Int((Double((size.width - origin) / pointsPerSecond) - run.start) / beat) + 1)
+            guard first <= last else { continue }
+            for index in first...last {
+                let fromBar = index - firstBar
+                let onBar = fromBar >= 0 && fromBar % bar == 0
+                if every > 1 && !(fromBar >= 0 && fromBar % every == 0) { continue }
+                let x = origin + CGFloat(run.start + Double(index) * beat) * pointsPerSecond
+                var line = Path()
+                line.move(to: CGPoint(x: x, y: 0))
+                line.addLine(to: CGPoint(x: x, y: size.height))
+                ctx.stroke(line, with: .color(.white.opacity(onBar ? 0.35 : 0.15)), lineWidth: 1)
+            }
+        }
     }
 
     /**

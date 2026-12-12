@@ -62,6 +62,7 @@ struct TransportView: View {
 
             if features.rekordboxEnabled {
                 chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
+                chip("Grid", system: "ruler", on: features.showGrid, tint: Theme.accent) { features.showGrid.toggle() }
             }
 
             Spacer()

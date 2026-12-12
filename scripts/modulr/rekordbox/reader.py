@@ -60,9 +60,53 @@ def marks(cues):
     return out
 
 
-def summarise(contents, cues, playlist_songs):
+# rekordbox keeps its analysis files in "share" beside the database; the beat grid is their PQTZ tag.
+SHARE_DIR = "share"
+GRID_TAG = "PQTZ"
+# How far a beat may sit from where its run's tempo puts it before a new run starts.
+GRID_DRIFT_S = 0.005
+
+
+def grid_runs(times, bpms, beats):
+    """A beat grid as runs of one tempo: [[first beat in seconds, bpm, beats,
+    the first beat's place in its bar (1-4)], ...]."""
+    runs = []
+    for time, bpm, beat in zip(times, bpms, beats):
+        time, bpm = float(time), float(bpm)
+        if bpm <= 0:
+            continue
+        if runs and runs[-1][1] == bpm and abs(runs[-1][0] + runs[-1][2] * 60 / bpm - time) <= GRID_DRIFT_S:
+            runs[-1][2] += 1
+        else:
+            runs.append([round(time, 3), bpm, 1, int(beat)])
+    return runs
+
+
+def grids(contents, share_dir):
+    """{content id: grid runs} for the tracks whose analysis file holds a beat grid."""
+    try:
+        from pyrekordbox.anlz import AnlzFile
+    except ImportError:
+        return {}
+    out = {}
+    for c in contents:
+        relative = (getattr(c, "AnalysisDataPath", None) or "").lstrip("/")
+        path = os.path.join(share_dir, relative)
+        if not relative or not os.path.exists(path):
+            continue
+        try:
+            tag = next((t for t in AnlzFile.parse_file(path).tags if t.type == GRID_TAG), None)
+        except Exception:  # an unreadable analysis file only costs that track its grid
+            continue
+        runs = grid_runs(tag.get_times(), tag.get_bpms(), tag.get_beats()) if tag is not None else []
+        if runs:
+            out[str(c.ID)] = runs
+    return out
+
+
+def summarise(contents, cues, playlist_songs, track_grids=None):
     """Tracks with a real file path, how many cues and playlist slots use each,
-    and the cue marks."""
+    the cue marks and, when given, the beat grid."""
     cue_counts = Counter(str(c.ContentID) for c in cues)
     cue_marks = marks(cues)
     playlist_counts = Counter(str(s.ContentID) for s in playlist_songs)
@@ -72,8 +116,11 @@ def summarise(contents, cues, playlist_songs):
         if not path or not path.startswith("/") or getattr(c, "rb_local_deleted", 0):
             continue
         cid = str(c.ID)
-        tracks.append({"path": path, "cues": cue_counts[cid], "playlists": playlist_counts[cid],
-                       "marks": cue_marks.get(cid, [])})
+        track = {"path": path, "cues": cue_counts[cid], "playlists": playlist_counts[cid],
+                 "marks": cue_marks.get(cid, [])}
+        if track_grids and cid in track_grids:
+            track["grid"] = track_grids[cid]
+        tracks.append(track)
     return tracks
 
 
@@ -141,7 +188,10 @@ def open_copy(db_path=DEFAULT_DB):
 def read(db_path=DEFAULT_DB):
     try:
         with open_copy(db_path) as db:
-            return {"tracks": summarise(db.get_content(), db.get_cue(), db.get_playlist_songs()),
+            contents = list(db.get_content())
+            # The copy has no analysis files beside it; those are read where rekordbox keeps them.
+            track_grids = grids(contents, os.path.join(os.path.dirname(db_path), SHARE_DIR))
+            return {"tracks": summarise(contents, db.get_cue(), db.get_playlist_songs(), track_grids),
                     "pads": pad_colours()}
     except Unavailable as exc:
         return {"tracks": [], "error": str(exc)}

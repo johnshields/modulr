@@ -41,6 +41,7 @@ struct SettingsView: View {
                 Toggle("Sync playlists, renamed files and converted cues", isOn: $features.rekordboxEnabled)
                 if features.rekordboxEnabled {
                     Toggle("Show cues on the waveform", isOn: $features.showCues)
+                    Toggle("Show beat grids on the waveform", isOn: $features.showGrid)
                 }
                 if !rekordboxInstalled {
                     note("rekordbox is not installed on this Mac.")

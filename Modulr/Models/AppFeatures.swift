@@ -21,6 +21,8 @@ final class AppFeatures: ObservableObject {
     @Published var sockseekEnabled: Bool { didSet { defaults.set(sockseekEnabled, forKey: Keys.sockseek) } }
     // rekordbox hot cues, memory cues and loops drawn on the waveform.
     @Published var showCues: Bool { didSet { defaults.set(showCues, forKey: Keys.showCues) } }
+    // rekordbox's beat grid drawn on the waveform.
+    @Published var showGrid: Bool { didSet { defaults.set(showGrid, forKey: Keys.showGrid) } }
     // A controller's Load button starts the track playing instead of leaving it cued at its start.
     @Published var playOnLoad: Bool { didSet { defaults.set(playOnLoad, forKey: Keys.playOnLoad) } }
     // Each track's CUE point is saved and comes back when the track is loaded again.
@@ -36,6 +38,7 @@ final class AppFeatures: ObservableObject {
         static let sockseek = "modulr.sockseekEnabled"
         static let analysisSource = "modulr.analysisSource"
         static let showCues = "modulr.showCues"
+        static let showGrid = "modulr.showGrid"
         static let playOnLoad = "modulr.playOnLoad"
         static let keepCuePoints = "modulr.keepCuePoints"
     }
@@ -45,6 +48,7 @@ final class AppFeatures: ObservableObject {
         rekordboxEnabled = d.object(forKey: Keys.rekordbox) as? Bool ?? true
         sockseekEnabled = d.object(forKey: Keys.sockseek) as? Bool ?? true
         showCues = d.object(forKey: Keys.showCues) as? Bool ?? true
+        showGrid = d.object(forKey: Keys.showGrid) as? Bool ?? true
         playOnLoad = d.bool(forKey: Keys.playOnLoad)
         keepCuePoints = d.object(forKey: Keys.keepCuePoints) as? Bool ?? true
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
