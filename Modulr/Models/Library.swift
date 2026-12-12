@@ -66,12 +66,7 @@ final class Library: ObservableObject {
     }
 
     func createPlaylist(name: String) -> Playlist {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let playlist = Playlist(name: trimmed.isEmpty ? "New Playlist" : trimmed)
-        playlists.append(playlist)
-        sortPlaylists()
-        playlistStore.save(playlist)
-        return playlist
+        importPlaylist(name: name, urls: [])
     }
 
     // A playlist brought in whole, such as one imported from rekordbox. The files' own tags are left alone.
