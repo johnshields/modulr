@@ -26,20 +26,22 @@ struct OutputDeviceMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(deviceList.devices) { device in
-                Button {
-                    OutputDeviceList.setDefault(device.id)
-                } label: {
-                    Label {
-                        HStack {
-                            Text(device.name)
-                            if device.id == deviceList.currentDeviceID {
-                                Spacer()
-                                Image(systemName: "checkmark")
+            Section("Output") {
+                ForEach(deviceList.devices) { device in
+                    Button {
+                        OutputDeviceList.setDefault(device.id)
+                    } label: {
+                        Label {
+                            HStack {
+                                Text(device.name)
+                                if device.id == deviceList.currentDeviceID {
+                                    Spacer()
+                                    Image(systemName: "checkmark")
+                                }
                             }
+                        } icon: {
+                            Image(systemName: device.iconName)
                         }
-                    } icon: {
-                        Image(systemName: device.iconName)
                     }
                 }
             }
@@ -50,9 +52,15 @@ struct OutputDeviceMenu: View {
                 Label("Add AirPlay device…", systemImage: "plus")
             }
         } label: {
-            Image(systemName: muted ? "speaker.slash.fill" : currentDevice?.iconName ?? "airplayaudio")
-                .foregroundStyle(iconColour)
-                .font(.system(size: 13, weight: .medium))
+            HStack(spacing: 3) {
+                // Chevron marks the icon as a picker, not just a volume glyph.
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+                    .opacity(0.6)
+                Image(systemName: muted ? "speaker.slash.fill" : currentDevice?.iconName ?? "airplayaudio")
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(iconColour)
         }
         // A plain button menu keeps the label's own colour instead of the accent tint.
         .menuStyle(.button)

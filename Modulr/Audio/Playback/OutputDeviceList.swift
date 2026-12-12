@@ -14,12 +14,34 @@ struct OutputDevice: Identifiable, Hashable {
     var isAirPlay: Bool { transportType == kAudioDeviceTransportTypeAirPlay }
     var isBluetooth: Bool { transportType == kAudioDeviceTransportTypeBluetooth }
 
+    private var isBuiltIn: Bool { transportType == kAudioDeviceTransportTypeBuiltIn }
+    private var isDisplay: Bool {
+        transportType == kAudioDeviceTransportTypeHDMI
+            || transportType == kAudioDeviceTransportTypeDisplayPort
+    }
+
+    private func nameHas(_ words: [String]) -> Bool {
+        let lower = name.lowercased()
+        return words.contains { lower.contains($0) }
+    }
+
+    // DJ controllers and mixers present as plain USB audio, so the brand or model gives them away.
+    private var isDJGear: Bool {
+        name.lowercased().hasPrefix("dj")
+            || nameHas(["ddj", "pioneer", "xdj", "djm", "denon", "numark", "rane", "traktor",
+                        "allen & heath", "xone", "serato", "reloop", "hercules", "mixtrack", " dj"])
+    }
+
     var iconName: String {
-        switch true {
-        case isAirPlay: return "airplayaudio"
-        case isBluetooth: return "headphones"
-        default: return "speaker.wave.2.fill"
+        if isAirPlay { return "airplayaudio" }
+        if isDJGear { return "opticaldisc" }
+        if nameHas(["headphone", "headset", "airpods", "buds", "earphone"]) { return "headphones" }
+        if isBuiltIn { return nameHas(["speaker"]) ? "laptopcomputer" : "headphones" }
+        if isBluetooth {
+            return nameHas(["speaker", "boom", "soundlink", "flip", "charge"]) ? "hifispeaker.fill" : "headphones"
         }
+        if isDisplay { return "display" }
+        return "speaker.wave.2.fill"
     }
 }
 
