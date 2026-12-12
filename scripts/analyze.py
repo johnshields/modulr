@@ -70,6 +70,10 @@ def _build_parser():
                    help="Take rekordbox's BPM and key for files whose tags disagree")
     p.add_argument("--rekordbox-tracks", action="store_true",
                    help="Print the files in the rekordbox collection as JSON (read-only)")
+    p.add_argument("--playlist-name", action="store_true",
+                   help="Print a generated adjective-noun name for a new playlist")
+    p.add_argument("--rekordbox-playlists", action="store_true",
+                   help="Print rekordbox's playlists and their files as JSON (read-only)")
     return p
 
 
@@ -113,11 +117,23 @@ def _rekordbox_tracks(args):
     print_tracks()
 
 
+def _playlist_name(args):
+    from modulr.kurlname import print_playlist_name
+    print_playlist_name()
+
+
+def _rekordbox_playlists(args):
+    from modulr.rekordbox.reader import print_playlists
+    print_playlists()
+
+
 # Flag and action, checked in order: the first flag given runs, else analyse.
 ACTIONS = (
     ("rekordbox_sync", _rekordbox_sync),
     ("rekordbox_adopt", lambda a: AdoptRekordboxPipeline().run()),
     ("rekordbox_tracks", _rekordbox_tracks),
+    ("rekordbox_playlists", _rekordbox_playlists),
+    ("playlist_name", _playlist_name),
     # --prepare-files keeps existing tags; --reanalyse-files forces detection.
     ("prepare_files", lambda a: _analyse_files(a.prepare_files, allow_skip=True)),
     ("reanalyse_files", lambda a: _analyse_files(a.reanalyse_files, allow_skip=False)),

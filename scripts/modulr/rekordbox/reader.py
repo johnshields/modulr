@@ -1,5 +1,6 @@
 """Read-only view of rekordbox: which files it uses (REKORDBOX line for
-RekordboxLibrary.swift) and its BPM and key per file. Only a copy of
+RekordboxLibrary.swift), its playlists (REKORDBOX_PLAYLISTS line for
+RekordboxPlaylist.swift) and its BPM and key per file. Only a copy of
 master.db is read, so rekordbox can stay open.
 """
 import json
@@ -12,6 +13,9 @@ from contextlib import contextmanager
 from ..metadata.naming import bpm_value
 
 MARKER = "REKORDBOX: "
+PLAYLISTS_MARKER = "REKORDBOX_PLAYLISTS: "
+# rekordbox's Attribute for an ordinary playlist; folders and smart playlists have others.
+PLAYLIST_ATTRIBUTE = 0
 DEFAULT_DB = os.path.expanduser("~/Library/Pioneer/rekordbox/master.db")
 SIDECARS = ("-wal", "-shm")
 
@@ -71,6 +75,22 @@ def summarise(contents, cues, playlist_songs):
         tracks.append({"path": path, "cues": cue_counts[cid], "playlists": playlist_counts[cid],
                        "marks": cue_marks.get(cid, [])})
     return tracks
+
+
+def playlist_rows(playlists):
+    """Ordinary playlists as [{"id", "name", "folder", "paths"}]: the tracks
+    with a real file path, in playlist order, and the folder each sits in."""
+    names = {str(p.ID): p.Name or "" for p in playlists}
+    rows = []
+    for p in playlists:
+        if p.Attribute != PLAYLIST_ATTRIBUTE or getattr(p, "rb_local_deleted", 0):
+            continue
+        songs = sorted(p.Songs, key=lambda s: s.TrackNo or 0)
+        paths = [s.Content.FolderPath for s in songs
+                 if s.Content is not None and (s.Content.FolderPath or "").startswith("/")]
+        rows.append({"id": str(p.ID), "name": p.Name or "", "folder": names.get(str(p.ParentID), ""),
+                     "paths": paths})
+    return rows
 
 
 def database_class():
@@ -163,5 +183,19 @@ def analysis(db_path=DEFAULT_DB):
         return {}
 
 
+def read_playlists(db_path=DEFAULT_DB):
+    try:
+        with open_copy(db_path) as db:
+            return {"playlists": playlist_rows(list(db.get_playlist()))}
+    except Unavailable as exc:
+        return {"playlists": [], "error": str(exc)}
+    except Exception as exc:  # reported in the import sheet
+        return {"playlists": [], "error": f"could not read rekordbox: {exc}"}
+
+
 def print_tracks():
     print(MARKER + json.dumps(read()), flush=True)
+
+
+def print_playlists():
+    print(PLAYLISTS_MARKER + json.dumps(read_playlists()), flush=True)

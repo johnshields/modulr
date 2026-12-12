@@ -55,7 +55,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install test dependencies
-        run: pip install pytest mutagen
+        run: pip install pytest mutagen coolname faker faker-music
 
       - name: Run tests
         working-directory: scripts

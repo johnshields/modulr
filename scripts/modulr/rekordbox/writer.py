@@ -13,7 +13,7 @@ import unicodedata
 from ..metadata.naming import EDITION_WORDS, drop_trailing, strip_decorations
 from . import cues
 from .backup import BACKUP_DIR, backup
-from .reader import DEFAULT_DB, database_class, fold
+from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, database_class, fold
 from .relocate import common_bit_depths, is_file_path, plan_relocations, relocate, remap, save_analysis
 
 MARKER = "REKORDBOX_SYNC: "
@@ -57,9 +57,6 @@ def dedupe(paths):
             seen.add(fold(p))
             out.append(p)
     return out
-
-
-PLAYLIST_ATTRIBUTE = 0
 
 
 def adopt(db, name, claimed):

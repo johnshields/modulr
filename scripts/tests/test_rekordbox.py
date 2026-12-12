@@ -12,7 +12,7 @@ from modulr.pipelines import AnalysePipeline
 import json
 import tempfile
 
-from modulr.rekordbox.reader import analysed, pad_colours, preferred, read, summarise
+from modulr.rekordbox.reader import analysed, pad_colours, playlist_rows, preferred, read, summarise
 
 
 def content(cid, path, deleted=0):
@@ -44,6 +44,30 @@ class SummariseTests(unittest.TestCase):
 
     def test_skips_locally_deleted(self):
         self.assertEqual(summarise([content(1, "/m/a.mp3", deleted=1)], [], []), [])
+
+
+def song(number, path):
+    return NS(TrackNo=number, Content=NS(FolderPath=path) if path is not None else None)
+
+
+class PlaylistRowTests(unittest.TestCase):
+    def test_ordinary_playlists_in_track_order_with_their_folder(self):
+        playlists = [
+            NS(ID=1, Name="Sets", Attribute=1, ParentID="root", Songs=[]),
+            NS(ID=2, Name="Warm Up", Attribute=0, ParentID="1",
+               Songs=[song(2, "/m/b.mp3"), song(1, "/m/a.mp3")]),
+            NS(ID=3, Name="Top Rated", Attribute=4, ParentID="root", Songs=[]),
+        ]
+        self.assertEqual(playlist_rows(playlists),
+                         [{"id": "2", "name": "Warm Up", "folder": "Sets", "paths": ["/m/a.mp3", "/m/b.mp3"]}])
+
+    def test_keeps_only_real_files_and_skips_deleted_playlists(self):
+        playlists = [
+            NS(ID=1, Name="Mix", Attribute=0, ParentID="root",
+               Songs=[song(1, "spotify:track:abc"), song(2, None), song(3, "/m/c.mp3")]),
+            NS(ID=2, Name="Gone", Attribute=0, ParentID="root", Songs=[], rb_local_deleted=1),
+        ]
+        self.assertEqual(playlist_rows(playlists), [{"id": "1", "name": "Mix", "folder": "", "paths": ["/m/c.mp3"]}])
 
 
 class PadColourTests(unittest.TestCase):

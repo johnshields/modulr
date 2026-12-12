@@ -253,6 +253,24 @@ final class RekordboxSync: ObservableObject {
         return (results, nil, skipped.count)
     }
 
+    /**
+     * Import
+     * rekordbox playlists brought in as Modulr playlists, linked from the
+     * start so the next sync finds both sides equal and later edits merge.
+     */
+    // The rekordbox playlists that Modulr playlists are already linked to.
+    var linkedRekordboxIDs: Set<String> {
+        Set((library?.playlists ?? []).compactMap { linked($0.id)?.id })
+    }
+
+    func importPlaylists(_ picked: [RekordboxPlaylist]) {
+        guard let library else { return }
+        for item in picked {
+            let playlist = library.importPlaylist(name: item.name, urls: item.paths.map { URL(fileURLWithPath: $0) })
+            save(Linked(id: item.id, name: playlist.name, paths: item.paths), for: playlist.id)
+        }
+    }
+
     private func linked(_ uid: String) -> Linked? {
         settings.read(Self.statePrefix + uid)
             .flatMap { try? JSONDecoder().decode(Linked.self, from: Data($0.utf8)) }

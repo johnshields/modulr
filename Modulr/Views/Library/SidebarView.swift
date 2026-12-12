@@ -17,6 +17,7 @@ struct SidebarView: View {
 
     @State private var newPlaylistName = ""
     @State private var showNewPlaylistAlert = false
+    @State private var showImport = false
     @State private var renamingPlaylist: Playlist?
     // Playlist a drag is hovering over, highlighted so the drop target is clear.
     @State private var dropTarget: String?
@@ -67,9 +68,19 @@ struct SidebarView: View {
                         }
                     }
                 } label: {
-                    sectionLabel("Playlists", add: "New playlist") {
-                        newPlaylistName = ""
-                        showNewPlaylistAlert = true
+                    if features.rekordboxEnabled {
+                        sectionHeader("Playlists") {
+                            Menu {
+                                Button("New Playlist", action: startNewPlaylist)
+                                Button("Import from rekordbox…") { showImport = true }
+                            } label: { plusIcon }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .help("New playlist, or import from rekordbox")
+                        }
+                    } else {
+                        sectionLabel("Playlists", add: "New playlist", action: startNewPlaylist)
                     }
                 }
 
@@ -82,6 +93,9 @@ struct SidebarView: View {
             .listStyle(.sidebar)
         }
         .frame(minWidth: 220)
+        .sheet(isPresented: $showImport) {
+            ImportPlaylistsSheet().environmentObject(library)
+        }
         // Each alert sits on its own anchor: multiple .alert modifiers on one
         // view collapse to a single presentation, silently dropping the rest.
         .background(newPlaylistAlertAnchor)
@@ -193,22 +207,40 @@ struct SidebarView: View {
     // Section title, with a trailing + button when the section can grow.
     private func sectionLabel(_ title: String, add help: String? = nil,
                               action: (() -> Void)? = nil) -> some View {
+        sectionHeader(title) {
+            if let action {
+                Button(action: action) { plusIcon }
+                    .buttonStyle(.borderless)
+                    .help(help ?? "")
+            }
+        }
+    }
+
+    // Section title with whatever control sits at its trailing edge.
+    private func sectionHeader<Accessory: View>(_ title: String,
+                                                @ViewBuilder accessory: () -> Accessory) -> some View {
         HStack {
             Text(title)
                 .font(.headline)
                 .foregroundStyle(.secondary)
             Spacer()
-            if let action {
-                Button(action: action) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 18, height: 18)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .help(help ?? "")
-            }
+            accessory()
+        }
+    }
+
+    private var plusIcon: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(width: 18, height: 18)
+            .contentShape(Rectangle())
+    }
+
+    // The New Playlist alert opens with a generated name ready to keep or type over.
+    private func startNewPlaylist() {
+        library.suggestPlaylistName { name in
+            newPlaylistName = name ?? ""
+            showNewPlaylistAlert = true
         }
     }
 

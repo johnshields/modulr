@@ -74,6 +74,42 @@ final class Library: ObservableObject {
         return playlist
     }
 
+    // A playlist brought in whole, such as one imported from rekordbox. The files' own tags are left alone.
+    func importPlaylist(name: String, urls: [URL]) -> Playlist {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let playlist = Playlist(name: trimmed.isEmpty ? "New Playlist" : trimmed, trackURLs: urls)
+        playlists.append(playlist)
+        sortPlaylists()
+        playlistStore.save(playlist)
+        return playlist
+    }
+
+    /**
+     * Naming
+     * A generated adjective and music noun ("Daring Bassoon") for a new
+     * playlist, numbered when a playlist already has that name. Nil when the
+     * generator cannot run, so the name is simply left to be typed.
+     */
+    func suggestPlaylistName(completion: @escaping (String?) -> Void) {
+        var found: String?
+        let task = PythonRunner.shared.runStreaming(
+            ["--playlist-name"],
+            onLine: { line in
+                if let name = AnalyzeOutput.fields(line, AnalyzeOutput.playlistName)?.first { found = name }
+            },
+            onExit: { [weak self] in completion(found.flatMap { self?.unusedPlaylistName($0) }) }
+        )
+        if task == nil && PythonRunner.shared.scriptURL() == nil { completion(nil) }
+    }
+
+    private func unusedPlaylistName(_ name: String) -> String {
+        let taken = Set(playlists.map { $0.name.lowercased() })
+        guard taken.contains(name.lowercased()) else { return name }
+        var number = 2
+        while taken.contains("\(name) \(number)".lowercased()) { number += 1 }
+        return "\(name) \(number)"
+    }
+
     // Applies a playlist as merged by RekordboxSync: its name and its tracks, in order.
     func applySyncedPlaylist(id: String, name: String, urls: [URL]) {
         guard let idx = playlistIndex(id) else { return }
