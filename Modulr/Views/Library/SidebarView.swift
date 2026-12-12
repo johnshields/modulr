@@ -74,7 +74,9 @@ struct SidebarView: View {
                                 Button("New Playlist", action: startNewPlaylist)
                                 Button("Import from rekordbox…") { showImport = true }
                             } label: { plusIcon }
-                            .menuStyle(.borderlessButton)
+                            // A plain button menu keeps the icon's own colour, matching the other sections' +.
+                            .menuStyle(.button)
+                            .buttonStyle(.plain)
                             .menuIndicator(.hidden)
                             .fixedSize()
                             .help("New playlist, or import from rekordbox")
