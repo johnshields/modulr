@@ -26,9 +26,9 @@ class GenerateTests(unittest.TestCase):
         with patch("modulr.kurlname._nouns", return_value=()):
             self.assertEqual(len(generate().split("-")), 2)
 
-    def test_playlist_name_is_two_capitalised_words(self):
+    def test_playlist_name_is_lowercase_with_an_underscore(self):
         with patch("modulr.kurlname.generate", return_value="daring-bassoon"):
-            self.assertEqual(playlist_name(), "Daring Bassoon")
+            self.assertEqual(playlist_name(), "daring_bassoon")
 
 
 class NounTests(unittest.TestCase):

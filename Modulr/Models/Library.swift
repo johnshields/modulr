@@ -81,7 +81,7 @@ final class Library: ObservableObject {
 
     /**
      * Naming
-     * A generated adjective and music noun ("Daring Bassoon") for a new
+     * A generated adjective and music noun ("daring_bassoon") for a new
      * playlist, numbered when a playlist already has that name. Nil when the
      * generator cannot run, so the name is simply left to be typed.
      */
@@ -101,8 +101,8 @@ final class Library: ObservableObject {
         let taken = Set(playlists.map { $0.name.lowercased() })
         guard taken.contains(name.lowercased()) else { return name }
         var number = 2
-        while taken.contains("\(name) \(number)".lowercased()) { number += 1 }
-        return "\(name) \(number)"
+        while taken.contains("\(name)_\(number)".lowercased()) { number += 1 }
+        return "\(name)_\(number)"
     }
 
     // Applies a playlist as merged by RekordboxSync: its name and its tracks, in order.

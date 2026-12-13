@@ -54,8 +54,8 @@ def generate() -> str:
 
 
 def playlist_name() -> str:
-    """A generated name as a playlist shows it: "Daring Bassoon"."""
-    return " ".join(word.capitalize() for word in generate().split("-"))
+    """A generated name as a playlist shows it: "daring_bassoon"."""
+    return generate().replace("-", "_")
 
 
 def print_playlist_name() -> None:
