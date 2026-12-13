@@ -5,7 +5,7 @@ import Combine
 /**
  * RekordboxSync
  * Two-way playlist sync with rekordbox via `analyze.py --rekordbox-sync`,
- * relocating moved files first. Runs after edits, when rekordbox quits and at
+ * relocating moved files first and sending cues set in Modulr last. Runs after edits, when rekordbox quits and at
  * launch; waits while rekordbox is open and never quits it. Each playlist's
  * last synced state is stored so edits on either side merge.
  */
@@ -78,6 +78,10 @@ final class RekordboxSync: ObservableObject {
             .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
             .store(in: &cancellables)
+        CueStore.shared.edited
+            .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
+            .sink { [weak self] in self?.sync() }
+            .store(in: &cancellables)
         // Turning sync back on, or switching to rekordbox's analysis, catches up at once.
         features.$rekordboxEnabled.dropFirst().filter { $0 }.map { _ in () }
             .merge(with: features.$analysisSource.dropFirst().filter { $0 == .rekordbox }.map { _ in () })
@@ -117,7 +121,12 @@ final class RekordboxSync: ObservableObject {
             return
         }
         let moves = relocations.pending
-        guard !library.playlists.isEmpty || !moves.isEmpty else { status = .idle; completion?([:], nil); return }
+        let cues = CueStore.shared.pendingEdits()
+        guard !library.playlists.isEmpty || !moves.isEmpty || !cues.request.isEmpty else {
+            status = .idle
+            completion?([:], nil)
+            return
+        }
 
         var request: [String: Any] = ["playlists": library.playlists.map { playlist -> [String: Any] in
             var item: [String: Any] = [
@@ -134,6 +143,7 @@ final class RekordboxSync: ObservableObject {
             if let offset = move.offsetMs { row["offset_ms"] = offset }
             return row
         }
+        request["cues"] = cues.request
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("modulr-rekordbox-sync-\(UUID().uuidString).json")
         guard let data = try? JSONSerialization.data(withJSONObject: request),
@@ -150,7 +160,11 @@ final class RekordboxSync: ObservableObject {
             try? FileManager.default.removeItem(at: file)
             let (results, error, skipped) = self.apply(obj)
             // A failed run wrote nothing, so its moves are tried again next time.
-            if error == nil { self.relocations.clear(moves) }
+            if error == nil {
+                self.relocations.clear(moves)
+                let written = (obj?["cues"] as? [String: Any])?["written"] as? [String] ?? []
+                CueStore.shared.markSynced(cues.uids, written: written)
+            }
             self.running = false
             self.status = error.map { .failed($0) } ?? (skipped > 0 ? .syncedWithSkips(skipped) : .synced)
             // Cues may have changed in rekordbox, or files moved; the waveform rereads the cues.
@@ -237,6 +251,24 @@ final class RekordboxSync: ObservableObject {
                                   missing: missing.count, trackCount: paths.count - missing.count)
         }
         return (results, nil, skipped.count)
+    }
+
+    /**
+     * Import
+     * rekordbox playlists brought in as Modulr playlists, linked from the
+     * start so the next sync finds both sides equal and later edits merge.
+     */
+    // The rekordbox playlists that Modulr playlists are already linked to.
+    var linkedRekordboxIDs: Set<String> {
+        Set((library?.playlists ?? []).compactMap { linked($0.id)?.id })
+    }
+
+    func importPlaylists(_ picked: [RekordboxPlaylist]) {
+        guard let library else { return }
+        for item in picked {
+            let playlist = library.importPlaylist(name: item.name, urls: item.paths.map { URL(fileURLWithPath: $0) })
+            save(Linked(id: item.id, name: playlist.name, paths: item.paths), for: playlist.id)
+        }
     }
 
     private func linked(_ uid: String) -> Linked? {

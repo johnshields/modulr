@@ -10,7 +10,6 @@ struct TrackListView: View {
     @Binding var editingOrder: Bool
     let onPlay: (URL) -> Void
 
-    @State private var selection: Set<Track.ID> = []
     @State private var sortOrder: [KeyPathComparator<Track>] = [.init(\.dateAddedSort, order: .reverse)]
     @StateObject private var actions = TrackActionState()
     @State private var search = ""
@@ -98,9 +97,20 @@ struct TrackListView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if editingOrder { editBody } else { tableBody }
+            if editingOrder {
+                editBody
+            } else {
+                ScrollViewReader { proxy in
+                    tableBody
+                        // A row picked from a controller's browse knob is brought into view.
+                        .onChange(of: library.selection) { _, picked in
+                            if picked.count == 1, let id = picked.first { proxy.scrollTo(id) }
+                        }
+                }
+            }
         }
         .tint(Theme.color(for: library.source))
+        .onChange(of: visible, initial: true) { _, shown in library.browseOrder = shown }
         // The view is rebuilt when coming back from Seek, so the default sort is set on appear too.
         .onAppear { sortOrder = Self.defaultSort(for: library.source) }
         .onChange(of: library.source) { _, new in sortOrder = Self.defaultSort(for: new) }
@@ -379,7 +389,7 @@ struct TrackListView: View {
     }
 
     private var tableBody: some View {
-        Table(of: Track.self, selection: $selection, sortOrder: $sortOrder) {
+        Table(of: Track.self, selection: $library.selection, sortOrder: $sortOrder) {
             TableColumn("#", value: \.trackNumberSort) { t in
                 Text(t.trackNumberDisplay)
                     .font(.caption.monospaced())
@@ -442,14 +452,14 @@ struct TrackListView: View {
             // In a playlist shown in its own order, rows also drop back in to reorder.
             if canReorder {
                 ForEach(visible) { t in
-                    TableRow(t).itemProvider { TrackDrag.begin(t, selection: selection, in: visible) }
+                    TableRow(t).itemProvider { TrackDrag.begin(t, selection: library.selection, in: visible) }
                 }
                 .dropDestination(for: URL.self) { index, urls in
                     library.placeInCurrentPlaylist(TrackDrag.take(urls), at: index)
                 }
             } else {
                 ForEach(visible) { t in
-                    TableRow(t).itemProvider { TrackDrag.begin(t, selection: selection, in: visible) }
+                    TableRow(t).itemProvider { TrackDrag.begin(t, selection: library.selection, in: visible) }
                 }
             }
         }

@@ -3,6 +3,7 @@
 Reads a JSON request file, prints one REKORDBOX_SYNC line for RekordboxSync.swift.
 Relocations run first so entries keep cues and slots; playlists then merge
 against `base`, what both sides held last time, so edits on either side survive.
+Cues set or cleared in Modulr are written last, onto entries rekordbox has.
 Nothing is written while rekordbox runs or when it already matches.
 """
 import json
@@ -10,8 +11,9 @@ import os
 import unicodedata
 
 from ..metadata.naming import EDITION_WORDS, drop_trailing, strip_decorations
+from . import cues
 from .backup import BACKUP_DIR, backup
-from .reader import DEFAULT_DB, database_class, fold
+from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, database_class, fold
 from .relocate import common_bit_depths, is_file_path, plan_relocations, relocate, remap, save_analysis
 
 MARKER = "REKORDBOX_SYNC: "
@@ -55,9 +57,6 @@ def dedupe(paths):
             seen.add(fold(p))
             out.append(p)
     return out
-
-
-PLAYLIST_ATTRIBUTE = 0
 
 
 def adopt(db, name, claimed):
@@ -304,6 +303,10 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
                 for content in other:
                     db.add_to_playlist(playlist, content)
                 result["rekordbox_id"] = str(playlist.ID)
+        cue_jobs, cues_waiting = cues.plan(request.get("cues"), known, fold)
+        if any(to_set or to_clear for _, _, to_set, to_clear in cue_jobs) and not saved:
+            saved = backup(db_path, backup_dir)
+        cues_written = cues.apply(db, cue_jobs)
         notes = []
         if saved:
             db.commit()
@@ -312,7 +315,8 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         for path, name in genres_out:
             details.tags.set_tag(path, "genre", name)
         out = {"playlists": results, "relocated": relocated, "skipped": skipped, "notes": notes,
-               "filled": filled, "genres": {"to_rekordbox": len(genres_in), "to_files": len(genres_out)}}
+               "filled": filled, "genres": {"to_rekordbox": len(genres_in), "to_files": len(genres_out)},
+               "cues": {"written": cues_written, "waiting": cues_waiting}}
         if saved:
             out["backup"] = saved
         return out

@@ -21,6 +21,7 @@ Local SQLite database, no server, no network calls beyond the iTunes artwork and
 
 - `playlists` + `playlist_tracks`: ordered track URLs per playlist, soft-deleted via `deleted_at`
 - Recents and favourite folders/tracks persisted the same way
+- `cues`: hot cues, memory cues and the CUE point per track
 
 ## Running the Project
 
@@ -86,12 +87,14 @@ See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screensh
 - Genres filled from iTunes (credited artist only), set by hand or in bulk, messy tags tidied
 - Loudness measure and match, tempo + pitch bake
 - Bulk move, add and re-analyse tracks via sortable track-picker sheets
-- Playlists, favourites and recents in a local SQLite database
-- rekordbox-style RGB waveform and spectrogram with cutoff quality verdict; rekordbox hot and memory cues shown in their colours, toggled on or off
+- Playlists, favourites and recents in a local SQLite database; new playlists open with a suggested name
+- rekordbox-style RGB waveform and spectrogram with cutoff quality verdict; hot and memory cues shown in their colours, toggled on or off
+- Hot cues, memory cues and a saved CUE point set in Modulr: keys 1-8, right-click on the waveform, or controller pads
+- Pioneer DDJ-FLX4 as a single CDJ-style deck: play, cue, sync, tempo, jog, browse, load and pads
 - Open With integration (single-instance window)
 - Sockseek screen: get a track by `Artist - Title`, preview ranked sources, optional auto analyse, rename and artwork on each download
 - Find duplicate tracks in a crate, with bitrate and quality side by side; files rekordbox uses are never moved
-- Playlists and genres sync both ways with rekordbox while it is closed; renamed, moved or converted files keep their rekordbox entry and cues; the rekordbox library is backed up before each write
+- Playlists, cues and genres sync both ways with rekordbox while it is closed; rekordbox playlists can be imported; renamed, moved or converted files keep their rekordbox entry and cues; the rekordbox library is backed up before each write
 - BPM and key from Modulr's analyser, or from rekordbox first with decimals
 - Bulk download from a pasted list, a text or CSV file, or a Spotify playlist link (needs a Spotify developer app)
 

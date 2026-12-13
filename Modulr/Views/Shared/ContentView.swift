@@ -1,8 +1,11 @@
 import SwiftUI
 import AppKit
 
-private enum SpacebarMonitorState {
+private enum KeyMonitorState {
     static var installed = false
+    static let spaceKeyCode: UInt16 = 49
+    // Key codes of the number-row keys 1 to 8, one per hot cue pad A to H.
+    static let padKeyCodes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28]
 }
 
 struct ContentView: View {
@@ -76,6 +79,8 @@ struct ContentView: View {
                                     onNext: { player.playNext(in: library) },
                                     onPrev: { player.playPrevious(in: library) })
             RekordboxSync.shared.start(library: library)
+            MidiController.shared.start(player: player, library: library)
+            CueStore.shared.attach(to: player)
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
             soulseek.onDownloadComplete = { id, file in
@@ -103,7 +108,7 @@ struct ContentView: View {
             downloadProcessor.applyArtwork = { url, data, mime in
                 library.setArtwork(url, imageData: data, mime: mime)
             }
-            installSpacebarMonitor(player: player)
+            installKeyMonitor(player: player)
             player.onPlaybackFinished = { [weak player = player] in
                 guard let player else { return }
                 // With AutoPlay off, cue the finished track again so Play restarts it.
@@ -162,17 +167,36 @@ struct ContentView: View {
         }
     }
 
-    private func installSpacebarMonitor(player: AudioPlayer) {
-        if SpacebarMonitorState.installed { return }
-        SpacebarMonitorState.installed = true
+    /**
+     * Keys
+     * Space plays and pauses. 1 to 8 jump to hot cues A to H, or set one at the
+     * playhead on an empty pad; with Shift they clear it. Typing in a text
+     * field is left alone.
+     */
+    private func installKeyMonitor(player: AudioPlayer) {
+        if KeyMonitorState.installed { return }
+        KeyMonitorState.installed = true
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak player] event in
-            guard event.keyCode == 49 else { return event }
+            let pad = KeyMonitorState.padKeyCodes.firstIndex(of: event.keyCode)
+            guard event.keyCode == KeyMonitorState.spaceKeyCode || pad != nil else { return event }
             if let resp = NSApp.keyWindow?.firstResponder,
                resp is NSText || resp is NSTextView ||
                (resp as? NSView)?.className.contains("Text") == true {
                 return event
             }
-            player?.toggle()
+            guard let pad else {
+                player?.toggle()
+                return nil
+            }
+            // With no track loaded, or with Command, Option or Control held, the key keeps its usual meaning.
+            guard let player, let url = player.currentURL,
+                  event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return event }
+            if event.isARepeat { return nil }
+            if event.modifierFlags.contains(.shift) {
+                CueStore.shared.clearHotCue(pad, for: url)
+            } else {
+                CueStore.shared.triggerHotCue(pad, on: player)
+            }
             return nil
         }
     }

@@ -28,6 +28,11 @@ final class Library: ObservableObject {
     // folder, playlist or favourites open switches back.
     @Published var showingSoulseek = false
 
+    // Selected rows of the track list, held here so a hardware controller can browse and load.
+    @Published var selection: Set<Track.ID> = []
+    // The track list as shown, sorted and filtered; TrackListView keeps it current.
+    var browseOrder: [Track] = []
+
     private let store = RecentsStore()
     private let playlistStore = PlaylistStore()
 
@@ -39,13 +44,65 @@ final class Library: ObservableObject {
         if let url = store.lastFolder { openFolder(url) }
     }
 
+    /**
+     * Browsing
+     * The selection as a controller's browse knob and Load button see it.
+     */
+    // The first selected track in shown order.
+    var selectedTrack: Track? {
+        browseOrder.first { selection.contains($0.id) }
+    }
+
+    // Moves the selection `steps` rows through the shown list, stopping at either end.
+    func stepSelection(by steps: Int) {
+        guard !browseOrder.isEmpty else { return }
+        let current = browseOrder.firstIndex { selection.contains($0.id) }
+        let target = current.map { max(0, min(browseOrder.count - 1, $0 + steps)) } ?? 0
+        selection = [browseOrder[target].id]
+    }
+
+    func track(at url: URL?) -> Track? {
+        url.flatMap { url in tracks.first { $0.url == url } }
+    }
+
     func createPlaylist(name: String) -> Playlist {
+        importPlaylist(name: name, urls: [])
+    }
+
+    // A playlist brought in whole, such as one imported from rekordbox. The files' own tags are left alone.
+    func importPlaylist(name: String, urls: [URL]) -> Playlist {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let playlist = Playlist(name: trimmed.isEmpty ? "New Playlist" : trimmed)
+        let playlist = Playlist(name: trimmed.isEmpty ? "New Playlist" : trimmed, trackURLs: urls)
         playlists.append(playlist)
         sortPlaylists()
         playlistStore.save(playlist)
         return playlist
+    }
+
+    /**
+     * Naming
+     * A generated adjective and music noun ("Daring Bassoon") for a new
+     * playlist, numbered when a playlist already has that name. Nil when the
+     * generator cannot run, so the name is simply left to be typed.
+     */
+    func suggestPlaylistName(completion: @escaping (String?) -> Void) {
+        var found: String?
+        let task = PythonRunner.shared.runStreaming(
+            ["--playlist-name"],
+            onLine: { line in
+                if let name = AnalyzeOutput.fields(line, AnalyzeOutput.playlistName)?.first { found = name }
+            },
+            onExit: { [weak self] in completion(found.flatMap { self?.unusedPlaylistName($0) }) }
+        )
+        if task == nil && PythonRunner.shared.scriptURL() == nil { completion(nil) }
+    }
+
+    private func unusedPlaylistName(_ name: String) -> String {
+        let taken = Set(playlists.map { $0.name.lowercased() })
+        guard taken.contains(name.lowercased()) else { return name }
+        var number = 2
+        while taken.contains("\(name) \(number)".lowercased()) { number += 1 }
+        return "\(name) \(number)"
     }
 
     // Applies a playlist as merged by RekordboxSync: its name and its tracks, in order.
@@ -116,6 +173,7 @@ final class Library: ObservableObject {
     // and rekordbox is told at its next sync so its cues stay attached.
     func trackMoved(from old: URL, to new: URL) {
         updatePlaylistURL(from: old, to: new)
+        CueStore.shared.move(from: old, to: new)
         RekordboxRelocations.shared.record(from: old, to: new)
     }
 
@@ -125,6 +183,7 @@ final class Library: ObservableObject {
     func trackConverted(from old: URL, to new: URL, offsetMs: Double?) {
         updatePlaylistURL(from: old, to: new)
         if let offsetMs {
+            CueStore.shared.move(from: old, to: new, offsetMs: offsetMs)
             RekordboxRelocations.shared.record(from: old, to: new, offsetMs: offsetMs)
         } else {
             RekordboxRelocations.note(from: old.path, to: new.path, change: "converted, cues stay with the original")

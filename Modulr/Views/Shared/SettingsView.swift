@@ -2,8 +2,8 @@ import SwiftUI
 
 /**
  * SettingsView
- * The Settings window (Cmd+,), sections in alphabetical order. Values live
- * in AppFeatures, NamingSettings and UserDefaults, so changes apply at once.
+ * The Settings window (Cmd+,), one tab per area in alphabetical order. Values
+ * live in AppFeatures, NamingSettings and UserDefaults, so changes apply at once.
  */
 struct SettingsView: View {
     @ObservedObject private var features = AppFeatures.shared
@@ -15,8 +15,8 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        Form {
-            Section("Analysis") {
+        TabView {
+            tab("Analysis", systemImage: "waveform") {
                 Picker("BPM and key from", selection: $features.analysisSource) {
                     ForEach(AppFeatures.AnalysisSource.allCases) { Text($0.label).tag($0) }
                 }
@@ -26,14 +26,22 @@ struct SettingsView: View {
                 Toggle("Rename file after analyse", isOn: $renameAfter)
             }
 
-            Section("Naming") {
+            tab("Controller", systemImage: "opticaldisc") {
+                Toggle("Play a track as soon as Load is pressed", isOn: $features.playOnLoad)
+                note("Off, a loaded track waits cued, as on a CDJ.")
+                Toggle("Keep each track's CUE point", isOn: $features.keepCuePoints)
+                note("Off, every track loads with its CUE point back at the start.")
+            }
+
+            tab("Naming", systemImage: "textformat") {
                 NamingPickers()
             }
 
-            Section("rekordbox") {
+            tab("rekordbox", systemImage: "arrow.triangle.2.circlepath") {
                 Toggle("Sync playlists, renamed files and converted cues", isOn: $features.rekordboxEnabled)
                 if features.rekordboxEnabled {
                     Toggle("Show cues on the waveform", isOn: $features.showCues)
+                    Toggle("Show beat grids on the waveform", isOn: $features.showGrid)
                 }
                 if !rekordboxInstalled {
                     note("rekordbox is not installed on this Mac.")
@@ -51,14 +59,21 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Sockseek") {
+            tab("Sockseek", systemImage: "arrow.down.circle") {
                 Toggle("Seek screen and Soulseek downloads", isOn: $features.sockseekEnabled)
                 note(SockseekRunner.binaryPath.map { "Using \($0)" } ?? "Sockseek is not installed. Run just install to add it.")
             }
         }
-        .formStyle(.grouped)
         .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // One tab of the window: a grouped form as tall as its rows need.
+    private func tab<Content: View>(_ title: String, systemImage: String,
+                                    @ViewBuilder content: () -> Content) -> some View {
+        Form(content: content)
+            .formStyle(.grouped)
+            .fixedSize(horizontal: false, vertical: true)
+            .tabItem { Label(title, systemImage: systemImage) }
     }
 
     private func showBackups() {

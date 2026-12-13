@@ -12,6 +12,16 @@ struct RekordboxLibrary {
         let cues: Int
         let playlists: Int
         var marks: [Mark] = []
+        var grid: [GridRun] = []
+    }
+
+    // A stretch of rekordbox's beat grid at one tempo: `count` beats from `start` seconds.
+    struct GridRun: Hashable {
+        let start: Double
+        let bpm: Double
+        let count: Int
+        // The first beat's place in its bar, 1 to 4.
+        let barBeat: Int
     }
 
     // One cue as rekordbox stores it: kind 0 is a memory cue, 1-3 and 5-9 are pads A-H.
@@ -22,14 +32,19 @@ struct RekordboxLibrary {
         // rekordbox hot cue palette code, 1-62; nil for the default colour.
         var colour: Int? = nil
 
-        private static let pads: [Int: String] = [1: "A", 2: "B", 3: "C", 5: "D", 6: "E", 7: "F", 8: "G", 9: "H"]
+        static let memoryKind = 0
+        // The kinds of pads A to H, in pad order, and their letters.
+        static let padKinds = [1, 2, 3, 5, 6, 7, 8, 9]
+        static let padNames = ["A", "B", "C", "D", "E", "F", "G", "H"]
 
-        var isMemory: Bool { kind == 0 }
+        var isMemory: Bool { kind == Self.memoryKind }
         // Pad letter for a hot cue, nil for a memory cue.
-        var pad: String? { Self.pads[kind] }
+        var pad: String? { Self.padKinds.firstIndex(of: kind).map { Self.padNames[$0] } }
     }
 
     private let entries: [String: Entry]
+    // Every track's cues, by folded path.
+    var marksByKey: [String: [Mark]] { entries.mapValues(\.marks) }
     // Per-pad colours (0xRRGGBB) of the scheme selected in rekordbox, for cues with no colour set.
     var padColours: [String: UInt32] = [:]
     // Why the collection could not be read, when it could not.
@@ -43,7 +58,7 @@ struct RekordboxLibrary {
 
     // The default macOS volume is case-insensitive and paths may differ in
     // Unicode form, so paths are compared folded.
-    private static func key(_ path: String) -> String {
+    static func key(_ path: String) -> String {
         PathKey.fold(URL(fileURLWithPath: path).standardizedFileURL.path)
     }
 
@@ -71,9 +86,14 @@ struct RekordboxLibrary {
                             endMs: (m["end"] as? NSNumber)?.intValue,
                             colour: (m["colour"] as? NSNumber)?.intValue)
             }
+            let grid = (row["grid"] as? [[NSNumber]] ?? []).compactMap { run -> GridRun? in
+                guard run.count == 4, run[1].doubleValue > 0 else { return nil }
+                return GridRun(start: run[0].doubleValue, bpm: run[1].doubleValue,
+                               count: run[2].intValue, barBeat: run[3].intValue)
+            }
             let entry = Entry(cues: (row["cues"] as? NSNumber)?.intValue ?? 0,
                               playlists: (row["playlists"] as? NSNumber)?.intValue ?? 0,
-                              marks: marks)
+                              marks: marks, grid: grid)
             // Two rekordbox rows for one file: keep the busier one.
             let k = key(path)
             if let old = entries[k], old.cues + old.playlists >= entry.cues + entry.playlists { continue }

@@ -12,6 +12,8 @@ enum AnalyzeOutput {
     static let adopted = "ADOPTED: "
     static let rekordbox = "REKORDBOX: "
     static let rekordboxSync = "REKORDBOX_SYNC: "
+    static let rekordboxPlaylists = "REKORDBOX_PLAYLISTS: "
+    static let playlistName = "PLAYLIST_NAME: "
 
     // Tab-separated fields after `marker`, or nil when the line is not one.
     static func fields(_ line: String, _ marker: String) -> [String]? {
