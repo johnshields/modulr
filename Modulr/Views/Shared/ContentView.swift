@@ -21,6 +21,8 @@ struct ContentView: View {
     @ObservedObject private var midi = MidiController.shared
     @State private var showAnalyze = false
     @State private var editingOrder = false
+    // The deck a dragged track is over, in mixer view.
+    @State private var dropDeck: Deck?
     // "Artist - Title" from the playing file's tags, read when it changes.
     @State private var nowPlayingName: String?
 
@@ -43,13 +45,8 @@ struct ContentView: View {
                     if showsDeckB {
                         // The two decks side by side, each over its own side of the mixer.
                         HStack(spacing: 1) {
-                            WaveformView(monitor: player.monitor)
-                                .environmentObject(library)
-                                .overlay(alignment: .topLeading) { deckBadge(.a) }
-                            WaveformView(monitor: deckB.monitor)
-                                .environmentObject(library)
-                                .environmentObject(deckB)
-                                .overlay(alignment: .topLeading) { deckBadge(.b) }
+                            deckView(.a, player)
+                            deckView(.b, deckB)
                         }
                         MixerView()
                     } else {
@@ -145,6 +142,22 @@ struct ContentView: View {
         .onChange(of: player.isPlaying) { _, _ in
             NowPlaying.shared.updatePlaybackState()
         }
+    }
+
+    // One deck in mixer view: its waveform, badge, and a drop target that loads a dragged track onto it.
+    private func deckView(_ deck: Deck, _ deckPlayer: AudioPlayer) -> some View {
+        WaveformView(monitor: deckPlayer.monitor)
+            .environmentObject(library)
+            .environmentObject(deckPlayer)
+            .overlay(alignment: .topLeading) { deckBadge(deck) }
+            .overlay { if dropDeck == deck { Rectangle().strokeBorder(Theme.accent, lineWidth: 3) } }
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = TrackDrag.take(urls).first else { return false }
+                deckPlayer.loadCued(url)
+                return true
+            } isTargeted: { over in
+                if over { dropDeck = deck } else if dropDeck == deck { dropDeck = nil }
+            }
     }
 
     private func deckBadge(_ deck: Deck) -> some View {
