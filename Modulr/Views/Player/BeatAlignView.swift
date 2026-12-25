@@ -19,10 +19,11 @@ enum DeckZoom {
 
 /**
  * BeatAlignView
- * Under each deck in mixer view, what a CDJ-3000 shows for beat matching:
- * the phase meter against the other deck, then the deck's own zoomed
- * waveform passing under a centred playhead with its beat grid. Each
- * waveform is drawn at its playing tempo, so matched tempos scroll alike.
+ * Both decks' zoomed waveforms stacked across the full width, deck A over
+ * deck B, each passing under the same centred playhead with its beat grid,
+ * as a CDJ shows two players for beat matching. Each is drawn at its playing
+ * tempo, so matched tempos scroll alike and the beats line up when the decks
+ * are in time. The phase meter between them has deck A's row above deck B's.
  */
 struct BeatAlignView: View {
     @State private var visibleSeconds = DeckZoom.defaultSeconds
@@ -31,16 +32,13 @@ struct BeatAlignView: View {
     private static let meterHeight: CGFloat = 16
 
     var body: some View {
-        HStack(spacing: 1) {
-            ForEach(Deck.allCases) { deck in
-                VStack(spacing: 2) {
-                    PhaseMeter(deck: deck).frame(height: Self.meterHeight).padding(.horizontal, 4)
-                    BeatAlignRow(deck: deck, visibleSeconds: visibleSeconds).frame(height: Self.waveHeight)
-                }
-                .padding(.top, 3)
-                .background(Theme.playerBackground)
-            }
+        VStack(spacing: 2) {
+            BeatAlignRow(deck: .a, visibleSeconds: visibleSeconds).frame(height: Self.waveHeight)
+            // Deck B's meter puts the other deck, A, on its top row.
+            PhaseMeter(deck: .b).frame(height: Self.meterHeight)
+            BeatAlignRow(deck: .b, visibleSeconds: visibleSeconds).frame(height: Self.waveHeight)
         }
+        .background(Theme.playerBackground)
         .onReceive(MidiController.shared.zoomSteps) { visibleSeconds = DeckZoom.apply($0, to: visibleSeconds) }
     }
 }
