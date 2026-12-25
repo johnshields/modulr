@@ -44,11 +44,11 @@ struct MixerView: View {
     private func channel(_ deck: Deck) -> some View {
         HStack(alignment: .bottom, spacing: 8) {
             cueButton(deck)
-            knob("TRIM", value: binding(deck, \.trim))
-            ForEach(EQBand.allCases, id: \.self) { band in
+            colour(deck)
+            ForEach(EQBand.allCases.reversed(), id: \.self) { band in
                 knob(band.label, value: binding(deck, \.[band]))
             }
-            colour(deck)
+            knob("TRIM", value: binding(deck, \.trim))
             fader("VOL \(deck.label)", value: binding(deck, \.fader), width: Self.faderWidth, showsLevel: true)
             TempoFader(player: MixEngine.shared.deck(deck))
                 .frame(minWidth: Self.minimumFader, maxWidth: Self.faderWidth)
