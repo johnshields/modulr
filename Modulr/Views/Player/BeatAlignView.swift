@@ -54,8 +54,8 @@ private struct BeatAlignRow: View {
     @ObservedObject private var cues = RekordboxCues.shared
     @ObservedObject private var features = AppFeatures.shared
     @State private var slices: [WaveSlice] = []
-    // The track time under the playhead when a drag began; nil when not dragging.
-    @State private var heldTime: TimeInterval?
+    // How far the pointer has been dragged so far; nil when not dragging.
+    @State private var dragged: CGFloat?
 
     // Below this the tempo is treated as stopped, so the width stays finite.
     private static let minimumTempo = 0.01
@@ -68,17 +68,21 @@ private struct BeatAlignRow: View {
         _monitor = ObservedObject(wrappedValue: player.monitor)
     }
 
-    // Dragging the waveform moves the track with it, like a hand on a jog platter:
-    // the point of the track first held stays under the pointer.
+    // Dragging the waveform holds the deck's platter and moves the track with the pointer, heard as a scratch.
     private func jog(pointsPerSecond: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 1)
             .onChanged { drag in
                 guard player.currentURL != nil, pointsPerSecond > 0 else { return }
-                let held = heldTime ?? monitor.currentTime
-                heldTime = held
-                player.seek(to: held - TimeInterval(drag.translation.width / pointsPerSecond))
+                if dragged == nil { player.platterHold() }
+                let step = drag.translation.width - (dragged ?? 0)
+                dragged = drag.translation.width
+                // Dragging right pulls earlier audio under the playhead.
+                player.platterMove(by: -TimeInterval(step / pointsPerSecond))
             }
-            .onEnded { _ in heldTime = nil }
+            .onEnded { _ in
+                dragged = nil
+                player.platterRelease()
+            }
     }
 
     var body: some View {

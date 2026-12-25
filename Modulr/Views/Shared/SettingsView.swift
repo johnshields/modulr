@@ -36,6 +36,11 @@ struct SettingsView: View {
                 Picker("Crossfader", selection: $features.crossfaderCurve) {
                     ForEach(AppFeatures.CrossfaderCurve.allCases) { Text($0.label).tag($0) }
                 }
+                Picker("Tempo fader range", selection: $features.tempoRange) {
+                    ForEach(AppFeatures.TempoRange.allCases) { Text($0.label).tag($0) }
+                }
+                Toggle("Master Tempo", isOn: $features.masterTempo)
+                note("Keeps a track's key when its tempo changes. Off, the key rises and falls with the tempo, as a record's does.")
             }
 
             tab("Deck Screen", systemImage: "display.2") {

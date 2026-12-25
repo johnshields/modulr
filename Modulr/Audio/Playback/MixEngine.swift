@@ -165,7 +165,6 @@ final class MixEngine: ObservableObject {
         }
         monitor.meter(masterBus)
         applyMasterLevel()
-        players.forEach { $0.resumeAfterEngineRestart() }
     }
 
     // Matrix volumes start at 0: the overall, every input and output, and the crosspoints in use are opened.

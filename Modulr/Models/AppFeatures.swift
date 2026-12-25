@@ -26,6 +26,21 @@ final class AppFeatures: ObservableObject {
         }
     }
 
+    // How far the tempo fader moves the tempo either side of normal speed, as on a CDJ.
+    enum TempoRange: String, CaseIterable, Identifiable {
+        case six, ten, sixteen, wide
+        var id: String { rawValue }
+        var amount: Double {
+            switch self {
+            case .six: return 0.06
+            case .ten: return 0.10
+            case .sixteen: return 0.16
+            case .wide: return 1
+            }
+        }
+        var label: String { self == .wide ? "Wide" : "±\(Int(amount * 100))%" }
+    }
+
     enum CrossfaderCurve: String, CaseIterable, Identifiable {
         // Both decks at full level from the centre; only the far side fades.
         case sharp
@@ -67,6 +82,9 @@ final class AppFeatures: ObservableObject {
     @Published var mixerMode: Bool { didSet { defaults.set(mixerMode, forKey: Keys.mixerMode) } }
     // The cue mix plays on the output's second stereo pair, a controller's headphone socket.
     @Published var headphoneCue: Bool { didSet { defaults.set(headphoneCue, forKey: Keys.headphoneCue) } }
+    @Published var tempoRange: TempoRange { didSet { defaults.set(tempoRange.rawValue, forKey: Keys.tempoRange) } }
+    // A tempo change keeps the track's key; off, the key moves with the tempo as a record's does.
+    @Published var masterTempo: Bool { didSet { defaults.set(masterTempo, forKey: Keys.masterTempo) } }
     @Published var crossfaderCurve: CrossfaderCurve {
         didSet { defaults.set(crossfaderCurve.rawValue, forKey: Keys.crossfaderCurve) }
     }
@@ -91,6 +109,8 @@ final class AppFeatures: ObservableObject {
         static let deckScreenSecondDisplay = "modulr.deckScreenSecondDisplay"
         static let decksAfterLoad = "modulr.decksAfterLoad"
         static let crossfaderCurve = "modulr.crossfaderCurve"
+        static let tempoRange = "modulr.tempoRange"
+        static let masterTempo = "modulr.masterTempo"
     }
 
     private init() {
@@ -108,6 +128,8 @@ final class AppFeatures: ObservableObject {
         deckScreenSecondDisplay = d.string(forKey: Keys.deckScreenSecondDisplay) ?? ""
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
         crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .sharp
+        tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
+        masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }
 
