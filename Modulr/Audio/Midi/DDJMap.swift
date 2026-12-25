@@ -97,6 +97,10 @@ struct DDJMap {
 
     let model: Model
 
+    init(model: Model) {
+        self.model = model
+    }
+
     // SysEx body (without the F0/F7 frame) the controller expects every 200 ms;
     // it also makes the controller report where its faders and knobs sit.
     static let keepAlive: [UInt8] = [0x00, 0x40, 0x05, 0x00, 0x00, 0x04, 0x05, 0x00, 0x50, 0x02]
