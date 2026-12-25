@@ -25,6 +25,8 @@ struct Knob: View {
     // How close to its resting value, as a share of its travel, the knob snaps onto it.
     private static let snap: Float = 0.03
     private static let arcWidth: CGFloat = 2.5
+    // The arc's color on a knob that rests at twelve o'clock.
+    private static let centeredArc = Theme.meter[1]
     private static let pointerWidth: CGFloat = 2
     // The cap's radius and the pointer's inner end, as shares of the knob's radius.
     private static let capShare: CGFloat = 0.72
@@ -53,9 +55,11 @@ struct Knob: View {
             let stops = Theme.meter.enumerated().map { index, color in
                 Gradient.Stop(color: color, location: lead + turnShare * Double(index) / Double(Theme.meter.count - 1))
             }
-            ctx.stroke(arc(from: arcFrom, to: value),
-                       with: .conicGradient(Gradient(stops: stops), center: middle,
-                                            angle: angle(0) - .degrees(Self.gradientLead)),
+            // A knob that rests at twelve o'clock is a cut or a boost, not a level, so its arc is one plain color.
+            let shading: GraphicsContext.Shading = arcFrom == Self.center
+                ? .color(Self.centeredArc)
+                : .conicGradient(Gradient(stops: stops), center: middle, angle: angle(0) - .degrees(Self.gradientLead))
+            ctx.stroke(arc(from: arcFrom, to: value), with: shading,
                        style: StrokeStyle(lineWidth: Self.arcWidth, lineCap: .round))
             let cap = radius * Self.capShare
             ctx.fill(Path(ellipseIn: CGRect(x: middle.x - cap, y: middle.y - cap, width: cap * 2, height: cap * 2)),
