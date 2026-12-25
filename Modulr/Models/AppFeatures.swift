@@ -78,7 +78,7 @@ final class AppFeatures: ObservableObject {
     }
     // After a Load, the deck screen goes from the track list back to the decks.
     @Published var decksAfterLoad: Bool { didSet { defaults.set(decksAfterLoad, forKey: Keys.decksAfterLoad) } }
-    // Deck B and the mixer show without a controller connected.
+    // Deck B and the mixer show; off is the single deck. A controller turns it on as it connects.
     @Published var mixerMode: Bool { didSet { defaults.set(mixerMode, forKey: Keys.mixerMode) } }
     // The cue mix plays on the output's second stereo pair, a controller's headphone socket.
     @Published var headphoneCue: Bool { didSet { defaults.set(headphoneCue, forKey: Keys.headphoneCue) } }

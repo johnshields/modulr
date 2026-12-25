@@ -119,6 +119,8 @@ final class MidiController: ObservableObject {
         keepAlive?.invalidate()
         keepAlive = nil
         guard connected else { return }
+        // A controller plays both decks, so mixer view comes up with it; the Mixer switch can still turn it off.
+        AppFeatures.shared.mixerMode = true
         map = DDJFLX4Map()
         decks = [:]
         keepAlive = Timer.scheduledTimer(withTimeInterval: DDJFLX4Map.keepAliveInterval, repeats: true) { [weak self] _ in

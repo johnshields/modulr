@@ -17,8 +17,6 @@ struct ContentView: View {
     @StateObject private var downloadProcessor = DownloadProcessor()
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
-    // Observed so deck B follows the controller connecting and disconnecting.
-    @ObservedObject private var midi = MidiController.shared
     @State private var showAnalyze = false
     @State private var editingOrder = false
     // The deck a dragged track is over, in mixer view.
@@ -35,8 +33,8 @@ struct ContentView: View {
     // Room left in the title bar for the window buttons and sidebar toggle.
     private static let titleBarReserve: CGFloat = 200
 
-    // Deck B and the mixer show in mixer mode, with a controller connected, or while deck B has a track.
-    private var showsDeckB: Bool { MixEngine.twoDecks || deckB.currentURL != nil }
+    // Deck B and the mixer show while the Mixer switch is on.
+    private var showsDeckB: Bool { MixEngine.twoDecks }
 
     // "Now Playing" with one deck; in mixer view, "Now Mixing" with the loaded decks' tracks, A then B.
     // In mixer view the title bar shows each deck's track on its own side instead; this still names the window.
@@ -196,6 +194,10 @@ struct ContentView: View {
             guard let url = deckB.currentURL else { return }
             let (title, artist) = await trackName(url)
             if deckB.currentURL == url { deckBName = artist.map { "\($0) - \(title)" } ?? title }
+        }
+        // Back to the single deck: deck B is out of sight, so it stops playing.
+        .onChange(of: features.mixerMode) { _, on in
+            if !on { deckB.pause() }
         }
         .onChange(of: player.currentURL) { _, url in
             updateNowPlaying(url: url)

@@ -59,10 +59,8 @@ final class MixEngine: ObservableObject {
         players[deck.rawValue]
     }
 
-    // Both decks are in use: mixer mode is on or a controller is connected.
-    static var twoDecks: Bool {
-        AppFeatures.shared.mixerMode || MidiController.shared.isConnected
-    }
+    // Both decks are in use: the Mixer switch is on. A controller turns it on as it connects.
+    static var twoDecks: Bool { AppFeatures.shared.mixerMode }
 
     // A deck's tempo stage into its channel strip, then out to both buses.
     private func add(_ player: AudioPlayer) {

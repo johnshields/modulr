@@ -82,6 +82,14 @@ struct WaveformRenderer {
         draw(in: ctx, size: size, contentWidth: contentWidth, origin: size.width / 2 - contentWidth * progress)
     }
 
+    // How bright the quietest and loudest slices are drawn, and how much the part still to play is dimmed.
+    private static let quietBrightness = 0.7
+    private static let loudBrightness = 1.0
+    private static let unplayedDim = 0.4
+    private static let whiteLift = 0.18
+
+    // The slice's colour: its hue from the balance of low (red), mid (green) and high (blue), kept bright
+    // however quiet the slice is, since the bar's height already shows how loud it is.
     private static func bandColor(_ s: WaveSlice, played: Bool) -> Color {
         let gamma = 0.85
         var r = pow(Double(s.low), gamma) * 1.7
@@ -89,10 +97,14 @@ struct WaveformRenderer {
         var b = pow(Double(s.high), gamma) * 1.2
         let floor = min(r, min(g, b)) * 0.6
         r -= floor; g -= floor; b -= floor
-        let gain = played ? 1.3 : 0.5
-        return Color(red: max(0, min(1, r * gain)),
-                     green: max(0, min(1, g * gain)),
-                     blue: max(0, min(1, b * gain)))
+        let strongest = max(r, max(g, b))
+        guard strongest > 0 else { return .clear }
+        let brightness = quietBrightness + (loudBrightness - quietBrightness) * min(1, strongest)
+        let gain = brightness / strongest
+        let dim = played ? 1 : unplayedDim
+        // A little white in every colour, so a pure blue or red still reads on black.
+        func channel(_ value: Double) -> Double { (whiteLift + (1 - whiteLift) * min(1, value * gain)) * dim }
+        return Color(red: channel(r), green: channel(g), blue: channel(b))
     }
 
     // A full-height vertical line stroked widest and faintest first; opacity 1 keeps the colour as is.

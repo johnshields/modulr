@@ -126,7 +126,7 @@ struct WaveformView: View {
         }
         .frame(width: Self.height, height: Self.height)
         .overlay(alignment: .bottom) {
-            if MixEngine.twoDecks, player.currentURL != nil { deckReadout }
+            if MixEngine.twoDecks || midi.isConnected, player.currentURL != nil { deckReadout }
         }
         .clipped()
     }
