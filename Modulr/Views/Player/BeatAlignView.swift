@@ -57,7 +57,7 @@ struct PlatterDrag {
  * deck B, each passing under the same centered playhead with its beat grid,
  * as a CDJ shows two players for beat matching. Each is drawn at its playing
  * tempo, so matched tempos scroll alike and the beats line up when the decks
- * are in time. The phase meter between them has deck A's row above deck B's.
+ * are in time. The phase meter above them has deck A's row over deck B's.
  */
 struct BeatAlignView: View {
     @State private var visibleSeconds = DeckZoom.defaultSeconds
@@ -71,13 +71,13 @@ struct BeatAlignView: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            BeatAlignRow(deck: .a, visibleSeconds: visibleSeconds).frame(height: rowHeight)
             // Deck B's meter puts the other deck, A, on its top row.
             PhaseMeter(deck: .b).frame(height: Self.meterHeight)
+            BeatAlignRow(deck: .a, visibleSeconds: visibleSeconds).frame(height: rowHeight)
             BeatAlignRow(deck: .b, visibleSeconds: visibleSeconds).frame(height: rowHeight)
         }
         .background(Theme.playerBackground)
-        .onReceive(MidiController.shared.zoomSteps) { visibleSeconds = DeckZoom.apply($0, to: visibleSeconds) }
+        // Zoomed by hand only: the controller's zoom control belongs to the main waveforms.
         .onZoom { visibleSeconds = DeckZoom.zoomed(visibleSeconds, by: Double($0)) }
     }
 }
