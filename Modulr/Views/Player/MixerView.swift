@@ -159,7 +159,7 @@ struct MixerView: View {
             }
             Knob(value: binding(deck, \.colour)).frame(width: Self.knobSize, height: Self.knobSize)
         }
-        .help("Colour effect on deck \(deck.label): off at the centre; drag up or down, double-click to centre")
+        .help("Color effect on deck \(deck.label): off at the center; drag up or down, double-click to center")
     }
 
     // An effect's name as a menu of the choices, drawn as the knob labels are with a small arrow to show it opens.
@@ -185,7 +185,7 @@ struct MixerView: View {
             Knob(value: value, arcFrom: arcFrom, rest: rest).frame(width: Self.knobSize, height: Self.knobSize)
         }
         .frame(minWidth: Self.knobWidth)
-        .help(help ?? "\(title): drag up or down, double-click to centre")
+        .help(help ?? "\(title): drag up or down, double-click to center")
     }
 
     private func fader(_ title: String, value: Binding<Float>, width: CGFloat, showsLevel: Bool = false) -> some View {

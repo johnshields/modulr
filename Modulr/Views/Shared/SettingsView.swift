@@ -57,7 +57,7 @@ struct SettingsView: View {
                 Picker("Track list text", selection: $features.mixerListTextSize) {
                     ForEach(AppFeatures.ListTextSize.allCases) { Text($0.label).tag($0) }
                 }
-                Toggle("Quantise", isOn: $features.quantise)
+                Toggle("Quantize", isOn: $features.quantise)
                 note("New cues and loop ends land on the nearest beat of the track's rekordbox grid.")
                 Picker("Crossfader", selection: $features.crossfaderCurve) {
                     ForEach(AppFeatures.CrossfaderCurve.allCases) { Text($0.label).tag($0) }

@@ -51,7 +51,7 @@ final class AppFeatures: ObservableObject {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .sharp: return "Full level at the centre"
+            case .sharp: return "Full level at the center"
             case .smooth: return "Smooth blend"
             case .off: return "Off"
             }
