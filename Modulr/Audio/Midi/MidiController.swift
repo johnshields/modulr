@@ -53,6 +53,11 @@ final class MidiController: ObservableObject {
 
     // The fader picks the tempo up within this much of it, as a share of normal speed.
     private static let pickupTolerance: Float = 0.002
+    // The shortest time between two moves of the selection from the browse knob, in seconds.
+    private static let browseInterval: TimeInterval = 1.0 / 15
+    // Browse knob clicks not yet applied, and whether a move of the selection is being held back for them.
+    private var browseSteps = 0
+    private var browseHeld = false
     // Universal MIDI Packet message types, and the SysEx bytes one packet carries.
     private static let channelVoiceType: UInt32 = 0x2
     private static let sysExType: UInt32 = 0x3
@@ -195,7 +200,7 @@ final class MidiController: ObservableObject {
         case .mixer(let action):
             perform(action)
         case .browse(let steps):
-            library.stepSelection(by: steps)
+            browse(steps)
         case .zoom(let steps):
             zoomSteps.send(steps)
         case .toggleDeckScreen:
@@ -205,6 +210,27 @@ final class MidiController: ObservableObject {
         case .toggleQuantize:
             AppFeatures.shared.quantize.toggle()
         }
+    }
+
+    /**
+     * Browse knob
+     * Every move of the selection redraws the track list, and a spun knob
+     * sends clicks faster than that can be drawn, which holds up the
+     * waveforms. The first click moves the selection at once; clicks that
+     * follow within `browseInterval` are added up and applied as one move.
+     */
+    private func browse(_ steps: Int) {
+        browseSteps += steps
+        guard !browseHeld else { return }
+        applyBrowse()
+    }
+
+    private func applyBrowse() {
+        browseHeld = browseSteps != 0
+        guard browseHeld else { return }
+        library?.stepSelection(by: browseSteps)
+        browseSteps = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.browseInterval) { [weak self] in self?.applyBrowse() }
     }
 
     private func perform(_ action: DeckAction, on deck: Deck, player: AudioPlayer, library: Library) {

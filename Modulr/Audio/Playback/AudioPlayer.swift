@@ -48,8 +48,8 @@ final class PlaybackMonitor: ObservableObject {
 /**
  * AudioPlayer
  * One deck: a track decoded into memory and played by a DeckSource at any
- * speed, a pitch stage that keeps the key when the tempo changes, and its
- * mixer channel strip, playing through MixEngine's shared engine.
+ * speed, a stretch stage that carries the tempo when the key is kept, and
+ * its mixer channel strip, playing through MixEngine's shared engine.
  */
 final class AudioPlayer: ObservableObject {
     let deck: Deck
@@ -125,8 +125,11 @@ final class AudioPlayer: ObservableObject {
         // Param ID 3 = kNewTimePitchParam_EnablePeakLocking on AUNewTimePitch.
         AudioUnitSetParameter(timePitch.audioUnit, 3, kAudioUnitScope_Global, 0, 1, 0)
         jog.onSpeed = { [weak self] speed in
-            self?.scratchSpeed = speed
-            self?.applySpeed()
+            guard let self else { return }
+            // Taking hold or letting go changes what the stretch does; a moving hand only changes the speed.
+            let held = self.scratchSpeed != nil
+            self.scratchSpeed = speed
+            if held == (speed != nil) { self.applySpeed() } else { self.applyRateAndPitch() }
         }
         // Deferred a turn so the published setting has landed when it is read.
         AppFeatures.shared.$masterTempo.receive(on: DispatchQueue.main)
@@ -140,34 +143,40 @@ final class AudioPlayer: ObservableObject {
 
     /**
      * Tempo and key
-     * The source plays faster or slower, which on its own moves the key as
-     * a record does. With Master Tempo on, the pitch stage shifts the key
-     * back by as much, so only the tempo changes. The stage is bypassed
-     * whenever it has nothing to shift, leaving the track untouched.
+     * With Master Tempo on, the stretch stage plays the track faster or
+     * slower with its key kept, while the source feeds it at normal speed;
+     * one stage does the whole change, so a moving tempo fader stays clean.
+     * With Master Tempo off, or under a hand on the platter, the source
+     * itself plays faster or slower, which moves the key as a record does.
+     * The stage is bypassed whenever it has nothing to do, leaving the
+     * track untouched.
      */
     private static let speedRange: ClosedRange<Float> = 0...2
     private static let pitchRange: ClosedRange<Float> = -2400...2400
-    // The slowest tempo whose key the pitch stage is asked to restore.
+    // The slowest tempo the stretch stage is asked for; below it the source slows the rest of the way.
     private static let slowestKeyLock: Float = 0.25
     // A shift smaller than this many cents is not worth the pitch stage.
     private static let smallestShift: Float = 0.5
 
+    // How much of the tempo the stretch stage is doing; the source does the rest.
+    private var stretch: Float = 1
+
     private func applyRateAndPitch() {
-        let tempo = min(Self.speedRange.upperBound, max(Self.slowestKeyLock, tempoRate))
-        let keyLock = AppFeatures.shared.masterTempo ? Float(log2(Double(tempo)) * 1200) : 0
-        let shift = min(Self.pitchRange.upperBound, max(Self.pitchRange.lowerBound, pitchCents - keyLock))
-        timePitch.rate = 1.0
+        let keepsKey = AppFeatures.shared.masterTempo && scratchSpeed == nil
+        stretch = keepsKey ? min(Self.speedRange.upperBound, max(Self.slowestKeyLock, tempoRate)) : 1
+        let shift = min(Self.pitchRange.upperBound, max(Self.pitchRange.lowerBound, pitchCents))
+        timePitch.rate = stretch
         timePitch.pitch = shift
-        timePitch.bypass = abs(shift) < Self.smallestShift
+        timePitch.bypass = stretch == 1 && abs(shift) < Self.smallestShift
         applySpeed()
     }
 
-    // The source follows the hand on the platter while held; otherwise it plays at the tempo, or rests.
+    // The source follows the hand on the platter while held; otherwise it plays at what the stretch leaves of the tempo, or rests.
     private func applySpeed() {
         if let scratchSpeed {
             source.targetSpeed = scratchSpeed
         } else if isPlaying {
-            source.targetSpeed = Double(min(Self.speedRange.upperBound, max(Self.speedRange.lowerBound, tempoRate + nudgeRate)))
+            source.targetSpeed = Double(min(Self.speedRange.upperBound, max(Self.speedRange.lowerBound, tempoRate / stretch + nudgeRate)))
         } else {
             source.targetSpeed = 0
         }
@@ -437,6 +446,35 @@ final class AudioPlayer: ObservableObject {
 
     // How often the playhead is read from the source, in seconds.
     private static let tickInterval: TimeInterval = 1.0 / 30
+    // The share of the gap to the source's own playhead that the shown one closes on each read.
+    private static let playheadPull = 0.1
+    // A shown playhead further than this from the source's, in seconds, has been left behind by a jump and is set straight to it.
+    private static let playheadSnap: TimeInterval = 0.15
+    private var playheadJumps = 0
+    private var playheadRead: TimeInterval = 0
+
+    /**
+     * Shown playhead
+     * The source's playhead moves a block of audio at a time, and the blocks
+     * do not come evenly, so read as it is the waveform moves in jerks. The
+     * shown playhead instead runs on at the deck's speed between reads and is
+     * drawn gently towards the source's, which keeps it even and in step.
+     */
+    private func shownPlayhead() -> TimeInterval {
+        let read = source.playhead
+        let clock = CACurrentMediaTime()
+        let elapsed = clock - playheadRead
+        playheadRead = clock
+        // The stretch stage draws audio from the source faster or slower than it is heard.
+        let speed = read.speed * Double(stretch)
+        let jumped = read.jumps != playheadJumps
+        playheadJumps = read.jumps
+        var ahead = currentTime + speed * elapsed
+        if let loop, speed > 0, currentTime < loop.end, ahead >= loop.end { ahead -= loop.end - loop.start }
+        let gap = read.time - ahead
+        if jumped || speed == 0 || abs(gap) > Self.playheadSnap { return read.time }
+        return max(0, ahead + gap * Self.playheadPull)
+    }
     // How close to its end a playing track counts as finished, in seconds.
     private static let endMargin: TimeInterval = 0.15
 
@@ -447,7 +485,7 @@ final class AudioPlayer: ObservableObject {
         let timer = Timer(timeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
             guard let self, self.audioFile != nil else { return }
             // Until the track is decoded the source has no playhead of its own.
-            let now = self.source.hasTrack ? self.source.time : self.pendingStart
+            let now = self.source.hasTrack ? self.shownPlayhead() : self.pendingStart
             if now != self.currentTime { self.currentTime = now }
             // Natural end of track: fire once, let owner advance via onPlaybackFinished.
             // A loop up against the end keeps going round; it is not the track finishing.

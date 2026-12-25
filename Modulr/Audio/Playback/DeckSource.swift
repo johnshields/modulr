@@ -30,6 +30,8 @@ final class DeckSource {
         var position = 0.0
         // Track seconds played each second: 1 is normal speed, negative is reverse.
         var targetSpeed = 0.0
+        // The speed the last block of audio ended at, for a reader working out where the playhead is between blocks.
+        var speed = 0.0
         // Raised by every jump in position, so the audio thread drops a position it worked out before the jump.
         var jumps = 0
         // The loop's ends in track frames; no loop while the end is not past the start.
@@ -111,6 +113,14 @@ final class DeckSource {
         }
     }
 
+    // The playhead with the speed it is moving at and a count that changes whenever it is moved by hand or by a load.
+    var playhead: (time: TimeInterval, speed: Double, jumps: Int) {
+        shared.withLock { state in
+            guard let rate = state.buffer?.format.sampleRate, rate > 0 else { return (0, 0, state.jumps) }
+            return (state.position / rate, state.speed, state.jumps)
+        }
+    }
+
     // Swaps in a decoded track, or none, with the playhead at `time`.
     func setTrack(_ buffer: AVAudioPCMBuffer?, at time: TimeInterval = 0) {
         shared.withLock { state in
@@ -157,6 +167,7 @@ final class DeckSource {
         guard let buffer = state.buffer, let channels = buffer.floatChannelData, buffer.frameLength > 0 else {
             speed = 0
             silence(from: 0)
+            shared.withLock { $0.speed = 0 }
             return
         }
         if state.jumps != seenJumps {
@@ -210,8 +221,10 @@ final class DeckSource {
         }
 
         let reached = position
+        let ended = speed
         shared.withLock { now in
             if now.jumps == state.jumps { now.position = reached }
+            now.speed = ended
         }
     }
 
