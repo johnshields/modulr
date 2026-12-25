@@ -64,7 +64,7 @@ enum GenreTidy {
         return changed
     }
 
-    // One entry translated or respelt; all-lower or all-upper words get capitals.
+    // One entry translated or respelled; all-lower or all-upper words get capitals.
     private static func name(_ part: String) -> String {
         if let known = names[part.lowercased()] { return known }
         guard part == part.lowercased() || part == part.uppercased() else { return part }

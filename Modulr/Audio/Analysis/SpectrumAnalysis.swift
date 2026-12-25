@@ -3,7 +3,7 @@ import SwiftUI
 
 /**
  * QualityVerdict
- * Label + colour + tooltip detail. Carries the detected cutoff so callers
+ * Label + color + tooltip detail. Carries the detected cutoff so callers
  * (BrightenSheet) can branch on bandwidth without re-running the analysis.
  */
 struct QualityVerdict: Hashable {

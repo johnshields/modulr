@@ -6,13 +6,13 @@ enum Theme {
 
     static let folder     = Color(red: 0x3b/255, green: 0x8b/255, blue: 0xff/255)
     static let playlist   = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
-    static let favourites = Color(red: 0xff/255, green: 0x3b/255, blue: 0x3b/255)
+    static let favorites = Color(red: 0xff/255, green: 0x3b/255, blue: 0x3b/255)
     static let keyMatch   = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
     // Taken from Sockseek's icon: the periwinkle of the logo and the icon's
     // own dark background, so the logo sits flush on the banner.
     static let soulseek     = Color(red: 0x7c/255, green: 0x88/255, blue: 0xf7/255)
     static let soulseekDeep = Color(red: 0x1d/255, green: 0x20/255, blue: 0x25/255)
-    // Level colours from quiet to loud, for the meters and the volume slider.
+    // Level colors from quiet to loud, for the meters and the volume slider.
     static let meter: [Color] = [
         Color(red: 0x3e/255, green: 0xc5/255, blue: 0x5f/255),
         Color(red: 0xff/255, green: 0x8a/255, blue: 0x1e/255),
@@ -36,7 +36,7 @@ enum Theme {
         switch source {
         case .folder:     return folder
         case .playlist:   return playlist
-        case .favourites: return favourites
+        case .favorites: return favorites
         }
     }
 }
@@ -59,7 +59,7 @@ extension View {
 
     /**
      * The rounded pill behind each control in the transport row. A stroke,
-     * when given, is drawn before the corner clip, as the Analyse menu has it.
+     * when given, is drawn before the corner clip, as the Analyze menu has it.
      */
     func transportPill(fill: Color = Theme.pillFill, stroke: Color? = nil) -> some View {
         self.padding(.horizontal, 10).padding(.vertical, 5)

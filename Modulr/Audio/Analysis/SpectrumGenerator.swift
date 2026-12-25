@@ -25,7 +25,7 @@ enum SpectrumGenerator {
 
     enum GenerateError: Error { case openFailed, allocFailed, readFailed }
 
-    // Full spectrum for visualisation.
+    // Full spectrum for visualization.
     static func generate(url: URL) async throws -> Spectrum {
         let pcm = try loadMonoPCM(url: url)
         let bins = fftSize / 2

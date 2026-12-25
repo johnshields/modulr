@@ -2,9 +2,9 @@ import Foundation
 
 /**
  * LibrarySchema
- * Recents, favourites and simple key-value settings. Each table carries the
+ * Recents, favorites and simple key-value settings. Each table carries the
  * standard id / uid / created_at / updated_at fields with an updated_at trigger;
- * favourites also soft-delete via deleted_at. Recents order by updated_at (last
+ * favorites also soft-delete via deleted_at. Recents order by updated_at (last
  * opened) and are hard-trimmed to a cap.
  */
 enum LibrarySchema {

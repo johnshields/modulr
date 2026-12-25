@@ -15,16 +15,16 @@ struct WaveformRenderer {
     // Empty when the beat grid is hidden.
     let grid: [RekordboxLibrary.GridRun]
     let showCues: Bool
-    // A cue's own rekordbox colour, if it has one.
-    var cueColour: (RekordboxLibrary.Mark) -> Color? = { _ in nil }
+    // A cue's own rekordbox color, if it has one.
+    var cueColor: (RekordboxLibrary.Mark) -> Color? = { _ in nil }
     var hoverX: CGFloat?
     // The loop the deck is going round, in seconds.
     var loop: ClosedRange<TimeInterval>?
 
-    // Fallbacks when neither the cue nor rekordbox's pad scheme gives a colour; loops orange.
-    static let hotCueColour = Color(red: 0.16, green: 0.82, blue: 0.36)
-    private static let memoryCueColour = Color(red: 0.95, green: 0.22, blue: 0.2)
-    private static let loopColour = Color(red: 1.0, green: 0.6, blue: 0.1)
+    // Fallbacks when neither the cue nor rekordbox's pad scheme gives a color; loops orange.
+    static let hotCueColor = Color(red: 0.16, green: 0.82, blue: 0.36)
+    private static let memoryCueColor = Color(red: 0.95, green: 0.22, blue: 0.2)
+    private static let loopColor = Color(red: 1.0, green: 0.6, blue: 0.1)
     // The active loop's band is stronger than a stored loop's, with an edge line this wide.
     private static let activeLoopFill = 0.3
     private static let activeLoopEdge: CGFloat = 2
@@ -43,7 +43,7 @@ struct WaveformRenderer {
 
     /**
      * Waveform canvas
-     * One bar per slice coloured by band, then the
+     * One bar per slice colored by band, then the
      * cues, the glowing playhead and the fainter hover line.
      */
     func draw(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
@@ -73,25 +73,25 @@ struct WaveformRenderer {
         drawLoop(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
         drawCues(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
 
-        Self.strokeGlow(in: ctx, x: progressX, height: size.height, colour: Theme.playhead,
+        Self.strokeGlow(in: ctx, x: progressX, height: size.height, color: Theme.playhead,
                         layers: [(0.25, 6), (0.5, 3), (1, 1.5)])
 
         if let hx = hoverX {
-            Self.strokeGlow(in: ctx, x: hx, height: size.height, colour: Theme.playhead,
+            Self.strokeGlow(in: ctx, x: hx, height: size.height, color: Theme.playhead,
                             layers: [(0.15, 6), (0.35, 3), (0.7, 1)])
         }
     }
 
-    // Draws `seconds` of the track across the view, the playhead held at its centre.
-    func drawCentred(in ctx: GraphicsContext, size: CGSize, showing seconds: TimeInterval) {
+    // Draws `seconds` of the track across the view, the playhead held at its center.
+    func drawCentered(in ctx: GraphicsContext, size: CGSize, showing seconds: TimeInterval) {
         guard seconds > 0 else { return }
         let contentWidth = size.width * CGFloat(max(duration, 1) / seconds)
         draw(in: ctx, size: size, contentWidth: contentWidth, origin: size.width / 2 - contentWidth * progress)
     }
 
-    // Lifts every bar's colour, and the least bright a bar's strongest colour is drawn: quiet passages
+    // Lifts every bar's color, and the least bright a bar's strongest color is drawn: quiet passages
     // are raised to this, keeping their hue, so they show on black without the loud parts washing out.
-    private static let colourGain = 1.3
+    private static let colorGain = 1.3
     private static let quietBrightness = 0.55
 
     private static func bandColor(_ s: WaveSlice) -> Color {
@@ -103,18 +103,18 @@ struct WaveformRenderer {
         r -= floor; g -= floor; b -= floor
         let strongest = max(r, max(g, b))
         guard strongest > 0 else { return .clear }
-        let gain = max(colourGain, quietBrightness / strongest)
+        let gain = max(colorGain, quietBrightness / strongest)
         return Color(red: min(1, r * gain), green: min(1, g * gain), blue: min(1, b * gain))
     }
 
-    // A full-height vertical line stroked widest and faintest first; opacity 1 keeps the colour as is.
-    private static func strokeGlow(in ctx: GraphicsContext, x: CGFloat, height: CGFloat, colour: Color,
+    // A full-height vertical line stroked widest and faintest first; opacity 1 keeps the color as is.
+    private static func strokeGlow(in ctx: GraphicsContext, x: CGFloat, height: CGFloat, color: Color,
                                    layers: [(opacity: Double, width: CGFloat)]) {
         var line = Path()
         line.move(to: CGPoint(x: x, y: 0))
         line.addLine(to: CGPoint(x: x, y: height))
         for layer in layers {
-            let shade = layer.opacity == 1 ? colour : colour.opacity(layer.opacity)
+            let shade = layer.opacity == 1 ? color : color.opacity(layer.opacity)
             ctx.stroke(line, with: .color(shade), lineWidth: layer.width)
         }
     }
@@ -147,7 +147,7 @@ struct WaveformRenderer {
                 let onBar = fromBar >= 0 && fromBar % bar == 0
                 if every > 1 && !(fromBar >= 0 && fromBar % every == 0) { continue }
                 let x = origin + CGFloat(run.start + Double(index) * beat) * pointsPerSecond
-                Self.strokeGlow(in: ctx, x: x, height: size.height, colour: .white,
+                Self.strokeGlow(in: ctx, x: x, height: size.height, color: .white,
                                 layers: onBar ? barLine : beatLine)
             }
         }
@@ -159,12 +159,12 @@ struct WaveformRenderer {
         let startX = origin + contentWidth * CGFloat(loop.lowerBound / duration)
         let endX = origin + contentWidth * CGFloat(loop.upperBound / duration)
         ctx.fill(Path(CGRect(x: startX, y: 0, width: max(1, endX - startX), height: size.height)),
-                 with: .color(Self.loopColour.opacity(Self.activeLoopFill)))
+                 with: .color(Self.loopColor.opacity(Self.activeLoopFill)))
         for x in [startX, endX] {
             var line = Path()
             line.move(to: CGPoint(x: x, y: 0))
             line.addLine(to: CGPoint(x: x, y: size.height))
-            ctx.stroke(line, with: .color(Self.loopColour), lineWidth: Self.activeLoopEdge)
+            ctx.stroke(line, with: .color(Self.loopColor), lineWidth: Self.activeLoopEdge)
         }
     }
 
@@ -181,15 +181,15 @@ struct WaveformRenderer {
             if let end = mark.endMs {
                 let endX = origin + contentWidth * CGFloat(Double(end) / durationMs)
                 ctx.fill(Path(CGRect(x: x, y: 0, width: max(1, endX - x), height: size.height)),
-                         with: .color(Self.loopColour.opacity(0.18)))
+                         with: .color(Self.loopColor.opacity(0.18)))
             }
-            let colour = cueColour(mark) ?? (mark.isMemory ? Self.memoryCueColour : Self.hotCueColour)
+            let color = cueColor(mark) ?? (mark.isMemory ? Self.memoryCueColor : Self.hotCueColor)
             var line = Path()
             line.move(to: CGPoint(x: x, y: 0))
             line.addLine(to: CGPoint(x: x, y: size.height))
-            ctx.stroke(line, with: .color(colour.opacity(0.9)), lineWidth: 1)
+            ctx.stroke(line, with: .color(color.opacity(0.9)), lineWidth: 1)
             if let pad = mark.pad {
-                ctx.fill(Path(roundedRect: CGRect(x: x, y: 0, width: 13, height: 12), cornerRadius: 2), with: .color(colour))
+                ctx.fill(Path(roundedRect: CGRect(x: x, y: 0, width: 13, height: 12), cornerRadius: 2), with: .color(color))
                 ctx.draw(Text(pad).font(.system(size: 9, weight: .bold)).foregroundColor(.black),
                          at: CGPoint(x: x + 6.5, y: 6))
             } else {
@@ -198,14 +198,14 @@ struct WaveformRenderer {
                 marker.addLine(to: CGPoint(x: x + 4, y: size.height))
                 marker.addLine(to: CGPoint(x: x, y: size.height - 6))
                 marker.closeSubpath()
-                ctx.fill(marker, with: .color(colour))
+                ctx.fill(marker, with: .color(color))
             }
         }
     }
 }
 
 extension WaveformRenderer {
-    // A deck's track as the waveform draws it, with the cue, grid and colour settings applied.
+    // A deck's track as the waveform draws it, with the cue, grid and color settings applied.
     init(slices: [WaveSlice], player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil, showGrid: Bool = true) {
         let features = AppFeatures.shared
         let url = player.currentURL
@@ -216,7 +216,7 @@ extension WaveformRenderer {
             marks: CueStore.shared.marks(for: url),
             grid: features.rekordboxEnabled && features.showGrid && showGrid ? RekordboxCues.shared.grid(for: url) : [],
             showCues: features.showCues,
-            cueColour: { RekordboxCues.shared.colour(of: $0).map(RekordboxPalette.color) },
+            cueColor: { RekordboxCues.shared.color(of: $0).map(RekordboxPalette.color) },
             hoverX: hoverX,
             loop: player.loop?.range
         )

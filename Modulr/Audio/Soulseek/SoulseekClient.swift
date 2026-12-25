@@ -379,7 +379,7 @@ final class SoulseekClient: ObservableObject {
         next()
     }
 
-    // A bulk run is one process, so cancelling any of its rows stops every row.
+    // A bulk run is one process, so canceling any of its rows stops every row.
     private func cancelBatch(_ batch: String) {
         if activeBatch == batch {
             running?.process?.terminate()
@@ -387,7 +387,7 @@ final class SoulseekClient: ObservableObject {
             queue.removeAll { if case .bulk(let b) = $0 { return b == batch } else { return false } }
         }
         for d in downloads where d.batch == batch && !d.isFinished {
-            update(d.id) { $0.state = .cancelled }
+            update(d.id) { $0.state = .canceled }
         }
     }
 
@@ -403,7 +403,7 @@ final class SoulseekClient: ObservableObject {
                 }
             }
         }
-        update(download.id) { $0.state = .cancelled }
+        update(download.id) { $0.state = .canceled }
     }
 
     func retry(_ download: Download) {
@@ -416,7 +416,7 @@ final class SoulseekClient: ObservableObject {
 
     /**
      * Retry all
-     * Every failed or cancelled row again. Searches run together as one
+     * Every failed or canceled row again. Searches run together as one
      * bulk run, each starting its fallbacks over; pinned files retry alone.
      */
     var retryableCount: Int { downloads.filter(\.canRetry).count }

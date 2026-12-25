@@ -61,7 +61,7 @@ struct SpectrumSheet: View {
         .frame(minWidth: 880, minHeight: 540)
         .background(Color.black)
         .sheetCloseButton { dismiss() }
-        .task { await analyse() }
+        .task { await analyze() }
     }
 
     private var header: some View {
@@ -203,7 +203,7 @@ struct SpectrumSheet: View {
         spectrum.map { SpectrumAnalysis.verdict(spectrum: $0, sourceURL: trackURL) }
     }
 
-    private func analyse() async {
+    private func analyze() async {
         do {
             let result = try await SpectrumGenerator.generate(url: trackURL)
             let info = await buildStreamInfo(url: trackURL, sampleRate: result.sampleRate)

@@ -18,7 +18,7 @@ from mutagen.id3 import (
 
 from ..logger import log, log_error
 from ..theory.constants import FRAME_MAP
-from ..theory.keys import normalise_musical
+from ..theory.keys import normalize_musical
 from . import naming
 from .files import preserve_nnn_prefix, slug, taken_by_other
 
@@ -64,7 +64,7 @@ class _Backend(ABC):
     @abstractmethod
     def remove_artwork(self, path): ...
     @abstractmethod
-    def rewrite_normalised_key(self, path, musical): ...
+    def rewrite_normalized_key(self, path, musical): ...
     @abstractmethod
     def sync_title_to_filename(self, path): ...
 
@@ -113,7 +113,7 @@ class _ID3Backend(_Backend):
         raw_key = None
         if (tag := audio.tags.get("TKEY")) and tag.text:
             raw_key = tag.text[0] or None
-        key = normalise_musical(raw_key) if raw_key else None
+        key = normalize_musical(raw_key) if raw_key else None
         bpm = None
         if (tag := audio.tags.get("TBPM")) and tag.text:
             bpm = naming.bpm_value(tag.text[0])
@@ -183,7 +183,7 @@ class _ID3Backend(_Backend):
         audio.tags.delall("APIC")
         self._save(audio)
 
-    def rewrite_normalised_key(self, path, musical):
+    def rewrite_normalized_key(self, path, musical):
         audio = self._open(path)
         if audio is None: return
         current = audio.tags.get("TKEY")
@@ -244,7 +244,7 @@ class _MP4Backend(_Backend):
             try: bpm = int(v[0])
             except (ValueError, TypeError): pass
         raw_key = self._decode_freeform(audio.get(_MP4_KEY_ATOM))
-        key = normalise_musical(raw_key) if raw_key else None
+        key = normalize_musical(raw_key) if raw_key else None
         return key, bpm
 
     def read_frame(self, path, frame):
@@ -357,7 +357,7 @@ class _MP4Backend(_Backend):
         audio.pop(_MP4_COVER_ATOM, None)
         self._save(audio)
 
-    def rewrite_normalised_key(self, path, musical):
+    def rewrite_normalized_key(self, path, musical):
         audio = self._open(path)
         if audio is None: return
         current = self._decode_freeform(audio.get(_MP4_KEY_ATOM))
@@ -473,9 +473,9 @@ class TagIO:
         b.remove_artwork(path)
         log(f"ARTWORK_REMOVED: {os.path.basename(path)}")
 
-    def rewrite_normalised_key(self, path, musical):
+    def rewrite_normalized_key(self, path, musical):
         b = self._backend(path)
-        if b: b.rewrite_normalised_key(path, musical)
+        if b: b.rewrite_normalized_key(path, musical)
 
     # Title to filename invariant
 

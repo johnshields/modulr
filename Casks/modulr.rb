@@ -4,7 +4,7 @@ cask "modulr" do
 
   url "https://github.com/johnshields/modulr/releases/download/v#{version}/Modulr-#{version}.dmg"
   name "Modulr"
-  desc "DJ track analyser and library manager"
+  desc "DJ track analyzer and library manager"
   homepage "https://github.com/johnshields/modulr"
 
   license :mit

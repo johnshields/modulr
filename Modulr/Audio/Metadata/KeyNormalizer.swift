@@ -73,7 +73,7 @@ enum KeyNormalizer {
     }
 
     /**
-     * Camelot-wheel compatible neighbours for harmonic mixing.
+     * Camelot-wheel compatible neighbors for harmonic mixing.
      * Returns set of musical labels covering both strict and practical rules:
      *   - same key (perfect match)
      *   - +/-1 same letter (adjacent energy)
@@ -87,7 +87,7 @@ enum KeyNormalizer {
         let prev = n == 1 ? 12 : n - 1
         let next = n == 12 ? 1 : n + 1
         let opposite: Character = last == "A" ? "B" : "A"
-        let neighbours = [
+        let neighbors = [
             "\(n)\(last)",
             "\(prev)\(last)",
             "\(next)\(last)",
@@ -95,7 +95,7 @@ enum KeyNormalizer {
             "\(prev)\(opposite)",
             "\(next)\(opposite)",
         ]
-        return Set(neighbours.compactMap { camelotToMusical[$0] })
+        return Set(neighbors.compactMap { camelotToMusical[$0] })
     }
 
     // Number and letter of a Camelot key ("1A" to "12B"); nil for anything else.

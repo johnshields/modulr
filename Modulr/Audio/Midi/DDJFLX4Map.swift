@@ -31,7 +31,7 @@ enum MixerAction: Equatable {
     case trim(Deck, Float)
     case eq(Deck, EQBand, Float)
     // The channel's CFX knob, off at 0.5.
-    case colour(Deck, Float)
+    case color(Deck, Float)
     case cue(Deck)
     case crossfader(Float)
     case headMix(Float)
@@ -55,7 +55,7 @@ enum ControllerEvent: Equatable {
     // The browse knob pressed: the deck screen between the decks and the track list.
     case toggleDeckScreen
     // SHIFT and a headphone CUE button.
-    case toggleQuantise
+    case toggleQuantize
 }
 
 /**
@@ -148,7 +148,7 @@ struct DDJFLX4Map {
         static let headMix: UInt8 = 0x0C
         static let crossfader: UInt8 = 0x1F
         // The CFX knob for deck A, then deck B.
-        static let colour: [UInt8] = [0x17, 0x18]
+        static let color: [UInt8] = [0x17, 0x18]
         static let browse: UInt8 = 0x40
         // The browse knob turned with SHIFT held.
         static let zoom: UInt8 = 0x64
@@ -162,9 +162,9 @@ struct DDJFLX4Map {
     // The eight pads send notes 0 to 7.
     static let padCount = RekordboxLibrary.Mark.padKinds.count
     // Relative controls count from here: above is clockwise, below anticlockwise.
-    private static let jogCentre = 64
-    // The 14-bit tempo fader reads this at its centre detent.
-    private static let tempoCentre = 0x2000
+    private static let jogCenter = 64
+    // The 14-bit tempo fader reads this at its center detent.
+    private static let tempoCenter = 0x2000
     private static let fourteenBitMax = 0x3FFF
 
     // Each 14-bit control's coarse byte, by status and control number, until its fine byte completes it.
@@ -305,7 +305,7 @@ struct DDJFLX4Map {
         case Note.cueCallForward where down: action = .callCue(forward: true)
         case Note.jogTouch: action = .jogTouch(down)
         case Note.headphoneCue where down: return .mixer(.cue(deck))
-        case Note.headphoneCueShifted where down: return .toggleQuantise
+        case Note.headphoneCueShifted where down: return .toggleQuantize
         case Note.loopIn where down: action = .loopIn
         case Note.loopOut where down: action = .loopOut
         case Note.reloopExit where down: action = .reloopExit
@@ -317,9 +317,9 @@ struct DDJFLX4Map {
     private mutating func deckControl(_ deck: Deck, _ message: MidiMessage) -> ControllerEvent? {
         switch message.data1 {
         case Control.jogSide:
-            return .deck(deck, .jogSide(ticks: Int(message.data2) - Self.jogCentre))
+            return .deck(deck, .jogSide(ticks: Int(message.data2) - Self.jogCenter))
         case Control.jogPlatterVinyl, Control.jogPlatter:
-            return .deck(deck, .jogPlatter(ticks: Int(message.data2) - Self.jogCentre))
+            return .deck(deck, .jogPlatter(ticks: Int(message.data2) - Self.jogCenter))
         default:
             break
         }
@@ -328,7 +328,7 @@ struct DDJFLX4Map {
         switch control {
         case Control.tempo:
             // The fader reads low at the top (slow) and high at the bottom (fast).
-            let tempo = Double(raw - Self.tempoCentre) / Double(Self.tempoCentre)
+            let tempo = Double(raw - Self.tempoCenter) / Double(Self.tempoCenter)
             return .deck(deck, .tempo(max(-1, min(1, tempo))))
         case Control.trim: return .mixer(.trim(deck, position))
         case Control.eqHigh: return .mixer(.eq(deck, .high, position))
@@ -344,7 +344,7 @@ struct DDJFLX4Map {
         case Control.browse, Control.zoom:
             // One click clockwise reads 1, one anticlockwise 127.
             let value = Int(message.data2)
-            let steps = value < Self.jogCentre ? value : value - 128
+            let steps = value < Self.jogCenter ? value : value - 128
             return message.data1 == Control.browse ? .browse(steps: steps) : .zoom(steps: steps)
         default:
             break
@@ -355,8 +355,8 @@ struct DDJFLX4Map {
         case Control.crossfader: return .mixer(.crossfader(position))
         case Control.headMix: return .mixer(.headMix(position))
         default:
-            guard let index = Control.colour.firstIndex(of: control), let deck = Deck(rawValue: index) else { return nil }
-            return .mixer(.colour(deck, position))
+            guard let index = Control.color.firstIndex(of: control), let deck = Deck(rawValue: index) else { return nil }
+            return .mixer(.color(deck, position))
         }
     }
 

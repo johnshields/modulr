@@ -49,7 +49,7 @@ struct ArtworkFinderSheet: View {
         .tint(Theme.accent)
         .sheetCloseButton { dismiss() }
         .onAppear {
-            query = sanitise(track.title)
+            query = sanitize(track.title)
             artistQuery = track.artist ?? ""
             Task { await runSearch() }
         }
@@ -58,7 +58,7 @@ struct ArtworkFinderSheet: View {
     /**
      * Strip NNN_ prefix, key/BPM blocks, replace separators with spaces.
      */
-    private func sanitise(_ raw: String) -> String {
+    private func sanitize(_ raw: String) -> String {
         var s = raw
 
         // Drop leading NNN_

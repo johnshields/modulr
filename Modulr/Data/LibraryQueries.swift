@@ -2,7 +2,7 @@ import Foundation
 
 /**
  * LibraryQueries
- * Named SQL for the settings, recents and favourites tables. Inserts carry a
+ * Named SQL for the settings, recents and favorites tables. Inserts carry a
  * uid; upserts touch a column so the updated_at trigger fires.
  */
 enum LibraryQueries {
@@ -27,18 +27,18 @@ enum LibraryQueries {
         WHERE path NOT IN (SELECT path FROM recents ORDER BY updated_at DESC LIMIT ?)
     """
 
-    static let favouritesByKind = """
+    static let favoritesByKind = """
         SELECT path FROM favourites
         WHERE kind = ? AND deleted_at IS NULL
         ORDER BY created_at ASC
     """
 
-    static let favouriteInsert = """
+    static let favoriteInsert = """
         INSERT INTO favourites (uid, kind, path) VALUES (?, ?, ?)
         ON CONFLICT(kind, path) DO UPDATE SET deleted_at = NULL
     """
 
-    static let favouriteClearKind = """
+    static let favoriteClearKind = """
         UPDATE favourites
         SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
         WHERE kind = ? AND deleted_at IS NULL

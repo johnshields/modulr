@@ -51,7 +51,7 @@ struct ContentView: View {
         deckB.currentURL.map { deckBName ?? $0.deletingPathExtension().lastPathComponent }
     }
 
-    // Mixer view's title bar: each deck's track centred over that deck's playhead.
+    // Mixer view's title bar: each deck's track centered over that deck's playhead.
     private var deckTitles: some View {
         GeometryReader { geo in
             // The item sits somewhere in the title bar; its own left edge places the names against the decks below.

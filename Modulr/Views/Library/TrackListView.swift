@@ -13,14 +13,14 @@ struct TrackListView: View {
     @State private var sortOrder: [KeyPathComparator<Track>] = [.init(\.dateAddedSort, order: .reverse)]
     @StateObject private var actions = TrackActionState()
     @State private var search = ""
-    @State private var unanalysedOnly = false
+    @State private var unanalyzedOnly = false
     @State private var unformattedOnly = false
     @State private var noGenreOnly = false
     // (done, total) while Find Genres runs; nil when idle.
     @State private var genreProgress: (done: Int, total: Int)?
     @State private var showMove = false
     @State private var showAddTracks = false
-    @State private var showReanalyse = false
+    @State private var showReanalyze = false
     @State private var showDuplicates = false
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
     @ObservedObject private var rekordboxSync = RekordboxSync.shared
@@ -37,8 +37,8 @@ struct TrackListView: View {
     private var visible: [Track] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         var pool = sorted
-        if unanalysedOnly {
-            pool = pool.filter(\.isUnanalysed)
+        if unanalyzedOnly {
+            pool = pool.filter(\.isUnanalyzed)
         }
         if unformattedOnly {
             pool = pool.filter { !$0.isDJFormatted }
@@ -58,12 +58,12 @@ struct TrackListView: View {
     // Drag-to-reorder only when rows show the playlist's own order, unfiltered.
     private var canReorder: Bool {
         library.source == .playlist && sortOrder == Self.defaultSort(for: .playlist)
-            && search.trimmingCharacters(in: .whitespaces).isEmpty && !unanalysedOnly && !unformattedOnly
+            && search.trimmingCharacters(in: .whitespaces).isEmpty && !unanalyzedOnly && !unformattedOnly
             && !noGenreOnly
     }
 
-    private var unanalysedCount: Int {
-        library.tracks.filter(\.isUnanalysed).count
+    private var unanalyzedCount: Int {
+        library.tracks.filter(\.isUnanalyzed).count
     }
 
     private var noGenreCount: Int {
@@ -114,8 +114,8 @@ struct TrackListView: View {
         // The view is rebuilt when coming back from Seek, so the default sort is set on appear too.
         .onAppear { sortOrder = Self.defaultSort(for: library.source) }
         .onChange(of: library.source) { _, new in sortOrder = Self.defaultSort(for: new) }
-        .onChange(of: unanalysedCount) { _, count in
-            if unanalysedOnly && count == 0 { unanalysedOnly = false }
+        .onChange(of: unanalyzedCount) { _, count in
+            if unanalyzedOnly && count == 0 { unanalyzedOnly = false }
         }
         .onChange(of: unformattedCount) { _, count in
             if unformattedOnly && count == 0 { unformattedOnly = false }
@@ -131,7 +131,7 @@ struct TrackListView: View {
         ))
     }
 
-    // Changes whenever a different folder, playlist or favourites opens.
+    // Changes whenever a different folder, playlist or favorites opens.
     private var viewKey: String {
         "\(library.source)|\(library.currentFolder?.path ?? "")|\(library.currentPlaylist?.id ?? "")"
     }
@@ -159,7 +159,7 @@ struct TrackListView: View {
             Spacer()
 
             if !editingOrder && !library.tracks.isEmpty {
-                reanalyseButton
+                reanalyzeButton
             }
 
             if !editingOrder && library.source == .playlist {
@@ -207,17 +207,17 @@ struct TrackListView: View {
             .disabled(editItems.isEmpty || applying)
     }
 
-    private var reanalyseButton: some View {
+    private var reanalyzeButton: some View {
         Button {
-            showReanalyse = true
+            showReanalyze = true
         } label: {
             Label("Re-analyze…", systemImage: "arrow.clockwise")
         }
         .toolbarButton()
         .help("Pick tracks to force fresh BPM and key detection, ignoring existing tags")
-        .sheet(isPresented: $showReanalyse) {
-            ReanalyseSheet(tracks: sorted) { picked in
-                analyzer.reanalyseFiles(picked.map(\.url)) { library.reloadCurrent() }
+        .sheet(isPresented: $showReanalyze) {
+            ReanalyzeSheet(tracks: sorted) { picked in
+                analyzer.reanalyzeFiles(picked.map(\.url)) { library.reloadCurrent() }
                 showAnalyze = true
             }
         }
@@ -291,7 +291,7 @@ struct TrackListView: View {
 
     /**
      * Folder actions
-     * Duplicates finder, then the Un-analysed and Unformatted filters, each
+     * Duplicates finder, then the Un-analyzed and Unformatted filters, each
      * followed by a bulk action over its matches while it is on.
      */
     @ViewBuilder
@@ -311,13 +311,13 @@ struct TrackListView: View {
             }
         }
 
-        filterToggle($unanalysedOnly, title: "Un-analyzed", systemImage: "waveform.badge.exclamationmark",
-                     count: unanalysedCount, help: "Show only tracks missing BPM or key")
+        filterToggle($unanalyzedOnly, title: "Un-analyzed", systemImage: "waveform.badge.exclamationmark",
+                     count: unanalyzedCount, help: "Show only tracks missing BPM or key")
 
-        if unanalysedOnly && unanalysedCount > 0 {
-            filterAction("Analyze \(unanalysedCount)", systemImage: "waveform.badge.magnifyingglass",
+        if unanalyzedOnly && unanalyzedCount > 0 {
+            filterAction("Analyze \(unanalyzedCount)", systemImage: "waveform.badge.magnifyingglass",
                          help: "Detect BPM and key for these tracks, then rename to DJ format.",
-                         matching: \.isUnanalysed)
+                         matching: \.isUnanalyzed)
         }
 
         filterToggle($unformattedOnly, title: "Unformatted", systemImage: "textformat.abc",
@@ -418,11 +418,11 @@ struct TrackListView: View {
             TableColumn("Name", value: \.title) { t in
                 HStack {
                     Button {
-                        library.toggleFavouriteTrack(t.url)
+                        library.toggleFavoriteTrack(t.url)
                     } label: {
-                        let fav = library.isFavouriteTrack(t.url)
+                        let fav = library.isFavoriteTrack(t.url)
                         Image(systemName: fav ? "star.fill" : "star")
-                            .foregroundStyle(fav ? Theme.favourites : Color.secondary)
+                            .foregroundStyle(fav ? Theme.favorites : Color.secondary)
                     }.buttonStyle(.borderless)
                     Text(t.title).lineLimit(1)
                 }

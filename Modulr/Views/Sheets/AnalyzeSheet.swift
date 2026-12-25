@@ -6,14 +6,14 @@ struct AnalyzeSheet: View {
     var onDone: () -> Void
 
     private struct Counts {
-        var analysed = 0, skipped = 0, errors = 0, renamed = 0
+        var analyzed = 0, skipped = 0, errors = 0, renamed = 0
         var measured = 0, applied = 0, planned = 0, trimmed = 0
     }
 
     private var counts: Counts {
         var c = Counts()
         for line in analyzer.log {
-            if line.hasPrefix("RESULT:") { c.analysed += 1 }
+            if line.hasPrefix("RESULT:") { c.analyzed += 1 }
             else if line.hasPrefix("SKIP:") { c.skipped += 1 }
             else if line.hasPrefix("ERROR:") { c.errors += 1 }
             else if line.hasPrefix("RENAMED:") { c.renamed += 1 }
@@ -96,7 +96,7 @@ struct AnalyzeSheet: View {
                 chip("Skipped", count: c.skipped, color: .gray)
                 chip("Errors", count: c.errors, color: .red)
             default:
-                chip("Analyzed", count: c.analysed, color: Theme.accent)
+                chip("Analyzed", count: c.analyzed, color: Theme.accent)
                 chip("Skipped", count: c.skipped, color: .gray)
                 chip("Renamed", count: c.renamed, color: .blue)
                 chip("Errors", count: c.errors, color: .red)

@@ -200,8 +200,8 @@ final class MidiController: ObservableObject {
             zoomSteps.send(steps)
         case .toggleDeckScreen:
             DeckScreens.shared.toggle()
-        case .toggleQuantise:
-            AppFeatures.shared.quantise.toggle()
+        case .toggleQuantize:
+            AppFeatures.shared.quantize.toggle()
         }
     }
 
@@ -261,7 +261,7 @@ final class MidiController: ObservableObject {
         case .fader(let deck, let value): mixer.update(deck) { $0.fader = value }
         case .trim(let deck, let value): mixer.update(deck) { $0.trim = value }
         case .eq(let deck, let band, let value): mixer.update(deck) { $0[band] = value }
-        case .colour(let deck, let value): mixer.update(deck) { $0.colour = value }
+        case .color(let deck, let value): mixer.update(deck) { $0.color = value }
         case .cue(let deck): mixer.update(deck) { $0.cue.toggle() }
         case .crossfader(let value): mixer.crossfader = value
         case .headMix(let value): mixer.headMix = value

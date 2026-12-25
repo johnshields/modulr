@@ -3,7 +3,7 @@ import Foundation
 /**
  * RekordboxCues
  * The latest read of rekordbox's collection: its cues, which CueStore
- * mirrors, its beat grids and its pad colours. Refreshed at launch and after every sync.
+ * mirrors, its beat grids and its pad colors. Refreshed at launch and after every sync.
  */
 final class RekordboxCues: ObservableObject {
     static let shared = RekordboxCues()
@@ -26,13 +26,13 @@ final class RekordboxCues: ObservableObject {
         }
     }
 
-    // A cue's colour: its own palette colour, else the pad's colour in rekordbox's scheme.
-    func colour(of mark: RekordboxLibrary.Mark) -> (red: Double, green: Double, blue: Double)? {
-        if let own = RekordboxPalette.rgb(mark.colour) { return own }
-        return mark.pad.flatMap { library?.padColours[$0] }.map(RekordboxPalette.split)
+    // A cue's color: its own palette color, else the pad's color in rekordbox's scheme.
+    func color(of mark: RekordboxLibrary.Mark) -> (red: Double, green: Double, blue: Double)? {
+        if let own = RekordboxPalette.rgb(mark.color) { return own }
+        return mark.pad.flatMap { library?.padColors[$0] }.map(RekordboxPalette.split)
     }
 
-    // rekordbox's beat grid for a track; empty when rekordbox has not analysed it.
+    // rekordbox's beat grid for a track; empty when rekordbox has not analyzed it.
     func grid(for url: URL?) -> [RekordboxLibrary.GridRun] {
         url.flatMap { library?.entry(for: $0)?.grid } ?? []
     }

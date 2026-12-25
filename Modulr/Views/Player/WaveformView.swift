@@ -35,7 +35,7 @@ struct WaveformView: View {
     // Lying over a deck screen's waveform the artwork is drawn at this share of its size, to cover less of it.
     private static let overlaidArtwork: CGFloat = 0.65
     private var artworkSize: CGFloat { Self.height * (fillsHeight ? Self.overlaidArtwork : 1) }
-    // How far right of the view's centre its waveform's centre sits, where a zoomed playhead holds.
+    // How far right of the view's center its waveform's center sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
 
     // Zoomed in, a drag jogs the track; this far before a press counts as a drag, in points.
@@ -43,8 +43,8 @@ struct WaveformView: View {
     private var jogsOnDrag: Bool { zoom > minZoom }
 
     private let minZoom: CGFloat = 1.0
-    // From this zoom up the playhead holds the centre of the view.
-    private static let centredZoom: CGFloat = 2
+    // From this zoom up the playhead holds the center of the view.
+    private static let centeredZoom: CGFloat = 2
     // A track opens at the zoom chosen in Settings for the view it is in.
     private var defaultZoom: CGFloat { CGFloat(MixEngine.twoDecks ? features.mixerZoom : features.singleDeckZoom) }
     // Zooms in until the closest zoom's span of the track fills the view.
@@ -190,15 +190,15 @@ struct WaveformView: View {
     }
 
     // Left edge of the waveform within the view: zoomed in, the playhead holds
-    // the centre and the waveform passes under it; at 1x the whole track fits.
+    // the center and the waveform passes under it; at 1x the whole track fits.
     private func waveformOrigin(viewWidth: CGFloat) -> CGFloat {
         let contentWidth = viewWidth * zoom
-        let centred = viewWidth / 2 - contentWidth * progress
+        let centered = viewWidth / 2 - contentWidth * progress
         // Kept filling the view, as it does at 1x.
-        let filling = max(viewWidth - contentWidth, min(0, centred))
-        // From 1x to this zoom the waveform eases from filling the view to holding the playhead at the centre, so a smooth zoom never jumps.
-        let blend = max(0, min(1, (zoom - minZoom) / (Self.centredZoom - minZoom)))
-        return filling + (centred - filling) * blend
+        let filling = max(viewWidth - contentWidth, min(0, centered))
+        // From 1x to this zoom the waveform eases from filling the view to holding the playhead at the center, so a smooth zoom never jumps.
+        let blend = max(0, min(1, (zoom - minZoom) / (Self.centeredZoom - minZoom)))
+        return filling + (centered - filling) * blend
     }
 
     /**

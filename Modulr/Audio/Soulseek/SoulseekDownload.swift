@@ -33,7 +33,7 @@ extension SoulseekClient {
     }
 
     enum DownloadState: Equatable {
-        case waiting, searching, downloading, complete, failed, cancelled
+        case waiting, searching, downloading, complete, failed, canceled
     }
 
     struct Download: Identifiable {
@@ -68,8 +68,8 @@ extension SoulseekClient {
         var batch: String?
 
         var progress: Double { Double(percent) / 100 }
-        var isFinished: Bool { [.complete, .failed, .cancelled].contains(state) }
-        var canRetry: Bool { state == .failed || state == .cancelled }
+        var isFinished: Bool { [.complete, .failed, .canceled].contains(state) }
+        var canRetry: Bool { state == .failed || state == .canceled }
     }
 }
 

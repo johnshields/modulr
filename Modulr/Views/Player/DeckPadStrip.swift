@@ -3,7 +3,7 @@ import SwiftUI
 /**
  * DeckPadStrip
  * A deck's performance pads, at its end of the transport row in mixer view:
- * the eight hot cues in their rekordbox colours, beat loops, reloop or exit,
+ * the eight hot cues in their rekordbox colors, beat loops, reloop or exit,
  * and a beat jump either way. A click on an empty hot cue sets it at the playhead, on
  * a set one jumps to it; a Shift-click clears it.
  */
@@ -72,8 +72,8 @@ struct DeckPadStrip: View {
     private func hotCue(_ index: Int) -> some View {
         let url = player.currentURL
         let mark = cues.hotCue(index, for: url)
-        let colour = mark.flatMap { RekordboxCues.shared.colour(of: $0) }.map(RekordboxPalette.color)
-            ?? WaveformRenderer.hotCueColour
+        let color = mark.flatMap { RekordboxCues.shared.color(of: $0) }.map(RekordboxPalette.color)
+            ?? WaveformRenderer.hotCueColor
         let name = RekordboxLibrary.Mark.padNames[index]
         return Button {
             guard let url else { return }
@@ -88,7 +88,7 @@ struct DeckPadStrip: View {
                 .fixedSize()
                 .foregroundStyle(mark == nil ? .white.opacity(0.6) : .black)
                 .frame(minWidth: Self.padWidth, maxWidth: Self.widestPad, minHeight: Self.padHeight)
-                .background(mark == nil ? Theme.pillFill : colour, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+                .background(mark == nil ? Theme.pillFill : color, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         }
         .buttonStyle(.borderless)
         .help(mark == nil ? "Set hot cue \(name) here" : "Jump to hot cue \(name); Shift-click clears it")

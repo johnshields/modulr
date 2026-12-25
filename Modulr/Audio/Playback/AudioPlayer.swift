@@ -305,7 +305,7 @@ final class AudioPlayer: ObservableObject {
     /**
      * Loops and beat jump
      * Counted on rekordbox's beat grid, or from the track's BPM when it has
-     * no grid. With quantise on, a loop's ends and a new cue land on the
+     * no grid. With quantize on, a loop's ends and a new cue land on the
      * nearest beat of the grid.
      */
     struct Loop: Equatable {
@@ -339,9 +339,9 @@ final class AudioPlayer: ObservableObject {
         return beatLength / Double(tempoRate)
     }
 
-    // `time` moved to the nearest beat while quantise is on and the track has a grid.
-    func quantised(_ time: TimeInterval) -> TimeInterval {
-        guard AppFeatures.shared.quantise else { return time }
+    // `time` moved to the nearest beat while quantize is on and the track has a grid.
+    func quantized(_ time: TimeInterval) -> TimeInterval {
+        guard AppFeatures.shared.quantize else { return time }
         return BeatPhase.nearestBeat(to: time, in: grid) ?? time
     }
 
@@ -353,7 +353,7 @@ final class AudioPlayer: ObservableObject {
             return
         }
         let now = liveTime
-        let start = loop?.start ?? quantised(now)
+        let start = loop?.start ?? quantized(now)
         let resized = Loop(start: start, end: start + beats * length, beats: beats)
         guard resized.end <= duration else { return }
         let wasInside = loop?.range.contains(now) ?? false
@@ -365,13 +365,13 @@ final class AudioPlayer: ObservableObject {
     func loopIn() {
         guard audioFile != nil else { return }
         exitLoop()
-        loopInPoint = quantised(liveTime)
+        loopInPoint = quantized(liveTime)
     }
 
     func loopOut() {
         guard audioFile != nil, loop == nil, let start = loopInPoint else { return }
         let now = liveTime
-        let made = Loop(start: start, end: quantised(now), beats: nil)
+        let made = Loop(start: start, end: quantized(now), beats: nil)
         guard made.end - made.start >= Self.shortestLoop else { return }
         setLoop(made)
         if now >= made.end { seek(to: Self.wrapped(now, into: made)) }

@@ -3,16 +3,16 @@ import AVFoundation
 /**
  * ChannelStrip
  * One mixer channel after a deck's tempo stage: a 3-band isolator, trim,
- * the colour effect and the channel's output. The isolator works as
+ * the color effect and the channel's output. The isolator works as
  * Mixxx's does: the signal is split into low, mid and high bands at two
  * crossovers, each band has its own gain, and the bands are summed again,
- * so a knob at its centre leaves the track untouched and at its lowest
+ * so a knob at its center leaves the track untouched and at its lowest
  * removes its band altogether. Each crossover is a fourth-order
  * Linkwitz-Riley pair, two second-order filters in a row, whose two sides
- * sum flat. Trim and the colour filter sit on one EQ unit after the sum;
+ * sum flat. Trim and the color filter sit on one EQ unit after the sum;
  * echo, reverb and crush are units of their own, bypassed unless chosen
- * and turned off centre. The beat effect runs beside the line as a send:
- * the signal after the colour effects is sent through it and comes back
+ * and turned off center. The beat effect runs beside the line as a send:
+ * the signal after the color effects is sent through it and comes back
  * into the output, so switching it off stops what goes in and lets what
  * is ringing die away. The channel fader, crossfader and headphone cue
  * are gains on the output's connections to the master and cue buses, set
@@ -21,7 +21,7 @@ import AVFoundation
 final class ChannelStrip {
     // Where the deck's signal comes in, to be split into the bands.
     let input = AVAudioMixerNode()
-    // Trim and the colour filter, after the bands are summed; the channel's meter reads here.
+    // Trim and the color filter, after the bands are summed; the channel's meter reads here.
     let eq = AVAudioUnitEQ(numberOfBands: 1)
     let output = AVAudioMixerNode()
     private let bands: [EQBand: AVAudioUnitEQ]
@@ -80,9 +80,9 @@ final class ChannelStrip {
         static let eqBoost: Float = 6
         static let trimCut: Float = -24
         static let trimBoost: Float = 9
-        // The colour knob does nothing this close to its centre, as a share of its travel to one end.
-        static let colourDeadZone: Float = 0.04
-        // Filter sweeps in Hz, from the knob just off centre to its end.
+        // The color knob does nothing this close to its center, as a share of its travel to one end.
+        static let colorDeadZone: Float = 0.04
+        // Filter sweeps in Hz, from the knob just off center to its end.
         static let lowPassOpen: Float = 20_000
         static let lowPassClosed: Float = 120
         static let highPassOpen: Float = 20
@@ -105,7 +105,7 @@ final class ChannelStrip {
 
     init() {
         bands = Dictionary(uniqueKeysWithValues: EQBand.allCases.map { ($0, Self.bandUnit($0)) })
-        setUpColour()
+        setUpColor()
         setUpBeatFX()
     }
 
@@ -127,7 +127,7 @@ final class ChannelStrip {
         return unit
     }
 
-    private func setUpColour() {
+    private func setUpColor() {
         filter.bypass = true
         echo.delayTime = Tuning.echoTime
         echo.lowPassCutoff = Tuning.echoTone
@@ -136,11 +136,11 @@ final class ChannelStrip {
         [echo, reverb, crush].forEach { $0.bypass = true }
     }
 
-    // The colour knob drives the chosen effect by how far it is turned; the filter also by which way.
-    private func applyColour(_ state: ChannelState) {
-        let offset = (state.colour - ChannelState.centre) / ChannelState.centre
+    // The color knob drives the chosen effect by how far it is turned; the filter also by which way.
+    private func applyColor(_ state: ChannelState) {
+        let offset = (state.color - ChannelState.center) / ChannelState.center
         let amount = abs(offset)
-        let active = amount > Tuning.colourDeadZone ? state.colourEffect : nil
+        let active = amount > Tuning.colorDeadZone ? state.colorEffect : nil
 
         filter.bypass = active != .filter
         if active == .filter {
@@ -186,26 +186,26 @@ final class ChannelStrip {
     }
 
     func apply(_ state: ChannelState) {
-        applyColour(state)
+        applyColor(state)
         eq.globalGain = Self.decibels(state.trim, cut: Tuning.trimCut, boost: Tuning.trimBoost)
         for band in EQBand.allCases {
             bands[band]?.globalGain = Self.bandDecibels(state[band])
         }
     }
 
-    // An EQ knob's position as its band's gain: silent at its lowest, 0 dB at its centre, the boost at its highest.
-    // Below the centre the level falls as the square of the knob's travel, gently at first and all the way to nothing.
+    // An EQ knob's position as its band's gain: silent at its lowest, 0 dB at its center, the boost at its highest.
+    // Below the center the level falls as the square of the knob's travel, gently at first and all the way to nothing.
     static func bandDecibels(_ position: Float) -> Float {
-        guard position < ChannelState.centre else {
+        guard position < ChannelState.center else {
             return decibels(position, cut: 0, boost: Tuning.eqBoost)
         }
-        let level = pow(max(0, position) / ChannelState.centre, 2)
+        let level = pow(max(0, position) / ChannelState.center, 2)
         return level > 0 ? max(Tuning.silence, 20 * log10(level)) : Tuning.silence
     }
 
-    // A knob's position as a gain: 0 dB at its centre, reaching `cut` and `boost` at its ends.
+    // A knob's position as a gain: 0 dB at its center, reaching `cut` and `boost` at its ends.
     static func decibels(_ position: Float, cut: Float, boost: Float) -> Float {
-        let offset = (position - ChannelState.centre) / ChannelState.centre
+        let offset = (position - ChannelState.center) / ChannelState.center
         return offset < 0 ? -offset * cut : offset * boost
     }
 }

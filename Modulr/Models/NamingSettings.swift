@@ -83,7 +83,7 @@ final class NamingSettings: ObservableObject {
 
         // The sample remix group in the chosen case; the key block never changes case.
         func label(case nameCase: Case) -> String {
-            // Sentence case only capitalises the title's first letter, so the remix group stays lower.
+            // Sentence case only capitalizes the title's first letter, so the remix group stays lower.
             let remix = nameCase == .sentence ? "remix" : nameCase.apply(to: "Remix")
             return self == .square ? "(\(remix)) [F, 127]" : "[\(remix)] (F, 127)"
         }

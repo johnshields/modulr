@@ -181,7 +181,7 @@ final class RekordboxSync: ObservableObject {
 
     /**
      * Adopt
-     * Takes rekordbox's BPM and key for newly analysed files. Runs after a
+     * Takes rekordbox's BPM and key for newly analyzed files. Runs after a
      * sync while rekordbox is closed; any rename is relocated by the next sync.
      */
     private func adopt() {

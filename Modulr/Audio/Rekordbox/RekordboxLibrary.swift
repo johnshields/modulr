@@ -29,8 +29,8 @@ struct RekordboxLibrary {
         let ms: Int
         let kind: Int
         let endMs: Int?
-        // rekordbox hot cue palette code, 1-62; nil for the default colour.
-        var colour: Int? = nil
+        // rekordbox hot cue palette code, 1-62; nil for the default color.
+        var color: Int? = nil
 
         static let memoryKind = 0
         // The kinds of pads A to H, in pad order, and their letters.
@@ -45,8 +45,8 @@ struct RekordboxLibrary {
     private let entries: [String: Entry]
     // Every track's cues, by folded path.
     var marksByKey: [String: [Mark]] { entries.mapValues(\.marks) }
-    // Per-pad colours (0xRRGGBB) of the scheme selected in rekordbox, for cues with no colour set.
-    var padColours: [String: UInt32] = [:]
+    // Per-pad colors (0xRRGGBB) of the scheme selected in rekordbox, for cues with no color set.
+    var padColors: [String: UInt32] = [:]
     // Why the collection could not be read, when it could not.
     let error: String?
 
@@ -84,7 +84,7 @@ struct RekordboxLibrary {
                 guard let ms = (m["ms"] as? NSNumber)?.intValue else { return nil }
                 return Mark(ms: ms, kind: (m["kind"] as? NSNumber)?.intValue ?? 0,
                             endMs: (m["end"] as? NSNumber)?.intValue,
-                            colour: (m["colour"] as? NSNumber)?.intValue)
+                            color: (m["color"] as? NSNumber)?.intValue)
             }
             let grid = (row["grid"] as? [[NSNumber]] ?? []).compactMap { run -> GridRun? in
                 guard run.count == 4, run[1].doubleValue > 0 else { return nil }
@@ -101,7 +101,7 @@ struct RekordboxLibrary {
         }
         var lib = RekordboxLibrary(entries: entries, error: obj["error"] as? String)
         for (pad, rgb) in obj["pads"] as? [String: [NSNumber]] ?? [:] where rgb.count == 3 {
-            lib.padColours[pad] = UInt32(rgb[0].intValue & 0xFF) << 16 | UInt32(rgb[1].intValue & 0xFF) << 8
+            lib.padColors[pad] = UInt32(rgb[0].intValue & 0xFF) << 16 | UInt32(rgb[1].intValue & 0xFF) << 8
                 | UInt32(rgb[2].intValue & 0xFF)
         }
         return lib

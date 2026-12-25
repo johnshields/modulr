@@ -134,7 +134,7 @@ struct DeckScreenMixer: View {
     @ObservedObject private var mixer = Mixer.shared
     @ObservedObject private var features = AppFeatures.shared
 
-    // One channel's width in units: five labelled bars and the spacing between them.
+    // One channel's width in units: five labeled bars and the spacing between them.
     private static let channelUnits: CGFloat = 38
 
     var body: some View {
@@ -167,12 +167,12 @@ struct DeckScreenMixer: View {
         }
     }
 
-    // A knob as a bar filled up or down from its centre detent.
+    // A knob as a bar filled up or down from its center detent.
     private func knob(_ title: String, _ value: Float) -> some View {
         VStack(spacing: metrics.unit * 0.6) {
             GeometryReader { geo in
                 let h = geo.size.height
-                let offset = CGFloat(value - ChannelState.centre) * h
+                let offset = CGFloat(value - ChannelState.center) * h
                 ZStack {
                     RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.15))
                     Rectangle().fill(Color.white).frame(height: 2)

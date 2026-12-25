@@ -1,1 +1,1 @@
-"""Modulr analyse + tag toolkit behind the scripts/analyze.py CLI."""
+"""Modulr analyze + tag toolkit behind the scripts/analyze.py CLI."""

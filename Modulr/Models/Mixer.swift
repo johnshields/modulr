@@ -21,8 +21,8 @@ enum EQBand: CaseIterable {
     }
 }
 
-// A channel's colour effect, as on a DJM's Sound Color FX: one knob, off at its centre.
-enum ColourEffect: CaseIterable, Identifiable {
+// A channel's color effect, as on a DJM's Sound Color FX: one knob, off at its center.
+enum ColorEffect: CaseIterable, Identifiable {
     // Low-pass turning left, high-pass turning right.
     case filter
     case dubEcho, space, crush
@@ -71,7 +71,7 @@ struct BeatFXState: Equatable {
     var decks = Set(Deck.allCases)
     private(set) var length = oneBeat
     // LEVEL/DEPTH, 0 to 1.
-    var depth = ChannelState.centre
+    var depth = ChannelState.center
     var on = false
 
     var beats: Double { Self.lengths[length].beats }
@@ -92,19 +92,19 @@ struct BeatFXState: Equatable {
 
 /**
  * ChannelState
- * One mixer channel. Knobs read 0 to 1 with their centre detent at 0.5;
+ * One mixer channel. Knobs read 0 to 1 with their center detent at 0.5;
  * the channel fader reads 0 (closed) to 1 (open).
  */
 struct ChannelState: Equatable {
-    static let centre: Float = 0.5
+    static let center: Float = 0.5
 
-    var trim = centre
-    var high = centre
-    var mid = centre
-    var low = centre
+    var trim = center
+    var high = center
+    var mid = center
+    var low = center
     var fader: Float = 1
-    var colour = centre
-    var colourEffect = ColourEffect.filter
+    var color = center
+    var colorEffect = ColorEffect.filter
     // Sent to the headphones.
     var cue = false
 
@@ -137,7 +137,7 @@ final class Mixer: ObservableObject {
     @Published private(set) var channels: [Deck: ChannelState] =
         Dictionary(uniqueKeysWithValues: Deck.allCases.map { ($0, ChannelState()) })
     // 0 is all deck A, 1 all deck B.
-    @Published var crossfader = ChannelState.centre
+    @Published var crossfader = ChannelState.center
     @Published var master: Float = 1
     // Headphones: 0 hears the cued decks only, 1 the master only.
     @Published var headMix: Float = 0

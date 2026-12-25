@@ -1,10 +1,10 @@
-"""End-to-end pipelines over analysers, tag IO and filename ops, one class per
-CLI operation: analyse, reset, sync filename, convert to MP3, brighten and
+"""End-to-end pipelines over analyzers, tag IO and filename ops, one class per
+CLI operation: analyze, reset, sync filename, convert to MP3, brighten and
 adopt rekordbox BPM/key.
 """
 import os
 
-from .analysis.analyser import TrackAnalyser, default_analyser
+from .analysis.analyzer import TrackAnalyzer, default_analyzer
 from .logger import log, log_batch, log_done, log_error, log_progress
 from .mastering import align
 from .mastering.ffmpeg import FfmpegRunner, err_excerpt
@@ -52,15 +52,15 @@ class _BasePipeline:
         return moved
 
 
-class AnalysePipeline(_BasePipeline):
+class AnalyzePipeline(_BasePipeline):
     """Detect BPM + key, write tags, optionally rename to DJ format.
     Already-tagged tracks short-circuit detection but still rename on demand.
     """
 
-    def __init__(self, analyser: TrackAnalyser | None = None,
+    def __init__(self, analyzer: TrackAnalyzer | None = None,
                  tag_io: TagIO | None = None, rekordbox=None):
         super().__init__(tag_io)
-        self.analyser = analyser or default_analyser()
+        self.analyzer = analyzer or default_analyzer()
         # rekordbox's own results, read once per run when it is the chosen source.
         self._rekordbox = rekordbox
 
@@ -86,7 +86,7 @@ class AnalysePipeline(_BasePipeline):
 
     def run_folder(self, folder, do_rename, only_untagged=False):
         """Iterate over folder. When `only_untagged` is set, pre-filter the
-        list so progress reflects the un-analysed subset only, instead of
+        list so progress reflects the un-analyzed subset only, instead of
         marching past every track and printing SKIP for the tagged ones.
         """
         files = list_audio(folder, exts=_TAG_EXTS)
@@ -100,7 +100,7 @@ class AnalysePipeline(_BasePipeline):
         if allow_skip and self.tag_io.has_pair(path):
             existing_key, existing_bpm = self.tag_io.read_pair(path)
             if existing_key and existing_bpm:
-                self.tag_io.rewrite_normalised_key(path, existing_key)
+                self.tag_io.rewrite_normalized_key(path, existing_key)
                 log(f"SKIP: {filename} (already tagged) "
                     f"key={existing_key} bpm={existing_bpm}")
                 return existing_key, existing_bpm
@@ -113,7 +113,7 @@ class AnalysePipeline(_BasePipeline):
             self.tag_io.write_pair(path, bpm, musical)
             return musical, bpm
         try:
-            musical, bpm = self.analyser.analyse(path)
+            musical, bpm = self.analyzer.analyze(path)
         except Exception as e:
             log_error(f"{filename}: {e}")
             return None, None
@@ -151,7 +151,7 @@ class AnalysePipeline(_BasePipeline):
 
 class AdoptRekordboxPipeline(_BasePipeline):
     """Takes rekordbox's BPM and key for every file whose tags disagree, once
-    rekordbox has analysed it. Tags are rewritten; a file whose name already
+    rekordbox has analyzed it. Tags are rewritten; a file whose name already
     carries a key/BPM block is renamed to match (its MOVED line lets Modulr
     relocate it in rekordbox, so cues stay attached). Other names are left."""
 

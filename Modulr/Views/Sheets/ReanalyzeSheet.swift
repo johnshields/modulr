@@ -1,12 +1,12 @@
 import SwiftUI
 
 /**
- * ReanalyseSheet
- * Bulk re-analyse modal: pick tracks, write a filename backup CSV, then force
+ * ReanalyzeSheet
+ * Bulk re-analyze modal: pick tracks, write a filename backup CSV, then force
  * fresh BPM + key detection. The CSV preserves the pre-rename names so an
  * external library can be repaired after the files are renamed.
  */
-struct ReanalyseSheet: View {
+struct ReanalyzeSheet: View {
     let tracks: [Track]
     let onConfirm: ([Track]) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -68,7 +68,7 @@ struct ReanalyseSheet: View {
     private func writeBackup(_ items: [Track]) throws {
         guard let dir = items.first?.url.deletingLastPathComponent() else { return }
         let stamp = Formatters.fileStamp(Date())
-        let url = dir.appendingPathComponent("modulr-reanalyse-backup-\(stamp).csv")
+        let url = dir.appendingPathComponent("modulr-reanalyze-backup-\(stamp).csv")
         var csv = "filename,key,bpm,title,artist,path\n"
         for t in items {
             let fields = [

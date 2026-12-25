@@ -3,7 +3,7 @@ import SwiftUI
 /**
  * QualityBadge
  * The spectral quality verdict for a file (CRISP, PUNCHY, MUDDY, COOKED) in
- * its colour, with the detail on hover. Requests the verdict when it appears;
+ * its color, with the detail on hover. Requests the verdict when it appears;
  * shows `placeholder` until it arrives. The cache is passed in, not read
  * from the environment: Table cells do not inherit environment objects.
  */
@@ -51,7 +51,7 @@ struct TypeQualityCell: View {
 
 /**
  * VerdictLabel
- * A quality verdict's label in its colour, at caption size.
+ * A quality verdict's label in its color, at caption size.
  */
 struct VerdictLabel: View {
     let verdict: QualityVerdict

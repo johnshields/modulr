@@ -1,4 +1,4 @@
-"""Pure-function tests for modulr.rekordbox.reader.summarise (no rekordbox needed).
+"""Pure-function tests for modulr.rekordbox.reader.summarize (no rekordbox needed).
 Run from project root:  python3 -m unittest scripts.tests.test_rekordbox
 """
 import os
@@ -8,24 +8,24 @@ from types import SimpleNamespace as NS
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.pipelines import AnalysePipeline
+from modulr.pipelines import AnalyzePipeline
 import json
 import tempfile
 
-from modulr.rekordbox.reader import (analysed, grid_runs, pad_colours, playlist_rows, preferred, read,
-                                     summarise)
+from modulr.rekordbox.reader import (analyzed, grid_runs, pad_colors, playlist_rows, preferred, read,
+                                     summarize)
 
 
 def content(cid, path, deleted=0):
     return NS(ID=cid, FolderPath=path, rb_local_deleted=deleted)
 
 
-class SummariseTests(unittest.TestCase):
+class SummarizeTests(unittest.TestCase):
     def test_counts_cues_and_playlists_per_track(self):
         contents = [content(1, "/m/a.mp3"), content(2, "/m/b.mp3")]
         cues = [NS(ContentID=1), NS(ContentID=1), NS(ContentID="2")]
         songs = [NS(ContentID="1")]
-        self.assertEqual([{k: t[k] for k in ("path", "cues", "playlists")} for t in summarise(contents, cues, songs)], [
+        self.assertEqual([{k: t[k] for k in ("path", "cues", "playlists")} for t in summarize(contents, cues, songs)], [
             {"path": "/m/a.mp3", "cues": 2, "playlists": 1},
             {"path": "/m/b.mp3", "cues": 1, "playlists": 0},
         ])
@@ -35,16 +35,16 @@ class SummariseTests(unittest.TestCase):
                 NS(ContentID=1, InMsec=500, Kind=5, OutMsec=4500, ColorTableIndex=43),
                 NS(ContentID=1, InMsec=None, Kind=1, OutMsec=-1, ColorTableIndex=0),
                 NS(ContentID=1, InMsec=7000, Kind=2, OutMsec=-1, ColorTableIndex=99)]
-        track = summarise([content(1, "/m/a.mp3")], cues, [])[0]
-        self.assertEqual(track["marks"], [{"ms": 500, "kind": 5, "end": 4500, "colour": 43},
+        track = summarize([content(1, "/m/a.mp3")], cues, [])[0]
+        self.assertEqual(track["marks"], [{"ms": 500, "kind": 5, "end": 4500, "color": 43},
                                           {"ms": 7000, "kind": 2}, {"ms": 9000, "kind": 0}])
 
     def test_skips_streaming_and_missing_paths(self):
         contents = [content(1, "spotify:track:abc"), content(2, None), content(3, "/m/c.mp3")]
-        self.assertEqual([t["path"] for t in summarise(contents, [], [])], ["/m/c.mp3"])
+        self.assertEqual([t["path"] for t in summarize(contents, [], [])], ["/m/c.mp3"])
 
     def test_skips_locally_deleted(self):
-        self.assertEqual(summarise([content(1, "/m/a.mp3", deleted=1)], [], []), [])
+        self.assertEqual(summarize([content(1, "/m/a.mp3", deleted=1)], [], []), [])
 
 
 class GridTests(unittest.TestCase):
@@ -61,7 +61,7 @@ class GridTests(unittest.TestCase):
         self.assertEqual(grid_runs([0.0, 0.5], [0.0, 120.0], [1, 2]), [[0.5, 120.0, 1, 2]])
 
     def test_grid_joins_its_track(self):
-        tracks = summarise([content(1, "/m/a.mp3"), content(2, "/m/b.mp3")], [], [], {"1": [[0.0, 120.0, 8, 1]]})
+        tracks = summarize([content(1, "/m/a.mp3"), content(2, "/m/b.mp3")], [], [], {"1": [[0.0, 120.0, 8, 1]]})
         self.assertEqual(tracks[0]["grid"], [[0.0, 120.0, 8, 1]])
         self.assertNotIn("grid", tracks[1])
 
@@ -90,7 +90,7 @@ class PlaylistRowTests(unittest.TestCase):
         self.assertEqual(playlist_rows(playlists), [{"id": "1", "name": "Mix", "folder": "", "paths": ["/m/c.mp3"]}])
 
 
-class PadColourTests(unittest.TestCase):
+class PadColorTests(unittest.TestCase):
     def test_selected_scheme_is_read(self):
         settings = {"hotCueColor": {"selectPallet": "COLORFULL", "pallets": [
             {"name": "OTHER", "A": {"red": "1", "green": "2", "blue": "3"}},
@@ -98,21 +98,21 @@ class PadColourTests(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump(settings, f)
         try:
-            self.assertEqual(pad_colours(f.name), {"A": [255, 0, 23], "B": [0, 196, 255]})
+            self.assertEqual(pad_colors(f.name), {"A": [255, 0, 23], "B": [0, 196, 255]})
         finally:
             os.unlink(f.name)
 
     def test_missing_settings_give_nothing(self):
-        self.assertEqual(pad_colours("/nonexistent/settings.json"), {})
+        self.assertEqual(pad_colors("/nonexistent/settings.json"), {})
 
 
 class AnalysisTests(unittest.TestCase):
-    def test_analysed_keeps_decimals_and_skips_unanalysed(self):
+    def test_analyzed_keeps_decimals_and_skips_unanalyzed(self):
         rows = [NS(FolderPath="/m/A.mp3", BPM=12750, KeyID=1, rb_local_deleted=0),
                 NS(FolderPath="/m/b.mp3", BPM=12800, KeyID=2, rb_local_deleted=0),
                 NS(FolderPath="/m/c.mp3", BPM=0, KeyID=1, rb_local_deleted=0),
                 NS(FolderPath="/m/d.mp3", BPM=12800, KeyID=None, rb_local_deleted=0)]
-        self.assertEqual(analysed(rows, {"1": "Fm", "2": "Am"}),
+        self.assertEqual(analyzed(rows, {"1": "Fm", "2": "Am"}),
                          {"/m/a.mp3": ("/m/A.mp3", "Fm", 127.5), "/m/b.mp3": ("/m/b.mp3", "Am", 128)})
 
     def test_source_setting(self):
@@ -120,7 +120,7 @@ class AnalysisTests(unittest.TestCase):
         self.assertFalse(preferred({}))
 
     def test_pipeline_uses_rekordbox_only_when_chosen(self):
-        pipeline = AnalysePipeline(analyser=object(), rekordbox={"/m/a.mp3": ("/m/a.mp3", "Fm", 127.5)})
+        pipeline = AnalyzePipeline(analyzer=object(), rekordbox={"/m/a.mp3": ("/m/a.mp3", "Fm", 127.5)})
         os.environ["MODULR_ANALYSIS_SOURCE"] = "rekordbox"
         try:
             self.assertEqual(pipeline._from_rekordbox("/m/A.mp3"), ("Fm", 127.5))

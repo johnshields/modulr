@@ -23,7 +23,7 @@ struct TransportView: View {
     private static let volumeWidth: CGFloat = 170
     private var showsPads: Bool { mixerLayout && features.showPads }
 
-    private static let autoPlayColor = Theme.favourites
+    private static let autoPlayColor = Theme.favorites
     private static let shuffleColor  = Theme.playlist
 
     private func chip(_ label: String, system: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
@@ -56,7 +56,7 @@ struct TransportView: View {
     private var recordChip: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let elapsed = recorder.startedAt.map { Formatters.mmss(context.date.timeIntervalSince($0)) }
-            wordChip(elapsed.map { "Record \($0)" } ?? "Record", systemImage: "record.circle",
+            wordChip(elapsed.map { "RECORD \($0)" } ?? "RECORD", systemImage: "record.circle",
                      on: recorder.isRecording, tint: Theme.playhead) {
                 recorder.toggle()
             }
@@ -103,20 +103,21 @@ struct TransportView: View {
             if !mixerLayout {
                 chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
                 chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
-                analyseMenu
+                analyzeMenu
                 loudnessMenu
                 PitchPanel(player: player)
             }
 
             chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) { features.mixerMode.toggle() }
 
-            if features.rekordboxEnabled {
+            // Left out of mixer view, where the row is short of room; the cue and grid switches are also in Settings.
+            if features.rekordboxEnabled && !mixerLayout {
                 chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
                 chip("Grid", system: "ruler", on: features.showGrid, tint: Theme.accent) { features.showGrid.toggle() }
             }
 
             if mixerLayout {
-                wordChip("Quantize", on: features.quantise, tint: Theme.accent) { features.quantise.toggle() }
+                wordChip("QUANTIZE", on: features.quantize, tint: Theme.accent) { features.quantize.toggle() }
                     .help("Quantize: new cues and loop ends land on the nearest beat")
                 recordChip
             }
@@ -145,7 +146,7 @@ struct TransportView: View {
         .background(Theme.playerBackground)
     }
 
-    private var analyseMenu: some View {
+    private var analyzeMenu: some View {
         Menu {
             Section("Analyze") {
                 currentButton("Current Track", systemImage: "music.note") {
@@ -223,7 +224,7 @@ struct TransportView: View {
     /**
      * Menu jobs
      * Each job runs on the open folder or the playing (taggable) track, then
-     * opens the analyse sheet. Disabled while there is nothing to run on.
+     * opens the analyze sheet. Disabled while there is nothing to run on.
      */
     private func folderButton(_ title: String, systemImage: String, job: @escaping (URL) -> Void) -> some View {
         Button {

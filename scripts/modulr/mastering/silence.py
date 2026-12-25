@@ -21,7 +21,7 @@ class SilenceTrimmer:
         name = os.path.basename(path)
         if idx is not None:
             log_progress(idx, total, name)
-        info = self._analyse(path)
+        info = self._analyze(path)
         if info is None:
             log_error(f"{name}: analysis failed")
             return
@@ -40,7 +40,7 @@ class SilenceTrimmer:
         shutil.move(out, path)
         log(f"TRIMMED: {name} (-{trailing:.1f}s)")
 
-    def _analyse(self, path):
+    def _analyze(self, path):
         cmd = self._ff.command("-i", path,
                                "-af", f"silencedetect=noise={self.THRESHOLD_DB}dB:d={self.DETECT_MIN}",
                                "-f", "null", "-", write=False)

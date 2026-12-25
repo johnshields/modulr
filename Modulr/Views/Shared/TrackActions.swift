@@ -28,7 +28,7 @@ struct TrashRequest: Identifiable {
 /**
  * Track menu
  * One track gets every action; a multi-selection gets the ones that work
- * on many files at once (play, re-analyse, playlists, Finder, Trash).
+ * on many files at once (play, re-analyze, playlists, Finder, Trash).
  */
 struct TrackActionsMenu: View {
     let tracks: [Track]
@@ -48,7 +48,7 @@ struct TrackActionsMenu: View {
         } else if let first = tracks.first {
             Button { onPlay(first.url) } label: { Label("Play First", systemImage: "play.fill") }
             Button {
-                analyzer.reanalyseFiles(tracks.map(\.url)) { onChanged() }
+                analyzer.reanalyzeFiles(tracks.map(\.url)) { onChanged() }
                 showAnalyze = true
             } label: { Label("Re-analyze \(tracks.count) Tracks", systemImage: "waveform.badge.magnifyingglass") }
             Divider()

@@ -7,7 +7,7 @@ from ..metadata.files import list_audio
 from .ffmpeg import FfmpegRunner, GainApplier, VolumeMeter, err_excerpt
 
 
-class LoudnessNormaliser:
+class LoudnessNormalizer:
     """Folder mode: match every track to the loudest track's mean,
     capped by per-track headroom. Two-pass (measure all, then apply).
     Single-file mode: boost one track to safe peak.

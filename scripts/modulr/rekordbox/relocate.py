@@ -165,7 +165,7 @@ def save_analysis(db, moves, relocated):
             files = db.read_anlz_files(content.ID)
             for path in shift_grid(files, offset):
                 files[path].save(path)
-        except Exception as exc:  # cues already moved; re-analysing in rekordbox redraws the grid
+        except Exception as exc:  # cues already moved; re-analyzing in rekordbox redraws the grid
             notes.append({"from": src, "to": dst, "note": f"beatgrid not shifted: {exc}"})
     return notes
 

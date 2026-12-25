@@ -7,11 +7,11 @@ import Combine
  */
 final class Analyzer: ObservableObject {
     enum Mode: String {
-        case analyse, reset, normalize, syncFilename, convert, brighten, trimSilence, idle
+        case analyze, reset, normalize, syncFilename, convert, brighten, trimSilence, idle
 
         var title: String {
             switch self {
-            case .analyse: return "Analyzing"
+            case .analyze: return "Analyzing"
             case .reset: return "Resetting Names"
             case .normalize: return "Matching Loudness"
             case .syncFilename: return "Syncing Filenames"
@@ -24,7 +24,7 @@ final class Analyzer: ObservableObject {
 
         var subtitle: String {
             switch self {
-            case .analyse: return "Detecting BPM and key per track"
+            case .analyze: return "Detecting BPM and key per track"
             case .reset: return "Stripping suffixes from filenames"
             case .normalize: return "Measuring volume and applying gain"
             case .syncFilename: return "Adding _KEY_BPM suffix from tags"
@@ -68,7 +68,7 @@ final class Analyzer: ObservableObject {
     }
 
     func analyzeFile(_ url: URL, rename: Bool = false, completion: @escaping () -> Void) {
-        mode = .analyse
+        mode = .analyze
         var args = ["--file", url.path]
         if rename { args.append("--rename") }
         run(args: args, completion: completion)
@@ -76,7 +76,7 @@ final class Analyzer: ObservableObject {
 
     func analyzeFolder(_ url: URL, rename: Bool = false, onlyUntagged: Bool = false,
                        completion: @escaping () -> Void) {
-        mode = .analyse
+        mode = .analyze
         var args = ["--folder", url.path]
         if rename { args.append("--rename") }
         if onlyUntagged { args.append("--only-untagged") }
@@ -142,13 +142,13 @@ final class Analyzer: ObservableObject {
     }
 
     func prepareFiles(_ urls: [URL], completion: @escaping () -> Void) {
-        mode = .analyse
+        mode = .analyze
         run(args: ["--prepare-files"] + urls.map(\.path), completion: completion)
     }
 
-    func reanalyseFiles(_ urls: [URL], completion: @escaping () -> Void) {
-        mode = .analyse
-        run(args: ["--reanalyse-files"] + urls.map(\.path), completion: completion)
+    func reanalyzeFiles(_ urls: [URL], completion: @escaping () -> Void) {
+        mode = .analyze
+        run(args: ["--reanalyze-files"] + urls.map(\.path), completion: completion)
     }
 
     func cancel() {

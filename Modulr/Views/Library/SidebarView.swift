@@ -2,7 +2,7 @@ import SwiftUI
 
 /**
  * SidebarView
- * Sidebar listing favourite folders, the current folder + star toggle, recents,
+ * Sidebar listing favorite folders, the current folder + star toggle, recents,
  * playlists and the Soulseek entry point. Section expansion state persists per section via
  * `@AppStorage` so the layout survives relaunches.
  */
@@ -10,7 +10,7 @@ struct SidebarView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var soulseek: SoulseekClient
 
-    @AppStorage("modulr.sidebar.favourites.open")  private var favouritesOpen  = true
+    @AppStorage("modulr.sidebar.favourites.open")  private var favoritesOpen  = true
     @AppStorage("modulr.sidebar.folder.open")      private var folderOpen      = true
     @AppStorage("modulr.sidebar.playlists.open")   private var playlistsOpen   = true
     @AppStorage("modulr.sidebar.soulseek.open")    private var soulseekOpen    = true
@@ -30,14 +30,14 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             List {
-                DisclosureGroup(isExpanded: $favouritesOpen) {
-                    favouriteTracksRow
-                    if library.favouriteFolders.isEmpty {
+                DisclosureGroup(isExpanded: $favoritesOpen) {
+                    favoriteTracksRow
+                    if library.favoriteFolders.isEmpty {
                         Text("Star a folder to pin it here")
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
-                        ForEach(library.favouriteFolders, id: \.self) { url in
-                            folderRow(url, icon: "star.fill", tint: Theme.favourites)
+                        ForEach(library.favoriteFolders, id: \.self) { url in
+                            folderRow(url, icon: "star.fill", tint: Theme.favorites)
                         }
                     }
                 } label: { sectionLabel("Favorites") }
@@ -74,7 +74,7 @@ struct SidebarView: View {
                                 Button("New Playlist", action: startNewPlaylist)
                                 Button("Import from rekordbox…") { showImport = true }
                             } label: { plusIcon }
-                            // A plain button menu keeps the icon's own colour, matching the other sections' +.
+                            // A plain button menu keeps the icon's own color, matching the other sections' +.
                             .menuStyle(.button)
                             .buttonStyle(.plain)
                             .menuIndicator(.hidden)
@@ -264,13 +264,13 @@ struct SidebarView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
-                library.toggleFavouriteFolder(cur)
+                library.toggleFavoriteFolder(cur)
             } label: {
-                Image(systemName: library.isFavouriteFolder(cur) ? "star.fill" : "star")
-                    .foregroundStyle(library.isFavouriteFolder(cur) ? Theme.favourites : .secondary)
+                Image(systemName: library.isFavoriteFolder(cur) ? "star.fill" : "star")
+                    .foregroundStyle(library.isFavoriteFolder(cur) ? Theme.favorites : .secondary)
             }
             .buttonStyle(.borderless)
-            .help(library.isFavouriteFolder(cur)
+            .help(library.isFavoriteFolder(cur)
                   ? "Remove from favorites" : "Add to favorites")
         }
     }
@@ -282,7 +282,7 @@ struct SidebarView: View {
             library.openPlaylist(playlist)
         } label: {
             // HStack like the folder rows: a sidebar Label's icon takes the
-            // accent colour on newer SDKs and ignores the foreground style.
+            // accent color on newer SDKs and ignores the foreground style.
             HStack(spacing: 6) {
                 Image(systemName: "music.note.list")
                 Text(playlist.name)
@@ -349,24 +349,24 @@ struct SidebarView: View {
     }
 
     @ViewBuilder
-    private var favouriteTracksRow: some View {
+    private var favoriteTracksRow: some View {
         Button {
-            library.openFavourites()
+            library.openFavorites()
         } label: {
             HStack {
                 HStack(spacing: 6) {
-                    Image(systemName: "star.square.on.square").foregroundStyle(Theme.favourites)
+                    Image(systemName: "star.square.on.square").foregroundStyle(Theme.favorites)
                     Text("Tracks")
                 }
                 Spacer()
-                if !library.favouriteTracks.isEmpty {
-                    Text("\(library.favouriteTracks.count)")
+                if !library.favoriteTracks.isEmpty {
+                    Text("\(library.favoriteTracks.count)")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
         .buttonStyle(.plain)
-        .foregroundStyle(library.source == .favourites ? Theme.favourites : .primary)
+        .foregroundStyle(library.source == .favorites ? Theme.favorites : .primary)
     }
 
     private func folderRow(_ url: URL, icon: String, tint: Color) -> some View {
@@ -381,13 +381,13 @@ struct SidebarView: View {
         .buttonStyle(.plain)
         .help(url.path)
         .contextMenu {
-            if library.isFavouriteFolder(url) {
+            if library.isFavoriteFolder(url) {
                 Button("Remove from favorites") {
-                    library.toggleFavouriteFolder(url)
+                    library.toggleFavoriteFolder(url)
                 }
             } else {
                 Button("Add to favorites") {
-                    library.toggleFavouriteFolder(url)
+                    library.toggleFavoriteFolder(url)
                 }
             }
         }

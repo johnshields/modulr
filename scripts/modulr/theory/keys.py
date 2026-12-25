@@ -1,4 +1,4 @@
-"""Key-name normalisation. Every key form converges on short MUSICAL ('Em', 'F#', 'Bbm')."""
+"""Key-name normalization. Every key form converges on short MUSICAL ('Em', 'F#', 'Bbm')."""
 import re
 
 from .constants import CAMELOT_TO_MUSICAL, MADMOM_KEY_TO_MUSICAL, MUSICAL
@@ -11,7 +11,7 @@ _PC_BY_NAME = {
 }
 
 
-def normalise_musical(raw):
+def normalize_musical(raw):
     """Map any key form (Camelot, 'emin', 'C# minor', 'Eb min', etc.) to short MUSICAL."""
     if not raw:
         return None

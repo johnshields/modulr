@@ -4,13 +4,13 @@ import Combine
 /**
  * DownloadProcessor
  * Optional post-download steps for Soulseek files, the same ones a library
- * track gets: analyse (BPM + key tags), rename to DJ format, iTunes artwork.
- * Files run one at a time on a dedicated subprocess so the Analyse sheet and
+ * track gets: analyze (BPM + key tags), rename to DJ format, iTunes artwork.
+ * Files run one at a time on a dedicated subprocess so the Analyze sheet and
  * its state stay untouched.
  */
 final class DownloadProcessor: ObservableObject {
     enum Stage: Equatable {
-        case waiting, analysing, artwork
+        case waiting, analyzing, artwork
         case done(String)
         case skipped(String)
         case failed(String)
@@ -18,7 +18,7 @@ final class DownloadProcessor: ObservableObject {
         var label: String {
             switch self {
             case .waiting: return "Waiting to process"
-            case .analysing: return "Analyzing"
+            case .analyzing: return "Analyzing"
             case .artwork: return "Finding artwork"
             case .done(let s): return s
             case .skipped(let s): return s
@@ -28,14 +28,14 @@ final class DownloadProcessor: ObservableObject {
 
         var isActive: Bool {
             switch self {
-            case .waiting, .analysing, .artwork: return true
+            case .waiting, .analyzing, .artwork: return true
             default: return false
             }
         }
     }
 
     @Published private(set) var stages: [String: Stage] = [:]
-    @Published var analyse: Bool { didSet { defaults.set(analyse, forKey: kAnalyse) } }
+    @Published var analyze: Bool { didSet { defaults.set(analyze, forKey: kAnalyze) } }
     @Published var rename: Bool { didSet { defaults.set(rename, forKey: kRename) } }
     @Published var artwork: Bool { didSet { defaults.set(artwork, forKey: kArtwork) } }
 
@@ -44,18 +44,18 @@ final class DownloadProcessor: ObservableObject {
     // Writes artwork through Library so open views refresh the thumbnails.
     var applyArtwork: ((URL, Data, String) -> Void)?
 
-    var anyEnabled: Bool { analyse || artwork }
+    var anyEnabled: Bool { analyze || artwork }
 
     private var queue: [(id: String, file: URL)] = []
     private var busy = false
     private let defaults = UserDefaults.standard
-    private let kAnalyse = "modulr.soulseek.autoAnalyse"
+    private let kAnalyze = "modulr.soulseek.autoAnalyse"
     private let kRename = "modulr.soulseek.autoRename"
     private let kArtwork = "modulr.soulseek.autoArtwork"
 
     init() {
         let d = UserDefaults.standard
-        analyse = d.bool(forKey: kAnalyse)
+        analyze = d.bool(forKey: kAnalyze)
         rename = d.bool(forKey: kRename)
         artwork = d.bool(forKey: kArtwork)
     }
@@ -88,9 +88,9 @@ final class DownloadProcessor: ObservableObject {
         var url = file
         var summary: [String] = []
 
-        if analyse {
-            stages[id] = .analysing
-            let result = await runAnalyse(url, rename: rename)
+        if analyze {
+            stages[id] = .analyzing
+            let result = await runAnalyze(url, rename: rename)
             if let error = result.error { return (.failed(error), url) }
             if let renamed = result.renamedTo {
                 url = url.deletingLastPathComponent().appendingPathComponent(renamed)
@@ -118,7 +118,7 @@ final class DownloadProcessor: ObservableObject {
         return (.done(summary.isEmpty ? "Processed" : summary.joined(separator: " · ")), url)
     }
 
-    private struct AnalyseResult {
+    private struct AnalyzeResult {
         var key: String?
         var bpm: String?
         var renamedTo: String?
@@ -127,13 +127,13 @@ final class DownloadProcessor: ObservableObject {
 
     // Same CLI path as Analyzer.analyzeFile: forced detection, optional rename.
     @MainActor
-    private func runAnalyse(_ url: URL, rename: Bool) async -> AnalyseResult {
+    private func runAnalyze(_ url: URL, rename: Bool) async -> AnalyzeResult {
         // runStreaming returns nil without calling onExit when the script is missing.
         guard PythonRunner.shared.scriptURL() != nil else {
-            return AnalyseResult(error: "analyze.py not found in the app bundle")
+            return AnalyzeResult(error: "analyze.py not found in the app bundle")
         }
         return await withCheckedContinuation { cont in
-            var result = AnalyseResult()
+            var result = AnalyzeResult()
             let args = ["--file", url.path] + (rename ? ["--rename"] : [])
             PythonRunner.shared.runStreaming(
                 args,

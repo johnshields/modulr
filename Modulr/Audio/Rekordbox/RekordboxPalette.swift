@@ -2,8 +2,8 @@ import SwiftUI
 
 /**
  * RekordboxPalette
- * rekordbox's 62 hot cue colours as 0xRRGGBB, indexed by palette code 1-62
- * (code 0 is the default colour). Values from Deep Symmetry's Beat Link,
+ * rekordbox's 62 hot cue colors as 0xRRGGBB, indexed by palette code 1-62
+ * (code 0 is the default color). Values from Deep Symmetry's Beat Link,
  * CueList.findRekordboxColor.
  */
 enum RekordboxPalette {
@@ -28,7 +28,7 @@ enum RekordboxPalette {
         (Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
     }
 
-    // A colour from split or rgb, for drawing.
+    // A color from split or rgb, for drawing.
     static func color(_ rgb: (red: Double, green: Double, blue: Double)) -> Color {
         Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
     }
