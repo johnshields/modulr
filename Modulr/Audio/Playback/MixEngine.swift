@@ -105,7 +105,7 @@ final class MixEngine: ObservableObject {
             .store(in: &subscriptions)
         // A beat effect keeps time with its deck as the tempo moves or another track is loaded.
         for player in players {
-            player.$tempoRate.map { _ in () }.merge(with: player.$currentURL.map { _ in () })
+            player.monitor.$tempoRate.map { _ in () }.merge(with: player.$currentURL.map { _ in () })
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] in self?.applyBeatFX() }
                 .store(in: &subscriptions)

@@ -3,11 +3,12 @@ import AVFoundation
 import Combine
 
 /**
- * High-frequency observable for currentTime + level meters
- * Kept separate so 50ms updates don't re-render the whole app
+ * High-frequency observable for currentTime, level meters and the tempo
+ * Kept separate so 50ms updates and a moving tempo fader don't re-render the whole app
  */
 final class PlaybackMonitor: ObservableObject {
     @Published var currentTime: TimeInterval = 0
+    @Published var tempoRate: Float = 1.0
     @Published var levelL: Float = -60
     @Published var levelR: Float = -60
 
@@ -59,7 +60,14 @@ final class AudioPlayer: ObservableObject {
     @Published var isShuffled = false
     // Moves on to the next track when one ends.
     @Published var autoPlay = true
-    @Published var tempoRate: Float = 1.0 { didSet { applyRateAndPitch() } }
+    // Published by the monitor: a tempo fader sends a stream of values, which only the tempo readouts need to follow.
+    var tempoRate: Float {
+        get { monitor.tempoRate }
+        set {
+            monitor.tempoRate = newValue
+            applyRateAndPitch()
+        }
+    }
     @Published var pitchCents: Float = 0.0 { didSet { applyRateAndPitch() } }
     @Published private(set) var loop: Loop?
 

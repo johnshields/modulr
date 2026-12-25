@@ -101,7 +101,8 @@ final class MidiController: ObservableObject {
                 .sink { [weak self] loop, url in self?.lightLoopPads(deck, loop: loop, loaded: url != nil) }
                 .store(in: &subscriptions)
         }
-        Mixer.shared.$channels
+        // Only the cue buttons light, so a moving fader or knob sends nothing.
+        Mixer.shared.$channels.map { $0.mapValues(\.cue) }.removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.lightHeadphoneCues() }
             .store(in: &subscriptions)
