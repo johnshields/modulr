@@ -19,6 +19,8 @@ struct ContentView: View {
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
     @State private var showAnalyze = false
     @State private var editingOrder = false
+    // The track waiting on a choice of deck, in mixer view.
+    @State private var deckChoice: URL?
     // "Artist - Title" from the playing file's tags, read when it changes.
     @State private var nowPlayingName: String?
     // The same for deck B's track, for the window title in mixer view.
@@ -95,9 +97,7 @@ struct ContentView: View {
                         client: soulseek, processor: downloadProcessor,
                         showAnalyze: $showAnalyze,
                         defaultFolder: library.currentFolder,
-                        onPlay: { url in
-                            player.loadAndPlay(url)
-                        },
+                        onPlay: open,
                         onOpenFolder: { library.openFolder($0) }
                     )
                     .environmentObject(quality)
@@ -107,9 +107,7 @@ struct ContentView: View {
                     TrackListView(
                         showAnalyze: $showAnalyze,
                         editingOrder: $editingOrder,
-                        onPlay: { url in
-                            player.loadAndPlay(url)
-                        }
+                        onPlay: open
                     )
                         .environmentObject(library)
                         .environmentObject(analyzer)
@@ -192,6 +190,19 @@ struct ContentView: View {
             let (title, artist) = await trackName(url)
             if deckB.currentURL == url { deckBName = artist.map { "\($0) - \(title)" } ?? title }
         }
+        .confirmationDialog(
+            "Load on which deck?",
+            isPresented: Binding(get: { deckChoice != nil }, set: { if !$0 { deckChoice = nil } }),
+            titleVisibility: .visible, presenting: deckChoice
+        ) { url in
+            // A playing deck keeps its track, so it is not offered.
+            ForEach(Deck.allCases.filter { !MixEngine.shared.deck($0).isPlaying }) { deck in
+                Button("Deck \(deck.label)") { MixEngine.shared.deck(deck).loadCued(url) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { url in
+            Text(deckChoiceNote(for: url))
+        }
         // Back to the single deck: deck B is out of sight, so it stops playing.
         .onChange(of: features.mixerMode) { _, on in
             if !on { deckB.pause() }
@@ -201,6 +212,22 @@ struct ContentView: View {
         }
         .onChange(of: player.isPlaying) { _, _ in
             NowPlaying.shared.updatePlaybackState()
+        }
+    }
+
+    // A track chosen in the list plays at once on the single deck; in mixer view it asks which deck to load.
+    private func open(_ url: URL) {
+        if showsDeckB { deckChoice = url } else { player.loadAndPlay(url) }
+    }
+
+    // The track being loaded, and which decks are left out for playing.
+    private func deckChoiceNote(for url: URL) -> String {
+        let name = url.deletingPathExtension().lastPathComponent
+        let playing = Deck.allCases.filter { MixEngine.shared.deck($0).isPlaying }
+        switch playing.count {
+        case 0: return name
+        case Deck.allCases.count: return "\(name)\nBoth decks are playing. Stop one to load a track."
+        default: return "\(name)\nDeck \(playing[0].label) is playing and keeps its track."
         }
     }
 

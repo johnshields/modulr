@@ -11,7 +11,9 @@ import Combine
  * master bus and a cue bus. On an output with a second stereo pair (a DJ
  * controller's headphone socket), a matrix mixer sends the master to the
  * first pair and the headphone blend of cue and master to the second.
- * Otherwise the master plays alone and the cue bus is silent.
+ * Otherwise there is one pair for everything: the master plays on it, and a
+ * cued deck is heard on it too whatever its fader, as the headphones would
+ * give it.
  */
 final class MixEngine: ObservableObject {
     static let shared = MixEngine()
@@ -101,12 +103,16 @@ final class MixEngine: ObservableObject {
 
     private func applyMixer() {
         let mixer = Mixer.shared
+        // With no headphone pair, a cued deck plays on the main output at the cue's share of the headphone blend.
+        let cueOnMain = AppFeatures.shared.headphoneCue && !wantsHeadphones
         for player in players {
             guard let bus = busIndex[player.deck] else { continue }
             let channel = mixer.channel(player.deck)
             player.strip.apply(channel)
+            let cued = cueOnMain && channel.cue ? 1 - mixer.headMix : 0
+            // The louder of the two, so a deck both cued and faded up is not doubled.
             player.strip.output.destination(forMixer: masterBus, bus: bus)?.volume =
-                channel.fader * mixer.crossfaderGain(player.deck)
+                max(channel.fader * mixer.crossfaderGain(player.deck), cued)
             player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? 1 : 0
         }
         if wantsHeadphones != headphonesRouted { reconnect() } else { applyMasterLevel() }

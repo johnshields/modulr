@@ -64,6 +64,8 @@ struct TrackActionsMenu: View {
                 Button { MixEngine.shared.deck(deck).loadCued(t.url) } label: {
                     Label("Load on Deck \(deck.label)", systemImage: "opticaldisc")
                 }
+                // A playing deck keeps its track.
+                .disabled(MixEngine.shared.deck(deck).isPlaying)
             }
         }
         Button { state.tagTrack = t } label: { Label("Edit Track Info…", systemImage: "info.circle") }

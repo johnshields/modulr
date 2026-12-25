@@ -1,4 +1,5 @@
 import AVFoundation
+import Accelerate
 import os
 
 /**
@@ -6,8 +7,8 @@ import os
  * Plays a decoded track from memory at any speed: forwards, stopped or in
  * reverse, as a record under a hand does. The speed is eased towards its
  * target a little each frame, so starting, stopping and scratching make no
- * clicks, and samples between frames are interpolated so the track stays
- * clean off its natural speed. The deck sets the target speed and position
+ * clicks, and samples between frames are rebuilt with a windowed sinc so the
+ * track stays clean off its natural speed. The deck sets the target speed and position
  * from the main thread; the audio thread reads them under a brief lock.
  */
 final class DeckSource {
@@ -34,6 +35,53 @@ final class DeckSource {
         // The loop's ends in track frames; no loop while the end is not past the start.
         var loopStart = 0.0
         var loopEnd = 0.0
+    }
+
+    /**
+     * Resampling filter
+     * A windowed sinc, held as one row of taps for each of `phases` steps
+     * between two frames plus a closing row; a sample between frames blends
+     * the rows either side of it. A plain curve through four frames leaves
+     * images of the treble that are heard as hiss once the tempo is moved.
+     */
+    private enum Resampler {
+        static let taps = 64
+        static let phases = 512
+        // The Kaiser window's shape: a higher value trades a wider roll-off for a deeper stop band.
+        static let beta = 10.0
+        // Frames before the playhead's frame that a row reaches back over.
+        static let reach = taps / 2 - 1
+
+        static let table: [Float] = {
+            // The zeroth-order modified Bessel function, by its series.
+            func bessel(_ x: Double) -> Double {
+                var sum = 1.0, term = 1.0, k = 1.0
+                while term > sum * 1e-12 {
+                    term *= (x / (2 * k)) * (x / (2 * k))
+                    sum += term
+                    k += 1
+                }
+                return sum
+            }
+            var table = [Float](repeating: 0, count: (phases + 1) * taps)
+            let half = Double(taps) / 2
+            for phase in 0...phases {
+                let fraction = Double(phase) / Double(phases)
+                var row = [Double](repeating: 0, count: taps)
+                for tap in 0..<taps {
+                    // The distance from this tap's frame to the point being rebuilt.
+                    let x = Double(tap - reach) - fraction
+                    let sinc = x == 0 ? 1 : sin(.pi * x) / (.pi * x)
+                    let edge = x / half
+                    let window = abs(edge) < 1 ? bessel(beta * (1 - edge * edge).squareRoot()) / bessel(beta) : 0
+                    row[tap] = sinc * window
+                }
+                // Each row passes a steady level unchanged.
+                let sum = row.reduce(0, +)
+                for tap in 0..<taps { table[phase * taps + tap] = Float(row[tap] / sum) }
+            }
+            return table
+        }()
     }
 
     private let shared = OSAllocatedUnfairLock(initialState: Shared())
@@ -167,11 +215,24 @@ final class DeckSource {
         }
     }
 
-    // The track `fraction` of the way from frame `index` to the next, on a curve through the two frames either side.
+    // The track `fraction` of the way from frame `index` to the next: by the resampling filter, or near the track's ends by a curve through the two frames either side.
     @inline(__always)
     private static func sample(_ data: UnsafeMutablePointer<Float>, _ index: Int, _ fraction: Float, _ length: Int) -> Float {
         let y1 = data[index]
         if fraction == 0 { return y1 }
+        let first = index - Resampler.reach
+        if first >= 0 && first + Resampler.taps <= length {
+            let place = fraction * Float(Resampler.phases)
+            let phase = min(Int(place), Resampler.phases - 1)
+            let blend = place - Float(phase)
+            var before: Float = 0, after: Float = 0
+            Resampler.table.withUnsafeBufferPointer { table in
+                let row = table.baseAddress! + phase * Resampler.taps
+                vDSP_dotpr(data + first, 1, row, 1, &before, vDSP_Length(Resampler.taps))
+                vDSP_dotpr(data + first, 1, row + Resampler.taps, 1, &after, vDSP_Length(Resampler.taps))
+            }
+            return before + (after - before) * blend
+        }
         let y0 = index > 0 ? data[index - 1] : y1
         let y2 = index + 1 < length ? data[index + 1] : y1
         let y3 = index + 2 < length ? data[index + 2] : y2

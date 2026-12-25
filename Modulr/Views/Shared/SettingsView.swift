@@ -62,8 +62,8 @@ struct SettingsView: View {
                 Picker("Crossfader", selection: $features.crossfaderCurve) {
                     ForEach(AppFeatures.CrossfaderCurve.allCases) { Text($0.label).tag($0) }
                 }
-                Toggle("Headphone cue on outputs 3-4", isOn: $features.headphoneCue)
-                note("Plays the cued decks to a controller's headphone socket. Needs an output with four channels, such as a DDJ-FLX4.")
+                Toggle("Headphone cue", isOn: $features.headphoneCue)
+                note("Plays the cued decks to a controller's headphone socket on outputs 3-4, such as a DDJ-FLX4's. On an output with one stereo pair, a cued deck plays on the main output whatever its fader.")
             }
 
             tab("Naming", systemImage: "textformat") {

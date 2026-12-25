@@ -84,7 +84,7 @@ struct MixerView: View {
     private var headphoneNote: String {
         if engine.headphonesRouted { return "Headphones on outputs 3-4" }
         if !features.headphoneCue { return "Headphone cue is turned off in Settings" }
-        return "Cue is silent: it plays on outputs 3-4, so choose a four-output device such as the DDJ-FLX4 as the output"
+        return "This output has no headphone pair, so a cued deck plays on the main output whatever its fader"
     }
 
     // REC shows the time recorded so far; a right-click opens the folder the mixes are kept in.
@@ -164,7 +164,7 @@ struct MixerView: View {
             .background(on ? Theme.meter[1] : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cueCorner))
         }
         .buttonStyle(.borderless)
-        .help(engine.headphonesRouted ? "Send deck \(deck.label) to the headphones" : headphoneNote)
+        .help(engine.headphonesRouted || !features.headphoneCue ? "Send deck \(deck.label) to the headphones" : "Hear deck \(deck.label) whatever its fader")
     }
 
     // A small switch in the row, filled with its tint while on.
