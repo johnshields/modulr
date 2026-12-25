@@ -12,7 +12,7 @@ struct WaveformView: View {
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
     // In mixer view both decks share one zoom, so their beats stay comparable.
     var sharedZoom: Binding<CGFloat>?
-    // On a deck screen the waveform grows to take the height left over; the artwork keeps its size.
+    // On a deck screen the waveform takes the height left over and runs behind the artwork, which keeps its size.
     var fillsHeight = false
     private var zoom: CGFloat {
         get { sharedZoom?.wrappedValue ?? ownZoom }
@@ -107,21 +107,30 @@ struct WaveformView: View {
         }
     }
 
+    // Beside the artwork, or on a deck screen across the whole deck with the artwork over its top corner.
     @ViewBuilder
     private var artworkAndWaveform: some View {
-        Group {
-            artworkTile
-
-            GeometryReader { geo in
-                ZStack(alignment: .topLeading) {
-                    waveformCanvas(viewWidth: geo.size.width, height: geo.size.height)
-                    timeLabels
-                    zoomControls
-                }
-                .cursor(.iBeam)
+        if fillsHeight {
+            ZStack(alignment: .topLeading) {
+                waveformArea
+                artworkTile
             }
-            .background(Theme.playerBackground)
+        } else {
+            artworkTile
+            waveformArea
         }
+    }
+
+    private var waveformArea: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                waveformCanvas(viewWidth: geo.size.width, height: geo.size.height)
+                timeLabels
+                zoomControls
+            }
+            .cursor(.iBeam)
+        }
+        .background(Theme.playerBackground)
     }
 
     private var artworkTile: some View {
@@ -142,9 +151,6 @@ struct WaveformView: View {
             if MixEngine.twoDecks || midi.isConnected, player.currentURL != nil { deckReadout }
         }
         .clipped()
-        // In a taller view the artwork holds the top of its column.
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.playerBackground)
     }
 
     /**
@@ -310,6 +316,8 @@ struct WaveformView: View {
         .font(.system(.caption, design: .monospaced))
         .foregroundStyle(.white.opacity(0.85))
         .padding(8)
+        // Clear of the artwork where it lies over the waveform.
+        .padding(.leading, fillsHeight ? Self.height : 0)
         .allowsHitTesting(false)
     }
 
