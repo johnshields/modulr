@@ -32,7 +32,6 @@ struct DeckPanel: View {
     private static let visibleSecondsRange: ClosedRange<TimeInterval> = 2.5...80
     // Remaining time turns red this close to the end, as on a CDJ.
     private static let endWarning: TimeInterval = 30
-    private static let warningColour = Color(red: 1.0, green: 0.25, blue: 0.32)
 
     init(deck: Deck, library: Library, metrics: DeckScreenMetrics, reservesCorner: Bool) {
         self.deck = deck
@@ -148,7 +147,7 @@ struct DeckPanel: View {
                 Text(Formatters.mmss(monitor.currentTime)).font(metrics.font(4.5, mono: true))
                 Text("-" + Formatters.mmss(remaining))
                     .font(metrics.font(6, weight: .bold, mono: true))
-                    .foregroundStyle(ending ? Self.warningColour : .white)
+                    .foregroundStyle(ending ? Theme.playhead : .white)
             }
         }
     }
@@ -164,7 +163,7 @@ struct DeckPanel: View {
         return HStack(spacing: metrics.unit * 0.8) {
             ForEach(1...WaveformRenderer.beatsPerBar, id: \.self) { index in
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(index == beat ? (index == 1 ? Self.warningColour : Color.white) : Color.white.opacity(0.18))
+                    .fill(index == beat ? (index == 1 ? Theme.playhead : Color.white) : Color.white.opacity(0.18))
                     .frame(width: metrics.unit * 3.5, height: metrics.unit * 3.5)
             }
         }

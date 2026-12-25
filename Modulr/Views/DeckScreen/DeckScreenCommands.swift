@@ -16,14 +16,7 @@ struct DeckScreenCommands: Commands {
             Menu("Deck Screen") {
                 Button(screens.mode == .decks ? "Show Track List" : "Show Decks") { screens.toggle() }
                 Divider()
-                Picker("Layout", selection: $features.deckScreenLayout) {
-                    ForEach(AppFeatures.DeckScreenLayout.allCases) { Text($0.label).tag($0) }
-                }
-                DeckScreenDisplayPicker(title: features.deckScreenLayout == .twoScreens ? "Deck A Screen" : "Screen",
-                                        selection: $features.deckScreenDisplay)
-                if features.deckScreenLayout == .twoScreens {
-                    DeckScreenDisplayPicker(title: "Deck B Screen", selection: $features.deckScreenSecondDisplay)
-                }
+                DeckScreenPickers(titleCase: true)
                 Toggle("Back to the Decks After a Load", isOn: $features.decksAfterLoad)
             }
             Divider()
@@ -31,8 +24,30 @@ struct DeckScreenCommands: Commands {
     }
 }
 
+// The deck screen's layout and the display for each of its screens, for the View menu and Settings.
+struct DeckScreenPickers: View {
+    // Menu items read in title case, Settings rows in sentence case.
+    let titleCase: Bool
+    @ObservedObject private var features = AppFeatures.shared
+
+    var body: some View {
+        let twoScreens = features.deckScreenLayout == .twoScreens
+        Picker("Layout", selection: $features.deckScreenLayout) {
+            ForEach(AppFeatures.DeckScreenLayout.allCases) { Text($0.label).tag($0) }
+        }
+        DeckScreenDisplayPicker(title: twoScreens ? title(for: .a) : "Screen", selection: $features.deckScreenDisplay)
+        if twoScreens {
+            DeckScreenDisplayPicker(title: title(for: .b), selection: $features.deckScreenSecondDisplay)
+        }
+    }
+
+    private func title(for deck: Deck) -> String {
+        "Deck \(deck.label) \(titleCase ? "Screen" : "screen")"
+    }
+}
+
 // A display for the deck screen: the ones connected now, plus the saved one while it is unplugged, so the choice is kept.
-struct DeckScreenDisplayPicker: View {
+private struct DeckScreenDisplayPicker: View {
     let title: String
     @Binding var selection: String
 

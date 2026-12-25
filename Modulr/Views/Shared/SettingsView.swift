@@ -39,14 +39,7 @@ struct SettingsView: View {
             }
 
             tab("Deck Screen", systemImage: "display.2") {
-                Picker("Layout", selection: $features.deckScreenLayout) {
-                    ForEach(AppFeatures.DeckScreenLayout.allCases) { Text($0.label).tag($0) }
-                }
-                DeckScreenDisplayPicker(title: features.deckScreenLayout == .twoScreens ? "Deck A screen" : "Screen",
-                                        selection: $features.deckScreenDisplay)
-                if features.deckScreenLayout == .twoScreens {
-                    DeckScreenDisplayPicker(title: "Deck B screen", selection: $features.deckScreenSecondDisplay)
-                }
+                DeckScreenPickers(titleCase: false)
                 Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
                 note("The corner button or the controller's browse knob press switches between the decks and the track list.")
             }

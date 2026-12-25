@@ -23,7 +23,6 @@ struct WaveformRenderer {
     private static let hotCueColour = Color(red: 0.16, green: 0.82, blue: 0.36)
     private static let memoryCueColour = Color(red: 0.95, green: 0.22, blue: 0.2)
     private static let loopColour = Color(red: 1.0, green: 0.6, blue: 0.1)
-    static let playheadColour = Color(red: 1.0, green: 0.25, blue: 0.32)
 
     // Beat grid lines are thinned to bars, then groups of bars, to stay at least this far apart.
     private static let gridMinGap: CGFloat = 8
@@ -55,11 +54,11 @@ struct WaveformRenderer {
         drawGrid(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
         drawCues(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
 
-        Self.strokeGlow(in: ctx, x: progressX, height: size.height, colour: Self.playheadColour,
+        Self.strokeGlow(in: ctx, x: progressX, height: size.height, colour: Theme.playhead,
                         layers: [(0.25, 6), (0.5, 3), (1, 1.5)])
 
         if let hx = hoverX {
-            Self.strokeGlow(in: ctx, x: hx, height: size.height, colour: Self.playheadColour,
+            Self.strokeGlow(in: ctx, x: hx, height: size.height, colour: Theme.playhead,
                             layers: [(0.15, 6), (0.35, 3), (0.7, 1)])
         }
     }
