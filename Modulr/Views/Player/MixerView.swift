@@ -28,13 +28,18 @@ struct MixerView: View {
     private static let crossfaderWidth: CGFloat = 150
     // A fader keeps enough length to be set by hand.
     private static let minimumFader: CGFloat = 90
+    // The faint line between the row's sections.
+    private static let sectionLineWidth: CGFloat = 1
+    private static let sectionLineOpacity = 0.12
     // How close to its centre, as a share of its length, a fader with a centre snaps onto it.
     static let centreSnap: Float = 0.015
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
             channel(.a)
+            sectionLine
             centre
+            sectionLine
             channel(.b)
         }
         .font(.system(size: 10, weight: .semibold))
@@ -43,26 +48,18 @@ struct MixerView: View {
         .background(Theme.playerBackground)
     }
 
-    // As a controller lays a deck out from its outer edge inwards: the tempo fader, the channel fader, then the knobs.
+    // Each deck reads the same way from its left: the tempo fader, the channel fader, then the knobs.
     private func channel(_ deck: Deck) -> some View {
-        let tempo = TempoFader(player: MixEngine.shared.deck(deck))
-            .frame(minWidth: Self.minimumFader, maxWidth: .infinity)
-        let volume = fader("VOL \(deck.label)", value: binding(deck, \.fader), width: .infinity, showsLevel: true)
-        return HStack(alignment: .bottom, spacing: 8) {
-            if deck == .a {
-                tempo
-                volume
-            }
+        HStack(alignment: .bottom, spacing: 8) {
+            TempoFader(player: MixEngine.shared.deck(deck))
+                .frame(minWidth: Self.minimumFader, maxWidth: .infinity)
+            fader("VOL \(deck.label)", value: binding(deck, \.fader), width: .infinity, showsLevel: true)
             cueButton(deck)
             colour(deck)
             ForEach(EQBand.allCases.reversed(), id: \.self) { band in
                 knob(band.label, value: binding(deck, \.[band]))
             }
             knob("TRIM", value: binding(deck, \.trim))
-            if deck == .b {
-                volume
-                tempo
-            }
         }
     }
 
@@ -72,6 +69,7 @@ struct MixerView: View {
                 fader("A  X-FADER  B", value: Self.snappingToCentre($mixer.crossfader), width: Self.crossfaderWidth)
             }
             beatFX
+            sectionLine
             knob("CUE  MST", value: $mixer.headMix,
                  help: "Headphones: the cued decks to the left, the master to the right; double-click for an even mix")
             Image(systemName: engine.headphonesRouted ? "headphones" : "headphones.slash")
@@ -89,6 +87,13 @@ struct MixerView: View {
                 .help("Quantise: new cues and loop ends land on the nearest beat")
             recordButton
         }
+    }
+
+    // Splits the row into its sections: each deck, the Beat FX, and the headphones and master.
+    private var sectionLine: some View {
+        Rectangle()
+            .fill(.white.opacity(Self.sectionLineOpacity))
+            .frame(width: Self.sectionLineWidth, height: Self.cueSize)
     }
 
     private var headphoneNote: String {
