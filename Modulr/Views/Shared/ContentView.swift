@@ -94,6 +94,7 @@ struct ContentView: View {
                                     onPrev: { player.playPrevious(in: library) })
             RekordboxSync.shared.start(library: library)
             MidiController.shared.start(mix: MixEngine.shared, library: library)
+            DeckScreens.shared.start(library: library)
             Deck.allCases.forEach { CueStore.shared.attach(to: MixEngine.shared.deck($0)) }
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }

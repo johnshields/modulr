@@ -1,0 +1,106 @@
+import SwiftUI
+import AppKit
+import Combine
+
+// What one deck screen window shows.
+enum DeckScreenRole: Equatable {
+    // Both decks and the mixer, side by side (bar) or stacked (compact).
+    case both(compact: Bool)
+    // One deck, with its mixer channel on the edge facing the other screen.
+    case deck(Deck)
+
+    // The track list replaces the decks here; deck B's own screen keeps its deck.
+    var showsTrackList: Bool { self != .deck(.b) }
+}
+
+/**
+ * DeckScreens
+ * The deck screen windows on the displays chosen in Settings, and what they
+ * show: the decks and mixer, or the track list for browsing. The corner
+ * toggle and the controller's browse knob press switch between them.
+ */
+final class DeckScreens: ObservableObject {
+    static let shared = DeckScreens()
+
+    enum Mode { case decks, tracks }
+    @Published private(set) var mode: Mode = .decks
+
+    private var windows: [DeckScreenWindow] = []
+    private var library: Library?
+    private var subscriptions: Set<AnyCancellable> = []
+
+    private init() {}
+
+    func start(library: Library) {
+        guard self.library == nil else { return }
+        self.library = library
+        let features = AppFeatures.shared
+        // Deferred a turn so the published settings have landed when the windows are rebuilt.
+        features.$deckScreenLayout.map { _ in () }
+            .merge(with: features.$deckScreenDisplay.map { _ in () },
+                   features.$deckScreenSecondDisplay.map { _ in () },
+                   NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.rebuild() }
+            .store(in: &subscriptions)
+    }
+
+    func toggle() {
+        mode = mode == .decks ? .tracks : .decks
+    }
+
+    // A deck just loaded a track: back to the decks, unless Settings keeps the list up.
+    func trackLoaded() {
+        if mode == .tracks && AppFeatures.shared.decksAfterLoad { mode = .decks }
+    }
+
+    private func rebuild() {
+        windows.forEach { $0.close() }
+        windows = []
+        guard let library else { return }
+        let features = AppFeatures.shared
+        func screen(named name: String) -> NSScreen? {
+            name.isEmpty ? nil : NSScreen.screens.first { $0.localizedName == name }
+        }
+        var placements: [(NSScreen, DeckScreenRole)] = []
+        switch features.deckScreenLayout {
+        case .bar, .compact:
+            if let s = screen(named: features.deckScreenDisplay) {
+                placements.append((s, .both(compact: features.deckScreenLayout == .compact)))
+            }
+        case .twoScreens:
+            if let s = screen(named: features.deckScreenDisplay) { placements.append((s, .deck(.a))) }
+            if let s = screen(named: features.deckScreenSecondDisplay) { placements.append((s, .deck(.b))) }
+        }
+        windows = placements.map { screen, role in
+            DeckScreenWindow(screen: screen, content: DeckScreenView(role: role, library: library))
+        }
+    }
+}
+
+/**
+ * DeckScreenWindow
+ * A borderless window filling one display. It never takes keyboard focus, so
+ * the main window keeps Space and the hot cue keys, and it takes the first
+ * click or tap straight away instead of spending it on activating the window.
+ */
+final class DeckScreenWindow: NSWindow {
+    init<Content: View>(screen: NSScreen, content: Content) {
+        super.init(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        setFrame(screen.frame, display: true)
+        // Above the menu bar a secondary display can show.
+        level = .statusBar
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        backgroundColor = .black
+        isReleasedWhenClosed = false
+        contentView = FirstClickHostingView(rootView: AnyView(content))
+        orderFrontRegardless()
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+private final class FirstClickHostingView: NSHostingView<AnyView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}

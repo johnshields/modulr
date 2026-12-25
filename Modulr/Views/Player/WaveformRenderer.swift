@@ -1,0 +1,177 @@
+import SwiftUI
+
+/**
+ * WaveformRenderer
+ * Draws a track's waveform, beat grid, cues and playhead into a Canvas. The
+ * track spans `contentWidth` from `origin`; only what falls inside the view is
+ * drawn. Shared by the main window's waveform and the deck screens.
+ */
+struct WaveformRenderer {
+    let slices: [WaveSlice]
+    let duration: TimeInterval
+    // Progress through the track, 0 to 1.
+    let progress: CGFloat
+    let marks: [RekordboxLibrary.Mark]
+    // Empty when the beat grid is hidden.
+    let grid: [RekordboxLibrary.GridRun]
+    let showCues: Bool
+    // A cue's own rekordbox colour, if it has one.
+    var cueColour: (RekordboxLibrary.Mark) -> Color? = { _ in nil }
+    var hoverX: CGFloat?
+
+    // Fallbacks when neither the cue nor rekordbox's pad scheme gives a colour; loops orange.
+    private static let hotCueColour = Color(red: 0.16, green: 0.82, blue: 0.36)
+    private static let memoryCueColour = Color(red: 0.95, green: 0.22, blue: 0.2)
+    private static let loopColour = Color(red: 1.0, green: 0.6, blue: 0.1)
+    static let playheadColour = Color(red: 1.0, green: 0.25, blue: 0.32)
+
+    // Beat grid lines are thinned to bars, then groups of bars, to stay at least this far apart.
+    private static let gridMinGap: CGFloat = 8
+    static let beatsPerBar = 4
+
+    /**
+     * Waveform canvas
+     * One bar per slice coloured by band, brighter once played, then the
+     * cues, the glowing playhead and the fainter hover line.
+     */
+    func draw(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
+        guard !slices.isEmpty else { return }
+        let mid = size.height / 2
+        let step = contentWidth / CGFloat(slices.count)
+        let progressX = origin + contentWidth * progress
+
+        let first = max(0, Int((-origin / step).rounded(.down)))
+        let last = min(slices.count - 1, Int(((size.width - origin) / step).rounded(.up)))
+        if first <= last {
+            for i in first...last {
+                let s = slices[i]
+                let x = origin + CGFloat(i) * step
+                let h = CGFloat(s.peak) * size.height
+                let rect = CGRect(x: x, y: mid - h/2, width: max(1, step - 0.5), height: h)
+                ctx.fill(Path(rect), with: .color(Self.bandColor(s, played: x < progressX)))
+            }
+        }
+
+        drawGrid(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
+        drawCues(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
+
+        Self.strokeGlow(in: ctx, x: progressX, height: size.height, colour: Self.playheadColour,
+                        layers: [(0.25, 6), (0.5, 3), (1, 1.5)])
+
+        if let hx = hoverX {
+            Self.strokeGlow(in: ctx, x: hx, height: size.height, colour: Self.playheadColour,
+                            layers: [(0.15, 6), (0.35, 3), (0.7, 1)])
+        }
+    }
+
+    private static func bandColor(_ s: WaveSlice, played: Bool) -> Color {
+        let gamma = 0.85
+        var r = pow(Double(s.low), gamma) * 1.7
+        var g = pow(Double(s.mid), gamma) * 0.8
+        var b = pow(Double(s.high), gamma) * 1.2
+        let floor = min(r, min(g, b)) * 0.6
+        r -= floor; g -= floor; b -= floor
+        let gain = played ? 1.3 : 0.5
+        return Color(red: max(0, min(1, r * gain)),
+                     green: max(0, min(1, g * gain)),
+                     blue: max(0, min(1, b * gain)))
+    }
+
+    // A full-height vertical line stroked widest and faintest first; opacity 1 keeps the colour as is.
+    private static func strokeGlow(in ctx: GraphicsContext, x: CGFloat, height: CGFloat, colour: Color,
+                                   layers: [(opacity: Double, width: CGFloat)]) {
+        var line = Path()
+        line.move(to: CGPoint(x: x, y: 0))
+        line.addLine(to: CGPoint(x: x, y: height))
+        for layer in layers {
+            let shade = layer.opacity == 1 ? colour : colour.opacity(layer.opacity)
+            ctx.stroke(line, with: .color(shade), lineWidth: layer.width)
+        }
+    }
+
+    /**
+     * Beat grid
+     * rekordbox's beat grid for the track: a line a beat, bar starts
+     * brighter. Zoomed out, only bars are drawn, then every 4th and 16th bar.
+     */
+    private func drawGrid(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
+        guard duration > 0 else { return }
+        let pointsPerSecond = contentWidth / CGFloat(duration)
+        let bar = Self.beatsPerBar
+        for run in grid {
+            let beat = 60 / run.bpm
+            let beatGap = CGFloat(beat) * pointsPerSecond
+            // Lines fall on every beat, bar, 4th bar or 16th bar: the finest that leaves room.
+            let spacings = [1, bar, bar * 4, bar * 16]
+            let every = spacings.first { beatGap * CGFloat($0) >= Self.gridMinGap } ?? bar * 16
+            // The run's first bar start, counted in beats from its first beat.
+            let firstBar = (bar - (run.barBeat - 1) % bar) % bar
+            let first = max(0, Int((Double(-origin / pointsPerSecond) - run.start) / beat))
+            let last = min(run.count - 1, Int((Double((size.width - origin) / pointsPerSecond) - run.start) / beat) + 1)
+            guard first <= last else { continue }
+            for index in first...last {
+                let fromBar = index - firstBar
+                let onBar = fromBar >= 0 && fromBar % bar == 0
+                if every > 1 && !(fromBar >= 0 && fromBar % every == 0) { continue }
+                let x = origin + CGFloat(run.start + Double(index) * beat) * pointsPerSecond
+                var line = Path()
+                line.move(to: CGPoint(x: x, y: 0))
+                line.addLine(to: CGPoint(x: x, y: size.height))
+                ctx.stroke(line, with: .color(.white.opacity(onBar ? 0.35 : 0.15)), lineWidth: 1)
+            }
+        }
+    }
+
+    /**
+     * Cues
+     * Hot cues (pad letter on top), memory cues (marker at the foot) and
+     * rekordbox's loops (a band), each at its real time.
+     */
+    private func drawCues(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
+        let durationMs = duration * 1000
+        guard showCues, durationMs > 0 else { return }
+        for mark in marks {
+            let x = origin + contentWidth * CGFloat(Double(mark.ms) / durationMs)
+            if let end = mark.endMs {
+                let endX = origin + contentWidth * CGFloat(Double(end) / durationMs)
+                ctx.fill(Path(CGRect(x: x, y: 0, width: max(1, endX - x), height: size.height)),
+                         with: .color(Self.loopColour.opacity(0.18)))
+            }
+            let colour = cueColour(mark) ?? (mark.isMemory ? Self.memoryCueColour : Self.hotCueColour)
+            var line = Path()
+            line.move(to: CGPoint(x: x, y: 0))
+            line.addLine(to: CGPoint(x: x, y: size.height))
+            ctx.stroke(line, with: .color(colour.opacity(0.9)), lineWidth: 1)
+            if let pad = mark.pad {
+                ctx.fill(Path(roundedRect: CGRect(x: x, y: 0, width: 13, height: 12), cornerRadius: 2), with: .color(colour))
+                ctx.draw(Text(pad).font(.system(size: 9, weight: .bold)).foregroundColor(.black),
+                         at: CGPoint(x: x + 6.5, y: 6))
+            } else {
+                var marker = Path()
+                marker.move(to: CGPoint(x: x - 4, y: size.height))
+                marker.addLine(to: CGPoint(x: x + 4, y: size.height))
+                marker.addLine(to: CGPoint(x: x, y: size.height - 6))
+                marker.closeSubpath()
+                ctx.fill(marker, with: .color(colour))
+            }
+        }
+    }
+}
+
+extension WaveformRenderer {
+    // A deck's track as the waveform draws it, with the cue, grid and colour settings applied.
+    init(slices: [WaveSlice], player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil, showGrid: Bool = true) {
+        let features = AppFeatures.shared
+        let url = player.currentURL
+        self.init(
+            slices: slices,
+            duration: player.duration,
+            progress: progress,
+            marks: CueStore.shared.marks(for: url),
+            grid: features.rekordboxEnabled && features.showGrid && showGrid ? RekordboxCues.shared.grid(for: url) : [],
+            showCues: features.showCues,
+            cueColour: { RekordboxCues.shared.colour(of: $0).map(RekordboxPalette.color) },
+            hoverX: hoverX
+        )
+    }
+}

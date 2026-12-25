@@ -36,6 +36,8 @@ enum ControllerEvent: Equatable {
     case browse(steps: Int)
     // Waveform zoom, positive to zoom in.
     case zoom(steps: Int)
+    // The browse knob pressed: the deck screen between the decks and the track list.
+    case toggleDeckScreen
 }
 
 /**
@@ -95,6 +97,8 @@ struct DDJFLX4Map {
         static let headphoneCue: UInt8 = 0x54
         // Load to deck A, then deck B, on the browse section.
         static let load: [UInt8] = [0x46, 0x47]
+        // The browse knob pressed, on the browse section.
+        static let browsePress: UInt8 = 0x41
     }
 
     private enum Control {
@@ -132,8 +136,9 @@ struct DDJFLX4Map {
     mutating func event(for message: MidiMessage) -> ControllerEvent? {
         switch message.status {
         case Status.browseNote:
-            guard message.data2 == Self.pressed,
-                  let index = Note.load.firstIndex(of: message.data1),
+            guard message.data2 == Self.pressed else { return nil }
+            if message.data1 == Note.browsePress { return .toggleDeckScreen }
+            guard let index = Note.load.firstIndex(of: message.data1),
                   let deck = Deck(rawValue: index) else { return nil }
             return .deck(deck, .load)
         case Status.browseControl:

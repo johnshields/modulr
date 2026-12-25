@@ -16,6 +16,7 @@ struct ModulrApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {} // disable File > New Window
+            DeckScreenCommands()
             CommandGroup(replacing: .appInfo) {
                 Button("About Modulr") { showAbout() }
             }

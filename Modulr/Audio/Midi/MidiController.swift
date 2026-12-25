@@ -183,6 +183,8 @@ final class MidiController: ObservableObject {
             library.stepSelection(by: steps)
         case .zoom(let steps):
             zoomSteps.send(steps)
+        case .toggleDeckScreen:
+            DeckScreens.shared.toggle()
         }
     }
 
@@ -201,6 +203,7 @@ final class MidiController: ObservableObject {
             guard let track = library.selectedTrack else { return }
             decks[deck, default: DeckState()].loaded = track
             player.loadCued(track.url)
+            DeckScreens.shared.trackLoaded()
         case .hotCue(let pad):
             CueStore.shared.triggerHotCue(pad, on: player)
         case .clearHotCue(let pad):
