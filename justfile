@@ -14,8 +14,9 @@ reboot:
     export SDKROOT="{{sdk}}" MODULR_SIGN_IDENTITY="{{sign}}"
     # Ctrl-C stops quietly; nothing is installed until the build has finished.
     trap 'print "\nReboot cancelled"; exit 0' INT
-    print "Building Modulr..."
-    swift build -c release --quiet
+    # Progress is kept so a long build is seen to be moving; only the linker's missing search path warnings are left out.
+    setopt pipefail
+    swift build -c release 2>&1 | grep -v "ld: warning: search path"
     if pgrep -f "{{busy}}" >/dev/null; then
         print "Sockseek or analysis is running, waiting for it to finish..."
         while pgrep -f "{{busy}}" >/dev/null; do sleep 2; done
