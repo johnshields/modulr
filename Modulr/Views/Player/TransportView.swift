@@ -147,7 +147,7 @@ struct TransportView: View {
 
     private var analyseMenu: some View {
         Menu {
-            Section("Analyse") {
+            Section("Analyze") {
                 currentButton("Current Track", systemImage: "music.note") {
                     analyzer.analyzeFile($0, rename: analyzer.renameAfter) {}
                 }
@@ -158,7 +158,7 @@ struct TransportView: View {
 
             Section("Options") {
                 Toggle(isOn: $analyzer.renameAfter) {
-                    Label("Rename file after analyse", systemImage: "pencil.line")
+                    Label("Rename file after analyze", systemImage: "pencil.line")
                 }
                 namingMenu
             }
@@ -181,14 +181,14 @@ struct TransportView: View {
                 }
             }
         } label: {
-            compactLabel("Analyse", systemImage: "waveform.badge.magnifyingglass")
+            compactLabel("Analyze", systemImage: "waveform.badge.magnifyingglass")
                 .foregroundStyle(.white)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.visible)
         .fixedSize()
         .transportPill(fill: Theme.accent.opacity(0.25), stroke: Theme.accent.opacity(0.5))
-        .help("Analyse")
+        .help("Analyze")
     }
 
     private var loudnessMenu: some View {

@@ -139,7 +139,7 @@ struct SoulseekView: View {
             Button("Download Folder: \(client.downloadFolder?.lastPathComponent ?? "None")…") { chooseFolder() }
             Toggle("Prefer Extended Mixes", isOn: $client.preferExtended)
             Section("After Download") {
-                Toggle("Analyse BPM + Key", isOn: $processor.analyse)
+                Toggle("Analyze BPM + Key", isOn: $processor.analyse)
                 Toggle("Rename to DJ Format", isOn: $processor.rename)
                     .disabled(!processor.analyse)
                 Toggle("Find Artwork", isOn: $processor.artwork)
@@ -182,7 +182,7 @@ struct SoulseekView: View {
 
     private var autoSummary: String {
         var parts: [String] = []
-        if processor.analyse { parts.append(processor.rename ? "Analyse + Rename" : "Analyse") }
+        if processor.analyse { parts.append(processor.rename ? "Analyze + Rename" : "Analyze") }
         if processor.artwork { parts.append("Art") }
         return parts.joined(separator: ", ")
     }
@@ -273,7 +273,7 @@ struct SoulseekView: View {
                 Label("Retry Failed (\(client.retryableCount))", systemImage: "arrow.clockwise")
             }
             .toolbarButton()
-            .help("Retry every failed or cancelled download; searches run together in one Sockseek run")
+            .help("Retry every failed or canceled download; searches run together in one Sockseek run")
         }
     }
 

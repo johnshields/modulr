@@ -33,7 +33,7 @@ struct ModulrApp: App {
 
     private func showAbout() {
         let credits = NSMutableAttributedString(
-            string: "Open-source DJ companion. Analyse, tag, mix.\n\n",
+            string: "Open-source DJ companion. Analyze, tag, mix.\n\n",
             attributes: [
                 .font: NSFont.systemFont(ofSize: 11),
                 .foregroundColor: NSColor.secondaryLabelColor,

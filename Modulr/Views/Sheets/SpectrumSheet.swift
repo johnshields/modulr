@@ -101,7 +101,7 @@ struct SpectrumSheet: View {
                     .interpolation(.none)
                     .frame(width: size.width, height: size.height)
             } else if error == nil {
-                ProgressView("Analysing…")
+                ProgressView("Analyzing…")
                     .controlSize(.small)
                     .foregroundStyle(Self.textColor)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -213,7 +213,7 @@ struct SpectrumSheet: View {
                 self.rerender()
             }
         } catch {
-            await MainActor.run { self.error = "Analyse failed: \(error)" }
+            await MainActor.run { self.error = "Analyze failed: \(error)" }
         }
     }
 

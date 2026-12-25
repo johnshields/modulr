@@ -30,7 +30,7 @@ struct LoudnessSheet: View {
         EnhancementSheetShell(
             phase: $phase, errorMessage: $errorMessage,
             icon: "speaker.wave.3.fill",
-            titles: .init(preview: "Normalise Loudness?", working: "Boosting…",
+            titles: .init(preview: "Normalize Loudness?", working: "Boosting…",
                           done: "Boost Complete", error: "Boost Failed"),
             sourceURL: sourceURL, targetURL: targetURL, targetExists: targetExists,
             targetExistsWarning: "A _loud sibling already exists.",

@@ -11,7 +11,7 @@ final class Analyzer: ObservableObject {
 
         var title: String {
             switch self {
-            case .analyse: return "Analysing"
+            case .analyse: return "Analyzing"
             case .reset: return "Resetting Names"
             case .normalize: return "Matching Loudness"
             case .syncFilename: return "Syncing Filenames"

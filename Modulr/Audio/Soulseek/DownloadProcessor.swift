@@ -18,7 +18,7 @@ final class DownloadProcessor: ObservableObject {
         var label: String {
             switch self {
             case .waiting: return "Waiting to process"
-            case .analysing: return "Analysing"
+            case .analysing: return "Analyzing"
             case .artwork: return "Finding artwork"
             case .done(let s): return s
             case .skipped(let s): return s

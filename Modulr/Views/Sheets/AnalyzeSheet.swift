@@ -96,7 +96,7 @@ struct AnalyzeSheet: View {
                 chip("Skipped", count: c.skipped, color: .gray)
                 chip("Errors", count: c.errors, color: .red)
             default:
-                chip("Analysed", count: c.analysed, color: Theme.accent)
+                chip("Analyzed", count: c.analysed, color: Theme.accent)
                 chip("Skipped", count: c.skipped, color: .gray)
                 chip("Renamed", count: c.renamed, color: .blue)
                 chip("Errors", count: c.errors, color: .red)

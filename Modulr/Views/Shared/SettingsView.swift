@@ -21,9 +21,9 @@ struct SettingsView: View {
                     ForEach(AppFeatures.AnalysisSource.allCases) { Text($0.label).tag($0) }
                 }
                 if features.analysisSource == .rekordbox {
-                    note("Tracks rekordbox has analysed take its BPM and key, decimals included; the rest use Modulr's analyser. Files update by themselves after each sync.")
+                    note("Tracks rekordbox has analyzed take its BPM and key, decimals included; the rest use Modulr's analyzer. Files update by themselves after each sync.")
                 }
-                Toggle("Rename file after analyse", isOn: $renameAfter)
+                Toggle("Rename file after analyze", isOn: $renameAfter)
             }
 
             tab("Controller", systemImage: "opticaldisc") {

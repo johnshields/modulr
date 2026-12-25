@@ -211,7 +211,7 @@ struct TrackListView: View {
         Button {
             showReanalyse = true
         } label: {
-            Label("Re-analyse…", systemImage: "arrow.clockwise")
+            Label("Re-analyze…", systemImage: "arrow.clockwise")
         }
         .toolbarButton()
         .help("Pick tracks to force fresh BPM and key detection, ignoring existing tags")
@@ -311,11 +311,11 @@ struct TrackListView: View {
             }
         }
 
-        filterToggle($unanalysedOnly, title: "Un-analysed", systemImage: "waveform.badge.exclamationmark",
+        filterToggle($unanalysedOnly, title: "Un-analyzed", systemImage: "waveform.badge.exclamationmark",
                      count: unanalysedCount, help: "Show only tracks missing BPM or key")
 
         if unanalysedOnly && unanalysedCount > 0 {
-            filterAction("Analyse \(unanalysedCount)", systemImage: "waveform.badge.magnifyingglass",
+            filterAction("Analyze \(unanalysedCount)", systemImage: "waveform.badge.magnifyingglass",
                          help: "Detect BPM and key for these tracks, then rename to DJ format.",
                          matching: \.isUnanalysed)
         }
@@ -325,7 +325,7 @@ struct TrackListView: View {
 
         if unformattedOnly && unformattedCount > 0 {
             filterAction("Format \(unformattedCount)", systemImage: "wand.and.stars",
-                         help: "Rename to DJ format. Untagged tracks are analysed first; existing BPM and key are kept.",
+                         help: "Rename to DJ format. Untagged tracks are analyzed first; existing BPM and key are kept.",
                          matching: { !$0.isDJFormatted })
         }
 

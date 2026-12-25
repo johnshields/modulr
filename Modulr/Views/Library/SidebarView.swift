@@ -40,7 +40,7 @@ struct SidebarView: View {
                             folderRow(url, icon: "star.fill", tint: Theme.favourites)
                         }
                     }
-                } label: { sectionLabel("Favourites") }
+                } label: { sectionLabel("Favorites") }
 
                 DisclosureGroup(isExpanded: $folderOpen) {
                     if library.currentFolder == nil && library.recents.isEmpty {
@@ -271,7 +271,7 @@ struct SidebarView: View {
             }
             .buttonStyle(.borderless)
             .help(library.isFavouriteFolder(cur)
-                  ? "Remove from favourites" : "Add to favourites")
+                  ? "Remove from favorites" : "Add to favorites")
         }
     }
 
@@ -382,11 +382,11 @@ struct SidebarView: View {
         .help(url.path)
         .contextMenu {
             if library.isFavouriteFolder(url) {
-                Button("Remove from favourites") {
+                Button("Remove from favorites") {
                     library.toggleFavouriteFolder(url)
                 }
             } else {
-                Button("Add to favourites") {
+                Button("Add to favorites") {
                     library.toggleFavouriteFolder(url)
                 }
             }

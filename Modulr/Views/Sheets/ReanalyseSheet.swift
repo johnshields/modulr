@@ -22,10 +22,10 @@ struct ReanalyseSheet: View {
 
     var body: some View {
         SelectionSheetShell(
-            icon: "arrow.clockwise", title: "Re-analyse Tracks",
+            icon: "arrow.clockwise", title: "Re-analyze Tracks",
             subtitle: "Overwrites BPM and key with fresh detection, then re-formats filenames",
             tint: Theme.accent,
-            action: SelectionAction(title: "Re-analyse \(selected.count)", systemImage: "arrow.clockwise",
+            action: SelectionAction(title: "Re-analyze \(selected.count)", systemImage: "arrow.clockwise",
                                     disabled: selected.isEmpty) { run() },
             onClose: { dismiss() }
         ) {

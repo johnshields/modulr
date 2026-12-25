@@ -44,7 +44,7 @@ extension SoulseekClient.Download {
         case .complete:
             return [username ?? "", "Complete"].filter { !$0.isEmpty }.joined(separator: " · ")
         case .failed, .cancelled:
-            let head = state == .cancelled ? "Cancelled" : "Failed"
+            let head = state == .cancelled ? "Canceled" : "Failed"
             return [username ?? "", head, detail ?? reason ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         }
     }
