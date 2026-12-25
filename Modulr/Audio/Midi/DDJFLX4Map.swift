@@ -58,6 +58,8 @@ enum ControllerEvent: Equatable {
     case toggleDeckScreenShown
     // SHIFT and a headphone CUE button.
     case toggleQuantize
+    // A pad mode button pressed; the message is sent back to the controller, which then lights the button.
+    case padMode(MidiMessage)
 }
 
 /**
@@ -119,6 +121,8 @@ struct DDJFLX4Map {
         static let loopIn: UInt8 = 0x10
         static let loopOut: UInt8 = 0x11
         static let reloopExit: UInt8 = 0x4D
+        // The pad mode buttons: HOT CUE, PAD FX1, BEAT JUMP and SAMPLER, then the same four with SHIFT held.
+        static let padModes: Set<UInt8> = [0x1B, 0x1E, 0x20, 0x22, 0x69, 0x6B, 0x6D, 0x6F]
         // The eight pads' first note in beat jump and beat loop modes; hot cue mode starts at 0.
         static let beatJumpPad: UInt8 = 0x20
         static let beatLoopPad: UInt8 = 0x60
@@ -313,6 +317,9 @@ struct DDJFLX4Map {
         case Note.loopIn where down: action = .loopIn
         case Note.loopOut where down: action = .loopOut
         case Note.reloopExit where down: action = .reloopExit
+        // The controller changes its pads to a mode once the mode button's own message comes back to it.
+        case _ where down && Note.padModes.contains(note):
+            return .padMode(MidiMessage(status: Status.deckNote + UInt8(deck.rawValue), data1: note, data2: Self.pressed))
         default: return nil
         }
         return .deck(deck, action)
