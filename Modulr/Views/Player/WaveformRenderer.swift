@@ -27,6 +27,9 @@ struct WaveformRenderer {
     // Beat grid lines are thinned to bars, then groups of bars, to stay at least this far apart.
     private static let gridMinGap: CGFloat = 8
     static let beatsPerBar = 4
+    // Grid lines as glow layers: a bar start is bright with a halo, a beat a fainter single line.
+    private static let barLine: [(opacity: Double, width: CGFloat)] = [(0.18, 6), (0.4, 3), (0.95, 1.5)]
+    private static let beatLine: [(opacity: Double, width: CGFloat)] = [(0.12, 3), (0.55, 1)]
     // The narrowest a waveform bar is drawn, in points.
     private static let minBarWidth: CGFloat = 1
 
@@ -98,7 +101,7 @@ struct WaveformRenderer {
     /**
      * Beat grid
      * rekordbox's beat grid for the track: a line a beat, bar starts
-     * brighter. Zoomed out, only bars are drawn, then every 4th and 16th bar.
+     * brighter and glowing. Zoomed out, only bars are drawn, then every 4th and 16th bar.
      */
     private func drawGrid(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         guard duration > 0 else { return }
@@ -120,10 +123,8 @@ struct WaveformRenderer {
                 let onBar = fromBar >= 0 && fromBar % bar == 0
                 if every > 1 && !(fromBar >= 0 && fromBar % every == 0) { continue }
                 let x = origin + CGFloat(run.start + Double(index) * beat) * pointsPerSecond
-                var line = Path()
-                line.move(to: CGPoint(x: x, y: 0))
-                line.addLine(to: CGPoint(x: x, y: size.height))
-                ctx.stroke(line, with: .color(.white.opacity(onBar ? 0.35 : 0.15)), lineWidth: 1)
+                Self.strokeGlow(in: ctx, x: x, height: size.height, colour: .white,
+                                layers: onBar ? Self.barLine : Self.beatLine)
             }
         }
     }
