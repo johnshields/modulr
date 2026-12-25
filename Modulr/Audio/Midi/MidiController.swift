@@ -200,6 +200,8 @@ final class MidiController: ObservableObject {
             zoomSteps.send(steps)
         case .toggleDeckScreen:
             DeckScreens.shared.toggle()
+        case .toggleDeckScreenShown:
+            DeckScreens.shared.toggleShown()
         case .toggleQuantize:
             AppFeatures.shared.quantize.toggle()
         }
