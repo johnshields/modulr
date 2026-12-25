@@ -35,9 +35,13 @@ enum MixerAction: Equatable {
     case cue(Deck)
     case crossfader(Float)
     case headMix(Float)
+    // The MASTER LEVEL knob.
+    case master(Float)
     // The Beat FX section: its channel switch, FX SELECT, the BEAT buttons, LEVEL/DEPTH and ON/OFF.
     case beatFXAssign(Deck, Bool)
     case beatFXSelect(steps: Int)
+    // An effect picked outright, on a controller with a selector that has a place for each.
+    case beatFXChoose(BeatEffect)
     case beatFXLength(steps: Int)
     case beatFXDepth(Float)
     case beatFXToggle
@@ -58,20 +62,40 @@ enum ControllerEvent: Equatable {
     case toggleDeckScreenShown
     // SHIFT and a headphone CUE button.
     case toggleQuantize
+    // A deck's MASTER TEMPO button, on a controller that has one.
+    case toggleMasterTempo
     // A pad mode button pressed; the message is sent back to the controller, which then lights the button.
     case padMode(MidiMessage)
 }
 
 /**
- * DDJFLX4Map
- * MIDI addresses and tuning for both decks and the mixer of the Pioneer
- * DDJ-FLX4, taken from the mapping Mixxx ships (res/controllers/
- * Pioneer-DDJ-FLX4.midi.xml and its script). Turns raw messages into
- * controller events and names the LEDs to light.
+ * DDJMap
+ * MIDI addresses and tuning for two decks and the mixer of a Pioneer DDJ
+ * controller. The DDJ-FLX4's are taken from the mapping Mixxx ships
+ * (res/controllers/Pioneer-DDJ-FLX4.midi.xml and its script); the DDJ-800
+ * shares nearly all of them, and where it differs the address is the one
+ * its own mapping for rekordbox lists. Turns raw messages into controller
+ * events and names the LEDs to light.
  */
-struct DDJFLX4Map {
-    // Part of the endpoint name the controller shows up under in CoreMIDI.
-    static let deviceName = "DDJ-FLX4"
+struct DDJMap {
+    enum Model: CaseIterable {
+        case flx4, ddj800
+
+        // Part of the endpoint name the controller shows up under in CoreMIDI.
+        var deviceName: String {
+            switch self {
+            case .flx4: return "DDJ-FLX4"
+            case .ddj800: return "DDJ-800"
+            }
+        }
+
+        // QUANTIZE and MASTER TEMPO buttons with lights of their own on each deck.
+        var hasDeckSwitches: Bool { self == .ddj800 }
+        // SMART FADER, whose note another button sends on a controller without one.
+        var hasSmartFader: Bool { self == .flx4 }
+    }
+
+    let model: Model
 
     // SysEx body (without the F0/F7 frame) the controller expects every 200 ms;
     // it also makes the controller report where its faders and knobs sit.
@@ -121,6 +145,9 @@ struct DDJFLX4Map {
         static let loopIn: UInt8 = 0x10
         static let loopOut: UInt8 = 0x11
         static let reloopExit: UInt8 = 0x4D
+        // Sent only by a controller with these buttons.
+        static let masterTempo: UInt8 = 0x1A
+        static let quantize: UInt8 = 0x35
         // The pad mode buttons: HOT CUE, PAD FX1, BEAT JUMP and SAMPLER, then the same four with SHIFT held.
         static let padModes: Set<UInt8> = [0x1B, 0x1E, 0x20, 0x22, 0x69, 0x6B, 0x6D, 0x6F]
         // The eight pads' first note in beat jump and beat loop modes; hot cue mode starts at 0.
@@ -139,6 +166,8 @@ struct DDJFLX4Map {
         static let beatFXLonger: UInt8 = 0x4B
         static let beatFXOnOff: UInt8 = 0x47
         static let beatFXOnOffShifted: UInt8 = 0x43
+        // The places on a Beat FX selector for the effects there are here.
+        static let beatFXChoices: [UInt8: BeatEffect] = [0x20: .lowCutEcho, 0x21: .echo, 0x24: .reverb]
     }
 
     private enum Control {
@@ -153,6 +182,7 @@ struct DDJFLX4Map {
         static let jogPlatter: UInt8 = 0x23
         // On the browse section.
         static let headMix: UInt8 = 0x0C
+        static let masterLevel: UInt8 = 0x08
         static let crossfader: UInt8 = 0x1F
         // The CFX knob for deck A, then deck B.
         static let color: [UInt8] = [0x17, 0x18]
@@ -182,7 +212,7 @@ struct DDJFLX4Map {
         case Status.browseNote:
             guard message.data2 == Self.pressed else { return nil }
             if message.data1 == Note.browsePress { return .toggleDeckScreen }
-            if message.data1 == Note.smartFaderShifted { return .toggleDeckScreenShown }
+            if message.data1 == Note.smartFaderShifted && model.hasSmartFader { return .toggleDeckScreenShown }
             guard let index = Note.load.firstIndex(of: message.data1),
                   let deck = Deck(rawValue: index) else { return nil }
             return .deck(deck, .load)
@@ -223,6 +253,15 @@ struct DDJFLX4Map {
         return MidiMessage(status: Status.deckNote + UInt8(deck.rawValue), data1: note, data2: on ? pressed : 0)
     }
 
+    // A deck's QUANTIZE and MASTER TEMPO LEDs.
+    static func messages(forQuantize quantize: Bool, masterTempo: Bool, deck: Deck) -> [MidiMessage] {
+        let status = Status.deckNote + UInt8(deck.rawValue)
+        return [
+            MidiMessage(status: status, data1: Note.quantize, data2: quantize ? pressed : 0),
+            MidiMessage(status: status, data1: Note.masterTempo, data2: masterTempo ? pressed : 0),
+        ]
+    }
+
     // The Beat FX ON/OFF LED, on both its plain and SHIFT layers.
     static func beatFXMessages(on: Bool) -> [MidiMessage] {
         [Note.beatFXOnOff, Note.beatFXOnOffShifted].map {
@@ -235,6 +274,7 @@ struct DDJFLX4Map {
             return .beatFXAssign(deck, down)
         }
         guard down else { return nil }
+        if let effect = Note.beatFXChoices[note] { return .beatFXChoose(effect) }
         switch note {
         case Note.beatFXSelect: return .beatFXSelect(steps: 1)
         case Note.beatFXSelectShifted: return .beatFXSelect(steps: -1)
@@ -314,6 +354,8 @@ struct DDJFLX4Map {
         case Note.jogTouch: action = .jogTouch(down)
         case Note.headphoneCue where down: return .mixer(.cue(deck))
         case Note.headphoneCueShifted where down: return .toggleQuantize
+        case Note.quantize where down: return .toggleQuantize
+        case Note.masterTempo where down: return .toggleMasterTempo
         case Note.loopIn where down: action = .loopIn
         case Note.loopOut where down: action = .loopOut
         case Note.reloopExit where down: action = .reloopExit
@@ -365,6 +407,7 @@ struct DDJFLX4Map {
         switch control {
         case Control.crossfader: return .mixer(.crossfader(position))
         case Control.headMix: return .mixer(.headMix(position))
+        case Control.masterLevel: return .mixer(.master(position))
         default:
             guard let index = Control.color.firstIndex(of: control), let deck = Deck(rawValue: index) else { return nil }
             return .mixer(.color(deck, position))

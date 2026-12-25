@@ -28,7 +28,7 @@ final class MidiController: ObservableObject {
     private var source: MIDIEndpointRef?
     private var destination: MIDIEndpointRef?
 
-    private var map = DDJFLX4Map()
+    private var map = DDJMap(model: .flx4)
     private var mix: MixEngine?
     private weak var library: Library?
     private var subscriptions: Set<AnyCancellable> = []
@@ -106,6 +106,10 @@ final class MidiController: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.lightHeadphoneCues() }
             .store(in: &subscriptions)
+        AppFeatures.shared.$quantize.combineLatest(AppFeatures.shared.$masterTempo)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.lightDeckSwitches() }
+            .store(in: &subscriptions)
         Mixer.shared.$beatFX.map(\.on).removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] on in self?.lightBeatFX(on) }
@@ -135,9 +139,9 @@ final class MidiController: ObservableObject {
         guard connected else { return }
         // A controller plays both decks, so mixer view comes up with it; the Mixer switch can still turn it off.
         AppFeatures.shared.mixerMode = true
-        map = DDJFLX4Map()
+        map = DDJMap(model: source.flatMap(Self.model) ?? map.model)
         decks = [:]
-        keepAlive = Timer.scheduledTimer(withTimeInterval: DDJFLX4Map.keepAliveInterval, repeats: true) { [weak self] _ in
+        keepAlive = Timer.scheduledTimer(withTimeInterval: DDJMap.keepAliveInterval, repeats: true) { [weak self] _ in
             self?.sendKeepAlive()
         }
         sendKeepAlive()
@@ -148,15 +152,19 @@ final class MidiController: ObservableObject {
         }
         lightHeadphoneCues()
         lightBeatFX(Mixer.shared.beatFX.on)
+        lightDeckSwitches()
     }
 
     private static func endpoint(count: Int, at index: (Int) -> MIDIEndpointRef) -> MIDIEndpointRef? {
-        (0..<count).map(index).first { endpoint in
-            var name: Unmanaged<CFString>?
-            guard MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr,
-                  let value = name?.takeRetainedValue() as String? else { return false }
-            return value.localizedCaseInsensitiveContains(DDJFLX4Map.deviceName)
-        }
+        (0..<count).map(index).first { model(of: $0) != nil }
+    }
+
+    // Which controller an endpoint belongs to, by its name.
+    private static func model(of endpoint: MIDIEndpointRef) -> DDJMap.Model? {
+        var name: Unmanaged<CFString>?
+        guard MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr,
+              let value = name?.takeRetainedValue() as String? else { return nil }
+        return DDJMap.Model.allCases.first { value.localizedCaseInsensitiveContains($0.deviceName) }
     }
 
     /**
@@ -210,6 +218,8 @@ final class MidiController: ObservableObject {
             DeckScreens.shared.toggleShown()
         case .toggleQuantize:
             AppFeatures.shared.quantize.toggle()
+        case .toggleMasterTempo:
+            AppFeatures.shared.masterTempo.toggle()
         case .padMode(let message):
             send(message)
         }
@@ -275,7 +285,7 @@ final class MidiController: ObservableObject {
             if touched { player.platterHold() } else { player.platterRelease() }
         case .jogPlatter(let ticks):
             if decks[deck]?.platterTouched == true {
-                player.platterMove(by: Double(ticks) * DDJFLX4Map.secondsPerJogTick)
+                player.platterMove(by: Double(ticks) * DDJMap.secondsPerJogTick)
             } else if player.isPlaying {
                 nudge(deck, ticks)
             } else {
@@ -296,9 +306,14 @@ final class MidiController: ObservableObject {
         case .cue(let deck): mixer.update(deck) { $0.cue.toggle() }
         case .crossfader(let value): mixer.crossfader = value
         case .headMix(let value): mixer.headMix = value
+        case .master(let value):
+            // Playing out through the controller, its knob already turns the sound down itself; following it here would turn it down twice.
+            let throughController = OutputDeviceList.currentName?.localizedCaseInsensitiveContains(map.model.deviceName) ?? false
+            if !throughController { mixer.master = value }
         case .beatFXAssign(let deck, let on):
             if on { mixer.beatFX.decks.insert(deck) } else { mixer.beatFX.decks.remove(deck) }
         case .beatFXSelect(let steps): mixer.beatFX.stepEffect(by: steps)
+        case .beatFXChoose(let effect): mixer.beatFX.effect = effect
         case .beatFXLength(let steps): mixer.beatFX.stepLength(by: steps)
         case .beatFXDepth(let value): mixer.beatFX.depth = value
         case .beatFXToggle: mixer.beatFX.on.toggle()
@@ -366,22 +381,22 @@ final class MidiController: ObservableObject {
     private func turnPaused(_ deck: Deck, _ ticks: Int) {
         guard let player = mix?.deck(deck) else { return }
         player.platterHold()
-        player.platterMove(by: Double(ticks) * DDJFLX4Map.secondsPerJogTick)
+        player.platterMove(by: Double(ticks) * DDJMap.secondsPerJogTick)
         decks[deck]?.platterIdle?.cancel()
         let idle = DispatchWorkItem { [weak self] in
             if self?.decks[deck]?.platterTouched != true { player.platterRelease() }
         }
         decks[deck, default: DeckState()].platterIdle = idle
-        DispatchQueue.main.asyncAfter(deadline: .now() + DDJFLX4Map.nudgeHold, execute: idle)
+        DispatchQueue.main.asyncAfter(deadline: .now() + DDJMap.nudgeHold, execute: idle)
     }
 
     private func nudge(_ deck: Deck, _ ticks: Int) {
-        let limit = DDJFLX4Map.nudgeRateLimit
-        mix?.deck(deck).nudge(rate: max(-limit, min(limit, Float(ticks) * DDJFLX4Map.nudgeRatePerTick)))
+        let limit = DDJMap.nudgeRateLimit
+        mix?.deck(deck).nudge(rate: max(-limit, min(limit, Float(ticks) * DDJMap.nudgeRatePerTick)))
         decks[deck]?.nudgeReset?.cancel()
         let reset = DispatchWorkItem { [weak self] in self?.mix?.deck(deck).nudge(rate: 0) }
         decks[deck, default: DeckState()].nudgeReset = reset
-        DispatchQueue.main.asyncAfter(deadline: .now() + DDJFLX4Map.nudgeHold, execute: reset)
+        DispatchQueue.main.asyncAfter(deadline: .now() + DDJMap.nudgeHold, execute: reset)
     }
 
     /**
@@ -389,34 +404,43 @@ final class MidiController: ObservableObject {
      * LED states and the keep-alive go out as Universal MIDI Packets.
      */
     private func lightLEDs(_ deck: Deck, playing: Bool, loaded: Bool) {
-        send(DDJFLX4Map.message(for: .play, deck: deck, on: playing))
-        send(DDJFLX4Map.message(for: .cue, deck: deck, on: loaded))
+        send(DDJMap.message(for: .play, deck: deck, on: playing))
+        send(DDJMap.message(for: .cue, deck: deck, on: loaded))
     }
 
     // Each pad is lit while the deck's loaded track has a hot cue on it.
     private func lightPads(_ deck: Deck, for url: URL?) {
-        for pad in 0..<DDJFLX4Map.padCount {
-            DDJFLX4Map.messages(forPad: pad, deck: deck, on: CueStore.shared.hotCue(pad, for: url) != nil).forEach(send)
+        for pad in 0..<DDJMap.padCount {
+            DDJMap.messages(forPad: pad, deck: deck, on: CueStore.shared.hotCue(pad, for: url) != nil).forEach(send)
         }
     }
 
     // In beat loop mode the pad of the loop going round is lit; in beat jump mode every pad is lit while a track is loaded.
     private func lightLoopPads(_ deck: Deck, loop: AudioPlayer.Loop?, loaded: Bool) {
-        for pad in 0..<DDJFLX4Map.padCount {
-            send(DDJFLX4Map.message(forBeatLoopPad: pad, deck: deck, on: loop?.beats == DDJFLX4Map.beatLoopBeats(pad: pad)))
-            send(DDJFLX4Map.message(forBeatJumpPad: pad, deck: deck, on: loaded))
+        for pad in 0..<DDJMap.padCount {
+            send(DDJMap.message(forBeatLoopPad: pad, deck: deck, on: loop?.beats == DDJMap.beatLoopBeats(pad: pad)))
+            send(DDJMap.message(forBeatJumpPad: pad, deck: deck, on: loaded))
         }
     }
 
     // Read a turn later, once the published channels have landed.
     private func lightHeadphoneCues() {
         for deck in Deck.allCases {
-            send(DDJFLX4Map.message(for: .headphoneCue, deck: deck, on: Mixer.shared.channel(deck).cue))
+            send(DDJMap.message(for: .headphoneCue, deck: deck, on: Mixer.shared.channel(deck).cue))
+        }
+    }
+
+    // Read a turn later, once the published switches have landed.
+    private func lightDeckSwitches() {
+        guard map.model.hasDeckSwitches else { return }
+        let features = AppFeatures.shared
+        for deck in Deck.allCases {
+            DDJMap.messages(forQuantize: features.quantize, masterTempo: features.masterTempo, deck: deck).forEach(send)
         }
     }
 
     private func lightBeatFX(_ on: Bool) {
-        DDJFLX4Map.beatFXMessages(on: on).forEach(send)
+        DDJMap.beatFXMessages(on: on).forEach(send)
     }
 
     private func send(_ message: MidiMessage) {
@@ -428,7 +452,7 @@ final class MidiController: ObservableObject {
     }
 
     private func sendKeepAlive() {
-        send(words: Self.sysExWords(DDJFLX4Map.keepAlive))
+        send(words: Self.sysExWords(DDJMap.keepAlive))
     }
 
     private func send(words: [UInt32]) {
