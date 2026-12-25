@@ -8,6 +8,8 @@ struct WaveformView: View {
     @State private var slices: [WaveSlice] = []
     @State private var artwork: NSImage?
     @State private var hoverX: CGFloat?
+    // How far a jog drag has moved so far; nil when not jogging.
+    @State private var jogged: CGFloat?
     @State private var zoom: CGFloat = 1.0
     // Where the waveform's left edge sat when a seek drag began.
     @State private var dragOrigin: CGFloat?
@@ -23,6 +25,10 @@ struct WaveformView: View {
     static let meterWidth: CGFloat = 64
     // How far right of the view's centre its waveform's centre sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
+
+    // In mixer view, zoomed in, a drag jogs the track; this far before a press counts as a drag, in points.
+    private static let jogSlop: CGFloat = 2
+    private var jogsOnDrag: Bool { MixEngine.twoDecks && zoom > minZoom }
 
     private let minZoom: CGFloat = 1.0
     // A track opens at this zoom in mixer view, close enough to see its beats; at 1x otherwise.
@@ -165,7 +171,8 @@ struct WaveformView: View {
 
     /**
      * Waveform canvas
-     * The zoomable waveform (click or drag to seek) and the hover time tooltip.
+     * The zoomable waveform (click or drag to seek; in mixer view, zoomed in, a
+     * drag jogs instead) and the hover time tooltip.
      */
     private func waveformCanvas(viewWidth: CGFloat, height: CGFloat) -> some View {
         let contentWidth = viewWidth * zoom
@@ -202,9 +209,28 @@ struct WaveformView: View {
                         // read against where the waveform sat when it began.
                         let start = dragOrigin ?? origin
                         dragOrigin = start
-                        player.seek(to: time(at: value.location.x, origin: start))
+                        guard jogsOnDrag else {
+                            player.seek(to: time(at: value.location.x, origin: start))
+                            return
+                        }
+                        // In mixer view a drag holds the platter and moves the track with the pointer, as on the stacked waveforms.
+                        let moved = value.translation.width
+                        guard jogged != nil || abs(moved) >= Self.jogSlop, player.duration > 0 else { return }
+                        if jogged == nil { player.platterHold() }
+                        let step = moved - (jogged ?? 0)
+                        jogged = moved
+                        player.platterMove(by: -TimeInterval(step / contentWidth) * player.duration)
                     }
-                    .onEnded { _ in dragOrigin = nil }
+                    .onEnded { value in
+                        if jogged != nil {
+                            player.platterRelease()
+                        } else if jogsOnDrag, let start = dragOrigin {
+                            // A click that never became a drag still seeks.
+                            player.seek(to: time(at: value.location.x, origin: start))
+                        }
+                        jogged = nil
+                        dragOrigin = nil
+                    }
             )
 
             if let hx = hoverX {
