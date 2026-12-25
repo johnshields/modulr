@@ -2,70 +2,66 @@ import SwiftUI
 
 /**
  * MixerView
- * The software mixer under the decks: trim, 3-band EQ, channel fader and
- * headphone CUE per deck, with the crossfader, master and headphone mix
- * between them. Follows the controller's mixer section and can be set here.
+ * The software mixer as one slim row under the decks: headphone CUE, trim,
+ * 3-band EQ and channel fader per deck, with the crossfader and headphone
+ * mix between them. A controller has all of these as hardware, so the row
+ * mostly shows where they sit; it can be set here too. The master level is
+ * the transport row's volume slider.
  */
 struct MixerView: View {
     @ObservedObject private var mixer = Mixer.shared
     @ObservedObject private var engine = MixEngine.shared
 
-    private static let knobWidth: CGFloat = 52
-    private static let faderWidth: CGFloat = 120
-    private static let sliderHeight: CGFloat = 14
+    // Slider widths; each gives way down to its minimum in a narrow window.
+    private static let knobWidth: CGFloat = 44
+    private static let faderWidth: CGFloat = 90
+    private static let crossfaderWidth: CGFloat = 150
+    private static let minimumWidth: CGFloat = 24
+    private static let sliderHeight: CGFloat = 12
 
     var body: some View {
-        HStack(alignment: .top, spacing: 24) {
+        HStack(alignment: .bottom, spacing: 10) {
             channel(.a)
             Spacer(minLength: 0)
             centre
             Spacer(minLength: 0)
             channel(.b)
         }
-        .font(.system(size: 11, weight: .semibold))
+        .font(.system(size: 10, weight: .semibold))
         .foregroundStyle(.white)
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 12).padding(.vertical, 5)
         .background(Theme.playerBackground)
     }
 
     private func channel(_ deck: Deck) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                knob("TRIM", value: binding(deck, \.trim))
-                ForEach(EQBand.allCases, id: \.self) { band in
-                    knob(band.label, value: binding(deck, \.[band]))
-                }
+        HStack(alignment: .bottom, spacing: 8) {
+            cueButton(deck)
+            level("TRIM", value: binding(deck, \.trim), width: Self.knobWidth)
+            ForEach(EQBand.allCases, id: \.self) { band in
+                level(band.label, value: binding(deck, \.[band]), width: Self.knobWidth)
             }
-            HStack(spacing: 10) {
-                cueButton(deck)
-                level(deck.label, value: binding(deck, \.fader), width: Self.faderWidth)
-            }
+            level("VOL \(deck.label)", value: binding(deck, \.fader), width: Self.faderWidth)
         }
     }
 
     private var centre: some View {
-        VStack(spacing: 8) {
-            level("A  X-FADER  B", value: $mixer.crossfader, width: Self.faderWidth * 1.5)
-            HStack(spacing: 16) {
-                level("MASTER", value: $mixer.master, width: Self.faderWidth / 1.5)
-                level("CUE  PHONES  MST", value: $mixer.headMix, width: Self.faderWidth / 1.5)
-            }
-            Label(engine.headphonesRouted ? "Headphones on outputs 3-4" : "No headphone output",
-                  systemImage: engine.headphonesRouted ? "headphones" : "headphones.slash")
-                .font(.system(size: 11))
-                .opacity(engine.headphonesRouted ? 1 : 0.7)
+        HStack(alignment: .bottom, spacing: 10) {
+            level("A  X-FADER  B", value: $mixer.crossfader, width: Self.crossfaderWidth)
+            level("CUE  MST", value: $mixer.headMix, width: Self.faderWidth)
+                .help("Headphones: the cued decks on the left, the master on the right")
+            Image(systemName: engine.headphonesRouted ? "headphones" : "headphones.slash")
+                .font(.system(size: 12))
+                .opacity(engine.headphonesRouted ? 1 : 0.6)
+                .help(engine.headphonesRouted ? "Headphones on outputs 3-4" : "No headphone output")
         }
     }
 
-    private func knob(_ title: String, value: Binding<Float>) -> some View {
-        level(title, value: value, width: Self.knobWidth)
-    }
-
     private func level(_ title: String, value: Binding<Float>, width: CGFloat) -> some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 2) {
             Text(title).lineLimit(1).fixedSize()
             VolumeSlider(value: value)
-                .frame(width: width, height: Self.sliderHeight)
+                .frame(minWidth: Self.minimumWidth, maxWidth: width)
+                .frame(height: Self.sliderHeight)
         }
     }
 
@@ -76,9 +72,10 @@ struct MixerView: View {
         } label: {
             Label("CUE", systemImage: "headphones")
                 .foregroundStyle(on ? .white : .white.opacity(0.7))
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(on ? Theme.accent.opacity(0.85) : Theme.pillFill, in: RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.borderless)
-        .transportPill(fill: on ? Theme.accent.opacity(0.85) : Theme.pillFill)
         .help("Send deck \(deck.label) to the headphones")
     }
 
