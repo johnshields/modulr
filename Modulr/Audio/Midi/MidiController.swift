@@ -210,6 +210,8 @@ final class MidiController: ObservableObject {
             DeckScreens.shared.toggleShown()
         case .toggleQuantize:
             AppFeatures.shared.quantize.toggle()
+        case .padMode(let message):
+            send(message)
         }
     }
 
