@@ -91,6 +91,10 @@ final class MidiController: ObservableObject {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _, url in self?.lightPads(deck, for: url) }
                 .store(in: &subscriptions)
+            player.$loop.combineLatest(player.$currentURL)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] loop, url in self?.lightLoopPads(deck, loop: loop, loaded: url != nil) }
+                .store(in: &subscriptions)
         }
         Mixer.shared.$channels
             .receive(on: DispatchQueue.main)
@@ -191,6 +195,8 @@ final class MidiController: ObservableObject {
             zoomSteps.send(steps)
         case .toggleDeckScreen:
             DeckScreens.shared.toggle()
+        case .toggleQuantise:
+            AppFeatures.shared.quantise.toggle()
         }
     }
 
@@ -216,6 +222,16 @@ final class MidiController: ObservableObject {
             if let url = player.currentURL { CueStore.shared.clearHotCue(pad, for: url) }
         case .callCue(let forward):
             CueStore.shared.callMemoryCue(forward: forward, on: player)
+        case .loopIn:
+            player.loopIn()
+        case .loopOut:
+            player.loopOut()
+        case .reloopExit:
+            player.reloopOrExit()
+        case .beatLoop(let beats):
+            player.beatLoop(beats)
+        case .beatJump(let beats):
+            player.beatJump(beats)
         case .jogTouch(let touched):
             decks[deck, default: DeckState()].platterTouched = touched
             decks[deck]?.platterIdle?.cancel()
@@ -265,6 +281,11 @@ final class MidiController: ObservableObject {
         }
         decks[deck]?.awaitingPickup = false
         player.tempoRate = tempo
+    }
+
+    // The tempo was set on screen, away from where the hardware fader sits: the fader must reach it before it takes over again.
+    func tempoSetOnScreen(_ deck: Deck) {
+        decks[deck, default: DeckState()].awaitingPickup = true
     }
 
     /**
@@ -332,6 +353,14 @@ final class MidiController: ObservableObject {
     private func lightPads(_ deck: Deck, for url: URL?) {
         for pad in 0..<DDJFLX4Map.padCount {
             DDJFLX4Map.messages(forPad: pad, deck: deck, on: CueStore.shared.hotCue(pad, for: url) != nil).forEach(send)
+        }
+    }
+
+    // In beat loop mode the pad of the loop going round is lit; in beat jump mode every pad is lit while a track is loaded.
+    private func lightLoopPads(_ deck: Deck, loop: AudioPlayer.Loop?, loaded: Bool) {
+        for pad in 0..<DDJFLX4Map.padCount {
+            send(DDJFLX4Map.message(forBeatLoopPad: pad, deck: deck, on: loop?.beats == DDJFLX4Map.beatLoopBeats(pad: pad)))
+            send(DDJFLX4Map.message(forBeatJumpPad: pad, deck: deck, on: loaded))
         }
     }
 

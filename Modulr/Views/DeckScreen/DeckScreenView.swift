@@ -70,10 +70,13 @@ struct DeckScreenView: View {
         let gap = DeckScreenMetrics.gap
         switch role {
         case .both(compact: false):
-            HStack(spacing: gap) {
-                DeckPanel(deck: .a, library: library, metrics: metrics, reservesCorner: false)
-                DeckScreenMixer(decks: Deck.allCases, metrics: metrics, reservesCorner: false)
-                DeckPanel(deck: .b, library: library, metrics: metrics, reservesCorner: true)
+            // The bar screen is the main window's mixer view: decks, mixer row and pad row.
+            VStack(spacing: 0) {
+                MixerDecks(library: library)
+                TransportView(showAnalyze: .constant(false), onDeckScreen: true)
+                    .environmentObject(library)
+                    .environmentObject(MixEngine.shared.deck(.a))
+                Spacer(minLength: 0)
             }
         case .both(compact: true):
             HStack(spacing: gap) {
@@ -123,6 +126,7 @@ struct DeckScreenMixer: View {
     // Leaves the bottom of the column clear for the corner toggle.
     let reservesCorner: Bool
     @ObservedObject private var mixer = Mixer.shared
+    @ObservedObject private var features = AppFeatures.shared
 
     // One channel's width in units: five labelled bars and the spacing between them.
     private static let channelUnits: CGFloat = 38
@@ -132,7 +136,8 @@ struct DeckScreenMixer: View {
             HStack(alignment: .bottom, spacing: metrics.unit * 3) {
                 ForEach(decks) { channel($0) }
             }
-            crossfader
+            // Turned off in Settings, the crossfader is not shown at all.
+            if features.crossfaderCurve != .off { crossfader }
             if reservesCorner { Spacer().frame(height: DeckScreenMetrics.toggleSize) }
         }
         .padding(DeckScreenMetrics.gap)

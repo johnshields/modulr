@@ -1,0 +1,115 @@
+import SwiftUI
+
+/**
+ * DeckPadStrip
+ * A deck's performance pads, at its end of the transport row in mixer view:
+ * the eight hot cues in their rekordbox colours, beat loops, reloop or exit,
+ * and a beat jump either way. A click on an empty hot cue sets it at the playhead, on
+ * a set one jumps to it; a Shift-click clears it.
+ */
+struct DeckPadStrip: View {
+    @ObservedObject var player: AudioPlayer
+    @ObservedObject private var cues = CueStore.shared
+    // How far the jump buttons move, in beats.
+    @State private var jumpBeats = AppFeatures.shared.beatJumpSize
+
+    private static let loopSizes: [Double] = [4, 8, 16]
+    private static let padHeight: CGFloat = 20
+    // Pads and the gaps between their groups grow from their least to their most as the row has room.
+    private static let padWidth: CGFloat = 22
+    private static let widestPad: CGFloat = 36
+    private static let padGap: CGFloat = 5
+    private static let groupGap: ClosedRange<CGFloat> = 10...32
+    private static let cornerRadius: CGFloat = 4
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: Self.padGap) {
+                ForEach(RekordboxLibrary.Mark.padNames.indices, id: \.self) { hotCue($0) }
+            }
+            groupSpacer
+            HStack(spacing: Self.padGap) {
+                Image(systemName: "repeat").opacity(0.6).help("Loop")
+                ForEach(Self.loopSizes, id: \.self) { beats in
+                    pad(Self.label(beats), lit: player.loop?.beats == beats, tint: Theme.meter[1]) {
+                        player.beatLoop(beats)
+                    }
+                    .help("Loop \(Self.label(beats)) beats; again to leave it")
+                }
+                pad(player.loop == nil ? "RELOOP" : "EXIT", lit: player.loop != nil, tint: Theme.meter[1], wide: true) {
+                    player.reloopOrExit()
+                }
+                .help("Leave the loop, or go back to the last one")
+            }
+            groupSpacer
+            HStack(spacing: Self.padGap) {
+                Image(systemName: "arrow.left.and.right").opacity(0.6).help("Beat jump")
+                pad("◀", lit: false, tint: Theme.accent) { player.beatJump(-jumpBeats) }
+                    .help("Back \(Self.label(jumpBeats)) beats")
+                Menu {
+                    ForEach(AppFeatures.beatJumpSizes, id: \.self) { beats in
+                        Button("\(Self.label(beats)) beats") { jumpBeats = beats }
+                    }
+                } label: {
+                    Text(Self.label(jumpBeats)).frame(minWidth: Self.padWidth)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Beats in a jump")
+                pad("▶", lit: false, tint: Theme.accent) { player.beatJump(jumpBeats) }
+                    .help("Forward \(Self.label(jumpBeats)) beats")
+            }
+        }
+        .font(.system(size: 10, weight: .bold))
+        .foregroundStyle(.white)
+        .disabled(player.currentURL == nil)
+    }
+
+    private var groupSpacer: some View {
+        Spacer(minLength: Self.groupGap.lowerBound).frame(maxWidth: Self.groupGap.upperBound)
+    }
+
+    private func hotCue(_ index: Int) -> some View {
+        let url = player.currentURL
+        let mark = cues.hotCue(index, for: url)
+        let colour = mark.flatMap { RekordboxCues.shared.colour(of: $0) }.map(RekordboxPalette.color)
+            ?? WaveformRenderer.hotCueColour
+        let name = RekordboxLibrary.Mark.padNames[index]
+        return Button {
+            guard let url else { return }
+            if NSEvent.modifierFlags.contains(.shift) {
+                cues.clearHotCue(index, for: url)
+            } else {
+                cues.triggerHotCue(index, on: player)
+            }
+        } label: {
+            Text(name)
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(mark == nil ? .white.opacity(0.6) : .black)
+                .frame(minWidth: Self.padWidth, maxWidth: Self.widestPad, minHeight: Self.padHeight)
+                .background(mark == nil ? Theme.pillFill : colour, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+        }
+        .buttonStyle(.borderless)
+        .help(mark == nil ? "Set hot cue \(name) here" : "Jump to hot cue \(name); Shift-click clears it")
+    }
+
+    private func pad(_ title: String, lit: Bool, tint: Color, wide: Bool = false,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(lit ? .black : .white)
+                .padding(.horizontal, wide ? 6 : 0)
+                .frame(minWidth: Self.padWidth, maxWidth: wide ? nil : Self.widestPad, minHeight: Self.padHeight)
+                .background(lit ? tint : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+        }
+        .buttonStyle(.borderless)
+    }
+
+    // Whole beats without a decimal point.
+    private static func label(_ beats: Double) -> String {
+        beats == beats.rounded() ? String(Int(beats)) : String(beats)
+    }
+}

@@ -16,6 +16,13 @@ enum DeckAction: Equatable {
     case clearHotCue(pad: Int)
     // CUE/LOOP CALL: to the memory cue after or before the playhead.
     case callCue(forward: Bool)
+    case loopIn
+    case loopOut
+    case reloopExit
+    // A loop this many beats long, on a pad in beat loop mode.
+    case beatLoop(beats: Double)
+    // A jump of this many beats, negative for backwards, on a pad in beat jump mode.
+    case beatJump(beats: Double)
 }
 
 // What a control on the mixer section asks for. Positions read 0 to 1.
@@ -40,6 +47,8 @@ enum ControllerEvent: Equatable {
     case zoom(steps: Int)
     // The browse knob pressed: the deck screen between the decks and the track list.
     case toggleDeckScreen
+    // SHIFT and a headphone CUE button.
+    case toggleQuantise
 }
 
 /**
@@ -94,6 +103,13 @@ struct DDJFLX4Map {
         static let cueCallBack: UInt8 = 0x51
         static let cueCallForward: UInt8 = 0x53
         static let headphoneCue: UInt8 = 0x54
+        static let headphoneCueShifted: UInt8 = 0x68
+        static let loopIn: UInt8 = 0x10
+        static let loopOut: UInt8 = 0x11
+        static let reloopExit: UInt8 = 0x4D
+        // The eight pads' first note in beat jump and beat loop modes; hot cue mode starts at 0.
+        static let beatJumpPad: UInt8 = 0x20
+        static let beatLoopPad: UInt8 = 0x60
         // Load to deck A, then deck B, on the browse section.
         static let load: [UInt8] = [0x46, 0x47]
         // The browse knob pressed, on the browse section.
@@ -148,8 +164,8 @@ struct DDJFLX4Map {
             break
         }
         if let (deck, shifted) = Self.padDeck(message.status) {
-            guard let pad = padIndex(message) else { return nil }
-            return .deck(deck, shifted ? .clearHotCue(pad: pad) : .hotCue(pad: pad))
+            guard message.data2 == Self.pressed else { return nil }
+            return Self.padAction(note: message.data1, shifted: shifted).map { .deck(deck, $0) }
         }
         guard let deck = Deck(rawValue: Int(message.status & Status.channelMask)) else { return nil }
         switch message.status & Status.typeMask {
@@ -192,9 +208,43 @@ struct DDJFLX4Map {
         return nil
     }
 
-    // The pad a press came from; releases and the other pad modes' notes are passed over.
-    private func padIndex(_ message: MidiMessage) -> Int? {
-        message.data2 == Self.pressed && Int(message.data1) < Self.padCount ? Int(message.data1) : nil
+    // The shortest beat loop, on the first pad; each pad after doubles it, up to 32 beats.
+    private static let shortestBeatLoop = 0.25
+
+    // The length in beats of the loop on a pad in beat loop mode, pads counted 0 to 7.
+    static func beatLoopBeats(pad: Int) -> Double {
+        shortestBeatLoop * pow(2, Double(pad))
+    }
+
+    // A pad's LED in beat loop mode, then in beat jump mode.
+    static func message(forBeatLoopPad pad: Int, deck: Deck, on: Bool) -> MidiMessage {
+        padMessage(note: Note.beatLoopPad + UInt8(pad), deck: deck, on: on)
+    }
+
+    static func message(forBeatJumpPad pad: Int, deck: Deck, on: Bool) -> MidiMessage {
+        padMessage(note: Note.beatJumpPad + UInt8(pad), deck: deck, on: on)
+    }
+
+    private static func padMessage(note: UInt8, deck: Deck, on: Bool) -> MidiMessage {
+        MidiMessage(status: Status.pad + Status.padDeckStep * UInt8(deck.rawValue), data1: note, data2: on ? pressed : 0)
+    }
+
+    // What a pressed pad asks for in its mode; the notes of the modes not handled are passed over.
+    private static func padAction(note: UInt8, shifted: Bool) -> DeckAction? {
+        let pads = UInt8(padCount)
+        switch note {
+        case 0..<pads:
+            return shifted ? .clearHotCue(pad: Int(note)) : .hotCue(pad: Int(note))
+        case Note.beatLoopPad..<(Note.beatLoopPad + pads) where !shifted:
+            return .beatLoop(beats: beatLoopBeats(pad: Int(note - Note.beatLoopPad)))
+        case Note.beatJumpPad..<(Note.beatJumpPad + pads) where !shifted:
+            // The pads go in pairs, back then forward: 1, 2, 4 and 8 beats.
+            let pad = Int(note - Note.beatJumpPad)
+            let beats = pow(2, Double(pad / 2))
+            return .beatJump(beats: pad.isMultiple(of: 2) ? -beats : beats)
+        default:
+            return nil
+        }
     }
 
     private func deckButton(_ deck: Deck, _ note: UInt8, down: Bool) -> ControllerEvent? {
@@ -207,6 +257,10 @@ struct DDJFLX4Map {
         case Note.cueCallForward where down: action = .callCue(forward: true)
         case Note.jogTouch: action = .jogTouch(down)
         case Note.headphoneCue where down: return .mixer(.cue(deck))
+        case Note.headphoneCueShifted where down: return .toggleQuantise
+        case Note.loopIn where down: action = .loopIn
+        case Note.loopOut where down: action = .loopOut
+        case Note.reloopExit where down: action = .reloopExit
         default: return nil
         }
         return .deck(deck, action)

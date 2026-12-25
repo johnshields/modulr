@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Combine
+import Carbon.HIToolbox
 
 // What one deck screen window shows.
 enum DeckScreenRole: Equatable {
@@ -18,6 +19,7 @@ enum DeckScreenRole: Equatable {
  * The deck screen windows on the displays chosen in Settings, and what they
  * show: the decks and mixer, or the track list for browsing. The corner
  * toggle and the controller's browse knob press switch between them.
+ * Escape turns off a deck screen on the display being worked on.
  */
 final class DeckScreens: ObservableObject {
     static let shared = DeckScreens()
@@ -43,6 +45,19 @@ final class DeckScreens: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.rebuild() }
             .store(in: &subscriptions)
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == UInt16(kVK_Escape), let self, self.leaveScreen(of: event.window) else { return event }
+            return nil
+        }
+    }
+
+    // Turns off the deck screen sharing a display with the window that has the keyboard; false when there is none.
+    private func leaveScreen(of keyWindow: NSWindow?) -> Bool {
+        guard let screen = keyWindow?.screen ?? NSScreen.main, windows.contains(where: { $0.screen == screen }) else { return false }
+        let features = AppFeatures.shared
+        if features.deckScreenDisplay == screen.localizedName { features.deckScreenDisplay = "" }
+        if features.deckScreenSecondDisplay == screen.localizedName { features.deckScreenSecondDisplay = "" }
+        return true
     }
 
     func toggle() {
@@ -80,16 +95,21 @@ final class DeckScreens: ObservableObject {
 
 /**
  * DeckScreenWindow
- * A borderless window filling one display. It never takes keyboard focus, so
+ * A borderless window filling one display. On the display holding the menu
+ * bar it leaves the menu bar and the Dock showing and sits among the other
+ * windows, so Settings can open over it. It never takes keyboard focus, so
  * the main window keeps Space and the hot cue keys, and it takes the first
  * click or tap straight away instead of spending it on activating the window.
  */
 final class DeckScreenWindow: NSWindow {
     init<Content: View>(screen: NSScreen, content: Content) {
-        super.init(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        setFrame(screen.frame, display: true)
+        // The first screen is the one holding the menu bar.
+        let primary = screen == NSScreen.screens.first
+        let frame = primary ? screen.visibleFrame : screen.frame
+        super.init(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        setFrame(frame, display: true)
         // Above the menu bar a secondary display can show.
-        level = .statusBar
+        if !primary { level = .statusBar }
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         backgroundColor = .black
         isReleasedWhenClosed = false

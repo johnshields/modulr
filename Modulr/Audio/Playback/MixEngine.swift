@@ -20,10 +20,15 @@ final class MixEngine: ObservableObject {
     @Published private(set) var headphonesRouted = false
     // Master output levels.
     let monitor = PlaybackMonitor()
+    // Records the master mix, taken before the master level so turning the room down leaves the recording alone.
+    let recorder = MixRecorder()
 
     private let engine = AVAudioEngine()
     private let masterBus = AVAudioMixerNode()
     private let cueBus = AVAudioMixerNode()
+    // The master bus passes through here on its way out: the master level without headphones routed, and the point the master meter reads.
+    private let outputLevel = AVAudioMixerNode()
+    private static let recordTapFrames: AVAudioFrameCount = 4096
     private let players: [AudioPlayer]
     // Each deck's input bus on the master and cue buses.
     private var busIndex: [Deck: AVAudioNodeBus] = [:]
@@ -46,6 +51,7 @@ final class MixEngine: ObservableObject {
         players = Deck.allCases.map(AudioPlayer.init(deck:))
         engine.attach(masterBus)
         engine.attach(cueBus)
+        engine.attach(outputLevel)
         players.forEach(add)
         bindOutputToDefaultDevice()
         connectOutput(headphones: false)
@@ -64,11 +70,12 @@ final class MixEngine: ObservableObject {
 
     // A deck's tempo stage into its channel strip, then out to both buses.
     private func add(_ player: AudioPlayer) {
-        let chain = player.signalChain + player.strip.nodes
-        chain.forEach(engine.attach)
+        let chain = player.signalChain + [player.strip.input]
+        (player.signalChain + player.strip.nodes).forEach(engine.attach)
         for (from, to) in zip(chain, chain.dropFirst()) {
             engine.connect(from, to: to, format: nil)
         }
+        player.strip.connect(in: engine)
         let bus = masterBus.nextAvailableInputBus
         busIndex[player.deck] = bus
         engine.connect(player.strip.output, to: [
@@ -105,9 +112,9 @@ final class MixEngine: ObservableObject {
         if wantsHeadphones != headphonesRouted { reconnect() } else { applyMasterLevel() }
     }
 
-    // The master level is a matrix crosspoint with headphones routed, the master bus's volume without.
+    // The master level is a matrix crosspoint with headphones routed, the output level's volume without.
     private func applyMasterLevel() {
-        if headphonesRouted { setCrosspoints() } else { masterBus.outputVolume = Mixer.shared.master }
+        if headphonesRouted { setCrosspoints() } else { outputLevel.outputVolume = Mixer.shared.master }
     }
 
     private var wantsHeadphones: Bool {
@@ -126,22 +133,26 @@ final class MixEngine: ObservableObject {
     private func connectOutput(headphones: Bool) {
         engine.disconnectNodeOutput(masterBus)
         engine.disconnectNodeOutput(cueBus)
+        engine.disconnectNodeOutput(outputLevel)
+        masterBus.outputVolume = 1
         if let matrix { engine.disconnectNodeOutput(matrix) }
         let hardware = engine.outputNode.outputFormat(forBus: 0)
         if headphones, let matrix,
            let stereo = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channels: Self.pair),
            let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | hardware.channelCount) {
             let all = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channelLayout: layout)
-            masterBus.outputVolume = 1
+            outputLevel.outputVolume = 1
             cueBus.outputVolume = 1
-            engine.connect(masterBus, to: matrix, fromBus: 0, toBus: 0, format: stereo)
+            engine.connect(masterBus, to: outputLevel, format: stereo)
+            engine.connect(outputLevel, to: matrix, fromBus: 0, toBus: 0, format: stereo)
             engine.connect(cueBus, to: matrix, fromBus: 0, toBus: 1, format: stereo)
             engine.connect(matrix, to: engine.outputNode, format: all)
             headphonesRouted = true
         } else {
             cueBus.outputVolume = 0
             engine.connect(cueBus, to: masterBus, format: nil)
-            engine.connect(masterBus, to: engine.outputNode, format: nil)
+            engine.connect(masterBus, to: outputLevel, format: nil)
+            engine.connect(outputLevel, to: engine.outputNode, format: nil)
             headphonesRouted = false
         }
     }
@@ -161,7 +172,11 @@ final class MixEngine: ObservableObject {
             print("MixEngine: engine start failed: \(error)")
             return
         }
-        monitor.meter(masterBus)
+        monitor.meter(outputLevel)
+        masterBus.removeTap(onBus: 0)
+        masterBus.installTap(onBus: 0, bufferSize: Self.recordTapFrames, format: nil) { [recorder] buffer, _ in
+            recorder.write(buffer)
+        }
         applyMasterLevel()
     }
 

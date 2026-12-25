@@ -107,7 +107,7 @@ final class CueStore: ObservableObject {
         if let mark = hotCue(pad, for: url) {
             player.seek(to: Double(mark.ms) / 1000)
         } else {
-            setHotCue(pad, at: player.currentTime, for: url)
+            setHotCue(pad, at: player.quantised(player.currentTime), for: url)
         }
     }
 

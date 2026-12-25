@@ -111,6 +111,7 @@ final class Mixer: ObservableObject {
         switch AppFeatures.shared.crossfaderCurve {
         case .sharp: return min(1, 2 * (1 - away))
         case .smooth: return Float(cos(Double(away) * .pi / 2))
+        case .off: return 1
         }
     }
 }

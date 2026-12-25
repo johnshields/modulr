@@ -27,6 +27,24 @@ enum BeatPhase {
         return Position(beat: Int(inBar) + 1, barFraction: inBar / beatsPerBar)
     }
 
+    // The grid run a time is counted in; before the grid starts, its first run.
+    private static func run(at time: TimeInterval, in grid: [RekordboxLibrary.GridRun]) -> RekordboxLibrary.GridRun? {
+        let run = grid.last { $0.start <= time } ?? grid.first
+        return run.flatMap { $0.bpm > 0 ? $0 : nil }
+    }
+
+    // How long one beat lasts at `time`, in seconds; nil for a track with no grid.
+    static func beatLength(at time: TimeInterval, in grid: [RekordboxLibrary.GridRun]) -> TimeInterval? {
+        run(at: time, in: grid).map { 60 / $0.bpm }
+    }
+
+    // The time of the beat closest to `time`; nil for a track with no grid.
+    static func nearestBeat(to time: TimeInterval, in grid: [RekordboxLibrary.GridRun]) -> TimeInterval? {
+        guard let run = run(at: time, in: grid) else { return nil }
+        let length = 60 / run.bpm
+        return run.start + ((time - run.start) / length).rounded() * length
+    }
+
     // How far `deck` is ahead of `other` within the bar, from -0.5 up to 0.5 of a bar.
     static func offset(_ deck: Position, from other: Position) -> Double {
         let difference = deck.barFraction - other.barFraction

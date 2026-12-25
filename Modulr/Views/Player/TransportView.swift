@@ -8,6 +8,9 @@ struct TransportView: View {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var mixer = Mixer.shared
     @Binding var showAnalyze: Bool
+    // On a deck screen the row is laid out as in mixer view whatever the main window shows.
+    var onDeckScreen = false
+    private var mixerLayout: Bool { onDeckScreen || features.mixerMode }
 
     private var currentTaggable: URL? {
         guard let u = player.currentURL, TagService.supportsTags(u) else { return nil }
@@ -15,6 +18,9 @@ struct TransportView: View {
     }
 
     @State private var isCompact = false
+    // The length of the single deck's volume fader.
+    private static let volumeWidth: CGFloat = 170
+    private var showsPads: Bool { mixerLayout && features.showPads }
 
     private static let autoPlayColor = Theme.favourites
     private static let shuffleColor  = Theme.playlist
@@ -30,10 +36,10 @@ struct TransportView: View {
         .help(label)
     }
 
-    // Icon only when the row is narrow, otherwise icon and title on one line.
+    // Icon only when the row is narrow or shares its width with the decks' pads, otherwise icon and title on one line.
     @ViewBuilder
     private func compactLabel(_ title: String, systemImage: String) -> some View {
-        if isCompact {
+        if isCompact || showsPads {
             Image(systemName: systemImage)
         } else {
             Label(title, systemImage: systemImage)
@@ -53,13 +59,20 @@ struct TransportView: View {
 
     private var content: some View {
         HStack(spacing: 12) {
-            chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
-            chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
+            // In mixer view each deck's pads sit at its end of the row, the row's own controls between them.
+            if showsPads {
+                DeckPadStrip(player: player)
+                Spacer(minLength: 0)
+            }
 
-            analyseMenu
-            loudnessMenu
-
-            PitchPanel(player: player)
+            // These follow the single deck or prepare files; in mixer view each deck shows its own BPM and key, and tracks are loaded by hand.
+            if !mixerLayout {
+                chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
+                chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
+                analyseMenu
+                loudnessMenu
+                PitchPanel(player: player)
+            }
 
             chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) { features.mixerMode.toggle() }
 
@@ -68,13 +81,21 @@ struct TransportView: View {
                 chip("Grid", system: "ruler", on: features.showGrid, tint: Theme.accent) { features.showGrid.toggle() }
             }
 
-            Spacer()
+            if !showsPads { Spacer() }
 
-            HStack(spacing: 8) {
-                OutputDeviceMenu(muted: mixer.master == 0)
-                    .frame(height: 22)
-                VolumeSlider(value: $mixer.master)
-                    .frame(width: 110, height: 16)
+            // In mixer view the master level sits in the mixer row, with the faders and crossfader.
+            if !mixerLayout {
+                HStack(spacing: 8) {
+                    OutputDeviceMenu(muted: mixer.master == 0)
+                        .frame(height: 22)
+                    Fader(value: $mixer.master)
+                        .frame(width: Self.volumeWidth)
+                }
+            }
+
+            if showsPads {
+                Spacer(minLength: 0)
+                DeckPadStrip(player: MixEngine.shared.deck(.b))
             }
         }
         .foregroundStyle(.white)
@@ -203,38 +224,6 @@ struct TransportView: View {
             NamingPickers()
         } label: {
             Label("Naming: \(naming.format.label(case: naming.nameCase, brackets: naming.brackets))", systemImage: "textformat")
-        }
-    }
-}
-
-// A horizontal level slider, 0 to 1; also the on-screen mixer's faders and knobs.
-struct VolumeSlider: View {
-    @Binding var value: Float
-
-    private static let track = LinearGradient(colors: Theme.meter, startPoint: .leading, endPoint: .trailing)
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let frac = CGFloat(min(1, max(0, value)))
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12)).frame(height: 4)
-                Capsule().fill(Self.track).frame(width: w, height: 4)
-                    .mask(alignment: .leading) {
-                        Capsule().frame(width: frac * w, height: 4)
-                    }
-                Circle().fill(.white)
-                    .frame(width: 13, height: 13)
-                    .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
-                    .offset(x: frac * w - 6.5)
-            }
-            .frame(maxHeight: .infinity, alignment: .center)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0).onChanged { g in
-                    value = Float(min(1, max(0, g.location.x / w)))
-                }
-            )
         }
     }
 }

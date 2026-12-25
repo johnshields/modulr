@@ -2,31 +2,59 @@ import AVFoundation
 
 /**
  * ChannelStrip
- * One mixer channel's trim and 3-band EQ, as a single EQ unit after a deck's
- * tempo stage, then its colour effect and the channel's output. The colour
- * filter is a fourth band of the EQ unit; echo, reverb and crush are units of
- * their own, bypassed unless chosen and turned off centre. The channel fader, crossfader and
- * headphone cue are gains on the output's connections to the master and cue
- * buses, set by MixEngine; only mixer nodes carry gains per connection.
+ * One mixer channel after a deck's tempo stage: a 3-band isolator, trim,
+ * the colour effect and the channel's output. The isolator works as
+ * Mixxx's does: the signal is split into low, mid and high bands at two
+ * crossovers, each band has its own gain, and the bands are summed again,
+ * so a knob at its centre leaves the track untouched and at its lowest
+ * removes its band altogether. Each crossover is a fourth-order
+ * Linkwitz-Riley pair, two second-order filters in a row, whose two sides
+ * sum flat. Trim and the colour filter sit on one EQ unit after the sum;
+ * echo, reverb and crush are units of their own, bypassed unless chosen
+ * and turned off centre. The channel fader, crossfader and headphone cue
+ * are gains on the output's connections to the master and cue buses, set
+ * by MixEngine; only mixer nodes carry gains per connection.
  */
 final class ChannelStrip {
-    let eq = AVAudioUnitEQ(numberOfBands: EQBand.allCases.count + 1)
+    // Where the deck's signal comes in, to be split into the bands.
+    let input = AVAudioMixerNode()
+    // Trim and the colour filter, after the bands are summed; the channel's meter reads here.
+    let eq = AVAudioUnitEQ(numberOfBands: 1)
     let output = AVAudioMixerNode()
+    private let bands: [EQBand: AVAudioUnitEQ]
+    private let sum = AVAudioMixerNode()
     private let echo = AVAudioUnitDelay()
     private let reverb = AVAudioUnitReverb()
     private let crush = AVAudioUnitDistortion()
 
-    // The strip's nodes in signal order.
-    var nodes: [AVAudioNode] { [eq, echo, reverb, crush, output] }
-    private var filter: AVAudioUnitEQFilterParameters { eq.bands[EQBand.allCases.count] }
+    // Every node of the strip, for the engine to attach.
+    var nodes: [AVAudioNode] { [input] + EQBand.allCases.compactMap { bands[$0] } + [sum] + afterSum }
+    // From the summed bands to the output, in signal order.
+    private var afterSum: [AVAudioNode] { [eq, echo, reverb, crush, output] }
+    private var filter: AVAudioUnitEQFilterParameters { eq.bands[0] }
 
-    // Tuned like a Pioneer DJM's EQ: band frequencies in Hz, ranges in dB.
+    // Wires the strip inside `engine`, once its nodes are attached: the input to every band, the bands to their sum, then on in a line.
+    func connect(in engine: AVAudioEngine) {
+        let units = EQBand.allCases.compactMap { bands[$0] }
+        engine.connect(input, to: units.map { AVAudioConnectionPoint(node: $0, bus: 0) }, fromBus: 0, format: nil)
+        for (bus, unit) in units.enumerated() {
+            engine.connect(unit, to: sum, fromBus: 0, toBus: bus, format: nil)
+        }
+        let line = [sum] + afterSum
+        for (from, to) in zip(line, line.dropFirst()) {
+            engine.connect(from, to: to, format: nil)
+        }
+    }
+
+    // The bands meet where Mixxx's do, in Hz, so LOW takes the whole kick and bassline and HI the hats and air.
+    // Boost and trim ranges in dB, as a Pioneer DJM's; a band's cut goes all the way to silence.
     private enum Tuning {
-        static let lowShelf: Float = 70
-        static let mid: Float = 1_000
-        static let midWidthOctaves: Float = 2
-        static let highShelf: Float = 13_000
-        static let eqCut: Float = -26
+        static let lowCrossover: Float = 250
+        static let highCrossover: Float = 2_500
+        // Second-order filters in a row at each crossover, making it fourth-order.
+        static let crossoverStages = 2
+        // A band at its lowest: as quiet as the EQ unit's gain goes.
+        static let silence: Float = -96
         static let eqBoost: Float = 6
         static let trimCut: Float = -24
         static let trimBoost: Float = 9
@@ -47,23 +75,26 @@ final class ChannelStrip {
     }
 
     init() {
-        for (band, params) in zip(EQBand.allCases, eq.bands) {
-            params.bypass = false
-            params.gain = 0
-            switch band {
-            case .high:
-                params.filterType = .highShelf
-                params.frequency = Tuning.highShelf
-            case .mid:
-                params.filterType = .parametric
-                params.frequency = Tuning.mid
-                params.bandwidth = Tuning.midWidthOctaves
-            case .low:
-                params.filterType = .lowShelf
-                params.frequency = Tuning.lowShelf
-            }
-        }
+        bands = Dictionary(uniqueKeysWithValues: EQBand.allCases.map { ($0, Self.bandUnit($0)) })
         setUpColour()
+    }
+
+    // The filters that keep one band of the track: everything under the low crossover, between the two, or over the high one.
+    private static func bandUnit(_ band: EQBand) -> AVAudioUnitEQ {
+        let edges: [(AVAudioUnitEQFilterType, Float)]
+        switch band {
+        case .low: edges = [(.lowPass, Tuning.lowCrossover)]
+        case .mid: edges = [(.highPass, Tuning.lowCrossover), (.lowPass, Tuning.highCrossover)]
+        case .high: edges = [(.highPass, Tuning.highCrossover)]
+        }
+        let stages = edges.flatMap { Array(repeating: $0, count: Tuning.crossoverStages) }
+        let unit = AVAudioUnitEQ(numberOfBands: stages.count)
+        for (params, stage) in zip(unit.bands, stages) {
+            params.filterType = stage.0
+            params.frequency = stage.1
+            params.bypass = false
+        }
+        return unit
     }
 
     private func setUpColour() {
@@ -106,9 +137,19 @@ final class ChannelStrip {
     func apply(_ state: ChannelState) {
         applyColour(state)
         eq.globalGain = Self.decibels(state.trim, cut: Tuning.trimCut, boost: Tuning.trimBoost)
-        for (band, params) in zip(EQBand.allCases, eq.bands) {
-            params.gain = Self.decibels(state[band], cut: Tuning.eqCut, boost: Tuning.eqBoost)
+        for band in EQBand.allCases {
+            bands[band]?.globalGain = Self.bandDecibels(state[band])
         }
+    }
+
+    // An EQ knob's position as its band's gain: silent at its lowest, 0 dB at its centre, the boost at its highest.
+    // Below the centre the level falls as the square of the knob's travel, gently at first and all the way to nothing.
+    static func bandDecibels(_ position: Float) -> Float {
+        guard position < ChannelState.centre else {
+            return decibels(position, cut: 0, boost: Tuning.eqBoost)
+        }
+        let level = pow(max(0, position) / ChannelState.centre, 2)
+        return level > 0 ? max(Tuning.silence, 20 * log10(level)) : Tuning.silence
     }
 
     // A knob's position as a gain: 0 dB at its centre, reaching `cut` and `boost` at its ends.

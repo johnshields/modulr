@@ -19,8 +19,6 @@ struct ContentView: View {
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
     @State private var showAnalyze = false
     @State private var editingOrder = false
-    // The deck a dragged track is over, in mixer view.
-    @State private var dropDeck: Deck?
     // "Artist - Title" from the playing file's tags, read when it changes.
     @State private var nowPlayingName: String?
     // The same for deck B's track, for the window title in mixer view.
@@ -82,13 +80,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 if !editingOrder {
                     if showsDeckB {
-                        // The two decks side by side, each over its own side of the mixer.
-                        HStack(spacing: 1) {
-                            deckView(.a, player)
-                            deckView(.b, deckB)
-                        }
-                        BeatAlignView()
-                        MixerView()
+                        MixerDecks(library: library)
                     } else {
                         WaveformView(monitor: player.monitor)
                             .environmentObject(library)
@@ -151,7 +143,11 @@ struct ContentView: View {
             RekordboxSync.shared.start(library: library)
             MidiController.shared.start(mix: MixEngine.shared, library: library)
             DeckScreens.shared.start(library: library)
-            Deck.allCases.forEach { CueStore.shared.attach(to: MixEngine.shared.deck($0)) }
+            Deck.allCases.forEach { deck in
+                let deckPlayer = MixEngine.shared.deck(deck)
+                CueStore.shared.attach(to: deckPlayer)
+                deckPlayer.trackBPM = { library.track(at: $0)?.bpm }
+            }
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
             soulseek.onDownloadComplete = { id, file in
@@ -183,7 +179,8 @@ struct ContentView: View {
             player.onPlaybackFinished = { [weak player = player] in
                 guard let player else { return }
                 // With AutoPlay off, cue the finished track again so Play restarts it.
-                if player.autoPlay { player.playNext(in: library) } else { player.seek(to: 0) }
+                // In mixer view a deck that ends waits for the next track to be loaded by hand.
+                if player.autoPlay && !MixEngine.twoDecks { player.playNext(in: library) } else { player.seek(to: 0) }
             }
         }
         .onOpenURL { url in
@@ -205,32 +202,6 @@ struct ContentView: View {
         .onChange(of: player.isPlaying) { _, _ in
             NowPlaying.shared.updatePlaybackState()
         }
-    }
-
-    // One deck in mixer view: its waveform, badge, and a drop target that loads a dragged track onto it.
-    private func deckView(_ deck: Deck, _ deckPlayer: AudioPlayer) -> some View {
-        WaveformView(monitor: deckPlayer.monitor)
-            .environmentObject(library)
-            .environmentObject(deckPlayer)
-            .overlay(alignment: .topLeading) { deckBadge(deck) }
-            .overlay { if dropDeck == deck { Rectangle().strokeBorder(Theme.accent, lineWidth: 3) } }
-            .dropDestination(for: URL.self) { urls, _ in
-                guard let url = TrackDrag.take(urls).first else { return false }
-                deckPlayer.loadCued(url)
-                return true
-            } isTargeted: { over in
-                if over { dropDeck = deck } else if dropDeck == deck { dropDeck = nil }
-            }
-    }
-
-    private func deckBadge(_ deck: Deck) -> some View {
-        Text(deck.label)
-            .font(.system(size: 13, weight: .heavy, design: .rounded))
-            .foregroundStyle(.white)
-            .frame(width: 22, height: 22)
-            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 5))
-            .padding(6)
-            .allowsHitTesting(false)
     }
 
     /**
