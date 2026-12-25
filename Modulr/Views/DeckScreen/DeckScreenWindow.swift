@@ -55,6 +55,7 @@ final class DeckScreens: ObservableObject {
     private func leaveScreen(of keyWindow: NSWindow?) -> Bool {
         guard let screen = keyWindow?.screen ?? NSScreen.main, windows.contains(where: { $0.screen == screen }) else { return false }
         let features = AppFeatures.shared
+        features.deckScreenHiddenDisplays = [features.deckScreenDisplay, features.deckScreenSecondDisplay]
         if features.deckScreenDisplay == screen.localizedName { features.deckScreenDisplay = "" }
         if features.deckScreenSecondDisplay == screen.localizedName { features.deckScreenSecondDisplay = "" }
         return true
@@ -62,6 +63,29 @@ final class DeckScreens: ObservableObject {
 
     func toggle() {
         mode = mode == .decks ? .tracks : .decks
+    }
+
+    // Whether a display is chosen for the deck screen.
+    static func isShown(_ features: AppFeatures) -> Bool {
+        !features.deckScreenDisplay.isEmpty || !features.deckScreenSecondDisplay.isEmpty
+    }
+
+    /**
+     * Hides the deck screen, remembering its displays, or shows it on them
+     * again. With none remembered it goes on the display holding the main window.
+     */
+    func toggleShown() {
+        let features = AppFeatures.shared
+        if Self.isShown(features) {
+            features.deckScreenHiddenDisplays = [features.deckScreenDisplay, features.deckScreenSecondDisplay]
+            features.deckScreenDisplay = ""
+            features.deckScreenSecondDisplay = ""
+        } else {
+            let remembered = features.deckScreenHiddenDisplays
+            let first = remembered.first { !$0.isEmpty } ?? NSScreen.main?.localizedName ?? ""
+            features.deckScreenDisplay = first
+            features.deckScreenSecondDisplay = remembered.last.flatMap { $0 == first ? nil : $0 } ?? ""
+        }
     }
 
     // A deck just loaded a track: back to the decks, unless Settings keeps the list up.

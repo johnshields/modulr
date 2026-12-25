@@ -10,6 +10,7 @@ struct TransportView: View {
     @Binding var showAnalyze: Bool
     // On a deck screen the row is laid out as in mixer view whatever the main window shows.
     var onDeckScreen = false
+    static let height: CGFloat = 44
     private var mixerLayout: Bool { onDeckScreen || features.mixerMode }
 
     private var currentTaggable: URL? {
@@ -54,7 +55,7 @@ struct TransportView: View {
                 .onAppear { isCompact = geo.size.width < 760 }
                 .onChange(of: geo.size.width) { _, w in isCompact = w < 760 }
         }
-        .frame(height: 44)
+        .frame(height: Self.height)
     }
 
     private var content: some View {

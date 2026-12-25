@@ -12,6 +12,8 @@ struct WaveformView: View {
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
     // In mixer view both decks share one zoom, so their beats stay comparable.
     var sharedZoom: Binding<CGFloat>?
+    // On a deck screen the waveform grows to take the height left over; the artwork keeps its size.
+    var fillsHeight = false
     private var zoom: CGFloat {
         get { sharedZoom?.wrappedValue ?? ownZoom }
         nonmutating set {
@@ -54,7 +56,7 @@ struct WaveformView: View {
                 .padding(.trailing, 6)
                 .background(Theme.playerBackground)
         }
-        .frame(height: Self.height)
+        .frame(minHeight: Self.height, maxHeight: fillsHeight ? .infinity : Self.height)
         .overlay(alignment: .bottom) {
             HStack(spacing: 14) {
                 Button { player.playPrevious(in: library) } label: { Image(systemName: "backward.end.fill") }
@@ -140,6 +142,9 @@ struct WaveformView: View {
             if MixEngine.twoDecks || midi.isConnected, player.currentURL != nil { deckReadout }
         }
         .clipped()
+        // In a taller view the artwork holds the top of its column.
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.playerBackground)
     }
 
     /**

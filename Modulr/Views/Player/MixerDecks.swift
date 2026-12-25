@@ -8,6 +8,8 @@ import SwiftUI
  */
 struct MixerDecks: View {
     @ObservedObject var library: Library
+    // On a deck screen the decks take the height left over, the stacked waveforms a larger fixed share.
+    var fillsHeight = false
     @ObservedObject private var features = AppFeatures.shared
     // The deck a dragged track is over.
     @State private var dropDeck: Deck?
@@ -20,7 +22,7 @@ struct MixerDecks: View {
             HStack(spacing: 1) {
                 ForEach(Deck.allCases) { deckView($0) }
             }
-            BeatAlignView()
+            BeatAlignView(fillsHeight: fillsHeight)
             MixerView()
         }
         .onChange(of: features.mixerZoom) { _, value in zoom = CGFloat(value) }
@@ -29,7 +31,7 @@ struct MixerDecks: View {
     // One deck: its waveform, badge, and a drop target that loads a dragged track onto it.
     private func deckView(_ deck: Deck) -> some View {
         let player = MixEngine.shared.deck(deck)
-        return WaveformView(monitor: player.monitor, sharedZoom: $zoom)
+        return WaveformView(monitor: player.monitor, sharedZoom: $zoom, fillsHeight: fillsHeight)
             .environmentObject(library)
             .environmentObject(player)
             .overlay(alignment: .topLeading) { badge(deck) }
