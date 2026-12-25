@@ -6,7 +6,6 @@ struct TransportView: View {
     @EnvironmentObject var analyzer: Analyzer
     @ObservedObject private var naming = NamingSettings.shared
     @ObservedObject private var features = AppFeatures.shared
-    @ObservedObject private var mixer = Mixer.shared
     @ObservedObject private var recorder = MixEngine.shared.recorder
     @Binding var showAnalyze: Bool
     // On a deck screen the row is laid out as in mixer view whatever the main window shows.
@@ -127,12 +126,7 @@ struct TransportView: View {
 
             // In mixer view the master level sits in the mixer row, with the faders and crossfader.
             if !mixerLayout {
-                HStack(spacing: 8) {
-                    OutputDeviceMenu(muted: mixer.master == 0)
-                        .frame(height: 22)
-                    Fader(value: $mixer.master, showsLevel: true)
-                        .frame(width: Self.volumeWidth)
-                }
+                MasterVolume(width: Self.volumeWidth)
             }
 
             if showsPads {
@@ -273,6 +267,21 @@ struct TransportView: View {
             NamingPickers()
         } label: {
             Label("Naming: \(naming.format.label(case: naming.nameCase, brackets: naming.brackets))", systemImage: "textformat")
+        }
+    }
+}
+
+// The single deck's output menu and master level. Its own view, so a mixer control that moves redraws this and not the whole row.
+private struct MasterVolume: View {
+    let width: CGFloat
+    @ObservedObject private var mixer = Mixer.shared
+
+    var body: some View {
+        HStack(spacing: 8) {
+            OutputDeviceMenu(muted: mixer.master == 0)
+                .frame(height: 22)
+            Fader(value: $mixer.master, showsLevel: true)
+                .frame(width: width)
         }
     }
 }

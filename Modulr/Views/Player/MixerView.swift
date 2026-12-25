@@ -257,7 +257,14 @@ struct MixerView: View {
  */
 private struct TempoFader: View {
     @ObservedObject var player: AudioPlayer
+    // The tempo is published by the deck's monitor.
+    @ObservedObject private var monitor: PlaybackMonitor
     @ObservedObject private var features = AppFeatures.shared
+
+    init(player: AudioPlayer) {
+        _player = ObservedObject(wrappedValue: player)
+        _monitor = ObservedObject(wrappedValue: player.monitor)
+    }
 
     private static let center = ChannelState.center
 
