@@ -53,13 +53,16 @@ struct TransportView: View {
 
     private var content: some View {
         HStack(spacing: 12) {
-            chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
-            chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
+            // These follow the single deck; in mixer view each deck shows its own BPM and key, and tracks are loaded by hand.
+            if !features.mixerMode {
+                chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
+                chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
+            }
 
             analyseMenu
             loudnessMenu
 
-            PitchPanel(player: player)
+            if !features.mixerMode { PitchPanel(player: player) }
 
             chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) { features.mixerMode.toggle() }
 

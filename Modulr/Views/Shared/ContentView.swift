@@ -183,7 +183,8 @@ struct ContentView: View {
             player.onPlaybackFinished = { [weak player = player] in
                 guard let player else { return }
                 // With AutoPlay off, cue the finished track again so Play restarts it.
-                if player.autoPlay { player.playNext(in: library) } else { player.seek(to: 0) }
+                // In mixer view a deck that ends waits for the next track to be loaded by hand.
+                if player.autoPlay && !MixEngine.twoDecks { player.playNext(in: library) } else { player.seek(to: 0) }
             }
         }
         .onOpenURL { url in
