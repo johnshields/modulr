@@ -18,6 +18,35 @@ enum DeckZoom {
 }
 
 /**
+ * PlatterDrag
+ * A pointer dragging a waveform sideways as a hand on the deck's platter:
+ * the first movement takes hold, each one after moves the track with the
+ * pointer, heard as a scratch, and the end lets go.
+ */
+struct PlatterDrag {
+    // How far the pointer has been dragged so far; nil when not dragging.
+    private var moved: CGFloat?
+
+    var isActive: Bool { moved != nil }
+
+    // The pointer now sits `translation` points from where the drag began, on a waveform drawn at `pointsPerSecond`.
+    mutating func move(to translation: CGFloat, pointsPerSecond: CGFloat, on player: AudioPlayer) {
+        guard player.currentURL != nil, pointsPerSecond > 0 else { return }
+        if moved == nil { player.platterHold() }
+        let step = translation - (moved ?? 0)
+        moved = translation
+        // Dragging right pulls earlier audio under the playhead.
+        player.platterMove(by: -TimeInterval(step / pointsPerSecond))
+    }
+
+    mutating func end(on player: AudioPlayer) {
+        guard moved != nil else { return }
+        moved = nil
+        player.platterRelease()
+    }
+}
+
+/**
  * BeatAlignView
  * Both decks' zoomed waveforms stacked across the full width, deck A over
  * deck B, each passing under the same centred playhead with its beat grid,
@@ -54,8 +83,7 @@ private struct BeatAlignRow: View {
     @ObservedObject private var cues = RekordboxCues.shared
     @ObservedObject private var features = AppFeatures.shared
     @State private var slices: [WaveSlice] = []
-    // How far the pointer has been dragged so far; nil when not dragging.
-    @State private var dragged: CGFloat?
+    @State private var platterDrag = PlatterDrag()
 
     // Below this the tempo is treated as stopped, so the width stays finite.
     private static let minimumTempo = 0.01
@@ -68,21 +96,10 @@ private struct BeatAlignRow: View {
         _monitor = ObservedObject(wrappedValue: player.monitor)
     }
 
-    // Dragging the waveform holds the deck's platter and moves the track with the pointer, heard as a scratch.
     private func jog(pointsPerSecond: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 1)
-            .onChanged { drag in
-                guard player.currentURL != nil, pointsPerSecond > 0 else { return }
-                if dragged == nil { player.platterHold() }
-                let step = drag.translation.width - (dragged ?? 0)
-                dragged = drag.translation.width
-                // Dragging right pulls earlier audio under the playhead.
-                player.platterMove(by: -TimeInterval(step / pointsPerSecond))
-            }
-            .onEnded { _ in
-                dragged = nil
-                player.platterRelease()
-            }
+            .onChanged { platterDrag.move(to: $0.translation.width, pointsPerSecond: pointsPerSecond, on: player) }
+            .onEnded { _ in platterDrag.end(on: player) }
     }
 
     var body: some View {

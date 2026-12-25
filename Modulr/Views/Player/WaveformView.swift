@@ -8,8 +8,7 @@ struct WaveformView: View {
     @State private var slices: [WaveSlice] = []
     @State private var artwork: NSImage?
     @State private var hoverX: CGFloat?
-    // How far a jog drag has moved so far; nil when not jogging.
-    @State private var jogged: CGFloat?
+    @State private var platterDrag = PlatterDrag()
     @State private var zoom: CGFloat = 1.0
     // Where the waveform's left edge sat when a seek drag began.
     @State private var dragOrigin: CGFloat?
@@ -214,20 +213,16 @@ struct WaveformView: View {
                         }
                         // In mixer view a drag holds the platter and moves the track with the pointer, as on the stacked waveforms.
                         let moved = value.translation.width
-                        guard jogged != nil || abs(moved) >= Self.jogSlop, player.duration > 0 else { return }
-                        if jogged == nil { player.platterHold() }
-                        let step = moved - (jogged ?? 0)
-                        jogged = moved
-                        player.platterMove(by: -TimeInterval(step / contentWidth) * player.duration)
+                        guard platterDrag.isActive || abs(moved) >= Self.jogSlop, player.duration > 0 else { return }
+                        platterDrag.move(to: moved, pointsPerSecond: contentWidth / CGFloat(player.duration), on: player)
                     }
                     .onEnded { value in
-                        if jogged != nil {
-                            player.platterRelease()
+                        if platterDrag.isActive {
+                            platterDrag.end(on: player)
                         } else if jogsOnDrag, let start = dragOrigin {
                             // A click that never became a drag still seeks.
                             player.seek(to: time(at: value.location.x, origin: start))
                         }
-                        jogged = nil
                         dragOrigin = nil
                     }
             )

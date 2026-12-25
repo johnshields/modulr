@@ -90,9 +90,9 @@ See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screensh
 - Playlists, favourites and recents in a local SQLite database; new playlists open with a suggested name
 - rekordbox-style RGB waveform and spectrogram with cutoff quality verdict; hot and memory cues shown in their colours, toggled on or off
 - Hot cues, memory cues and a saved CUE point set in Modulr: keys 1-8, right-click on the waveform, or controller pads
-- Pioneer DDJ-FLX4 as two CDJ-style decks: play, cue, sync to the other deck, tempo, jog, browse, load to either deck and pads
+- Pioneer DDJ-FLX4 as two CDJ-style decks: play, cue, sync to the other deck, tempo in 6, 10, 16% or wide ranges with Master Tempo to keep the key, jog scratch and nudge, browse, load to either deck and pads
 - Software mixer for both decks: trim, 3-band EQ, channel faders, crossfader, master and a colour effect per channel (filter, dub echo, space, crush), with headphone cue on a controller's second output pair; a Mixer switch shows it without a controller
-- Mixer view: both decks side by side over stacked beat-matching waveforms and a phase meter; drag a track onto a deck to load it, drag a waveform to move it like a jog
+- Mixer view: both decks side by side over stacked beat-matching waveforms and a phase meter; drag a track onto a deck to load it, drag a waveform to scratch it like a jog
 - Deck screens on an external display: zoomed and whole-track waveforms, BPM, tempo, key, time, beat counter and phase meter per deck, the mixer, and a track list for browsing; a corner button or the browse knob press switches between them
 - Open With integration (single-instance window)
 - Sockseek screen: get a track by `Artist - Title`, preview ranked sources, optional auto analyse, rename and artwork on each download

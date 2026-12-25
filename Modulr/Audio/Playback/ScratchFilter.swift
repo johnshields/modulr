@@ -44,8 +44,6 @@ final class JogScratch {
     private var moved = 0.0
     private var timer: DispatchSourceTimer?
 
-    var isHeld: Bool { filter != nil }
-
     // Takes hold with the platter turning at `speed`, the deck's speed at that moment.
     func hold(at speed: Double) {
         guard filter == nil else { return }

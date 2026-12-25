@@ -108,7 +108,7 @@ final class AudioPlayer: ObservableObject {
     // The cue point saved for a file, asked for on load, and the place to save a moved one.
     var savedCuePoint: ((URL) -> TimeInterval?)?
     var onCuePointMoved: ((URL, TimeInterval) -> Void)?
-    // How close to the cue point a paused playhead counts as sitting on it: one playhead tick.
+    // How close to the cue point a paused playhead counts as sitting on it, in seconds.
     static let cueTolerance: TimeInterval = 0.05
 
     init(deck: Deck) {
@@ -291,8 +291,6 @@ final class AudioPlayer: ObservableObject {
     func platterRelease() {
         jog.release()
     }
-
-    var platterHeld: Bool { jog.isHeld }
 
     // Moves to a stored cue and waits there paused, making it the deck's cue point.
     func callCue(at time: TimeInterval) {
