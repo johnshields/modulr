@@ -48,6 +48,7 @@ struct ContentView: View {
                             deckView(.a, player)
                             deckView(.b, deckB)
                         }
+                        BeatAlignView()
                         MixerView()
                     } else {
                         WaveformView(monitor: player.monitor)

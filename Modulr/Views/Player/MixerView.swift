@@ -3,7 +3,7 @@ import SwiftUI
 /**
  * MixerView
  * The software mixer as one slim row under the decks: headphone CUE, trim,
- * 3-band EQ and channel fader per deck, with the crossfader and headphone
+ * 3-band EQ, channel fader and colour effect per deck, with the crossfader and headphone
  * mix between them. A controller has all of these as hardware, so the row
  * mostly shows where they sit; it can be set here too. The master level is
  * the transport row's volume slider.
@@ -18,6 +18,8 @@ struct MixerView: View {
     private static let crossfaderWidth: CGFloat = 150
     private static let minimumWidth: CGFloat = 24
     private static let sliderHeight: CGFloat = 12
+    // Extra room between the channel fader and the colour effect, so their ends do not touch.
+    private static let colourGap: CGFloat = 14
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
@@ -41,6 +43,7 @@ struct MixerView: View {
                 level(band.label, value: binding(deck, \.[band]), width: Self.knobWidth)
             }
             level("VOL \(deck.label)", value: binding(deck, \.fader), width: Self.faderWidth)
+            colour(deck).padding(.leading, Self.colourGap)
         }
     }
 
@@ -54,6 +57,25 @@ struct MixerView: View {
                 .opacity(engine.headphonesRouted ? 1 : 0.6)
                 .help(engine.headphonesRouted ? "Headphones on outputs 3-4" : "No headphone output")
         }
+    }
+
+    // The channel's colour effect: its name is a menu of the effects, its knob is off at the centre.
+    private func colour(_ deck: Deck) -> some View {
+        VStack(spacing: 2) {
+            Menu {
+                ForEach(ColourEffect.allCases) { effect in
+                    Button(effect.label) { mixer.update(deck) { $0.colourEffect = effect } }
+                }
+            } label: {
+                Text(mixer.channel(deck).colourEffect.label).lineLimit(1)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            VolumeSlider(value: binding(deck, \.colour))
+                .frame(minWidth: Self.minimumWidth, maxWidth: Self.faderWidth)
+                .frame(height: Self.sliderHeight)
+        }
+        .help("Colour effect on deck \(deck.label): off at the centre")
     }
 
     private func level(_ title: String, value: Binding<Float>, width: CGFloat) -> some View {

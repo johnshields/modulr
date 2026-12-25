@@ -21,6 +21,23 @@ enum EQBand: CaseIterable {
     }
 }
 
+// A channel's colour effect, as on a DJM's Sound Color FX: one knob, off at its centre.
+enum ColourEffect: CaseIterable, Identifiable {
+    // Low-pass turning left, high-pass turning right.
+    case filter
+    case dubEcho, space, crush
+
+    var id: Self { self }
+    var label: String {
+        switch self {
+        case .filter: return "FILTER"
+        case .dubEcho: return "DUB ECHO"
+        case .space: return "SPACE"
+        case .crush: return "CRUSH"
+        }
+    }
+}
+
 /**
  * ChannelState
  * One mixer channel. Knobs read 0 to 1 with their centre detent at 0.5;
@@ -34,6 +51,9 @@ struct ChannelState: Equatable {
     var mid = centre
     var low = centre
     var fader: Float = 1
+    // The colour knob and the effect it drives.
+    var colour = centre
+    var colourEffect = ColourEffect.filter
     // Sent to the headphones.
     var cue = false
 

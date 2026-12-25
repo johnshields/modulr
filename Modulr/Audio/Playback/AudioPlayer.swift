@@ -262,7 +262,8 @@ final class AudioPlayer: ObservableObject {
 
     private func startTick() {
         displayLink?.invalidate()
-        displayLink = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+        // Common modes, so the playhead keeps moving while a menu is open or a control is dragged.
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
             guard let self, let nodeTime = self.playerNode.lastRenderTime,
                   let playerTime = self.playerNode.playerTime(forNodeTime: nodeTime) else { return }
             let now = self.seekOffset + Double(playerTime.sampleTime) / playerTime.sampleRate
@@ -274,5 +275,7 @@ final class AudioPlayer: ObservableObject {
                 self.onPlaybackFinished?()
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        displayLink = timer
     }
 }

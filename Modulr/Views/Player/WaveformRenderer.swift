@@ -27,6 +27,8 @@ struct WaveformRenderer {
     // Beat grid lines are thinned to bars, then groups of bars, to stay at least this far apart.
     private static let gridMinGap: CGFloat = 8
     static let beatsPerBar = 4
+    // The narrowest a waveform bar is drawn, in points.
+    private static let minBarWidth: CGFloat = 1
 
     /**
      * Waveform canvas
@@ -39,14 +41,19 @@ struct WaveformRenderer {
         let step = contentWidth / CGFloat(slices.count)
         let progressX = origin + contentWidth * progress
 
-        let first = max(0, Int((-origin / step).rounded(.down)))
+        // Zoomed out, several slices share a point: each bar then stands for a group, drawn as its loudest slice.
+        // Groups start on multiples of their size, so the bars hold still as the waveform scrolls.
+        let group = max(1, Int((Self.minBarWidth / step).rounded(.up)))
+        let barWidth = step * CGFloat(group)
+        let first = max(0, Int((-origin / step).rounded(.down))) / group * group
         let last = min(slices.count - 1, Int(((size.width - origin) / step).rounded(.up)))
         if first <= last {
-            for i in first...last {
-                let s = slices[i]
-                let x = origin + CGFloat(i) * step
+            for start in stride(from: first, through: last, by: group) {
+                var s = slices[start]
+                for i in start..<min(start + group, slices.count) where slices[i].peak > s.peak { s = slices[i] }
+                let x = origin + CGFloat(start) * step
                 let h = CGFloat(s.peak) * size.height
-                let rect = CGRect(x: x, y: mid - h/2, width: max(1, step - 0.5), height: h)
+                let rect = CGRect(x: x, y: mid - h/2, width: max(1, barWidth - 0.5), height: h)
                 ctx.fill(Path(rect), with: .color(Self.bandColor(s, played: x < progressX)))
             }
         }

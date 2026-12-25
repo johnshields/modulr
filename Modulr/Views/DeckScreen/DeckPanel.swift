@@ -17,7 +17,6 @@ struct DeckPanel: View {
 
     @ObservedObject private var player: AudioPlayer
     @ObservedObject private var monitor: PlaybackMonitor
-    @ObservedObject private var otherMonitor: PlaybackMonitor
     @ObservedObject private var cueStore = CueStore.shared
     @ObservedObject private var cues = RekordboxCues.shared
     @ObservedObject private var features = AppFeatures.shared
@@ -25,11 +24,8 @@ struct DeckPanel: View {
     @State private var artwork: NSImage?
     // Title, artist and BPM from the file's tags, for a track not in the shown list.
     @State private var tags: TrackMeta?
-    @State private var visibleSeconds = Self.defaultVisibleSeconds
+    @State private var visibleSeconds = DeckZoom.defaultSeconds
 
-    // Seconds of the track across the zoomed waveform, and how far the controller's zoom can take it.
-    private static let defaultVisibleSeconds: TimeInterval = 10
-    private static let visibleSecondsRange: ClosedRange<TimeInterval> = 2.5...80
     // Remaining time turns red this close to the end, as on a CDJ.
     private static let endWarning: TimeInterval = 30
 
@@ -41,7 +37,6 @@ struct DeckPanel: View {
         let mix = MixEngine.shared
         _player = ObservedObject(wrappedValue: mix.deck(deck))
         _monitor = ObservedObject(wrappedValue: mix.deck(deck).monitor)
-        _otherMonitor = ObservedObject(wrappedValue: mix.deck(deck.other).monitor)
     }
 
     private var track: Track? { library.track(at: player.currentURL) }
@@ -56,17 +51,14 @@ struct DeckPanel: View {
         VStack(alignment: .leading, spacing: metrics.unit * 1.5) {
             header
             readouts
-            phaseMeter
+            PhaseMeter(deck: deck).frame(height: metrics.unit * 4)
             zoomedWaveform
             overview
         }
         .padding(DeckScreenMetrics.gap)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-        .onReceive(MidiController.shared.zoomSteps) { steps in
-            let zoomed = visibleSeconds / pow(2, Double(steps))
-            visibleSeconds = min(Self.visibleSecondsRange.upperBound, max(Self.visibleSecondsRange.lowerBound, zoomed))
-        }
+        .onReceive(MidiController.shared.zoomSteps) { visibleSeconds = DeckZoom.apply($0, to: visibleSeconds) }
         .task(id: player.currentURL) {
             slices = []
             artwork = nil
@@ -167,34 +159,6 @@ struct DeckPanel: View {
                     .frame(width: metrics.unit * 3.5, height: metrics.unit * 3.5)
             }
         }
-    }
-
-    /**
-     * Phase meter
-     * How far this deck sits ahead of or behind the other within the bar:
-     * a block right of centre is ahead. Shown when both decks have a grid.
-     */
-    private var phaseMeter: some View {
-        let otherURL = MixEngine.shared.deck(deck.other).currentURL
-        let otherGrid = features.rekordboxEnabled ? cues.grid(for: otherURL) : []
-        let mine = BeatPhase.position(at: monitor.currentTime, in: grid)
-        let theirs = BeatPhase.position(at: otherMonitor.currentTime, in: otherGrid)
-        let offset = mine.flatMap { m in theirs.map { BeatPhase.offset(m, from: $0) } }
-        return GeometryReader { geo in
-            let w = geo.size.width
-            let block = w / CGFloat(2 * WaveformRenderer.beatsPerBar)
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.12))
-                Rectangle().fill(Color.white).frame(width: 2).offset(x: w / 2 - 1)
-                if let offset {
-                    RoundedRectangle(cornerRadius: 3).fill(Theme.accent)
-                        .frame(width: block)
-                        .offset(x: w / 2 + CGFloat(offset) * w - block / 2)
-                }
-            }
-        }
-        .frame(height: metrics.unit * 2.5)
-        .opacity(offset == nil ? 0.4 : 1)
     }
 
     // The track zoomed to `visibleSeconds`, passing under a centred playhead.

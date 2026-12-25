@@ -63,7 +63,7 @@ final class MixEngine: ObservableObject {
 
     // A deck's tempo stage into its channel strip, then out to both buses.
     private func add(_ player: AudioPlayer) {
-        let chain = player.signalChain + [player.strip.eq, player.strip.output]
+        let chain = player.signalChain + player.strip.nodes
         chain.forEach(engine.attach)
         for (from, to) in zip(chain, chain.dropFirst()) {
             engine.connect(from, to: to, format: nil)

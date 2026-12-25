@@ -19,7 +19,11 @@ struct WaveformView: View {
     @ObservedObject private var midi = MidiController.shared
 
     private let minZoom: CGFloat = 1.0
-    private let maxZoom: CGFloat = 32.0
+    // A track opens at this zoom in mixer view, close enough to see its beats; at 1x otherwise.
+    private static let mixerZoom: CGFloat = 64
+    private var defaultZoom: CGFloat { MixEngine.twoDecks ? Self.mixerZoom : minZoom }
+    // Zooms in until the closest zoom's span of the track fills the view.
+    private var maxZoom: CGFloat { max(minZoom, CGFloat(player.duration / DeckZoom.minimumSeconds)) }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -62,7 +66,7 @@ struct WaveformView: View {
                 artwork = nil
                 return
             }
-            zoom = 1
+            zoom = defaultZoom
             async let p = WaveformLoader.slices(from: url)
             async let a = ArtworkLoader.load(url)
             slices = await p
@@ -281,14 +285,14 @@ struct WaveformView: View {
                     }
                     .disabled(zoom <= minZoom)
 
-                    Button { setZoom(1) } label: {
+                    Button { setZoom(defaultZoom) } label: {
                         Text("\(Int(zoom))x")
                             .font(.system(.caption, design: .monospaced))
                             .frame(minWidth: 28)
                             .foregroundStyle(.white)
                     }
                     .help("Reset zoom")
-                    .disabled(zoom == 1)
+                    .disabled(zoom == defaultZoom)
 
                     Button { setZoom(zoom * 2) } label: {
                         Image(systemName: "plus.magnifyingglass")

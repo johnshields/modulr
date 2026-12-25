@@ -23,6 +23,8 @@ enum MixerAction: Equatable {
     case fader(Deck, Float)
     case trim(Deck, Float)
     case eq(Deck, EQBand, Float)
+    // The channel's CFX knob, off at 0.5.
+    case colour(Deck, Float)
     // The channel's headphone CUE button.
     case cue(Deck)
     case crossfader(Float)
@@ -114,6 +116,8 @@ struct DDJFLX4Map {
         // On the browse section.
         static let headMix: UInt8 = 0x0C
         static let crossfader: UInt8 = 0x1F
+        // The CFX knob for deck A, then deck B.
+        static let colour: [UInt8] = [0x17, 0x18]
         static let browse: UInt8 = 0x40
         // The browse knob turned with SHIFT held.
         static let zoom: UInt8 = 0x64
@@ -251,7 +255,9 @@ struct DDJFLX4Map {
         switch control {
         case Control.crossfader: return .mixer(.crossfader(position))
         case Control.headMix: return .mixer(.headMix(position))
-        default: return nil
+        default:
+            guard let index = Control.colour.firstIndex(of: control), let deck = Deck(rawValue: index) else { return nil }
+            return .mixer(.colour(deck, position))
         }
     }
 

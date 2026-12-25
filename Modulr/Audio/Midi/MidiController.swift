@@ -226,6 +226,7 @@ final class MidiController: ObservableObject {
         case .fader(let deck, let value): mixer.update(deck) { $0.fader = value }
         case .trim(let deck, let value): mixer.update(deck) { $0.trim = value }
         case .eq(let deck, let band, let value): mixer.update(deck) { $0[band] = value }
+        case .colour(let deck, let value): mixer.update(deck) { $0.colour = value }
         case .cue(let deck): mixer.update(deck) { $0.cue.toggle() }
         case .crossfader(let value): mixer.crossfader = value
         case .headMix(let value): mixer.headMix = value
