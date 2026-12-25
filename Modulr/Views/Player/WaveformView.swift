@@ -18,6 +18,12 @@ struct WaveformView: View {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var midi = MidiController.shared
 
+    // The view's height, which the square artwork shares as its width, and the level meter's width.
+    static let height: CGFloat = 180
+    static let meterWidth: CGFloat = 64
+    // How far right of the view's centre its waveform's centre sits, where a zoomed playhead holds.
+    static let playheadOffset = (height - meterWidth) / 2
+
     private let minZoom: CGFloat = 1.0
     // A track opens at this zoom in mixer view, close enough to see its beats; at 1x otherwise.
     private static let mixerZoom: CGFloat = 64
@@ -29,12 +35,12 @@ struct WaveformView: View {
         HStack(spacing: 0) {
             artworkAndWaveform
             LevelMeterView(monitor: monitor)
-                .frame(width: 64)
+                .frame(width: Self.meterWidth)
                 .padding(.vertical, 6)
                 .padding(.trailing, 6)
                 .background(Theme.playerBackground)
         }
-        .frame(height: 180)
+        .frame(height: Self.height)
         .overlay(alignment: .bottom) {
             HStack(spacing: 14) {
                 Button { player.playPrevious(in: library) } label: { Image(systemName: "backward.end.fill") }
@@ -112,7 +118,7 @@ struct WaveformView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 180, height: 180)
+        .frame(width: Self.height, height: Self.height)
         .overlay(alignment: .bottom) {
             if MixEngine.twoDecks, player.currentURL != nil { deckReadout }
         }

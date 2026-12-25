@@ -27,6 +27,13 @@ struct ContentView: View {
     @State private var nowPlayingName: String?
     // The same for deck B's track, for the window title in mixer view.
     @State private var deckBName: String?
+    // Where the area the decks sit in lies in the window, for the title bar's deck names.
+    @State private var detailFrame: CGRect = .zero
+    // Room kept between the two names, and the height of their row.
+    private static let titleGap: CGFloat = 16
+    private static let titleHeight: CGFloat = 22
+    // Room left in the title bar for the window buttons and sidebar toggle.
+    private static let titleBarReserve: CGFloat = 200
 
     // Deck B and the mixer show in mixer mode, with a controller connected, or while deck B has a track.
     private var showsDeckB: Bool { MixEngine.twoDecks || deckB.currentURL != nil }
@@ -47,19 +54,25 @@ struct ContentView: View {
         deckB.currentURL.map { deckBName ?? $0.deletingPathExtension().lastPathComponent }
     }
 
-    // Mixer view's title bar: deck A's track over deck A, deck B's over deck B.
+    // Mixer view's title bar: each deck's track centred over that deck's playhead.
     private var deckTitles: some View {
-        HStack(spacing: 12) {
+        GeometryReader { geo in
+            // The item sits somewhere in the title bar; its own left edge places the names against the decks below.
+            let itemLeft = geo.frame(in: .global).minX
+            let deckWidth = detailFrame.width / CGFloat(Deck.allCases.count)
             ForEach([(Deck.a, nameA), (Deck.b, nameB)], id: \.0) { deck, name in
+                let playhead = detailFrame.minX + deckWidth * (CGFloat(deck.rawValue) + 0.5) + WaveformView.playheadOffset
                 Text(name ?? "Deck \(deck.label)")
                     .font(.headline)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .foregroundStyle(name == nil ? .secondary : .primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: max(0, deckWidth - Self.titleGap))
+                    .position(x: playhead - itemLeft, y: geo.size.height / 2)
             }
         }
-        .frame(maxWidth: .infinity)
+        // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.
+        .frame(width: max(0, detailFrame.width - Self.titleBarReserve), height: Self.titleHeight)
     }
 
     var body: some View {
@@ -111,6 +124,13 @@ struct ContentView: View {
                         .environmentObject(library)
                         .environmentObject(analyzer)
                         .environmentObject(quality)
+                }
+            }
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { detailFrame = geo.frame(in: .global) }
+                        .onChange(of: geo.frame(in: .global)) { _, frame in detailFrame = frame }
                 }
             }
         }
