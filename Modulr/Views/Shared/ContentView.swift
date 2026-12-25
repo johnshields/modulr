@@ -19,14 +19,10 @@ struct ContentView: View {
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
     @State private var showAnalyze = false
     @State private var editingOrder = false
-    // The deck a dragged track is over, in mixer view.
-    @State private var dropDeck: Deck?
     // "Artist - Title" from the playing file's tags, read when it changes.
     @State private var nowPlayingName: String?
     // The same for deck B's track, for the window title in mixer view.
     @State private var deckBName: String?
-    // The zoom both decks' waveforms share in mixer view.
-    @State private var mixerZoom = CGFloat(AppFeatures.shared.mixerZoom)
     // Where the area the decks sit in lies in the window, for the title bar's deck names.
     @State private var detailFrame: CGRect = .zero
     // Room kept between the two names, and the height of their row.
@@ -84,13 +80,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 if !editingOrder {
                     if showsDeckB {
-                        // The two decks side by side, each over its own side of the mixer.
-                        HStack(spacing: 1) {
-                            deckView(.a, player)
-                            deckView(.b, deckB)
-                        }
-                        BeatAlignView()
-                        MixerView()
+                        MixerDecks(library: library)
                     } else {
                         WaveformView(monitor: player.monitor)
                             .environmentObject(library)
@@ -203,7 +193,6 @@ struct ContentView: View {
             if deckB.currentURL == url { deckBName = artist.map { "\($0) - \(title)" } ?? title }
         }
         // Back to the single deck: deck B is out of sight, so it stops playing.
-        .onChange(of: features.mixerZoom) { _, zoom in mixerZoom = CGFloat(zoom) }
         .onChange(of: features.mixerMode) { _, on in
             if !on { deckB.pause() }
         }
@@ -213,32 +202,6 @@ struct ContentView: View {
         .onChange(of: player.isPlaying) { _, _ in
             NowPlaying.shared.updatePlaybackState()
         }
-    }
-
-    // One deck in mixer view: its waveform, badge, and a drop target that loads a dragged track onto it.
-    private func deckView(_ deck: Deck, _ deckPlayer: AudioPlayer) -> some View {
-        WaveformView(monitor: deckPlayer.monitor, sharedZoom: $mixerZoom)
-            .environmentObject(library)
-            .environmentObject(deckPlayer)
-            .overlay(alignment: .topLeading) { deckBadge(deck) }
-            .overlay { if dropDeck == deck { Rectangle().strokeBorder(Theme.accent, lineWidth: 3) } }
-            .dropDestination(for: URL.self) { urls, _ in
-                guard let url = TrackDrag.take(urls).first else { return false }
-                deckPlayer.loadCued(url)
-                return true
-            } isTargeted: { over in
-                if over { dropDeck = deck } else if dropDeck == deck { dropDeck = nil }
-            }
-    }
-
-    private func deckBadge(_ deck: Deck) -> some View {
-        Text(deck.label)
-            .font(.system(size: 13, weight: .heavy, design: .rounded))
-            .foregroundStyle(.white)
-            .frame(width: 22, height: 22)
-            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 5))
-            .padding(6)
-            .allowsHitTesting(false)
     }
 
     /**

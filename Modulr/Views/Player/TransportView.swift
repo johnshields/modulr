@@ -8,6 +8,9 @@ struct TransportView: View {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var mixer = Mixer.shared
     @Binding var showAnalyze: Bool
+    // On a deck screen the row is laid out as in mixer view whatever the main window shows.
+    var onDeckScreen = false
+    private var mixerLayout: Bool { onDeckScreen || features.mixerMode }
 
     private var currentTaggable: URL? {
         guard let u = player.currentURL, TagService.supportsTags(u) else { return nil }
@@ -17,7 +20,7 @@ struct TransportView: View {
     @State private var isCompact = false
     // The length of the single deck's volume fader.
     private static let volumeWidth: CGFloat = 170
-    private var showsPads: Bool { features.mixerMode && features.showPads }
+    private var showsPads: Bool { mixerLayout && features.showPads }
 
     private static let autoPlayColor = Theme.favourites
     private static let shuffleColor  = Theme.playlist
@@ -63,7 +66,7 @@ struct TransportView: View {
             }
 
             // These follow the single deck or prepare files; in mixer view each deck shows its own BPM and key, and tracks are loaded by hand.
-            if !features.mixerMode {
+            if !mixerLayout {
                 chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
                 chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
                 analyseMenu
@@ -81,7 +84,7 @@ struct TransportView: View {
             if !showsPads { Spacer() }
 
             // In mixer view the master level sits in the mixer row, with the faders and crossfader.
-            if !features.mixerMode {
+            if !mixerLayout {
                 HStack(spacing: 8) {
                     OutputDeviceMenu(muted: mixer.master == 0)
                         .frame(height: 22)

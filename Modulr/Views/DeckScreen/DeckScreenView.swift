@@ -70,10 +70,13 @@ struct DeckScreenView: View {
         let gap = DeckScreenMetrics.gap
         switch role {
         case .both(compact: false):
-            HStack(spacing: gap) {
-                DeckPanel(deck: .a, library: library, metrics: metrics, reservesCorner: false)
-                DeckScreenMixer(decks: Deck.allCases, metrics: metrics, reservesCorner: false)
-                DeckPanel(deck: .b, library: library, metrics: metrics, reservesCorner: true)
+            // The bar screen is the main window's mixer view: decks, mixer row and pad row.
+            VStack(spacing: 0) {
+                MixerDecks(library: library)
+                TransportView(showAnalyze: .constant(false), onDeckScreen: true)
+                    .environmentObject(library)
+                    .environmentObject(MixEngine.shared.deck(.a))
+                Spacer(minLength: 0)
             }
         case .both(compact: true):
             HStack(spacing: gap) {
