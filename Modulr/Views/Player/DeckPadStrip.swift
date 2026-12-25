@@ -16,7 +16,7 @@ struct DeckPadStrip: View {
     @State private var jumpBeats = AppFeatures.shared.beatJumpSize
 
     private static let loopSizes: [Double] = [4, 8, 16]
-    private static let padHeight: CGFloat = 20
+    static let padHeight: CGFloat = 20
     // Pads and the gaps between their groups grow from their least to their most as the row has room.
     private static let padWidth: CGFloat = 22
     private static let widestPad: CGFloat = 36
@@ -79,8 +79,10 @@ struct DeckPadStrip: View {
         .disabled(player.currentURL == nil)
     }
 
+    // The gap between two groups of pads, with a faint line down its middle.
     private var groupSpacer: some View {
         Spacer(minLength: Self.groupGap.lowerBound).frame(maxWidth: Self.groupGap.upperBound)
+            .overlay { SectionLine(height: Self.padHeight) }
     }
 
     private func hotCue(_ index: Int) -> some View {

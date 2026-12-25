@@ -134,6 +134,19 @@ final class PythonRunner {
         }
     }
 
+    // A generated adjective and music noun ("daring_bassoon"), on the main queue; nil when the generator cannot run.
+    func generatedName(completion: @escaping (String?) -> Void) {
+        var found: String?
+        let task = runStreaming(
+            ["--playlist-name"],
+            onLine: { line in
+                if let name = AnalyzeOutput.fields(line, AnalyzeOutput.playlistName)?.first { found = name }
+            },
+            onExit: { completion(found) }
+        )
+        if task == nil && scriptURL() == nil { completion(nil) }
+    }
+
     /**
      * JSON answer subprocess. Decodes the last stdout line starting with
      * `marker` as a JSON object; nil when there is none or it does not decode.

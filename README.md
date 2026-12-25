@@ -101,6 +101,22 @@ See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screensh
 - BPM and key from Modulr's analyzer, or from rekordbox first with decimals
 - Bulk download from a pasted list, a text or CSV file, or a Spotify playlist link (needs a Spotify developer app)
 
+Single deck:
+
+![Single deck](assets/img/modulr-single-deck.png)
+
+Mixer view:
+
+![Mixer view](assets/img/modulr-mixer.png)
+
+Deck screen:
+
+![Deck screen](assets/img/modulr-deck-screen.png)
+
+Deck screen track list:
+
+![Deck screen track list](assets/img/modulr-deck-screen-tracks.png)
+
 ## License
 
 [MIT](LICENSE)

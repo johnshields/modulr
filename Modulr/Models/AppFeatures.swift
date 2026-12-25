@@ -186,7 +186,7 @@ final class AppFeatures: ObservableObject {
         singleDeckZoom = d.object(forKey: Keys.singleDeckZoom) as? Double ?? 1
         mixerZoom = d.object(forKey: Keys.mixerZoom) as? Double ?? 64
         showPads = d.object(forKey: Keys.showPads) as? Bool ?? true
-        beatJumpSize = d.object(forKey: Keys.beatJumpSize) as? Double ?? 4
+        beatJumpSize = d.object(forKey: Keys.beatJumpSize) as? Double ?? 32
         mixerListTextSize = d.string(forKey: Keys.mixerListTextSize).flatMap(ListTextSize.init) ?? .large
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }
