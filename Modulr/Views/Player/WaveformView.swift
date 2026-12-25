@@ -32,6 +32,9 @@ struct WaveformView: View {
     // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
     static let meterWidth: CGFloat = 64
+    // Lying over a deck screen's waveform the artwork is drawn at this share of its size, to cover less of it.
+    private static let overlaidArtwork: CGFloat = 0.65
+    private var artworkSize: CGFloat { Self.height * (fillsHeight ? Self.overlaidArtwork : 1) }
     // How far right of the view's centre its waveform's centre sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
 
@@ -128,7 +131,8 @@ struct WaveformView: View {
                 timeLabels
                 zoomControls
             }
-            .cursor(.iBeam)
+            // A deck screen is played, not edited, so it keeps the arrow.
+            .cursor(fillsHeight ? .arrow : .iBeam)
         }
         .background(Theme.playerBackground)
     }
@@ -146,7 +150,7 @@ struct WaveformView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: Self.height, height: Self.height)
+        .frame(width: artworkSize, height: artworkSize)
         .overlay(alignment: .bottom) {
             if MixEngine.twoDecks || midi.isConnected, player.currentURL != nil { deckReadout }
         }
@@ -317,7 +321,7 @@ struct WaveformView: View {
         .foregroundStyle(.white.opacity(0.85))
         .padding(8)
         // Clear of the artwork where it lies over the waveform.
-        .padding(.leading, fillsHeight ? Self.height : 0)
+        .padding(.leading, fillsHeight ? artworkSize : 0)
         .allowsHitTesting(false)
     }
 
