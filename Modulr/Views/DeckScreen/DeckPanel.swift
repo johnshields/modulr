@@ -6,7 +6,7 @@ import AppKit
  * One deck on a deck screen, CDJ style: artwork, title and artist; BPM,
  * tempo, key, beat in the bar and time; the phase against the other deck;
  * a zoomed waveform that scrolls under a centred playhead; and the whole
- * track with the played part and cues.
+ * track with its playhead and cues.
  */
 struct DeckPanel: View {
     let deck: Deck
@@ -171,7 +171,7 @@ struct DeckPanel: View {
         .background(Color.white.opacity(0.03))
     }
 
-    // The whole track, played part brighter, with its cues and no beat grid.
+    // The whole track with its playhead and cues, and no beat grid.
     private var overview: some View {
         HStack(spacing: DeckScreenMetrics.gap) {
             Canvas { ctx, size in

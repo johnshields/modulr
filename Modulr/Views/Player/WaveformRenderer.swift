@@ -18,8 +18,6 @@ struct WaveformRenderer {
     // A cue's own rekordbox colour, if it has one.
     var cueColour: (RekordboxLibrary.Mark) -> Color? = { _ in nil }
     var hoverX: CGFloat?
-    // Draws the part still to play as bright as the part played, for a waveform that scrolls under its playhead.
-    var evenBrightness = false
 
     // Fallbacks when neither the cue nor rekordbox's pad scheme gives a colour; loops orange.
     private static let hotCueColour = Color(red: 0.16, green: 0.82, blue: 0.36)
@@ -37,7 +35,7 @@ struct WaveformRenderer {
 
     /**
      * Waveform canvas
-     * One bar per slice coloured by band, brighter once played, then the
+     * One bar per slice coloured by band, then the
      * cues, the glowing playhead and the fainter hover line.
      */
     func draw(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
@@ -59,7 +57,7 @@ struct WaveformRenderer {
                 let x = origin + CGFloat(start) * step
                 let h = CGFloat(s.peak) * size.height
                 let rect = CGRect(x: x, y: mid - h/2, width: max(1, barWidth - 0.5), height: h)
-                ctx.fill(Path(rect), with: .color(Self.bandColor(s, played: evenBrightness || x < progressX)))
+                ctx.fill(Path(rect), with: .color(Self.bandColor(s)))
             }
         }
 
@@ -82,15 +80,14 @@ struct WaveformRenderer {
         draw(in: ctx, size: size, contentWidth: contentWidth, origin: size.width / 2 - contentWidth * progress)
     }
 
-    // How bright the quietest and loudest slices are drawn, and how much the part still to play is dimmed.
+    // How bright the quietest and loudest slices are drawn, and the white mixed into every colour.
     private static let quietBrightness = 0.7
     private static let loudBrightness = 1.0
-    private static let unplayedDim = 0.4
     private static let whiteLift = 0.18
 
     // The slice's colour: its hue from the balance of low (red), mid (green) and high (blue), kept bright
     // however quiet the slice is, since the bar's height already shows how loud it is.
-    private static func bandColor(_ s: WaveSlice, played: Bool) -> Color {
+    private static func bandColor(_ s: WaveSlice) -> Color {
         let gamma = 0.85
         var r = pow(Double(s.low), gamma) * 1.7
         var g = pow(Double(s.mid), gamma) * 0.8
@@ -101,9 +98,8 @@ struct WaveformRenderer {
         guard strongest > 0 else { return .clear }
         let brightness = quietBrightness + (loudBrightness - quietBrightness) * min(1, strongest)
         let gain = brightness / strongest
-        let dim = played ? 1 : unplayedDim
         // A little white in every colour, so a pure blue or red still reads on black.
-        func channel(_ value: Double) -> Double { (whiteLift + (1 - whiteLift) * min(1, value * gain)) * dim }
+        func channel(_ value: Double) -> Double { whiteLift + (1 - whiteLift) * min(1, value * gain) }
         return Color(red: channel(r), green: channel(g), blue: channel(b))
     }
 
@@ -188,8 +184,7 @@ struct WaveformRenderer {
 
 extension WaveformRenderer {
     // A deck's track as the waveform draws it, with the cue, grid and colour settings applied.
-    init(slices: [WaveSlice], player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil, showGrid: Bool = true,
-         evenBrightness: Bool = false) {
+    init(slices: [WaveSlice], player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil, showGrid: Bool = true) {
         let features = AppFeatures.shared
         let url = player.currentURL
         self.init(
@@ -200,8 +195,7 @@ extension WaveformRenderer {
             grid: features.rekordboxEnabled && features.showGrid && showGrid ? RekordboxCues.shared.grid(for: url) : [],
             showCues: features.showCues,
             cueColour: { RekordboxCues.shared.colour(of: $0).map(RekordboxPalette.color) },
-            hoverX: hoverX,
-            evenBrightness: evenBrightness
+            hoverX: hoverX
         )
     }
 }
