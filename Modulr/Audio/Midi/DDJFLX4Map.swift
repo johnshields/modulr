@@ -52,8 +52,10 @@ enum ControllerEvent: Equatable {
     case browse(steps: Int)
     // Waveform zoom, positive to zoom in.
     case zoom(steps: Int)
-    // The browse knob pressed, or SHIFT and SMART FADER: the deck screen between the decks and the track list.
+    // The browse knob pressed: the deck screen between the decks and the track list.
     case toggleDeckScreen
+    // SHIFT and SMART FADER: the deck screen shown or hidden.
+    case toggleDeckScreenShown
     // SHIFT and a headphone CUE button.
     case toggleQuantize
 }
@@ -176,7 +178,8 @@ struct DDJFLX4Map {
         switch message.status {
         case Status.browseNote:
             guard message.data2 == Self.pressed else { return nil }
-            if message.data1 == Note.browsePress || message.data1 == Note.smartFaderShifted { return .toggleDeckScreen }
+            if message.data1 == Note.browsePress { return .toggleDeckScreen }
+            if message.data1 == Note.smartFaderShifted { return .toggleDeckScreenShown }
             guard let index = Note.load.firstIndex(of: message.data1),
                   let deck = Deck(rawValue: index) else { return nil }
             return .deck(deck, .load)
