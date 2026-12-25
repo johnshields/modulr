@@ -32,12 +32,34 @@ struct ContentView: View {
     private var showsDeckB: Bool { MixEngine.twoDecks || deckB.currentURL != nil }
 
     // "Now Playing" with one deck; in mixer view, "Now Mixing" with the loaded decks' tracks, A then B.
+    // In mixer view the title bar shows each deck's track on its own side instead; this still names the window.
     var windowTitle: String {
-        let nameA = player.currentURL.map { nowPlayingName ?? $0.deletingPathExtension().lastPathComponent }
         guard showsDeckB else { return nameA.map { "Now Playing: \($0)" } ?? "Modulr" }
-        let nameB = deckB.currentURL.map { deckBName ?? $0.deletingPathExtension().lastPathComponent }
         let names = [nameA, nameB].compactMap { $0 }
         return names.isEmpty ? "Modulr" : "Now Mixing: \(names.joined(separator: " X "))"
+    }
+
+    // "Artist - Title" for each deck's track, the filename until its tags are read; nil with no track.
+    private var nameA: String? {
+        player.currentURL.map { nowPlayingName ?? $0.deletingPathExtension().lastPathComponent }
+    }
+    private var nameB: String? {
+        deckB.currentURL.map { deckBName ?? $0.deletingPathExtension().lastPathComponent }
+    }
+
+    // Mixer view's title bar: deck A's track over deck A, deck B's over deck B.
+    private var deckTitles: some View {
+        HStack(spacing: 12) {
+            ForEach([(Deck.a, nameA), (Deck.b, nameB)], id: \.0) { deck, name in
+                Text(name ?? "Deck \(deck.label)")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundStyle(name == nil ? .secondary : .primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     var body: some View {
@@ -98,6 +120,12 @@ struct ContentView: View {
             }
         }
         .navigationTitle(windowTitle)
+        .toolbarTitleHidden(showsDeckB)
+        .toolbar {
+            if showsDeckB {
+                ToolbarItem(placement: .principal) { deckTitles }
+            }
+        }
         .onAppear {
             NowPlaying.shared.setup(player: player,
                                     onNext: { player.playNext(in: library) },

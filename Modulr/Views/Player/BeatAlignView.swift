@@ -91,7 +91,7 @@ private struct BeatAlignRow: View {
             // A track playing faster covers more of itself in the same width.
             let trackSeconds = visibleSeconds * max(Double(player.tempoRate), Self.minimumTempo)
             Canvas { ctx, size in
-                WaveformRenderer(slices: slices, player: player, progress: progress)
+                WaveformRenderer(slices: slices, player: player, progress: progress, evenBrightness: true)
                     .drawCentred(in: ctx, size: size, showing: trackSeconds)
             }
             .contentShape(Rectangle())

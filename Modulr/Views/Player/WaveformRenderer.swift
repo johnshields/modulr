@@ -18,6 +18,8 @@ struct WaveformRenderer {
     // A cue's own rekordbox colour, if it has one.
     var cueColour: (RekordboxLibrary.Mark) -> Color? = { _ in nil }
     var hoverX: CGFloat?
+    // Draws the part still to play as bright as the part played, for a waveform that scrolls under its playhead.
+    var evenBrightness = false
 
     // Fallbacks when neither the cue nor rekordbox's pad scheme gives a colour; loops orange.
     private static let hotCueColour = Color(red: 0.16, green: 0.82, blue: 0.36)
@@ -57,7 +59,7 @@ struct WaveformRenderer {
                 let x = origin + CGFloat(start) * step
                 let h = CGFloat(s.peak) * size.height
                 let rect = CGRect(x: x, y: mid - h/2, width: max(1, barWidth - 0.5), height: h)
-                ctx.fill(Path(rect), with: .color(Self.bandColor(s, played: x < progressX)))
+                ctx.fill(Path(rect), with: .color(Self.bandColor(s, played: evenBrightness || x < progressX)))
             }
         }
 
@@ -174,7 +176,8 @@ struct WaveformRenderer {
 
 extension WaveformRenderer {
     // A deck's track as the waveform draws it, with the cue, grid and colour settings applied.
-    init(slices: [WaveSlice], player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil, showGrid: Bool = true) {
+    init(slices: [WaveSlice], player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil, showGrid: Bool = true,
+         evenBrightness: Bool = false) {
         let features = AppFeatures.shared
         let url = player.currentURL
         self.init(
@@ -185,7 +188,8 @@ extension WaveformRenderer {
             grid: features.rekordboxEnabled && features.showGrid && showGrid ? RekordboxCues.shared.grid(for: url) : [],
             showCues: features.showCues,
             cueColour: { RekordboxCues.shared.colour(of: $0).map(RekordboxPalette.color) },
-            hoverX: hoverX
+            hoverX: hoverX,
+            evenBrightness: evenBrightness
         )
     }
 }

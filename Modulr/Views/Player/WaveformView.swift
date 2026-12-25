@@ -171,7 +171,8 @@ struct WaveformView: View {
 
         return ZStack(alignment: .topLeading) {
             Canvas { ctx, size in
-                WaveformRenderer(slices: slices, player: player, progress: progress, hoverX: hoverX)
+                WaveformRenderer(slices: slices, player: player, progress: progress, hoverX: hoverX,
+                                 evenBrightness: MixEngine.twoDecks)
                     .draw(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
             }
             .contentShape(Rectangle())
