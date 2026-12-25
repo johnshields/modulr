@@ -124,9 +124,8 @@ struct DDJFLX4Map {
         static let beatLoopPad: UInt8 = 0x60
         // Load to deck A, then deck B, on the browse section.
         static let load: [UInt8] = [0x46, 0x47]
-        // The browse knob pressed, on the browse section.
+        // On the browse section; SMART FADER's note is the one sent with SHIFT held.
         static let browsePress: UInt8 = 0x41
-        // SMART FADER with SHIFT held, on the browse section.
         static let smartFaderShifted: UInt8 = 0x09
         // On the Beat FX section: the channel switch's note for deck A, then deck B, held down while the deck is chosen.
         static let beatFXAssign: [UInt8] = [0x10, 0x11]
