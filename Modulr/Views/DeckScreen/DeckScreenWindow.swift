@@ -3,7 +3,6 @@ import AppKit
 import Combine
 import Carbon.HIToolbox
 
-// What one deck screen window shows.
 enum DeckScreenRole: Equatable {
     // Both decks and the mixer, side by side (bar) or stacked (compact).
     case both(compact: Bool)
@@ -70,12 +69,10 @@ final class DeckScreens: ObservableObject {
         mode = mode == .decks ? .tracks : .decks
     }
 
-    // Keeps the deck screen's displays, first screen then second, for showing it on them again.
     private func remember(_ features: AppFeatures) {
         features.deckScreenHiddenDisplays = [features.deckScreenDisplay, features.deckScreenSecondDisplay]
     }
 
-    // Whether a display is chosen for the deck screen.
     static func isShown(_ features: AppFeatures) -> Bool {
         !features.deckScreenDisplay.isEmpty || !features.deckScreenSecondDisplay.isEmpty
     }

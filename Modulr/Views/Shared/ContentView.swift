@@ -33,7 +33,6 @@ struct ContentView: View {
     // Room left in the title bar for the window buttons and sidebar toggle.
     private static let titleBarReserve: CGFloat = 200
 
-    // Deck B and the mixer show while the Mixer switch is on.
     private var showsDeckB: Bool { MixEngine.twoDecks }
 
     // "Now Playing" with one deck; in mixer view, "Now Mixing" with the loaded decks' tracks, A then B.
@@ -220,7 +219,6 @@ struct ContentView: View {
         if showsDeckB { deckChoice = url } else { player.loadAndPlay(url) }
     }
 
-    // The track being loaded, and which decks are left out for playing.
     private func deckChoiceNote(for url: URL) -> String {
         let name = url.deletingPathExtension().lastPathComponent
         let playing = Deck.allCases.filter { MixEngine.shared.deck($0).isPlaying }

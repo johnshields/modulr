@@ -12,7 +12,6 @@ reboot:
     #!/usr/bin/env zsh
     set -e
     export SDKROOT="{{sdk}}" MODULR_SIGN_IDENTITY="{{sign}}"
-    # Ctrl-C stops quietly; nothing is installed until the build has finished.
     trap 'print "\nReboot cancelled"; exit 0' INT
     swift build -c release
     if pgrep -f "{{busy}}" >/dev/null; then

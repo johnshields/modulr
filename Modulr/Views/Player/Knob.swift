@@ -13,7 +13,6 @@ struct Knob: View {
     // Where the arc starts, and the value a double-click returns to.
     var arcFrom: Float = Knob.centre
     var rest: Float = Knob.centre
-    // The value a drag began at.
     @State private var dragStart: Float?
 
     static let centre: Float = 0.5

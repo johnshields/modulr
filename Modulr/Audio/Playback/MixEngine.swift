@@ -21,7 +21,6 @@ final class MixEngine: ObservableObject {
 
     // True while the cue mix is reaching the output's headphone pair.
     @Published private(set) var headphonesRouted = false
-    // Master output levels.
     let monitor = PlaybackMonitor()
     // Records the master mix, taken before the master level so turning the room down leaves the recording alone.
     let recorder = MixRecorder()

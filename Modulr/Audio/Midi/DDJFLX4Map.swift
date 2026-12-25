@@ -32,7 +32,6 @@ enum MixerAction: Equatable {
     case eq(Deck, EQBand, Float)
     // The channel's CFX knob, off at 0.5.
     case colour(Deck, Float)
-    // The channel's headphone CUE button.
     case cue(Deck)
     case crossfader(Float)
     case headMix(Float)

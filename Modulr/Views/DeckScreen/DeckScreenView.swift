@@ -142,7 +142,6 @@ struct DeckScreenMixer: View {
             HStack(alignment: .bottom, spacing: metrics.unit * 3) {
                 ForEach(decks) { channel($0) }
             }
-            // Turned off in Settings, the crossfader is not shown at all.
             if features.crossfaderCurve != .off { crossfader }
             if reservesCorner { Spacer().frame(height: DeckScreenMetrics.toggleSize) }
         }

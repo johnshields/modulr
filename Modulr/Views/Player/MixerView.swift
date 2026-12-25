@@ -57,7 +57,6 @@ struct MixerView: View {
 
     private var centre: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            // Turned off in Settings, the crossfader is not shown at all.
             if features.crossfaderCurve != .off {
                 fader("A  X-FADER  B", value: $mixer.crossfader, width: Self.crossfaderWidth)
             }
@@ -80,7 +79,6 @@ struct MixerView: View {
         }
     }
 
-    // Where the cue mix plays, or why it is silent.
     private var headphoneNote: String {
         if engine.headphonesRouted { return "Headphones on outputs 3-4" }
         if !features.headphoneCue { return "Headphone cue is turned off in Settings" }
@@ -139,7 +137,6 @@ struct MixerView: View {
         .help(help ?? "\(title): drag up or down, double-click to centre")
     }
 
-    // A channel fader or the crossfader, drawn as a mixer's fader.
     private func fader(_ title: String, value: Binding<Float>, width: CGFloat, showsLevel: Bool = false) -> some View {
         VStack(spacing: 2) {
             Text(title).lineLimit(1).fixedSize()
@@ -222,7 +219,6 @@ private struct TempoFader: View {
         )
     }
 
-    // The deck, its tempo change in percent and, for a track with a known BPM, the BPM it plays at.
     private var label: String {
         let change = String(format: "TEMPO %@  %+.1f%%", player.deck.label, (Double(player.tempoRate) - 1) * 100)
         guard let url = player.currentURL, let bpm = player.trackBPM?(url), bpm > 0 else { return change }

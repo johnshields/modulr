@@ -12,7 +12,6 @@ import SwiftUI
 struct Fader: View {
     @Binding var value: Float
     var rest: Float?
-    // Lights the slot from silence up to the cap, for a volume.
     var showsLevel = false
 
     static let height: CGFloat = 20

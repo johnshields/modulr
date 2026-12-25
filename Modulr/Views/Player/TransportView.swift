@@ -19,7 +19,6 @@ struct TransportView: View {
     }
 
     @State private var isCompact = false
-    // The length of the single deck's volume fader.
     private static let volumeWidth: CGFloat = 170
     private var showsPads: Bool { mixerLayout && features.showPads }
 

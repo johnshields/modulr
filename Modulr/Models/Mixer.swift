@@ -51,7 +51,6 @@ struct ChannelState: Equatable {
     var mid = centre
     var low = centre
     var fader: Float = 1
-    // The colour knob and the effect it drives.
     var colour = centre
     var colourEffect = ColourEffect.filter
     // Sent to the headphones.
