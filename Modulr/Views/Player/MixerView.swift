@@ -128,7 +128,7 @@ struct MixerView: View {
                     }
                 }
                 // The arc rises from nothing, and a double-click takes the effect back out.
-                Knob(value: $mixer.beatFX.depth, arcFrom: 0, rest: 0).frame(width: Self.knobSize, height: Self.knobSize)
+                Knob(value: $mixer.beatFX.depth, arcFrom: 0, rest: 0, arcColor: Theme.accent).frame(width: Self.knobSize, height: Self.knobSize)
             }
             .frame(minWidth: Self.knobWidth)
             .help("Beat FX level and depth: drag up or down, double-click for none")

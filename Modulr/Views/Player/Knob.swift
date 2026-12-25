@@ -13,6 +13,8 @@ struct Knob: View {
     // Where the arc starts, and the value a double-click returns to.
     var arcFrom: Float = Knob.center
     var rest: Float = Knob.center
+    // One plain color for the arc, in place of its usual shading.
+    var arcColor: Color?
     @State private var dragStart: Float?
 
     static let center: Float = 0.5
@@ -56,8 +58,8 @@ struct Knob: View {
                 Gradient.Stop(color: color, location: lead + turnShare * Double(index) / Double(Theme.meter.count - 1))
             }
             // A knob that rests at twelve o'clock is a cut or a boost, not a level, so its arc is one plain color.
-            let shading: GraphicsContext.Shading = arcFrom == Self.center
-                ? .color(Self.centeredArc)
+            let shading: GraphicsContext.Shading = arcColor != nil || arcFrom == Self.center
+                ? .color(arcColor ?? Self.centeredArc)
                 : .conicGradient(Gradient(stops: stops), center: middle, angle: angle(0) - .degrees(Self.gradientLead))
             ctx.stroke(arc(from: arcFrom, to: value), with: shading,
                        style: StrokeStyle(lineWidth: Self.arcWidth, lineCap: .round))

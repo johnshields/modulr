@@ -148,12 +148,10 @@ struct TransportView: View {
     }
 
     // The room between a deck's pads and the row's own controls, with a faint line down its middle.
+    // Drawn over the spacer, which then takes only the room the pads leave.
     private var padsLine: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: 0)
-            SectionLine(height: DeckPadStrip.padHeight)
-            Spacer(minLength: 0)
-        }
+        Spacer(minLength: 0)
+            .overlay { SectionLine(height: DeckPadStrip.padHeight) }
     }
 
     private var analyzeMenu: some View {

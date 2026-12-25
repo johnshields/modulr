@@ -81,12 +81,8 @@ struct DeckPadStrip: View {
 
     // The gap between two groups of pads, with a faint line down its middle.
     private var groupSpacer: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: Self.groupGap.lowerBound / 2)
-            SectionLine(height: Self.padHeight)
-            Spacer(minLength: Self.groupGap.lowerBound / 2)
-        }
-        .frame(maxWidth: Self.groupGap.upperBound)
+        Spacer(minLength: Self.groupGap.lowerBound).frame(maxWidth: Self.groupGap.upperBound)
+            .overlay { SectionLine(height: Self.padHeight) }
     }
 
     private func hotCue(_ index: Int) -> some View {
