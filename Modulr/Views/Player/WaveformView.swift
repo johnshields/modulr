@@ -8,6 +8,7 @@ struct WaveformView: View {
     @State private var slices: [WaveSlice] = []
     @State private var artwork: NSImage?
     @State private var hoverX: CGFloat?
+    @State private var platterDrag = PlatterDrag()
     @State private var zoom: CGFloat = 1.0
     // Where the waveform's left edge sat when a seek drag began.
     @State private var dragOrigin: CGFloat?
@@ -17,6 +18,16 @@ struct WaveformView: View {
     @ObservedObject private var cues = RekordboxCues.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var midi = MidiController.shared
+
+    // The view's height, which the square artwork shares as its width, and the level meter's width.
+    static let height: CGFloat = 180
+    static let meterWidth: CGFloat = 64
+    // How far right of the view's centre its waveform's centre sits, where a zoomed playhead holds.
+    static let playheadOffset = (height - meterWidth) / 2
+
+    // In mixer view, zoomed in, a drag jogs the track; this far before a press counts as a drag, in points.
+    private static let jogSlop: CGFloat = 2
+    private var jogsOnDrag: Bool { MixEngine.twoDecks && zoom > minZoom }
 
     private let minZoom: CGFloat = 1.0
     // A track opens at this zoom in mixer view, close enough to see its beats; at 1x otherwise.
@@ -29,12 +40,12 @@ struct WaveformView: View {
         HStack(spacing: 0) {
             artworkAndWaveform
             LevelMeterView(monitor: monitor)
-                .frame(width: 64)
+                .frame(width: Self.meterWidth)
                 .padding(.vertical, 6)
                 .padding(.trailing, 6)
                 .background(Theme.playerBackground)
         }
-        .frame(height: 180)
+        .frame(height: Self.height)
         .overlay(alignment: .bottom) {
             HStack(spacing: 14) {
                 Button { player.playPrevious(in: library) } label: { Image(systemName: "backward.end.fill") }
@@ -112,9 +123,9 @@ struct WaveformView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 180, height: 180)
+        .frame(width: Self.height, height: Self.height)
         .overlay(alignment: .bottom) {
-            if MixEngine.twoDecks, player.currentURL != nil { deckReadout }
+            if MixEngine.twoDecks || midi.isConnected, player.currentURL != nil { deckReadout }
         }
         .clipped()
     }
@@ -159,7 +170,8 @@ struct WaveformView: View {
 
     /**
      * Waveform canvas
-     * The zoomable waveform (click or drag to seek) and the hover time tooltip.
+     * The zoomable waveform (click or drag to seek; in mixer view, zoomed in, a
+     * drag jogs instead) and the hover time tooltip.
      */
     private func waveformCanvas(viewWidth: CGFloat, height: CGFloat) -> some View {
         let contentWidth = viewWidth * zoom
@@ -195,9 +207,24 @@ struct WaveformView: View {
                         // read against where the waveform sat when it began.
                         let start = dragOrigin ?? origin
                         dragOrigin = start
-                        player.seek(to: time(at: value.location.x, origin: start))
+                        guard jogsOnDrag else {
+                            player.seek(to: time(at: value.location.x, origin: start))
+                            return
+                        }
+                        // In mixer view a drag holds the platter and moves the track with the pointer, as on the stacked waveforms.
+                        let moved = value.translation.width
+                        guard platterDrag.isActive || abs(moved) >= Self.jogSlop, player.duration > 0 else { return }
+                        platterDrag.move(to: moved, pointsPerSecond: contentWidth / CGFloat(player.duration), on: player)
                     }
-                    .onEnded { _ in dragOrigin = nil }
+                    .onEnded { value in
+                        if platterDrag.isActive {
+                            platterDrag.end(on: player)
+                        } else if jogsOnDrag, let start = dragOrigin {
+                            // A click that never became a drag still seeks.
+                            player.seek(to: time(at: value.location.x, origin: start))
+                        }
+                        dragOrigin = nil
+                    }
             )
 
             if let hx = hoverX {

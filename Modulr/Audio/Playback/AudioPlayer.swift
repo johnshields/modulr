@@ -47,8 +47,9 @@ final class PlaybackMonitor: ObservableObject {
 
 /**
  * AudioPlayer
- * One deck: an AVAudioPlayerNode, its tempo and pitch stage and its mixer
- * channel strip, playing through MixEngine's shared engine.
+ * One deck: a track decoded into memory and played by a DeckSource at any
+ * speed, a pitch stage that keeps the key when the tempo changes, and its
+ * mixer channel strip, playing through MixEngine's shared engine.
  */
 final class AudioPlayer: ObservableObject {
     let deck: Deck
@@ -81,13 +82,19 @@ final class AudioPlayer: ObservableObject {
         set { monitor.levelR = newValue }
     }
 
-    private let playerNode = AVAudioPlayerNode()
+    private let source = DeckSource()
     let strip = ChannelStrip()
     private let timePitch = AVAudioUnitTimePitch()
-    private let varispeed = AVAudioUnitVarispeed()
     private var audioFile: AVAudioFile?
     private var displayLink: Timer?
-    private var seekOffset: TimeInterval = 0
+    // Counts loads, so a track that finishes decoding after another was loaded is dropped.
+    private var loadCount = 0
+    private let jog = JogScratch()
+    // The platter's speed while a hand holds it; nil when it is free.
+    private var scratchSpeed: Double?
+    private var subscriptions: Set<AnyCancellable> = []
+    // Where the playhead is to be once the track is decoded.
+    private var pendingStart: TimeInterval = 0
     // One-shot guard so `onPlaybackFinished` fires once per track even if the
     // playhead clock briefly oscillates around the duration cutoff.
     private var didFireFinish = false
@@ -101,7 +108,7 @@ final class AudioPlayer: ObservableObject {
     // The cue point saved for a file, asked for on load, and the place to save a moved one.
     var savedCuePoint: ((URL) -> TimeInterval?)?
     var onCuePointMoved: ((URL, TimeInterval) -> Void)?
-    // How close to the cue point a paused playhead counts as sitting on it: one playhead tick.
+    // How close to the cue point a paused playhead counts as sitting on it, in seconds.
     static let cueTolerance: TimeInterval = 0.05
 
     init(deck: Deck) {
@@ -111,31 +118,53 @@ final class AudioPlayer: ObservableObject {
         // Force peak-locking on AUNewTimePitch for phase coherence.
         // Param ID 3 = kNewTimePitchParam_EnablePeakLocking on AUNewTimePitch.
         AudioUnitSetParameter(timePitch.audioUnit, 3, kAudioUnitScope_Global, 0, 1, 0)
+        jog.onSpeed = { [weak self] speed in
+            self?.scratchSpeed = speed
+            self?.applySpeed()
+        }
+        // Deferred a turn so the published setting has landed when it is read.
+        AppFeatures.shared.$masterTempo.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyRateAndPitch() }
+            .store(in: &subscriptions)
+        applyRateAndPitch()
     }
 
     // The deck's nodes in signal order, up to its channel strip; MixEngine attaches and connects them.
-    var signalChain: [AVAudioNode] { [playerNode, varispeed, timePitch] }
-
-    // The engine stops to change output device or routing; a deck that was playing carries on.
-    func resumeAfterEngineRestart() {
-        if isPlaying { playerNode.play() }
-    }
+    var signalChain: [AVAudioNode] { [source.node, timePitch] }
 
     /**
-     * Hybrid pipeline:
-     *   - varispeed handles the tempo change (vinyl quality, no vocoder)
-     *   - timePitch corrects the pitch back to the user's target
-     * Result: speeding up does not raise the key (and vice versa) but the
-     * tempo axis benefits from varispeed's smoother resampling.
+     * Tempo and key
+     * The source plays faster or slower, which on its own moves the key as
+     * a record does. With Master Tempo on, the pitch stage shifts the key
+     * back by as much, so only the tempo changes. The stage is bypassed
+     * whenever it has nothing to shift, leaving the track untouched.
      */
+    private static let speedRange: ClosedRange<Float> = 0...2
+    private static let pitchRange: ClosedRange<Float> = -2400...2400
+    // The slowest tempo whose key the pitch stage is asked to restore.
+    private static let slowestKeyLock: Float = 0.25
+    // A shift smaller than this many cents is not worth the pitch stage.
+    private static let smallestShift: Float = 0.5
+
     private func applyRateAndPitch() {
-        let r = max(0.5, min(2.0, tempoRate + nudgeRate))
-        let p = max(-2400, min(2400, pitchCents))
-        let varispeedPitchCents = Float(log2(Double(r)) * 1200)
-        varispeed.rate = r
+        let tempo = min(Self.speedRange.upperBound, max(Self.slowestKeyLock, tempoRate))
+        let keyLock = AppFeatures.shared.masterTempo ? Float(log2(Double(tempo)) * 1200) : 0
+        let shift = min(Self.pitchRange.upperBound, max(Self.pitchRange.lowerBound, pitchCents - keyLock))
         timePitch.rate = 1.0
-        // Cancel the pitch lift from varispeed and apply the user's target pitch
-        timePitch.pitch = p - varispeedPitchCents
+        timePitch.pitch = shift
+        timePitch.bypass = abs(shift) < Self.smallestShift
+        applySpeed()
+    }
+
+    // The source follows the hand on the platter while held; otherwise it plays at the tempo, or rests.
+    private func applySpeed() {
+        if let scratchSpeed {
+            source.targetSpeed = scratchSpeed
+        } else if isPlaying {
+            source.targetSpeed = Double(min(Self.speedRange.upperBound, max(Self.speedRange.lowerBound, tempoRate + nudgeRate)))
+        } else {
+            source.targetSpeed = 0
+        }
     }
 
     func resetTempoAndPitch() {
@@ -149,54 +178,58 @@ final class AudioPlayer: ObservableObject {
             audioFile = file
             currentURL = url
             duration = Double(file.length) / file.processingFormat.sampleRate
-            seekOffset = 0
             currentTime = 0
             cuePoint = savedCuePoint?(url) ?? 0
             cuePreviewing = false
             nudgeRate = 0
+            jog.release()
             resetTempoAndPitch()
-            playerNode.stop()
+            source.setTrack(nil)
+            pendingStart = 0
             didFireFinish = false
-            playerNode.scheduleFile(file, at: nil)
+            decode(file)
+            startTick()
         } catch {
             print("load fail: \(error)")
         }
     }
 
-    /**
-     * Seek to absolute time. Reschedules segment from offset frame
-     */
-    func seek(to time: TimeInterval) {
-        guard let file = audioFile else { return }
-        let wasPlaying = isPlaying
-        let sr = file.processingFormat.sampleRate
-        let target = max(0, min(time, duration))
-        let startFrame = AVAudioFramePosition(target * sr)
-        let frameCount = AVAudioFrameCount(file.length - startFrame)
-        guard frameCount > 0 else { return }
-
-        playerNode.stop()
-        didFireFinish = false
-        seekOffset = target
-        playerNode.scheduleSegment(file, startingFrame: startFrame, frameCount: frameCount, at: nil)
-        currentTime = target
-        if wasPlaying {
-            playerNode.play()
-            startTick()
+    // Reads the whole track into memory off the main thread; the deck is silent until it arrives.
+    private func decode(_ file: AVAudioFile) {
+        loadCount += 1
+        let load = loadCount
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+                  (try? file.read(into: buffer)) != nil else {
+                print("decode fail: \(file.url.lastPathComponent)")
+                return
+            }
+            DispatchQueue.main.async {
+                guard let self, self.loadCount == load else { return }
+                self.source.setTrack(buffer, at: self.pendingStart)
+            }
         }
+    }
+
+    // Seeks to an absolute time.
+    func seek(to time: TimeInterval) {
+        guard audioFile != nil else { return }
+        let target = max(0, min(time, duration))
+        didFireFinish = false
+        pendingStart = target
+        source.seek(to: target)
+        currentTime = target
     }
 
     func play() {
         guard audioFile != nil else { return }
-        playerNode.play()
         isPlaying = true
-        startTick()
+        applySpeed()
     }
 
     func pause() {
-        playerNode.pause()
         isPlaying = false
-        displayLink?.invalidate()
+        applySpeed()
     }
 
     func toggle() { isPlaying ? pause() : play() }
@@ -239,8 +272,24 @@ final class AudioPlayer: ObservableObject {
         applyRateAndPitch()
     }
 
-    func scrub(by seconds: TimeInterval) {
-        seek(to: currentTime + seconds)
+    /**
+     * Platter
+     * A hand on the jog wheel, or a pointer dragging the waveform: while it
+     * holds, the track follows it at whatever speed it moves, heard as a
+     * scratch. Let go, the deck carries on playing, or rests if paused.
+     */
+    func platterHold() {
+        guard audioFile != nil else { return }
+        jog.hold(at: source.targetSpeed)
+    }
+
+    // Moves the held track by `seconds`, negative for backwards.
+    func platterMove(by seconds: TimeInterval) {
+        jog.move(by: seconds)
+    }
+
+    func platterRelease() {
+        jog.release()
     }
 
     // Moves to a stored cue and waits there paused, making it the deck's cue point.
@@ -254,24 +303,32 @@ final class AudioPlayer: ObservableObject {
     }
 
     func stop() {
-        playerNode.stop()
+        jog.release()
         isPlaying = false
-        currentTime = 0
-        displayLink?.invalidate()
+        applySpeed()
+        seek(to: 0)
     }
 
+    // How often the playhead is read from the source, in seconds.
+    private static let tickInterval: TimeInterval = 1.0 / 30
+    // How close to its end a playing track counts as finished, in seconds.
+    private static let endMargin: TimeInterval = 0.15
+
+    // Runs from the first load on, since a paused deck still moves under a scratch.
     private func startTick() {
-        displayLink?.invalidate()
+        guard displayLink == nil else { return }
         // Common modes, so the playhead keeps moving while a menu is open or a control is dragged.
-        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
-            guard let self, let nodeTime = self.playerNode.lastRenderTime,
-                  let playerTime = self.playerNode.playerTime(forNodeTime: nodeTime) else { return }
-            let now = self.seekOffset + Double(playerTime.sampleTime) / playerTime.sampleRate
-            self.currentTime = now
+        let timer = Timer(timeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
+            guard let self, self.audioFile != nil else { return }
+            // Until the track is decoded the source has no playhead of its own.
+            let now = self.source.hasTrack ? self.source.time : self.pendingStart
+            if now != self.currentTime { self.currentTime = now }
             // Natural end of track: fire once, let owner advance via onPlaybackFinished.
-            if !self.didFireFinish, self.duration > 0, now >= self.duration - 0.15 {
+            if self.isPlaying, self.scratchSpeed == nil, !self.didFireFinish,
+               self.duration > 0, now >= self.duration - Self.endMargin {
                 self.didFireFinish = true
                 self.isPlaying = false
+                self.applySpeed()
                 self.onPlaybackFinished?()
             }
         }

@@ -17,21 +17,60 @@ struct ContentView: View {
     @StateObject private var downloadProcessor = DownloadProcessor()
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
-    // Observed so deck B follows the controller connecting and disconnecting.
-    @ObservedObject private var midi = MidiController.shared
     @State private var showAnalyze = false
     @State private var editingOrder = false
     // The deck a dragged track is over, in mixer view.
     @State private var dropDeck: Deck?
     // "Artist - Title" from the playing file's tags, read when it changes.
     @State private var nowPlayingName: String?
+    // The same for deck B's track, for the window title in mixer view.
+    @State private var deckBName: String?
+    // Where the area the decks sit in lies in the window, for the title bar's deck names.
+    @State private var detailFrame: CGRect = .zero
+    // Room kept between the two names, and the height of their row.
+    private static let titleGap: CGFloat = 16
+    private static let titleHeight: CGFloat = 22
+    // Room left in the title bar for the window buttons and sidebar toggle.
+    private static let titleBarReserve: CGFloat = 200
 
-    // Deck B and the mixer show in mixer mode, with a controller connected, or while deck B has a track.
-    private var showsDeckB: Bool { MixEngine.twoDecks || deckB.currentURL != nil }
+    // Deck B and the mixer show while the Mixer switch is on.
+    private var showsDeckB: Bool { MixEngine.twoDecks }
 
+    // "Now Playing" with one deck; in mixer view, "Now Mixing" with the loaded decks' tracks, A then B.
+    // In mixer view the title bar shows each deck's track on its own side instead; this still names the window.
     var windowTitle: String {
-        guard let url = player.currentURL else { return "Modulr" }
-        return "Now Playing: \(nowPlayingName ?? url.deletingPathExtension().lastPathComponent)"
+        guard showsDeckB else { return nameA.map { "Now Playing: \($0)" } ?? "Modulr" }
+        let names = [nameA, nameB].compactMap { $0 }
+        return names.isEmpty ? "Modulr" : "Now Mixing: \(names.joined(separator: " X "))"
+    }
+
+    // "Artist - Title" for each deck's track, the filename until its tags are read; nil with no track.
+    private var nameA: String? {
+        player.currentURL.map { nowPlayingName ?? $0.deletingPathExtension().lastPathComponent }
+    }
+    private var nameB: String? {
+        deckB.currentURL.map { deckBName ?? $0.deletingPathExtension().lastPathComponent }
+    }
+
+    // Mixer view's title bar: each deck's track centred over that deck's playhead.
+    private var deckTitles: some View {
+        GeometryReader { geo in
+            // The item sits somewhere in the title bar; its own left edge places the names against the decks below.
+            let itemLeft = geo.frame(in: .global).minX
+            let deckWidth = detailFrame.width / CGFloat(Deck.allCases.count)
+            ForEach([(Deck.a, nameA), (Deck.b, nameB)], id: \.0) { deck, name in
+                let playhead = detailFrame.minX + deckWidth * (CGFloat(deck.rawValue) + 0.5) + WaveformView.playheadOffset
+                Text(name ?? "Deck \(deck.label)")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundStyle(name == nil ? .secondary : .primary)
+                    .frame(maxWidth: max(0, deckWidth - Self.titleGap))
+                    .position(x: playhead - itemLeft, y: geo.size.height / 2)
+            }
+        }
+        // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.
+        .frame(width: max(0, detailFrame.width - Self.titleBarReserve), height: Self.titleHeight)
     }
 
     var body: some View {
@@ -85,6 +124,13 @@ struct ContentView: View {
                         .environmentObject(quality)
                 }
             }
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { detailFrame = geo.frame(in: .global) }
+                        .onChange(of: geo.frame(in: .global)) { _, frame in detailFrame = frame }
+                }
+            }
         }
         .sheet(isPresented: $showAnalyze) {
             AnalyzeSheet(analyzer: analyzer) {
@@ -92,6 +138,12 @@ struct ContentView: View {
             }
         }
         .navigationTitle(windowTitle)
+        .toolbarTitleHidden(showsDeckB)
+        .toolbar {
+            if showsDeckB {
+                ToolbarItem(placement: .principal) { deckTitles }
+            }
+        }
         .onAppear {
             NowPlaying.shared.setup(player: player,
                                     onNext: { player.playNext(in: library) },
@@ -136,6 +188,16 @@ struct ContentView: View {
         }
         .onOpenURL { url in
             handleOpenedFile(url)
+        }
+        .task(id: deckB.currentURL) {
+            deckBName = nil
+            guard let url = deckB.currentURL else { return }
+            let (title, artist) = await trackName(url)
+            if deckB.currentURL == url { deckBName = artist.map { "\($0) - \(title)" } ?? title }
+        }
+        // Back to the single deck: deck B is out of sight, so it stops playing.
+        .onChange(of: features.mixerMode) { _, on in
+            if !on { deckB.pause() }
         }
         .onChange(of: player.currentURL) { _, url in
             updateNowPlaying(url: url)
@@ -190,19 +252,24 @@ struct ContentView: View {
         player.loadAndPlay(url)
     }
 
+    // A track's title and artist: its tags beat the DJ-format filename.
+    private func trackName(_ url: URL) async -> (title: String, artist: String?) {
+        let track = library.tracks.first(where: { $0.url == url })
+        let stem = url.deletingPathExtension().lastPathComponent
+        let meta = await Task.detached { try? TagService.read(url) }.value
+        let title = meta.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? track?.title ?? stem
+        let artist = meta.map(\.artist).flatMap { $0.isEmpty ? nil : $0 } ?? track?.artist
+        return (title, artist)
+    }
+
     private func updateNowPlaying(url: URL?) {
         nowPlayingName = nil
         guard let url else {
             NowPlaying.shared.clear()
             return
         }
-        let track = library.tracks.first(where: { $0.url == url })
-        let stem = url.deletingPathExtension().lastPathComponent
         Task {
-            // Tag title and artist beat the DJ-format filename.
-            let meta = await Task.detached { try? TagService.read(url) }.value
-            let title = meta.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? track?.title ?? stem
-            let artist = meta.map(\.artist).flatMap { $0.isEmpty ? nil : $0 } ?? track?.artist
+            let (title, artist) = await trackName(url)
             let art = await ArtworkLoader.load(url)
             await MainActor.run {
                 guard player.currentURL == url else { return }

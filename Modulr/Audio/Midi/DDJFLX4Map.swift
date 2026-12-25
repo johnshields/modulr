@@ -58,16 +58,13 @@ struct DDJFLX4Map {
     static let keepAlive: [UInt8] = [0x00, 0x40, 0x05, 0x00, 0x00, 0x04, 0x05, 0x00, 0x50, 0x02]
     static let keepAliveInterval: TimeInterval = 0.2
 
-    // How far the tempo fader moves the tempo either side of normal speed.
-    static let tempoRange = 0.08
-
     // The platter counts 720 ticks a turn and stands in for a 33 1/3 rpm record.
     private static let jogTicksPerTurn = 720.0
     private static let vinylTurnsPerMinute = 100.0 / 3.0
     static let secondsPerJogTick = 60.0 / vinylTurnsPerMinute / jogTicksPerTurn
 
     // Tempo bend for each jog tick in a message, its ceiling, and how long it
-    // lasts after the wheel stops.
+    // lasts after the wheel stops; a paused deck's platter is let go after as long.
     static let nudgeRatePerTick: Float = 0.015
     static let nudgeRateLimit: Float = 0.10
     static let nudgeHold: TimeInterval = 0.1

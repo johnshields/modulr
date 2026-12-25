@@ -36,19 +36,23 @@ final class MidiController: ObservableObject {
 
     // What the controller tracks for each deck between messages.
     private struct DeckState {
-        // Where the tempo fader sits, so a newly loaded track takes its tempo; nil after Sync.
+        // Where the tempo fader sits, so a newly loaded track takes its tempo.
         var faderPosition: Double?
+        // The tempo the fader last asked for, and whether Sync has left the deck at another tempo,
+        // which the fader must reach before it takes over again.
+        var faderTempo: Float?
+        var awaitingPickup = false
         var platterTouched = false
-        var pendingScrub: TimeInterval = 0
-        var scrubScheduled = false
+        // Lets go of a paused deck's platter once the wheel stops turning.
+        var platterIdle: DispatchWorkItem?
         var nudgeReset: DispatchWorkItem?
         // The track Load put on the deck, for its BPM when it is not in the shown list.
         var loaded: Track?
     }
     private var decks: [Deck: DeckState] = [:]
 
-    // Jog ticks are gathered for this long so a spin seeks a few times, not hundreds.
-    private static let scrubInterval: TimeInterval = 0.03
+    // The fader picks the tempo up within this much of it, as a share of normal speed.
+    private static let pickupTolerance: Float = 0.002
     // Universal MIDI Packet message types, and the SysEx bytes one packet carries.
     private static let channelVoiceType: UInt32 = 0x2
     private static let sysExType: UInt32 = 0x3
@@ -81,7 +85,7 @@ final class MidiController: ObservableObject {
             // Loading resets the tempo; a deck keeps the tempo its fader shows.
             player.$currentURL.dropFirst()
                 .receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in self?.applyFaderTempo(deck) }
+                .sink { [weak self] _ in self?.applyFaderTempo(deck, moved: false) }
                 .store(in: &subscriptions)
             CueStore.shared.$cues.combineLatest(player.$currentURL)
                 .receive(on: DispatchQueue.main)
@@ -115,6 +119,8 @@ final class MidiController: ObservableObject {
         keepAlive?.invalidate()
         keepAlive = nil
         guard connected else { return }
+        // A controller plays both decks, so mixer view comes up with it; the Mixer switch can still turn it off.
+        AppFeatures.shared.mixerMode = true
         map = DDJFLX4Map()
         decks = [:]
         keepAlive = Timer.scheduledTimer(withTimeInterval: DDJFLX4Map.keepAliveInterval, repeats: true) { [weak self] _ in
@@ -198,7 +204,7 @@ final class MidiController: ObservableObject {
             sync(deck)
         case .tempo(let position):
             decks[deck, default: DeckState()].faderPosition = position
-            applyFaderTempo(deck)
+            applyFaderTempo(deck, moved: true)
         case .load:
             guard let track = library.selectedTrack else { return }
             decks[deck, default: DeckState()].loaded = track
@@ -212,11 +218,18 @@ final class MidiController: ObservableObject {
             CueStore.shared.callMemoryCue(forward: forward, on: player)
         case .jogTouch(let touched):
             decks[deck, default: DeckState()].platterTouched = touched
+            decks[deck]?.platterIdle?.cancel()
+            if touched { player.platterHold() } else { player.platterRelease() }
         case .jogPlatter(let ticks):
-            let touched = decks[deck]?.platterTouched ?? false
-            if touched || !player.isPlaying { scrub(deck, ticks) } else { nudge(deck, ticks) }
+            if decks[deck]?.platterTouched == true {
+                player.platterMove(by: Double(ticks) * DDJFLX4Map.secondsPerJogTick)
+            } else if player.isPlaying {
+                nudge(deck, ticks)
+            } else {
+                turnPaused(deck, ticks)
+            }
         case .jogSide(let ticks):
-            if player.isPlaying { nudge(deck, ticks) } else { scrub(deck, ticks) }
+            if player.isPlaying { nudge(deck, ticks) } else { turnPaused(deck, ticks) }
         }
     }
 
@@ -233,9 +246,25 @@ final class MidiController: ObservableObject {
         }
     }
 
-    private func applyFaderTempo(_ deck: Deck) {
-        guard let position = decks[deck]?.faderPosition else { return }
-        mix?.deck(deck).tempoRate = Float(1 + position * DDJFLX4Map.tempoRange)
+    /**
+     * Tempo fader
+     * The fader sets the tempo within the range chosen in Settings. After
+     * Sync the deck sits at a tempo the fader does not show, so a moving
+     * fader is ignored until it reaches or crosses that tempo; the tempo
+     * then never jumps. A newly loaded track takes the fader's tempo at once.
+     */
+    private func applyFaderTempo(_ deck: Deck, moved: Bool) {
+        guard let position = decks[deck]?.faderPosition, let player = mix?.deck(deck) else { return }
+        let tempo = Float(1 + position * AppFeatures.shared.tempoRange.amount)
+        let last = decks[deck]?.faderTempo
+        decks[deck]?.faderTempo = tempo
+        if moved, decks[deck]?.awaitingPickup == true {
+            let current = player.tempoRate
+            let crossed = last.map { ($0 - current) * (tempo - current) <= 0 } ?? false
+            guard crossed || abs(tempo - current) <= Self.pickupTolerance else { return }
+        }
+        decks[deck]?.awaitingPickup = false
+        player.tempoRate = tempo
     }
 
     /**
@@ -245,7 +274,7 @@ final class MidiController: ObservableObject {
      */
     private func sync(_ deck: Deck) {
         guard let mix else { return }
-        decks[deck, default: DeckState()].faderPosition = nil
+        decks[deck, default: DeckState()].awaitingPickup = true
         let player = mix.deck(deck)
         let other = mix.deck(deck.other)
         guard let ownBPM = bpm(of: deck), let otherBPM = bpm(of: deck.other), ownBPM > 0 else {
@@ -265,19 +294,20 @@ final class MidiController: ObservableObject {
 
     /**
      * Jog wheel
-     * A held platter, or any turn while paused, moves the playhead; a turn
-     * while playing bends the tempo for as long as the wheel keeps moving.
+     * A touched platter holds the track, which then follows the wheel as a
+     * scratch. Untouched, a turn bends the tempo while playing; while paused
+     * it moves the track, heard, for as long as the wheel keeps turning.
      */
-    private func scrub(_ deck: Deck, _ ticks: Int) {
-        decks[deck, default: DeckState()].pendingScrub += Double(ticks) * DDJFLX4Map.secondsPerJogTick
-        guard decks[deck]?.scrubScheduled != true else { return }
-        decks[deck]?.scrubScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.scrubInterval) { [weak self] in
-            guard let self, let delta = self.decks[deck]?.pendingScrub else { return }
-            self.decks[deck]?.pendingScrub = 0
-            self.decks[deck]?.scrubScheduled = false
-            self.mix?.deck(deck).scrub(by: delta)
+    private func turnPaused(_ deck: Deck, _ ticks: Int) {
+        guard let player = mix?.deck(deck) else { return }
+        player.platterHold()
+        player.platterMove(by: Double(ticks) * DDJFLX4Map.secondsPerJogTick)
+        decks[deck]?.platterIdle?.cancel()
+        let idle = DispatchWorkItem { [weak self] in
+            if self?.decks[deck]?.platterTouched != true { player.platterRelease() }
         }
+        decks[deck, default: DeckState()].platterIdle = idle
+        DispatchQueue.main.asyncAfter(deadline: .now() + DDJFLX4Map.nudgeHold, execute: idle)
     }
 
     private func nudge(_ deck: Deck, _ ticks: Int) {
