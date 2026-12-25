@@ -9,6 +9,32 @@ import Foundation
 final class AppFeatures: ObservableObject {
     static let shared = AppFeatures()
 
+    enum DeckScreenLayout: String, CaseIterable, Identifiable {
+        // One wide screen: deck A, the mixer, deck B.
+        case bar
+        // Two screens, one deck each, its mixer channel on the inner edge.
+        case twoScreens
+        // One small screen such as 1024x600: the decks stacked, the mixer beside them.
+        case compact
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .bar: return "One bar screen"
+            case .twoScreens: return "Two screens"
+            case .compact: return "One small screen"
+            }
+        }
+    }
+
+    enum CrossfaderCurve: String, CaseIterable, Identifiable {
+        // Both decks at full level from the centre; only the far side fades.
+        case sharp
+        // A constant-power blend, each deck about 3 dB down at the centre.
+        case smooth
+        var id: String { rawValue }
+        var label: String { self == .sharp ? "Full level at the centre" : "Smooth blend" }
+    }
+
     enum AnalysisSource: String, CaseIterable, Identifiable {
         case modulr, rekordbox
         var id: String { rawValue }
@@ -27,6 +53,23 @@ final class AppFeatures: ObservableObject {
     @Published var playOnLoad: Bool { didSet { defaults.set(playOnLoad, forKey: Keys.playOnLoad) } }
     // Each track's CUE point is saved and comes back when the track is loaded again.
     @Published var keepCuePoints: Bool { didSet { defaults.set(keepCuePoints, forKey: Keys.keepCuePoints) } }
+    // The deck screen's layout, and the displays it uses by name; empty for none.
+    @Published var deckScreenLayout: DeckScreenLayout {
+        didSet { defaults.set(deckScreenLayout.rawValue, forKey: Keys.deckScreenLayout) }
+    }
+    @Published var deckScreenDisplay: String { didSet { defaults.set(deckScreenDisplay, forKey: Keys.deckScreenDisplay) } }
+    @Published var deckScreenSecondDisplay: String {
+        didSet { defaults.set(deckScreenSecondDisplay, forKey: Keys.deckScreenSecondDisplay) }
+    }
+    // After a Load, the deck screen goes from the track list back to the decks.
+    @Published var decksAfterLoad: Bool { didSet { defaults.set(decksAfterLoad, forKey: Keys.decksAfterLoad) } }
+    // Deck B and the mixer show without a controller connected.
+    @Published var mixerMode: Bool { didSet { defaults.set(mixerMode, forKey: Keys.mixerMode) } }
+    // The cue mix plays on the output's second stereo pair, a controller's headphone socket.
+    @Published var headphoneCue: Bool { didSet { defaults.set(headphoneCue, forKey: Keys.headphoneCue) } }
+    @Published var crossfaderCurve: CrossfaderCurve {
+        didSet { defaults.set(crossfaderCurve.rawValue, forKey: Keys.crossfaderCurve) }
+    }
     @Published var analysisSource: AnalysisSource {
         didSet { defaults.set(analysisSource.rawValue, forKey: Keys.analysisSource) }
     }
@@ -41,6 +84,13 @@ final class AppFeatures: ObservableObject {
         static let showGrid = "modulr.showGrid"
         static let playOnLoad = "modulr.playOnLoad"
         static let keepCuePoints = "modulr.keepCuePoints"
+        static let headphoneCue = "modulr.headphoneCue"
+        static let mixerMode = "modulr.mixerMode"
+        static let deckScreenLayout = "modulr.deckScreenLayout"
+        static let deckScreenDisplay = "modulr.deckScreenDisplay"
+        static let deckScreenSecondDisplay = "modulr.deckScreenSecondDisplay"
+        static let decksAfterLoad = "modulr.decksAfterLoad"
+        static let crossfaderCurve = "modulr.crossfaderCurve"
     }
 
     private init() {
@@ -51,6 +101,13 @@ final class AppFeatures: ObservableObject {
         showGrid = d.object(forKey: Keys.showGrid) as? Bool ?? true
         playOnLoad = d.bool(forKey: Keys.playOnLoad)
         keepCuePoints = d.object(forKey: Keys.keepCuePoints) as? Bool ?? true
+        headphoneCue = d.object(forKey: Keys.headphoneCue) as? Bool ?? true
+        mixerMode = d.bool(forKey: Keys.mixerMode)
+        deckScreenLayout = d.string(forKey: Keys.deckScreenLayout).flatMap(DeckScreenLayout.init) ?? .bar
+        deckScreenDisplay = d.string(forKey: Keys.deckScreenDisplay) ?? ""
+        deckScreenSecondDisplay = d.string(forKey: Keys.deckScreenSecondDisplay) ?? ""
+        decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
+        crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .sharp
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }
 

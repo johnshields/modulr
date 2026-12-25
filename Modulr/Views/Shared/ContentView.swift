@@ -16,10 +16,18 @@ struct ContentView: View {
     @StateObject private var soulseek = SoulseekClient()
     @StateObject private var downloadProcessor = DownloadProcessor()
     @ObservedObject private var features = AppFeatures.shared
+    @ObservedObject private var deckB = MixEngine.shared.deck(.b)
+    // Observed so deck B follows the controller connecting and disconnecting.
+    @ObservedObject private var midi = MidiController.shared
     @State private var showAnalyze = false
     @State private var editingOrder = false
+    // The deck a dragged track is over, in mixer view.
+    @State private var dropDeck: Deck?
     // "Artist - Title" from the playing file's tags, read when it changes.
     @State private var nowPlayingName: String?
+
+    // Deck B and the mixer show in mixer mode, with a controller connected, or while deck B has a track.
+    private var showsDeckB: Bool { MixEngine.twoDecks || deckB.currentURL != nil }
 
     var windowTitle: String {
         guard let url = player.currentURL else { return "Modulr" }
@@ -34,8 +42,18 @@ struct ContentView: View {
         } detail: {
             VStack(spacing: 0) {
                 if !editingOrder {
-                    WaveformView(monitor: player.monitor)
-                        .environmentObject(library)
+                    if showsDeckB {
+                        // The two decks side by side, each over its own side of the mixer.
+                        HStack(spacing: 1) {
+                            deckView(.a, player)
+                            deckView(.b, deckB)
+                        }
+                        BeatAlignView()
+                        MixerView()
+                    } else {
+                        WaveformView(monitor: player.monitor)
+                            .environmentObject(library)
+                    }
                     TransportView(showAnalyze: $showAnalyze)
                         .environmentObject(library)
                         .environmentObject(analyzer)
@@ -79,8 +97,9 @@ struct ContentView: View {
                                     onNext: { player.playNext(in: library) },
                                     onPrev: { player.playPrevious(in: library) })
             RekordboxSync.shared.start(library: library)
-            MidiController.shared.start(player: player, library: library)
-            CueStore.shared.attach(to: player)
+            MidiController.shared.start(mix: MixEngine.shared, library: library)
+            DeckScreens.shared.start(library: library)
+            Deck.allCases.forEach { CueStore.shared.attach(to: MixEngine.shared.deck($0)) }
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
             soulseek.onDownloadComplete = { id, file in
@@ -124,6 +143,32 @@ struct ContentView: View {
         .onChange(of: player.isPlaying) { _, _ in
             NowPlaying.shared.updatePlaybackState()
         }
+    }
+
+    // One deck in mixer view: its waveform, badge, and a drop target that loads a dragged track onto it.
+    private func deckView(_ deck: Deck, _ deckPlayer: AudioPlayer) -> some View {
+        WaveformView(monitor: deckPlayer.monitor)
+            .environmentObject(library)
+            .environmentObject(deckPlayer)
+            .overlay(alignment: .topLeading) { deckBadge(deck) }
+            .overlay { if dropDeck == deck { Rectangle().strokeBorder(Theme.accent, lineWidth: 3) } }
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = TrackDrag.take(urls).first else { return false }
+                deckPlayer.loadCued(url)
+                return true
+            } isTargeted: { over in
+                if over { dropDeck = deck } else if dropDeck == deck { dropDeck = nil }
+            }
+    }
+
+    private func deckBadge(_ deck: Deck) -> some View {
+        Text(deck.label)
+            .font(.system(size: 13, weight: .heavy, design: .rounded))
+            .foregroundStyle(.white)
+            .frame(width: 22, height: 22)
+            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 5))
+            .padding(6)
+            .allowsHitTesting(false)
     }
 
     /**

@@ -5,7 +5,8 @@ import AppKit
 struct ModulrApp: App {
     private static let helpURL = URL(string: "https://github.com/johnshields/modulr")!
 
-    @StateObject private var player = AudioPlayer()
+    // Deck A is the app's player: the track list, keys and previews play on it.
+    @StateObject private var player = MixEngine.shared.deck(.a)
 
     var body: some Scene {
         Window("Modulr", id: "main") {
@@ -15,6 +16,7 @@ struct ModulrApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {} // disable File > New Window
+            DeckScreenCommands()
             CommandGroup(replacing: .appInfo) {
                 Button("About Modulr") { showAbout() }
             }

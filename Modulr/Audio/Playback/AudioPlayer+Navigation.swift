@@ -11,6 +11,15 @@ extension AudioPlayer {
         play()
     }
 
+    // Loads a track onto the deck as a CDJ does: cued at its CUE point and
+    // waiting for PLAY, unless Settings has it play on load.
+    func loadCued(_ url: URL) {
+        pause()
+        load(url)
+        if cuePoint > 0 { seek(to: cuePoint) }
+        if AppFeatures.shared.playOnLoad { play() }
+    }
+
     // Plays the track after the current one in `tracks` (a random one when
     // shuffled), wrapping round to the first.
     func playNext(in tracks: [Track]) {

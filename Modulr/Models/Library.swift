@@ -31,7 +31,7 @@ final class Library: ObservableObject {
     // Selected rows of the track list, held here so a hardware controller can browse and load.
     @Published var selection: Set<Track.ID> = []
     // The track list as shown, sorted and filtered; TrackListView keeps it current.
-    var browseOrder: [Track] = []
+    @Published var browseOrder: [Track] = []
 
     private let store = RecentsStore()
     private let playlistStore = PlaylistStore()

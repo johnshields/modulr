@@ -59,6 +59,13 @@ struct TrackActionsMenu: View {
     @ViewBuilder
     private func single(_ t: Track) -> some View {
         Button { onPlay(t.url) } label: { Label("Play", systemImage: "play.fill") }
+        if MixEngine.twoDecks {
+            ForEach(Deck.allCases) { deck in
+                Button { MixEngine.shared.deck(deck).loadCued(t.url) } label: {
+                    Label("Load on Deck \(deck.label)", systemImage: "opticaldisc")
+                }
+            }
+        }
         Button { state.tagTrack = t } label: { Label("Edit Track Info…", systemImage: "info.circle") }
             .disabled(!TagService.supportsTags(t.url))
         Button {

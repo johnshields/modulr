@@ -1,0 +1,246 @@
+import Foundation
+import AVFoundation
+import AudioToolbox
+import CoreAudio
+import Combine
+
+/**
+ * MixEngine
+ * The one audio engine both decks play through, and the software mixer the
+ * controller's faders and knobs drive. Each deck's channel strip feeds a
+ * master bus and a cue bus. On an output with a second stereo pair (a DJ
+ * controller's headphone socket), a matrix mixer sends the master to the
+ * first pair and the headphone blend of cue and master to the second.
+ * Otherwise the master plays alone and the cue bus is silent.
+ */
+final class MixEngine: ObservableObject {
+    static let shared = MixEngine()
+
+    // True while the cue mix is reaching the output's headphone pair.
+    @Published private(set) var headphonesRouted = false
+    // Master output levels.
+    let monitor = PlaybackMonitor()
+
+    private let engine = AVAudioEngine()
+    private let masterBus = AVAudioMixerNode()
+    private let cueBus = AVAudioMixerNode()
+    private let players: [AudioPlayer]
+    // Each deck's input bus on the master and cue buses.
+    private var busIndex: [Deck: AVAudioNodeBus] = [:]
+    private var matrix: AVAudioUnit?
+    private var subscriptions: Set<AnyCancellable> = []
+
+    // Channels in a stereo pair, and the first output channel of the headphone pair (outputs 3-4).
+    private static let pair: UInt32 = 2
+    private static let headphoneChannel: UInt32 = pair
+    // Matrix mixer inputs: the master bus is its first stereo input, the cue bus its second.
+    private static let masterInput: UInt32 = 0
+    private static let cueInput: UInt32 = pair
+    // The matrix mixer's element for its overall volume.
+    private static let matrixGlobal: AudioUnitElement = 0xFFFF_FFFF
+    // The matrix mixer's buses: the master and cue buses in, the output device out.
+    private static let matrixInputBuses: UInt32 = 2
+    private static let matrixOutputBuses: UInt32 = 1
+
+    private init() {
+        players = Deck.allCases.map(AudioPlayer.init(deck:))
+        engine.attach(masterBus)
+        engine.attach(cueBus)
+        players.forEach(add)
+        bindOutputToDefaultDevice()
+        connectOutput(headphones: false)
+        start()
+        observeRouteChanges()
+        observeMixer()
+        loadMatrix()
+    }
+
+    func deck(_ deck: Deck) -> AudioPlayer {
+        players[deck.rawValue]
+    }
+
+    // Both decks are in use: mixer mode is on or a controller is connected.
+    static var twoDecks: Bool {
+        AppFeatures.shared.mixerMode || MidiController.shared.isConnected
+    }
+
+    // A deck's tempo stage into its channel strip, then out to both buses.
+    private func add(_ player: AudioPlayer) {
+        let chain = player.signalChain + player.strip.nodes
+        chain.forEach(engine.attach)
+        for (from, to) in zip(chain, chain.dropFirst()) {
+            engine.connect(from, to: to, format: nil)
+        }
+        let bus = masterBus.nextAvailableInputBus
+        busIndex[player.deck] = bus
+        engine.connect(player.strip.output, to: [
+            AVAudioConnectionPoint(node: masterBus, bus: bus),
+            AVAudioConnectionPoint(node: cueBus, bus: bus),
+        ], fromBus: 0, format: nil)
+        player.monitor.meter(player.strip.eq)
+    }
+
+    /**
+     * Mixer
+     * Fader, crossfader and cue are gains on each deck's connections to the
+     * buses; the master level and headphone blend are matrix crosspoints.
+     */
+    private func observeMixer() {
+        // Deferred a turn so the published values have landed when they are read.
+        Mixer.shared.objectWillChange.merge(with: AppFeatures.shared.objectWillChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyMixer() }
+            .store(in: &subscriptions)
+        applyMixer()
+    }
+
+    private func applyMixer() {
+        let mixer = Mixer.shared
+        for player in players {
+            guard let bus = busIndex[player.deck] else { continue }
+            let channel = mixer.channel(player.deck)
+            player.strip.apply(channel)
+            player.strip.output.destination(forMixer: masterBus, bus: bus)?.volume =
+                channel.fader * mixer.crossfaderGain(player.deck)
+            player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? 1 : 0
+        }
+        if wantsHeadphones != headphonesRouted { reconnect() } else { applyMasterLevel() }
+    }
+
+    // The master level is a matrix crosspoint with headphones routed, the master bus's volume without.
+    private func applyMasterLevel() {
+        if headphonesRouted { setCrosspoints() } else { masterBus.outputVolume = Mixer.shared.master }
+    }
+
+    private var wantsHeadphones: Bool {
+        AppFeatures.shared.headphoneCue && matrix != nil && outputChannels >= Self.headphoneChannel + Self.pair
+    }
+
+    private var outputChannels: UInt32 {
+        engine.outputNode.outputFormat(forBus: 0).channelCount
+    }
+
+    /**
+     * Output routing
+     * Without headphones, the master bus plays straight out and the cue bus
+     * feeds it silently so its inputs keep running.
+     */
+    private func connectOutput(headphones: Bool) {
+        engine.disconnectNodeOutput(masterBus)
+        engine.disconnectNodeOutput(cueBus)
+        if let matrix { engine.disconnectNodeOutput(matrix) }
+        let hardware = engine.outputNode.outputFormat(forBus: 0)
+        if headphones, let matrix,
+           let stereo = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channels: Self.pair),
+           let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | hardware.channelCount) {
+            let all = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channelLayout: layout)
+            masterBus.outputVolume = 1
+            cueBus.outputVolume = 1
+            engine.connect(masterBus, to: matrix, fromBus: 0, toBus: 0, format: stereo)
+            engine.connect(cueBus, to: matrix, fromBus: 0, toBus: 1, format: stereo)
+            engine.connect(matrix, to: engine.outputNode, format: all)
+            headphonesRouted = true
+        } else {
+            cueBus.outputVolume = 0
+            engine.connect(cueBus, to: masterBus, format: nil)
+            engine.connect(masterBus, to: engine.outputNode, format: nil)
+            headphonesRouted = false
+        }
+    }
+
+    // Rebuilds the output routing on the current device, carrying on with whatever was playing.
+    private func reconnect() {
+        engine.stop()
+        bindOutputToDefaultDevice()
+        connectOutput(headphones: wantsHeadphones)
+        start()
+    }
+
+    private func start() {
+        do {
+            try engine.start()
+        } catch {
+            print("MixEngine: engine start failed: \(error)")
+            return
+        }
+        monitor.meter(masterBus)
+        applyMasterLevel()
+        players.forEach { $0.resumeAfterEngineRestart() }
+    }
+
+    // Matrix volumes start at 0: the overall, every input and output, and the crosspoints in use are opened.
+    private func setCrosspoints() {
+        guard let unit = matrix?.audioUnit else { return }
+        let mixer = Mixer.shared
+        func volume(_ scope: AudioUnitScope, _ element: AudioUnitElement, _ value: Float) {
+            AudioUnitSetParameter(unit, kMatrixMixerParam_Volume, scope, element, value, 0)
+        }
+        func crosspoint(from input: UInt32, to output: UInt32, _ value: Float) {
+            volume(kAudioUnitScope_Global, input << 16 | output, value)
+        }
+        volume(kAudioUnitScope_Global, Self.matrixGlobal, 1)
+        for channel in 0..<(Self.cueInput + Self.pair) { volume(kAudioUnitScope_Input, channel, 1) }
+        for channel in 0..<outputChannels { volume(kAudioUnitScope_Output, channel, 1) }
+        for side in 0..<Self.pair {
+            crosspoint(from: Self.masterInput + side, to: side, mixer.master)
+            crosspoint(from: Self.masterInput + side, to: Self.headphoneChannel + side, mixer.headMix)
+            crosspoint(from: Self.cueInput + side, to: Self.headphoneChannel + side, 1 - mixer.headMix)
+        }
+    }
+
+    // Apple's matrix mixer only loads asynchronously; the engine plays stereo until it arrives.
+    private func loadMatrix() {
+        let description = AudioComponentDescription(
+            componentType: kAudioUnitType_Mixer, componentSubType: kAudioUnitSubType_MatrixMixer,
+            componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
+        AVAudioUnit.instantiate(with: description, options: []) { [weak self] unit, error in
+            guard let unit else {
+                print("MixEngine: matrix mixer unavailable: \(String(describing: error))")
+                return
+            }
+            var inputs = Self.matrixInputBuses
+            var outputs = Self.matrixOutputBuses
+            let size = UInt32(MemoryLayout<UInt32>.size)
+            AudioUnitSetProperty(unit.audioUnit, kAudioUnitProperty_ElementCount, kAudioUnitScope_Input, 0, &inputs, size)
+            AudioUnitSetProperty(unit.audioUnit, kAudioUnitProperty_ElementCount, kAudioUnitScope_Output, 0, &outputs, size)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.engine.attach(unit)
+                self.matrix = unit
+                self.applyMixer()
+            }
+        }
+    }
+
+    /**
+     * Output device
+     * macOS AVAudioEngine does not follow the system default output when it
+     * changes (e.g. to AirPlay), so the default-device property is watched and
+     * the engine's output unit retargeted. AVAudioEngineConfigurationChange
+     * covers the device disappearing or changing format.
+     */
+    private func observeRouteChanges() {
+        NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in
+            self?.reconnect()
+        }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main) { [weak self] _, _ in
+            self?.reconnect()
+        }
+    }
+
+    private func bindOutputToDefaultDevice() {
+        guard let deviceID = OutputDeviceList.defaultOutputDeviceID() else { return }
+        do {
+            try engine.outputNode.auAudioUnit.setDeviceID(deviceID)
+        } catch {
+            print("MixEngine: bind output device failed: \(error)")
+        }
+    }
+}

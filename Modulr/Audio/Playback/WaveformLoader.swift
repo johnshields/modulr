@@ -16,11 +16,15 @@ struct WaveSlice {
 /**
  * WaveformLoader
  * Reads an audio file, splits it into three frequency bands with one-pole
- * crossovers, and returns downsampled slices carrying both amplitude and
+ * crossovers, and returns slices at a fixed rate carrying both amplitude and
  * per-band energy for an RGB waveform render.
  */
 enum WaveformLoader {
-    static func slices(from url: URL, targetCount: Int = 6000) async -> [WaveSlice] {
+    // Slices for each second of audio, the resolution of rekordbox's detailed waveform,
+    // so a waveform zoomed to a second or two still has detail.
+    static let slicesPerSecond = 150.0
+
+    static func slices(from url: URL) async -> [WaveSlice] {
         guard let file = try? AVAudioFile(forReading: url) else { return [] }
         let format = file.processingFormat
         let frameCount = AVAudioFrameCount(file.length)
@@ -30,7 +34,7 @@ enum WaveformLoader {
 
         let total = Int(buffer.frameLength)
         guard total > 0 else { return [] }
-        let bucket = max(1, total / targetCount)
+        let bucket = max(1, Int(format.sampleRate / slicesPerSecond))
 
         let fs = Float(format.sampleRate)
         let aLow = onePole(cutoff: 300, sampleRate: fs)
@@ -39,7 +43,7 @@ enum WaveformLoader {
         var lpLow: Float = 0
         var lpMid: Float = 0
         var slices: [WaveSlice] = []
-        slices.reserveCapacity(targetCount)
+        slices.reserveCapacity(total / bucket + 1)
 
         var peakAcc: Float = 0
         var lowAcc: Float = 0, midAcc: Float = 0, highAcc: Float = 0
