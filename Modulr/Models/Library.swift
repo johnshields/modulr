@@ -86,15 +86,9 @@ final class Library: ObservableObject {
      * generator cannot run, so the name is simply left to be typed.
      */
     func suggestPlaylistName(completion: @escaping (String?) -> Void) {
-        var found: String?
-        let task = PythonRunner.shared.runStreaming(
-            ["--playlist-name"],
-            onLine: { line in
-                if let name = AnalyzeOutput.fields(line, AnalyzeOutput.playlistName)?.first { found = name }
-            },
-            onExit: { [weak self] in completion(found.flatMap { self?.unusedPlaylistName($0) }) }
-        )
-        if task == nil && PythonRunner.shared.scriptURL() == nil { completion(nil) }
+        PythonRunner.shared.generatedName { [weak self] name in
+            completion(name.flatMap { self?.unusedPlaylistName($0) })
+        }
     }
 
     private func unusedPlaylistName(_ name: String) -> String {
