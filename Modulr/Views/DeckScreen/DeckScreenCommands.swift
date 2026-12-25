@@ -13,6 +13,8 @@ struct DeckScreenCommands: Commands {
     var body: some Commands {
         CommandGroup(before: .toolbar) {
             Toggle("Mixer", isOn: $features.mixerMode)
+            Button(DeckScreens.isShown(features) ? "Hide Deck Screen" : "Show Deck Screen") { screens.toggleShown() }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
             Menu("Deck Screen") {
                 Button(screens.mode == .decks ? "Show Track List" : "Show Decks") { screens.toggle() }
                 Divider()

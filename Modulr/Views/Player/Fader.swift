@@ -6,11 +6,13 @@ import SwiftUI
  * with scale marks either side and a flat cap with a line across it, in
  * place of a slider's round thumb. Pressed or dragged anywhere along its
  * length, the cap goes to the pointer. Given a resting value, a
- * double-click returns to it.
+ * double-click returns to it. A level fader lights its slot up to the cap
+ * in the meter's colours.
  */
 struct Fader: View {
     @Binding var value: Float
     var rest: Float?
+    var showsLevel = false
 
     static let height: CGFloat = 20
     private static let capWidth: CGFloat = 11
@@ -40,6 +42,13 @@ struct Fader: View {
                 ctx.stroke(Path(roundedRect: slot, cornerRadius: Self.slotHeight / 2), with: .color(.white.opacity(0.2)), lineWidth: 0.5)
 
                 let centre = Self.capWidth / 2 + travel * CGFloat(min(1, max(0, value)))
+                if showsLevel {
+                    // The colours span the whole slot, so the lit part shows how far up the scale the level is.
+                    let lit = CGRect(x: slot.minX, y: slot.minY, width: centre - slot.minX, height: slot.height)
+                    ctx.fill(Path(roundedRect: lit, cornerRadius: Self.slotHeight / 2),
+                             with: .linearGradient(Gradient(colors: Theme.meter),
+                                                   startPoint: CGPoint(x: slot.minX, y: middle), endPoint: CGPoint(x: slot.maxX, y: middle)))
+                }
                 let cap = CGRect(x: centre - Self.capWidth / 2, y: 0, width: Self.capWidth, height: size.height)
                 ctx.fill(Path(roundedRect: cap, cornerRadius: Self.capCorner),
                          with: .linearGradient(Gradient(colors: [Color(white: 0.85), Color(white: 0.55)]),

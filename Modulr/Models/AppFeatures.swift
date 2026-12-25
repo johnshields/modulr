@@ -101,6 +101,11 @@ final class AppFeatures: ObservableObject {
     @Published var deckScreenSecondDisplay: String {
         didSet { defaults.set(deckScreenSecondDisplay, forKey: Keys.deckScreenSecondDisplay) }
     }
+    // The displays the deck screen was on when it was last hidden, first screen then second, for showing it again.
+    var deckScreenHiddenDisplays: [String] {
+        get { defaults.stringArray(forKey: Keys.deckScreenHiddenDisplays) ?? [] }
+        set { defaults.set(newValue, forKey: Keys.deckScreenHiddenDisplays) }
+    }
     // After a Load, the deck screen goes from the track list back to the decks.
     @Published var decksAfterLoad: Bool { didSet { defaults.set(decksAfterLoad, forKey: Keys.decksAfterLoad) } }
     // Deck B and the mixer show; off is the single deck. A controller turns it on as it connects.
@@ -143,6 +148,7 @@ final class AppFeatures: ObservableObject {
         static let deckScreenLayout = "modulr.deckScreenLayout"
         static let deckScreenDisplay = "modulr.deckScreenDisplay"
         static let deckScreenSecondDisplay = "modulr.deckScreenSecondDisplay"
+        static let deckScreenHiddenDisplays = "modulr.deckScreenHiddenDisplays"
         static let decksAfterLoad = "modulr.decksAfterLoad"
         static let crossfaderCurve = "modulr.crossfaderCurve"
         static let tempoRange = "modulr.tempoRange"

@@ -10,6 +10,7 @@ struct TransportView: View {
     @Binding var showAnalyze: Bool
     // On a deck screen the row is laid out as in mixer view whatever the main window shows.
     var onDeckScreen = false
+    static let height: CGFloat = 44
     private var mixerLayout: Bool { onDeckScreen || features.mixerMode }
 
     private var currentTaggable: URL? {
@@ -18,7 +19,6 @@ struct TransportView: View {
     }
 
     @State private var isCompact = false
-    // The length of the single deck's volume fader.
     private static let volumeWidth: CGFloat = 170
     private var showsPads: Bool { mixerLayout && features.showPads }
 
@@ -54,7 +54,7 @@ struct TransportView: View {
                 .onAppear { isCompact = geo.size.width < 760 }
                 .onChange(of: geo.size.width) { _, w in isCompact = w < 760 }
         }
-        .frame(height: 44)
+        .frame(height: Self.height)
     }
 
     private var content: some View {
@@ -88,7 +88,7 @@ struct TransportView: View {
                 HStack(spacing: 8) {
                     OutputDeviceMenu(muted: mixer.master == 0)
                         .frame(height: 22)
-                    Fader(value: $mixer.master)
+                    Fader(value: $mixer.master, showsLevel: true)
                         .frame(width: Self.volumeWidth)
                 }
             }

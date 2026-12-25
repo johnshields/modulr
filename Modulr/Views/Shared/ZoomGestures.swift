@@ -10,7 +10,6 @@ import SwiftUI
  * apart, zooms in.
  */
 private struct ZoomModifier: ViewModifier {
-    // Given the factor to multiply the zoom by: above 1 to zoom in, below to zoom out.
     let action: (CGFloat) -> Void
     @State private var monitor: Any?
 

@@ -58,7 +58,7 @@ struct DeckScreenView: View {
             .padding(DeckScreenMetrics.gap)
             .frame(width: geo.size.width, height: geo.size.height)
             .overlay(alignment: .bottomTrailing) {
-                toggle(metrics).padding(DeckScreenMetrics.gap)
+                toggle.padding(DeckScreenMetrics.gap)
             }
         }
         .background(Color.black)
@@ -70,13 +70,14 @@ struct DeckScreenView: View {
         let gap = DeckScreenMetrics.gap
         switch role {
         case .both(compact: false):
-            // The bar screen is the main window's mixer view: decks, mixer row and pad row.
+            // The bar screen is the main window's mixer view filling the screen: decks, mixer row and
+            // pad row, the pad row stopping short of the corner toggle.
             VStack(spacing: 0) {
-                MixerDecks(library: library)
+                MixerDecks(library: library, fillsHeight: true)
                 TransportView(showAnalyze: .constant(false), onDeckScreen: true)
                     .environmentObject(library)
                     .environmentObject(MixEngine.shared.deck(.a))
-                Spacer(minLength: 0)
+                    .padding(.trailing, toggleSize + gap)
             }
         case .both(compact: true):
             HStack(spacing: gap) {
@@ -100,12 +101,17 @@ struct DeckScreenView: View {
         }
     }
 
-    private func toggle(_ metrics: DeckScreenMetrics) -> some View {
+    // The bar screen's toggle is the height of the pad row it sits beside; the others' is finger sized.
+    private var toggleSize: CGFloat {
+        role == .both(compact: false) && !showingTracks ? TransportView.height : DeckScreenMetrics.toggleSize
+    }
+
+    private var toggle: some View {
         let toTracks = screens.mode == .decks
         return Button { screens.toggle() } label: {
             Image(systemName: toTracks ? "list.bullet" : "opticaldisc")
-                .font(.system(size: DeckScreenMetrics.toggleSize * 0.45, weight: .bold))
-                .frame(width: DeckScreenMetrics.toggleSize, height: DeckScreenMetrics.toggleSize)
+                .font(.system(size: toggleSize * 0.45, weight: .bold))
+                .frame(width: toggleSize, height: toggleSize)
                 .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
                 .contentShape(Rectangle())
         }
@@ -136,7 +142,6 @@ struct DeckScreenMixer: View {
             HStack(alignment: .bottom, spacing: metrics.unit * 3) {
                 ForEach(decks) { channel($0) }
             }
-            // Turned off in Settings, the crossfader is not shown at all.
             if features.crossfaderCurve != .off { crossfader }
             if reservesCorner { Spacer().frame(height: DeckScreenMetrics.toggleSize) }
         }

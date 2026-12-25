@@ -3,7 +3,6 @@ import AppKit
 import Combine
 import Carbon.HIToolbox
 
-// What one deck screen window shows.
 enum DeckScreenRole: Equatable {
     // Both decks and the mixer, side by side (bar) or stacked (compact).
     case both(compact: Bool)
@@ -54,14 +53,46 @@ final class DeckScreens: ObservableObject {
     // Turns off the deck screen sharing a display with the window that has the keyboard; false when there is none.
     private func leaveScreen(of keyWindow: NSWindow?) -> Bool {
         guard let screen = keyWindow?.screen ?? NSScreen.main, windows.contains(where: { $0.screen == screen }) else { return false }
+        leave(screen)
+        return true
+    }
+
+    // Turns off the deck screen on one display, remembering where it was.
+    func leave(_ screen: NSScreen) {
         let features = AppFeatures.shared
+        remember(features)
         if features.deckScreenDisplay == screen.localizedName { features.deckScreenDisplay = "" }
         if features.deckScreenSecondDisplay == screen.localizedName { features.deckScreenSecondDisplay = "" }
-        return true
     }
 
     func toggle() {
         mode = mode == .decks ? .tracks : .decks
+    }
+
+    private func remember(_ features: AppFeatures) {
+        features.deckScreenHiddenDisplays = [features.deckScreenDisplay, features.deckScreenSecondDisplay]
+    }
+
+    static func isShown(_ features: AppFeatures) -> Bool {
+        !features.deckScreenDisplay.isEmpty || !features.deckScreenSecondDisplay.isEmpty
+    }
+
+    /**
+     * Hides the deck screen, remembering its displays, or shows it on them
+     * again. With none remembered it goes on the display holding the main window.
+     */
+    func toggleShown() {
+        let features = AppFeatures.shared
+        if Self.isShown(features) {
+            remember(features)
+            features.deckScreenDisplay = ""
+            features.deckScreenSecondDisplay = ""
+        } else {
+            let remembered = features.deckScreenHiddenDisplays
+            let first = remembered.first { !$0.isEmpty } ?? NSScreen.main?.localizedName ?? ""
+            features.deckScreenDisplay = first
+            features.deckScreenSecondDisplay = remembered.last.flatMap { $0 == first ? nil : $0 } ?? ""
+        }
     }
 
     // A deck just loaded a track: back to the decks, unless Settings keeps the list up.
@@ -96,21 +127,30 @@ final class DeckScreens: ObservableObject {
 /**
  * DeckScreenWindow
  * A borderless window filling one display. On the display holding the menu
- * bar it leaves the menu bar and the Dock showing and sits among the other
- * windows, so Settings can open over it. It never takes keyboard focus, so
+ * bar it is an ordinary window instead, with a title bar and the close,
+ * minimise and full screen buttons, sized to the space between the menu bar
+ * and the Dock; its close button turns the deck screen off. It never takes keyboard focus, so
  * the main window keeps Space and the hot cue keys, and it takes the first
  * click or tap straight away instead of spending it on activating the window.
  */
-final class DeckScreenWindow: NSWindow {
+final class DeckScreenWindow: NSWindow, NSWindowDelegate {
     init<Content: View>(screen: NSScreen, content: Content) {
         // The first screen is the one holding the menu bar.
         let primary = screen == NSScreen.screens.first
         let frame = primary ? screen.visibleFrame : screen.frame
-        super.init(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let style: NSWindow.StyleMask = primary ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless]
+        super.init(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
         setFrame(frame, display: true)
-        // Above the menu bar a secondary display can show.
-        if !primary { level = .statusBar }
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        if primary {
+            title = "Deck Screen"
+            appearance = NSAppearance(named: .darkAqua)
+            collectionBehavior = [.fullScreenPrimary]
+            delegate = self
+        } else {
+            // Above the menu bar a secondary display can show.
+            level = .statusBar
+            collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        }
         backgroundColor = .black
         isReleasedWhenClosed = false
         contentView = FirstClickHostingView(rootView: AnyView(content))
@@ -119,6 +159,12 @@ final class DeckScreenWindow: NSWindow {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    // The close button turns the deck screen off in Settings, which closes the window.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if let screen { DeckScreens.shared.leave(screen) }
+        return false
+    }
 }
 
 private final class FirstClickHostingView: NSHostingView<AnyView> {

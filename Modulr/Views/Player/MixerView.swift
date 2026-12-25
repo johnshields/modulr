@@ -49,7 +49,7 @@ struct MixerView: View {
                 knob(band.label, value: binding(deck, \.[band]))
             }
             colour(deck)
-            fader("VOL \(deck.label)", value: binding(deck, \.fader), width: Self.faderWidth)
+            fader("VOL \(deck.label)", value: binding(deck, \.fader), width: Self.faderWidth, showsLevel: true)
             TempoFader(player: MixEngine.shared.deck(deck))
                 .frame(minWidth: Self.minimumFader, maxWidth: Self.faderWidth)
         }
@@ -57,7 +57,6 @@ struct MixerView: View {
 
     private var centre: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            // Turned off in Settings, the crossfader is not shown at all.
             if features.crossfaderCurve != .off {
                 fader("A  X-FADER  B", value: $mixer.crossfader, width: Self.crossfaderWidth)
             }
@@ -66,7 +65,7 @@ struct MixerView: View {
             Image(systemName: engine.headphonesRouted ? "headphones" : "headphones.slash")
                 .font(.system(size: 12))
                 .opacity(engine.headphonesRouted ? 1 : 0.6)
-                .help(engine.headphonesRouted ? "Headphones on outputs 3-4" : "No headphone output")
+                .help(headphoneNote)
             HStack(alignment: .bottom, spacing: Self.outputMenuGap) {
                 // The master level's arc rises from silence, and a double-click gives full level.
                 knob("MASTER", value: $mixer.master, arcFrom: 0, rest: 1,
@@ -78,6 +77,12 @@ struct MixerView: View {
                 .help("Quantise: new cues and loop ends land on the nearest beat")
             recordButton
         }
+    }
+
+    private var headphoneNote: String {
+        if engine.headphonesRouted { return "Headphones on outputs 3-4" }
+        if !features.headphoneCue { return "Headphone cue is turned off in Settings" }
+        return "This output has no headphone pair, so a cued deck plays on the main output whatever its fader"
     }
 
     // REC shows the time recorded so far; a right-click opens the folder the mixes are kept in.
@@ -132,12 +137,11 @@ struct MixerView: View {
         .help(help ?? "\(title): drag up or down, double-click to centre")
     }
 
-    // A channel fader or the crossfader, drawn as a mixer's fader.
-    private func fader(_ title: String, value: Binding<Float>, width: CGFloat) -> some View {
+    private func fader(_ title: String, value: Binding<Float>, width: CGFloat, showsLevel: Bool = false) -> some View {
         VStack(spacing: 2) {
             Text(title).lineLimit(1).fixedSize()
             // Held in a knob's height, so its label and its centre line up with the knobs beside it.
-            Fader(value: value).frame(minWidth: Self.minimumFader, maxWidth: width)
+            Fader(value: value, showsLevel: showsLevel).frame(minWidth: Self.minimumFader, maxWidth: width)
                 .frame(height: Self.knobSize)
         }
     }
@@ -157,7 +161,7 @@ struct MixerView: View {
             .background(on ? Theme.meter[1] : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cueCorner))
         }
         .buttonStyle(.borderless)
-        .help("Send deck \(deck.label) to the headphones")
+        .help(engine.headphonesRouted || !features.headphoneCue ? "Send deck \(deck.label) to the headphones" : "Hear deck \(deck.label) whatever its fader")
     }
 
     // A small switch in the row, filled with its tint while on.
@@ -189,7 +193,7 @@ struct MixerView: View {
  * A deck's tempo as a fader in the mixer row: its centre is the track's own
  * tempo, its ends the range chosen in Settings, slower to the left. The
  * cap snaps onto the centre when dragged close to it. The label shows the
- * change in percent; a double-click goes back to the centre.
+ * change in percent and the BPM that gives; a double-click goes back to the centre.
  */
 private struct TempoFader: View {
     @ObservedObject var player: AudioPlayer
@@ -215,9 +219,15 @@ private struct TempoFader: View {
         )
     }
 
+    private var label: String {
+        let change = String(format: "TEMPO %@  %+.1f%%", player.deck.label, (Double(player.tempoRate) - 1) * 100)
+        guard let url = player.currentURL, let bpm = player.trackBPM?(url), bpm > 0 else { return change }
+        return "\(change)  \(Formatters.bpm(bpm * Double(player.tempoRate))) BPM"
+    }
+
     var body: some View {
         VStack(spacing: 2) {
-            Text(String(format: "TEMPO %@  %+.1f%%", player.deck.label, (Double(player.tempoRate) - 1) * 100))
+            Text(label)
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()

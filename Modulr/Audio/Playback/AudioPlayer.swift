@@ -61,7 +61,6 @@ final class AudioPlayer: ObservableObject {
     @Published var autoPlay = true
     @Published var tempoRate: Float = 1.0 { didSet { applyRateAndPitch() } }
     @Published var pitchCents: Float = 0.0 { didSet { applyRateAndPitch() } }
-    // The loop the deck is going round, if any.
     @Published private(set) var loop: Loop?
 
     // Fires on the main queue when the currently-scheduled file finishes playing
@@ -221,7 +220,6 @@ final class AudioPlayer: ObservableObject {
         }
     }
 
-    // Seeks to an absolute time.
     func seek(to time: TimeInterval) {
         guard audioFile != nil else { return }
         let target = max(0, min(time, duration))

@@ -12,6 +12,8 @@ struct WaveformView: View {
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
     // In mixer view both decks share one zoom, so their beats stay comparable.
     var sharedZoom: Binding<CGFloat>?
+    // On a deck screen the waveform takes the height left over and runs behind the artwork, which keeps its size.
+    var fillsHeight = false
     private var zoom: CGFloat {
         get { sharedZoom?.wrappedValue ?? ownZoom }
         nonmutating set {
@@ -30,6 +32,9 @@ struct WaveformView: View {
     // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
     static let meterWidth: CGFloat = 64
+    // Lying over a deck screen's waveform the artwork is drawn at this share of its size, to cover less of it.
+    private static let overlaidArtwork: CGFloat = 0.65
+    private var artworkSize: CGFloat { Self.height * (fillsHeight ? Self.overlaidArtwork : 1) }
     // How far right of the view's centre its waveform's centre sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
 
@@ -54,7 +59,7 @@ struct WaveformView: View {
                 .padding(.trailing, 6)
                 .background(Theme.playerBackground)
         }
-        .frame(height: Self.height)
+        .frame(minHeight: Self.height, maxHeight: fillsHeight ? .infinity : Self.height)
         .overlay(alignment: .bottom) {
             HStack(spacing: 14) {
                 Button { player.playPrevious(in: library) } label: { Image(systemName: "backward.end.fill") }
@@ -105,21 +110,31 @@ struct WaveformView: View {
         }
     }
 
+    // Beside the artwork, or on a deck screen across the whole deck with the artwork over its bottom corner.
     @ViewBuilder
     private var artworkAndWaveform: some View {
-        Group {
-            artworkTile
-
-            GeometryReader { geo in
-                ZStack(alignment: .topLeading) {
-                    waveformCanvas(viewWidth: geo.size.width, height: geo.size.height)
-                    timeLabels
-                    zoomControls
-                }
-                .cursor(.iBeam)
+        if fillsHeight {
+            ZStack(alignment: .bottomLeading) {
+                waveformArea
+                artworkTile
             }
-            .background(Theme.playerBackground)
+        } else {
+            artworkTile
+            waveformArea
         }
+    }
+
+    private var waveformArea: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                waveformCanvas(viewWidth: geo.size.width, height: geo.size.height)
+                timeLabels
+                zoomControls
+            }
+            // A deck screen is played, not edited, so it keeps the arrow.
+            .cursor(fillsHeight ? .arrow : .iBeam)
+        }
+        .background(Theme.playerBackground)
     }
 
     private var artworkTile: some View {
@@ -135,7 +150,7 @@ struct WaveformView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: Self.height, height: Self.height)
+        .frame(width: artworkSize, height: artworkSize)
         .overlay(alignment: .bottom) {
             if MixEngine.twoDecks || midi.isConnected, player.currentURL != nil { deckReadout }
         }
@@ -305,6 +320,8 @@ struct WaveformView: View {
         .font(.system(.caption, design: .monospaced))
         .foregroundStyle(.white.opacity(0.85))
         .padding(8)
+        // Clear of the deck's badge, which sits in this corner on a deck screen.
+        .padding(.leading, fillsHeight ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
         .allowsHitTesting(false)
     }
 

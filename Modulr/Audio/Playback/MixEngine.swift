@@ -11,14 +11,16 @@ import Combine
  * master bus and a cue bus. On an output with a second stereo pair (a DJ
  * controller's headphone socket), a matrix mixer sends the master to the
  * first pair and the headphone blend of cue and master to the second.
- * Otherwise the master plays alone and the cue bus is silent.
+ * Otherwise there is one pair for everything: the master plays on it, and a
+ * cued deck is heard on it too whatever its fader, as the headphones would
+ * give it. The cue joins after the point the recorder listens at, so a
+ * recording holds the master alone.
  */
 final class MixEngine: ObservableObject {
     static let shared = MixEngine()
 
     // True while the cue mix is reaching the output's headphone pair.
     @Published private(set) var headphonesRouted = false
-    // Master output levels.
     let monitor = PlaybackMonitor()
     // Records the master mix, taken before the master level so turning the room down leaves the recording alone.
     let recorder = MixRecorder()
@@ -29,6 +31,9 @@ final class MixEngine: ObservableObject {
     // The master bus passes through here on its way out: the master level without headphones routed, and the point the master meter reads.
     private let outputLevel = AVAudioMixerNode()
     private static let recordTapFrames: AVAudioFrameCount = 4096
+    // The output level's inputs: the master bus, and without headphones the cue bus beside it.
+    private static let masterLevelInput: AVAudioNodeBus = 0
+    private static let cueLevelInput: AVAudioNodeBus = 1
     private let players: [AudioPlayer]
     // Each deck's input bus on the master and cue buses.
     private var busIndex: [Deck: AVAudioNodeBus] = [:]
@@ -101,13 +106,18 @@ final class MixEngine: ObservableObject {
 
     private func applyMixer() {
         let mixer = Mixer.shared
+        // With no headphone pair, the cue bus joins the main output at the cue's share of the headphone blend.
+        let cueOnMain = !wantsHeadphones
+        if cueOnMain { cueBus.outputVolume = AppFeatures.shared.headphoneCue ? 1 : 0 }
         for player in players {
             guard let bus = busIndex[player.deck] else { continue }
             let channel = mixer.channel(player.deck)
             player.strip.apply(channel)
-            player.strip.output.destination(forMixer: masterBus, bus: bus)?.volume =
-                channel.fader * mixer.crossfaderGain(player.deck)
-            player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? 1 : 0
+            let toMaster = channel.fader * mixer.crossfaderGain(player.deck)
+            // On the main output a cued deck is topped up to the cue's level, so one both cued and faded up is not doubled.
+            let cued: Float = cueOnMain ? max(0, 1 - mixer.headMix - toMaster) : 1
+            player.strip.output.destination(forMixer: masterBus, bus: bus)?.volume = toMaster
+            player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? cued : 0
         }
         if wantsHeadphones != headphonesRouted { reconnect() } else { applyMasterLevel() }
     }
@@ -128,7 +138,7 @@ final class MixEngine: ObservableObject {
     /**
      * Output routing
      * Without headphones, the master bus plays straight out and the cue bus
-     * feeds it silently so its inputs keep running.
+     * joins it at the output level, past the recorder's tap on the master bus.
      */
     private func connectOutput(headphones: Bool) {
         engine.disconnectNodeOutput(masterBus)
@@ -149,9 +159,9 @@ final class MixEngine: ObservableObject {
             engine.connect(matrix, to: engine.outputNode, format: all)
             headphonesRouted = true
         } else {
-            cueBus.outputVolume = 0
-            engine.connect(cueBus, to: masterBus, format: nil)
-            engine.connect(masterBus, to: outputLevel, format: nil)
+            cueBus.outputVolume = AppFeatures.shared.headphoneCue ? 1 : 0
+            engine.connect(masterBus, to: outputLevel, fromBus: 0, toBus: Self.masterLevelInput, format: nil)
+            engine.connect(cueBus, to: outputLevel, fromBus: 0, toBus: Self.cueLevelInput, format: nil)
             engine.connect(outputLevel, to: engine.outputNode, format: nil)
             headphonesRouted = false
         }
