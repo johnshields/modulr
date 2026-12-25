@@ -53,11 +53,14 @@ struct WaveformView: View {
     var body: some View {
         HStack(spacing: 0) {
             artworkAndWaveform
-            LevelMeterView(monitor: monitor)
-                .frame(width: Self.meterWidth)
-                .padding(.vertical, 6)
-                .padding(.trailing, 6)
-                .background(Theme.playerBackground)
+            // A deck screen gives the meter's width to the waveform.
+            if !fillsHeight {
+                LevelMeterView(monitor: monitor)
+                    .frame(width: Self.meterWidth)
+                    .padding(.vertical, 6)
+                    .padding(.trailing, 6)
+                    .background(Theme.playerBackground)
+            }
         }
         .frame(minHeight: Self.height, maxHeight: fillsHeight ? .infinity : Self.height)
         .overlay(alignment: .bottom) {
