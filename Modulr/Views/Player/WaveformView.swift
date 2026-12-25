@@ -110,7 +110,7 @@ struct WaveformView: View {
         }
         .frame(width: 180, height: 180)
         .overlay(alignment: .bottom) {
-            if midi.isConnected, player.currentURL != nil { deckReadout }
+            if MixEngine.twoDecks, player.currentURL != nil { deckReadout }
         }
         .clipped()
     }
@@ -118,7 +118,7 @@ struct WaveformView: View {
     /**
      * Deck readout
      * Live BPM, key and tempo offset on a shadow at the foot of the artwork,
-     * shown while a controller is connected.
+     * shown in mixer mode or while a controller is connected.
      */
     private var deckReadout: some View {
         let track = library.track(at: player.currentURL)
