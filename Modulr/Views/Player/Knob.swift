@@ -5,8 +5,8 @@ import SwiftUI
  * A rotary control as on a mixer, for a level from 0 to 1: the pointer
  * sweeps from seven o'clock to five, with an arc from where the knob does
  * nothing to the pointer. By default that is its centre, at twelve, for a
- * cut or boost. Dragged up or down to turn; a double-click sets it back to
- * its resting value.
+ * cut or boost. Dragged up or down to turn, snapping onto its resting value
+ * when turned close to it; a double-click sets it back there.
  */
 struct Knob: View {
     @Binding var value: Float
@@ -22,6 +22,8 @@ struct Knob: View {
     private static let gradientLead: Double = 20
     // Points of drag that turn the knob from one end to the other.
     private static let dragTravel: CGFloat = 120
+    // How close to its resting value, as a share of its travel, the knob snaps onto it.
+    private static let snap: Float = 0.03
     private static let arcWidth: CGFloat = 2.5
     private static let pointerWidth: CGFloat = 2
     // The cap's radius and the pointer's inner end, as shares of the knob's radius.
@@ -72,7 +74,8 @@ struct Knob: View {
                     let start = dragStart ?? value
                     dragStart = start
                     // Up turns it clockwise.
-                    value = max(0, min(1, start - Float(drag.translation.height / Self.dragTravel)))
+                    let turned = max(0, min(1, start - Float(drag.translation.height / Self.dragTravel)))
+                    value = abs(turned - rest) < Self.snap ? rest : turned
                 }
                 .onEnded { _ in dragStart = nil }
         )
