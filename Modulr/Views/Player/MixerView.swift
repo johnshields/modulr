@@ -66,7 +66,7 @@ struct MixerView: View {
             Image(systemName: engine.headphonesRouted ? "headphones" : "headphones.slash")
                 .font(.system(size: 12))
                 .opacity(engine.headphonesRouted ? 1 : 0.6)
-                .help(engine.headphonesRouted ? "Headphones on outputs 3-4" : "No headphone output")
+                .help(headphoneNote)
             HStack(alignment: .bottom, spacing: Self.outputMenuGap) {
                 // The master level's arc rises from silence, and a double-click gives full level.
                 knob("MASTER", value: $mixer.master, arcFrom: 0, rest: 1,
@@ -78,6 +78,13 @@ struct MixerView: View {
                 .help("Quantise: new cues and loop ends land on the nearest beat")
             recordButton
         }
+    }
+
+    // Where the cue mix plays, or why it is silent.
+    private var headphoneNote: String {
+        if engine.headphonesRouted { return "Headphones on outputs 3-4" }
+        if !features.headphoneCue { return "Headphone cue is turned off in Settings" }
+        return "Cue is silent: it plays on outputs 3-4, so choose a four-output device such as the DDJ-FLX4 as the output"
     }
 
     // REC shows the time recorded so far; a right-click opens the folder the mixes are kept in.
@@ -157,7 +164,7 @@ struct MixerView: View {
             .background(on ? Theme.meter[1] : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cueCorner))
         }
         .buttonStyle(.borderless)
-        .help("Send deck \(deck.label) to the headphones")
+        .help(engine.headphonesRouted ? "Send deck \(deck.label) to the headphones" : headphoneNote)
     }
 
     // A small switch in the row, filled with its tint while on.
