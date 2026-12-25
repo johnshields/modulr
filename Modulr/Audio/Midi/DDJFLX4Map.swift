@@ -1,13 +1,12 @@
 import Foundation
 
-// What a control on the deck asks for, whichever controller sent it.
+// What a control on a deck asks for, whichever controller sent it.
 enum DeckAction: Equatable {
     case playPause
     case cue(pressed: Bool)
     case sync
     // Tempo fader position, -1 at the slow end to +1 at the fast end.
     case tempo(Double)
-    case browse(steps: Int)
     case load
     case jogTouch(Bool)
     case jogPlatter(ticks: Int)
@@ -17,15 +16,34 @@ enum DeckAction: Equatable {
     case clearHotCue(pad: Int)
     // CUE/LOOP CALL: to the memory cue after or before the playhead.
     case callCue(forward: Bool)
+}
+
+// What a control on the mixer section asks for. Positions read 0 to 1.
+enum MixerAction: Equatable {
+    case fader(Deck, Float)
+    case trim(Deck, Float)
+    case eq(Deck, EQBand, Float)
+    // The channel's headphone CUE button.
+    case cue(Deck)
+    case crossfader(Float)
+    case headMix(Float)
+}
+
+// Anything a controller sends: a deck's control, the mixer, or the shared browse section.
+enum ControllerEvent: Equatable {
+    case deck(Deck, DeckAction)
+    case mixer(MixerAction)
+    case browse(steps: Int)
     // Waveform zoom, positive to zoom in.
     case zoom(steps: Int)
 }
 
 /**
  * DDJFLX4Map
- * MIDI addresses and tuning for deck 1 of the Pioneer DDJ-FLX4, taken from the
- * mapping Mixxx ships (res/controllers/Pioneer-DDJ-FLX4.midi.xml and its
- * script). Turns raw messages into deck actions and names the LEDs to light.
+ * MIDI addresses and tuning for both decks and the mixer of the Pioneer
+ * DDJ-FLX4, taken from the mapping Mixxx ships (res/controllers/
+ * Pioneer-DDJ-FLX4.midi.xml and its script). Turns raw messages into
+ * controller events and names the LEDs to light.
  */
 struct DDJFLX4Map {
     // Part of the endpoint name the controller shows up under in CoreMIDI.
@@ -50,17 +68,21 @@ struct DDJFLX4Map {
     static let nudgeRateLimit: Float = 0.10
     static let nudgeHold: TimeInterval = 0.1
 
-    enum LED { case play, cue }
+    enum LED { case play, cue, headphoneCue }
 
+    // Deck B sends on the MIDI channel after deck A's, and its pads two channels after.
     private enum Status {
         static let deckNote: UInt8 = 0x90
         static let deckNoteOff: UInt8 = 0x80
         static let deckControl: UInt8 = 0xB0
         static let browseNote: UInt8 = 0x96
         static let browseControl: UInt8 = 0xB6
-        // Deck 1's pads in hot cue mode, plain and with SHIFT held.
+        // Deck A's pads in hot cue mode, plain and with SHIFT held.
         static let pad: UInt8 = 0x97
         static let padShifted: UInt8 = 0x98
+        static let padDeckStep: UInt8 = 2
+        static let typeMask: UInt8 = 0xF0
+        static let channelMask: UInt8 = 0x0F
     }
 
     private enum Note {
@@ -70,18 +92,29 @@ struct DDJFLX4Map {
         static let sync: UInt8 = 0x58
         static let cueCallBack: UInt8 = 0x51
         static let cueCallForward: UInt8 = 0x53
-        static let load: UInt8 = 0x46
+        static let headphoneCue: UInt8 = 0x54
+        // Load to deck A, then deck B, on the browse section.
+        static let load: [UInt8] = [0x46, 0x47]
     }
 
     private enum Control {
-        static let tempoMSB: UInt8 = 0x00
-        static let tempoLSB: UInt8 = 0x20
+        static let tempo: UInt8 = 0x00
+        static let trim: UInt8 = 0x04
+        static let eqHigh: UInt8 = 0x07
+        static let eqMid: UInt8 = 0x0B
+        static let eqLow: UInt8 = 0x0F
+        static let fader: UInt8 = 0x13
         static let jogSide: UInt8 = 0x21
         static let jogPlatterVinyl: UInt8 = 0x22
         static let jogPlatter: UInt8 = 0x23
+        // On the browse section.
+        static let headMix: UInt8 = 0x0C
+        static let crossfader: UInt8 = 0x1F
         static let browse: UInt8 = 0x40
         // The browse knob turned with SHIFT held.
         static let zoom: UInt8 = 0x64
+        // A 14-bit control sends its coarse byte on its number and its fine byte this far above.
+        static let fineOffset: UInt8 = 0x20
     }
 
     private static let pressed: UInt8 = 0x7F
@@ -91,48 +124,66 @@ struct DDJFLX4Map {
     private static let jogCentre = 64
     // The 14-bit tempo fader reads this at its centre detent.
     private static let tempoCentre = 0x2000
+    private static let fourteenBitMax = 0x3FFF
 
-    // The fader sends its coarse byte first; the fine byte completes the value.
-    private var tempoMSB: UInt8?
+    // Each 14-bit control's coarse byte, by status and control number, until its fine byte completes it.
+    private var coarse: [UInt16: UInt8] = [:]
 
-    mutating func action(for message: MidiMessage) -> DeckAction? {
+    mutating func event(for message: MidiMessage) -> ControllerEvent? {
         switch message.status {
-        case Status.deckNote:
-            return deckButton(message.data1, down: message.data2 == Self.pressed)
-        case Status.deckNoteOff:
-            return deckButton(message.data1, down: false)
-        case Status.deckControl:
-            return deckControl(message.data1, value: message.data2)
         case Status.browseNote:
-            return message.data1 == Note.load && message.data2 == Self.pressed ? .load : nil
-        case Status.pad:
-            return padIndex(message).map { .hotCue(pad: $0) }
-        case Status.padShifted:
-            return padIndex(message).map { .clearHotCue(pad: $0) }
+            guard message.data2 == Self.pressed,
+                  let index = Note.load.firstIndex(of: message.data1),
+                  let deck = Deck(rawValue: index) else { return nil }
+            return .deck(deck, .load)
         case Status.browseControl:
-            // One click clockwise reads 1, one anticlockwise 127.
-            let value = Int(message.data2)
-            let steps = value < Self.jogCentre ? value : value - 128
-            switch message.data1 {
-            case Control.browse: return .browse(steps: steps)
-            case Control.zoom: return .zoom(steps: steps)
-            default: return nil
-            }
+            return browseControl(message)
+        default:
+            break
+        }
+        if let (deck, shifted) = Self.padDeck(message.status) {
+            guard let pad = padIndex(message) else { return nil }
+            return .deck(deck, shifted ? .clearHotCue(pad: pad) : .hotCue(pad: pad))
+        }
+        guard let deck = Deck(rawValue: Int(message.status & Status.channelMask)) else { return nil }
+        switch message.status & Status.typeMask {
+        case Status.deckNote:
+            return deckButton(deck, message.data1, down: message.data2 == Self.pressed)
+        case Status.deckNoteOff:
+            return deckButton(deck, message.data1, down: false)
+        case Status.deckControl:
+            return deckControl(deck, message)
         default:
             return nil
         }
     }
 
-    static func message(for led: LED, on: Bool) -> MidiMessage {
-        let note = led == .play ? Note.play : Note.cue
-        return MidiMessage(status: Status.deckNote, data1: note, data2: on ? pressed : 0)
+    static func message(for led: LED, deck: Deck, on: Bool) -> MidiMessage {
+        let note: UInt8
+        switch led {
+        case .play: note = Note.play
+        case .cue: note = Note.cue
+        case .headphoneCue: note = Note.headphoneCue
+        }
+        return MidiMessage(status: Status.deckNote + UInt8(deck.rawValue), data1: note, data2: on ? pressed : 0)
     }
 
     // A pad's LED, on both its plain and SHIFT layers so it stays lit while SHIFT is held.
-    static func messages(forPad pad: Int, on: Bool) -> [MidiMessage] {
-        [Status.pad, Status.padShifted].map {
+    static func messages(forPad pad: Int, deck: Deck, on: Bool) -> [MidiMessage] {
+        let step = Status.padDeckStep * UInt8(deck.rawValue)
+        return [Status.pad + step, Status.padShifted + step].map {
             MidiMessage(status: $0, data1: UInt8(pad), data2: on ? pressed : 0)
         }
+    }
+
+    // The deck a hot cue pad message belongs to, and whether SHIFT was held.
+    private static func padDeck(_ status: UInt8) -> (Deck, Bool)? {
+        for deck in Deck.allCases {
+            let step = Status.padDeckStep * UInt8(deck.rawValue)
+            if status == Status.pad + step { return (deck, false) }
+            if status == Status.padShifted + step { return (deck, true) }
+        }
+        return nil
     }
 
     // The pad a press came from; releases and the other pad modes' notes are passed over.
@@ -140,35 +191,78 @@ struct DDJFLX4Map {
         message.data2 == Self.pressed && Int(message.data1) < Self.padCount ? Int(message.data1) : nil
     }
 
-    private func deckButton(_ note: UInt8, down: Bool) -> DeckAction? {
+    private func deckButton(_ deck: Deck, _ note: UInt8, down: Bool) -> ControllerEvent? {
+        let action: DeckAction
         switch note {
-        case Note.play: return down ? .playPause : nil
-        case Note.cue: return .cue(pressed: down)
-        case Note.sync: return down ? .sync : nil
-        case Note.cueCallBack: return down ? .callCue(forward: false) : nil
-        case Note.cueCallForward: return down ? .callCue(forward: true) : nil
-        case Note.jogTouch: return .jogTouch(down)
+        case Note.play where down: action = .playPause
+        case Note.cue: action = .cue(pressed: down)
+        case Note.sync where down: action = .sync
+        case Note.cueCallBack where down: action = .callCue(forward: false)
+        case Note.cueCallForward where down: action = .callCue(forward: true)
+        case Note.jogTouch: action = .jogTouch(down)
+        case Note.headphoneCue where down: return .mixer(.cue(deck))
+        default: return nil
+        }
+        return .deck(deck, action)
+    }
+
+    private mutating func deckControl(_ deck: Deck, _ message: MidiMessage) -> ControllerEvent? {
+        switch message.data1 {
+        case Control.jogSide:
+            return .deck(deck, .jogSide(ticks: Int(message.data2) - Self.jogCentre))
+        case Control.jogPlatterVinyl, Control.jogPlatter:
+            return .deck(deck, .jogPlatter(ticks: Int(message.data2) - Self.jogCentre))
+        default:
+            break
+        }
+        guard let (control, raw) = fourteenBit(message) else { return nil }
+        let position = Float(raw) / Float(Self.fourteenBitMax)
+        switch control {
+        case Control.tempo:
+            // The fader reads low at the top (slow) and high at the bottom (fast).
+            let tempo = Double(raw - Self.tempoCentre) / Double(Self.tempoCentre)
+            return .deck(deck, .tempo(max(-1, min(1, tempo))))
+        case Control.trim: return .mixer(.trim(deck, position))
+        case Control.eqHigh: return .mixer(.eq(deck, .high, position))
+        case Control.eqMid: return .mixer(.eq(deck, .mid, position))
+        case Control.eqLow: return .mixer(.eq(deck, .low, position))
+        case Control.fader: return .mixer(.fader(deck, position))
         default: return nil
         }
     }
 
-    private mutating func deckControl(_ control: UInt8, value: UInt8) -> DeckAction? {
-        switch control {
-        case Control.tempoMSB:
-            tempoMSB = value
-            return nil
-        case Control.tempoLSB:
-            guard let msb = tempoMSB else { return nil }
-            // The fader reads low at the top (slow) and high at the bottom (fast).
-            let full = Int(msb) << 7 | Int(value)
-            let position = Double(full - Self.tempoCentre) / Double(Self.tempoCentre)
-            return .tempo(max(-1, min(1, position)))
-        case Control.jogSide:
-            return .jogSide(ticks: Int(value) - Self.jogCentre)
-        case Control.jogPlatterVinyl, Control.jogPlatter:
-            return .jogPlatter(ticks: Int(value) - Self.jogCentre)
+    private mutating func browseControl(_ message: MidiMessage) -> ControllerEvent? {
+        switch message.data1 {
+        case Control.browse, Control.zoom:
+            // One click clockwise reads 1, one anticlockwise 127.
+            let value = Int(message.data2)
+            let steps = value < Self.jogCentre ? value : value - 128
+            return message.data1 == Control.browse ? .browse(steps: steps) : .zoom(steps: steps)
         default:
+            break
+        }
+        guard let (control, raw) = fourteenBit(message) else { return nil }
+        let position = Float(raw) / Float(Self.fourteenBitMax)
+        switch control {
+        case Control.crossfader: return .mixer(.crossfader(position))
+        case Control.headMix: return .mixer(.headMix(position))
+        default: return nil
+        }
+    }
+
+    // A 14-bit control's number and full value, once its fine byte arrives after its coarse byte.
+    private mutating func fourteenBit(_ message: MidiMessage) -> (UInt8, Int)? {
+        let control = message.data1
+        if control < Control.fineOffset {
+            coarse[Self.key(message.status, control)] = message.data2
             return nil
         }
+        let base = control - Control.fineOffset
+        guard let msb = coarse[Self.key(message.status, base)] else { return nil }
+        return (base, Int(msb) << 7 | Int(message.data2))
+    }
+
+    private static func key(_ status: UInt8, _ control: UInt8) -> UInt16 {
+        UInt16(status) << 8 | UInt16(control)
     }
 }

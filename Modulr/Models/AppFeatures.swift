@@ -9,6 +9,15 @@ import Foundation
 final class AppFeatures: ObservableObject {
     static let shared = AppFeatures()
 
+    enum CrossfaderCurve: String, CaseIterable, Identifiable {
+        // Both decks at full level from the centre; only the far side fades.
+        case sharp
+        // A constant-power blend, each deck about 3 dB down at the centre.
+        case smooth
+        var id: String { rawValue }
+        var label: String { self == .sharp ? "Full level at the centre" : "Smooth blend" }
+    }
+
     enum AnalysisSource: String, CaseIterable, Identifiable {
         case modulr, rekordbox
         var id: String { rawValue }
@@ -27,6 +36,13 @@ final class AppFeatures: ObservableObject {
     @Published var playOnLoad: Bool { didSet { defaults.set(playOnLoad, forKey: Keys.playOnLoad) } }
     // Each track's CUE point is saved and comes back when the track is loaded again.
     @Published var keepCuePoints: Bool { didSet { defaults.set(keepCuePoints, forKey: Keys.keepCuePoints) } }
+    // Deck B and the mixer show without a controller connected.
+    @Published var mixerMode: Bool { didSet { defaults.set(mixerMode, forKey: Keys.mixerMode) } }
+    // The cue mix plays on the output's second stereo pair, a controller's headphone socket.
+    @Published var headphoneCue: Bool { didSet { defaults.set(headphoneCue, forKey: Keys.headphoneCue) } }
+    @Published var crossfaderCurve: CrossfaderCurve {
+        didSet { defaults.set(crossfaderCurve.rawValue, forKey: Keys.crossfaderCurve) }
+    }
     @Published var analysisSource: AnalysisSource {
         didSet { defaults.set(analysisSource.rawValue, forKey: Keys.analysisSource) }
     }
@@ -41,6 +57,9 @@ final class AppFeatures: ObservableObject {
         static let showGrid = "modulr.showGrid"
         static let playOnLoad = "modulr.playOnLoad"
         static let keepCuePoints = "modulr.keepCuePoints"
+        static let headphoneCue = "modulr.headphoneCue"
+        static let mixerMode = "modulr.mixerMode"
+        static let crossfaderCurve = "modulr.crossfaderCurve"
     }
 
     private init() {
@@ -51,6 +70,9 @@ final class AppFeatures: ObservableObject {
         showGrid = d.object(forKey: Keys.showGrid) as? Bool ?? true
         playOnLoad = d.bool(forKey: Keys.playOnLoad)
         keepCuePoints = d.object(forKey: Keys.keepCuePoints) as? Bool ?? true
+        headphoneCue = d.object(forKey: Keys.headphoneCue) as? Bool ?? true
+        mixerMode = d.bool(forKey: Keys.mixerMode)
+        crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .sharp
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }
 

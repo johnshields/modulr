@@ -31,6 +31,11 @@ struct SettingsView: View {
                 note("Off, a loaded track waits cued, as on a CDJ.")
                 Toggle("Keep each track's CUE point", isOn: $features.keepCuePoints)
                 note("Off, every track loads with its CUE point back at the start.")
+                Toggle("Headphone cue on outputs 3-4", isOn: $features.headphoneCue)
+                note("Plays the cued decks to a controller's headphone socket. Needs an output with four channels, such as a DDJ-FLX4.")
+                Picker("Crossfader", selection: $features.crossfaderCurve) {
+                    ForEach(AppFeatures.CrossfaderCurve.allCases) { Text($0.label).tag($0) }
+                }
             }
 
             tab("Naming", systemImage: "textformat") {

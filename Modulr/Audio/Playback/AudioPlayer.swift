@@ -1,6 +1,5 @@
 import Foundation
 import AVFoundation
-import CoreAudio
 import Combine
 
 /**
@@ -11,17 +10,51 @@ final class PlaybackMonitor: ObservableObject {
     @Published var currentTime: TimeInterval = 0
     @Published var levelL: Float = -60
     @Published var levelR: Float = -60
+
+    // Floor of the meters in dBFS.
+    private static let floor: Float = -60
+    private static let tapFrames: AVAudioFrameCount = 1024
+
+    // Meters `node`'s output: per-buffer RMS in dBFS, left and right.
+    // Replaces any meter already on the node, so it can follow a change of format.
+    func meter(_ node: AVAudioNode) {
+        node.removeTap(onBus: 0)
+        node.installTap(onBus: 0, bufferSize: Self.tapFrames, format: nil) { [weak self] buffer, _ in
+            guard let self, let channels = buffer.floatChannelData else { return }
+            let frameCount = Int(buffer.frameLength)
+            let chs = Int(buffer.format.channelCount)
+            var l: Float = 0
+            var r: Float = 0
+            for i in 0..<frameCount {
+                let s0 = channels[0][i]
+                l += s0 * s0
+                if chs > 1 {
+                    let s1 = channels[1][i]
+                    r += s1 * s1
+                }
+            }
+            let rmsL = sqrt(l / Float(max(1, frameCount)))
+            let rmsR = chs > 1 ? sqrt(r / Float(max(1, frameCount))) : rmsL
+            let dbL = 20 * log10(max(rmsL, 1e-6))
+            let dbR = 20 * log10(max(rmsR, 1e-6))
+            DispatchQueue.main.async {
+                self.levelL = max(Self.floor, min(0, dbL))
+                self.levelR = max(Self.floor, min(0, dbR))
+            }
+        }
+    }
 }
 
 /**
  * AudioPlayer
- * Wraps AVAudioEngine + AVAudioPlayerNode for playback, EQ, and metering
+ * One deck: an AVAudioPlayerNode, its tempo and pitch stage and its mixer
+ * channel strip, playing through MixEngine's shared engine.
  */
 final class AudioPlayer: ObservableObject {
+    let deck: Deck
     @Published var isPlaying = false
     @Published var currentURL: URL?
     @Published var duration: TimeInterval = 0
-    @Published var volume: Float = 1.0 { didSet { engine.mainMixerNode.outputVolume = volume } }
     @Published var isShuffled = false
     // Moves on to the next track when one ends.
     @Published var autoPlay = true
@@ -48,9 +81,8 @@ final class AudioPlayer: ObservableObject {
         set { monitor.levelR = newValue }
     }
 
-    private let engine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
-    private let eq = AVAudioUnitEQ(numberOfBands: 10)
+    let strip = ChannelStrip()
     private let timePitch = AVAudioUnitTimePitch()
     private let varispeed = AVAudioUnitVarispeed()
     private var audioFile: AVAudioFile?
@@ -72,78 +104,21 @@ final class AudioPlayer: ObservableObject {
     // How close to the cue point a paused playhead counts as sitting on it: one playhead tick.
     static let cueTolerance: TimeInterval = 0.05
 
-    init() {
-        engine.attach(playerNode)
-        engine.attach(eq)
-        engine.attach(timePitch)
-        engine.attach(varispeed)
+    init(deck: Deck) {
+        self.deck = deck
         // Max overlap = best phase-vocoder quality (more CPU/latency)
         timePitch.overlap = 32
         // Force peak-locking on AUNewTimePitch for phase coherence.
         // Param ID 3 = kNewTimePitchParam_EnablePeakLocking on AUNewTimePitch.
         AudioUnitSetParameter(timePitch.audioUnit, 3, kAudioUnitScope_Global, 0, 1, 0)
-        engine.connect(playerNode, to: varispeed, format: nil)
-        engine.connect(varispeed, to: timePitch, format: nil)
-        engine.connect(timePitch, to: eq, format: nil)
-        engine.connect(eq, to: engine.mainMixerNode, format: nil)
-        bindOutputToDefaultDevice()
-        installLevelTap()
-        try? engine.start()
-        observeRouteChanges()
     }
 
-    /**
-     * macOS AVAudioEngine does NOT follow the system default output device when
-     * it changes (e.g. user selects AirPlay). Listen to the CoreAudio default-device
-     * property + retarget the engine's HAL output unit explicitly.
-     * Also listen for AVAudioEngineConfigurationChange as a fallback (fires when
-     * the current device disappears entirely).
-     */
-    private func observeRouteChanges() {
-        NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange,
-            object: engine,
-            queue: .main
-        ) { [weak self] _ in
-            self?.rebindOutputAndRestart()
-        }
-        installDefaultDeviceListener()
-    }
+    // The deck's nodes in signal order, up to its channel strip; MixEngine attaches and connects them.
+    var signalChain: [AVAudioNode] { [playerNode, varispeed, timePitch] }
 
-    private func installDefaultDeviceListener() {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        AudioObjectAddPropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address,
-            DispatchQueue.main
-        ) { [weak self] _, _ in
-            self?.rebindOutputAndRestart()
-        }
-    }
-
-    private func bindOutputToDefaultDevice() {
-        guard let deviceID = OutputDeviceList.defaultOutputDeviceID() else { return }
-        do {
-            try engine.outputNode.auAudioUnit.setDeviceID(deviceID)
-        } catch {
-            print("AudioPlayer: bind output device failed: \(error)")
-        }
-    }
-
-    private func rebindOutputAndRestart() {
-        let wasPlaying = isPlaying
-        engine.stop()
-        bindOutputToDefaultDevice()
-        do {
-            try engine.start()
-            if wasPlaying { playerNode.play() }
-        } catch {
-            print("AudioPlayer: restart after route change failed: \(error)")
-        }
+    // The engine stops to change output device or routing; a deck that was playing carries on.
+    func resumeAfterEngineRestart() {
+        if isPlaying { playerNode.play() }
     }
 
     /**
@@ -166,37 +141,6 @@ final class AudioPlayer: ObservableObject {
     func resetTempoAndPitch() {
         tempoRate = 1.0
         pitchCents = 0
-    }
-
-    /**
-     * Tap mixer output to compute per-buffer RMS dBFS for stereo meters
-     */
-    private func installLevelTap() {
-        let mixer = engine.mainMixerNode
-        let format = mixer.outputFormat(forBus: 0)
-        mixer.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-            guard let self, let channels = buffer.floatChannelData else { return }
-            let frameCount = Int(buffer.frameLength)
-            let chs = Int(buffer.format.channelCount)
-            var l: Float = 0
-            var r: Float = 0
-            for i in 0..<frameCount {
-                let s0 = channels[0][i]
-                l += s0 * s0
-                if chs > 1 {
-                    let s1 = channels[1][i]
-                    r += s1 * s1
-                }
-            }
-            let rmsL = sqrt(l / Float(max(1, frameCount)))
-            let rmsR = chs > 1 ? sqrt(r / Float(max(1, frameCount))) : rmsL
-            let dbL = 20 * log10(max(rmsL, 1e-6))
-            let dbR = 20 * log10(max(rmsR, 1e-6))
-            DispatchQueue.main.async {
-                self.monitor.levelL = max(-60, min(0, dbL))
-                self.monitor.levelR = max(-60, min(0, dbR))
-            }
-        }
     }
 
     func load(_ url: URL) {

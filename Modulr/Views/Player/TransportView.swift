@@ -6,6 +6,7 @@ struct TransportView: View {
     @EnvironmentObject var analyzer: Analyzer
     @ObservedObject private var naming = NamingSettings.shared
     @ObservedObject private var features = AppFeatures.shared
+    @ObservedObject private var mixer = Mixer.shared
     @Binding var showAnalyze: Bool
 
     private var currentTaggable: URL? {
@@ -60,6 +61,8 @@ struct TransportView: View {
 
             PitchPanel(player: player)
 
+            chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) { features.mixerMode.toggle() }
+
             if features.rekordboxEnabled {
                 chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
                 chip("Grid", system: "ruler", on: features.showGrid, tint: Theme.accent) { features.showGrid.toggle() }
@@ -68,9 +71,9 @@ struct TransportView: View {
             Spacer()
 
             HStack(spacing: 8) {
-                OutputDeviceMenu(muted: player.volume == 0)
+                OutputDeviceMenu(muted: mixer.master == 0)
                     .frame(height: 22)
-                VolumeSlider(value: $player.volume)
+                VolumeSlider(value: $mixer.master)
                     .frame(width: 110, height: 16)
             }
         }
@@ -204,7 +207,8 @@ struct TransportView: View {
     }
 }
 
-private struct VolumeSlider: View {
+// A horizontal level slider, 0 to 1; also the on-screen mixer's faders and knobs.
+struct VolumeSlider: View {
     @Binding var value: Float
 
     private static let track = LinearGradient(colors: Theme.meter, startPoint: .leading, endPoint: .trailing)

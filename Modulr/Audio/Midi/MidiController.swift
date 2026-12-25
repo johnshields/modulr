@@ -11,8 +11,9 @@ struct MidiMessage: Equatable {
 
 /**
  * MidiController
- * Finds a DDJ-FLX4 over CoreMIDI, plays its controls into the player and the
- * library as a single CDJ-style deck, and lights its PLAY, CUE and pad LEDs.
+ * Finds a DDJ-FLX4 over CoreMIDI, plays its controls into two CDJ-style decks,
+ * the software mixer and the library, and lights its PLAY, CUE, headphone CUE
+ * and pad LEDs.
  */
 final class MidiController: ObservableObject {
     static let shared = MidiController()
@@ -28,17 +29,23 @@ final class MidiController: ObservableObject {
     private var destination: MIDIEndpointRef?
 
     private var map = DDJFLX4Map()
-    private weak var player: AudioPlayer?
+    private var mix: MixEngine?
     private weak var library: Library?
     private var subscriptions: Set<AnyCancellable> = []
     private var keepAlive: Timer?
 
-    // Where the tempo fader sits, so a newly loaded track takes its tempo; nil after Sync.
-    private var faderPosition: Double?
-    private var platterTouched = false
-    private var pendingScrub: TimeInterval = 0
-    private var scrubScheduled = false
-    private var nudgeReset: DispatchWorkItem?
+    // What the controller tracks for each deck between messages.
+    private struct DeckState {
+        // Where the tempo fader sits, so a newly loaded track takes its tempo; nil after Sync.
+        var faderPosition: Double?
+        var platterTouched = false
+        var pendingScrub: TimeInterval = 0
+        var scrubScheduled = false
+        var nudgeReset: DispatchWorkItem?
+        // The track Load put on the deck, for its BPM when it is not in the shown list.
+        var loaded: Track?
+    }
+    private var decks: [Deck: DeckState] = [:]
 
     // Jog ticks are gathered for this long so a spin seeks a few times, not hundreds.
     private static let scrubInterval: TimeInterval = 0.03
@@ -49,9 +56,9 @@ final class MidiController: ObservableObject {
 
     private init() {}
 
-    func start(player: AudioPlayer, library: Library) {
+    func start(mix: MixEngine, library: Library) {
         guard client == 0 else { return }
-        self.player = player
+        self.mix = mix
         self.library = library
 
         MIDIClientCreateWithBlock("Modulr" as CFString, &client) { [weak self] _ in
@@ -65,18 +72,25 @@ final class MidiController: ObservableObject {
         }
         MIDIOutputPortCreate(client, "Modulr Out" as CFString, &outPort)
 
-        player.$isPlaying.combineLatest(player.$currentURL)
+        for deck in Deck.allCases {
+            let player = mix.deck(deck)
+            player.$isPlaying.combineLatest(player.$currentURL)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] playing, url in self?.lightLEDs(deck, playing: playing, loaded: url != nil) }
+                .store(in: &subscriptions)
+            // Loading resets the tempo; a deck keeps the tempo its fader shows.
+            player.$currentURL.dropFirst()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.applyFaderTempo(deck) }
+                .store(in: &subscriptions)
+            CueStore.shared.$cues.combineLatest(player.$currentURL)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _, url in self?.lightPads(deck, for: url) }
+                .store(in: &subscriptions)
+        }
+        Mixer.shared.$channels
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] playing, url in self?.lightLEDs(playing: playing, loaded: url != nil) }
-            .store(in: &subscriptions)
-        // Loading resets the tempo; a deck keeps the tempo its fader shows.
-        player.$currentURL.dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.applyFaderTempo() }
-            .store(in: &subscriptions)
-        CueStore.shared.$cues.combineLatest(player.$currentURL)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _, url in self?.lightPads(for: url) }
+            .sink { [weak self] _ in self?.lightHeadphoneCues() }
             .store(in: &subscriptions)
 
         rescan()
@@ -102,14 +116,17 @@ final class MidiController: ObservableObject {
         keepAlive = nil
         guard connected else { return }
         map = DDJFLX4Map()
-        faderPosition = nil
-        platterTouched = false
+        decks = [:]
         keepAlive = Timer.scheduledTimer(withTimeInterval: DDJFLX4Map.keepAliveInterval, repeats: true) { [weak self] _ in
             self?.sendKeepAlive()
         }
         sendKeepAlive()
-        lightLEDs(playing: player?.isPlaying ?? false, loaded: player?.currentURL != nil)
-        lightPads(for: player?.currentURL)
+        for deck in Deck.allCases {
+            let player = mix?.deck(deck)
+            lightLEDs(deck, playing: player?.isPlaying ?? false, loaded: player?.currentURL != nil)
+            lightPads(deck, for: player?.currentURL)
+        }
+        lightHeadphoneCues()
     }
 
     private static func endpoint(count: Int, at index: (Int) -> MIDIEndpointRef) -> MIDIEndpointRef? {
@@ -156,47 +173,90 @@ final class MidiController: ObservableObject {
     }
 
     private func receive(_ message: MidiMessage) {
-        guard let action = map.action(for: message), let player, let library else { return }
+        guard let event = map.event(for: message), let mix, let library else { return }
+        switch event {
+        case .deck(let deck, let action):
+            perform(action, on: deck, player: mix.deck(deck), library: library)
+        case .mixer(let action):
+            perform(action)
+        case .browse(let steps):
+            library.stepSelection(by: steps)
+        case .zoom(let steps):
+            zoomSteps.send(steps)
+        }
+    }
+
+    private func perform(_ action: DeckAction, on deck: Deck, player: AudioPlayer, library: Library) {
         switch action {
         case .playPause:
             player.deckPlayPause()
         case .cue(let pressed):
             if pressed { player.cuePressed() } else { player.cueReleased() }
         case .sync:
-            faderPosition = nil
-            player.resetTempoAndPitch()
+            sync(deck)
         case .tempo(let position):
-            faderPosition = position
-            applyFaderTempo()
-        case .browse(let steps):
-            library.stepSelection(by: steps)
+            decks[deck, default: DeckState()].faderPosition = position
+            applyFaderTempo(deck)
         case .load:
-            // A deck loads a track cued at its CUE point, waiting for PLAY, unless set to play on load.
             guard let track = library.selectedTrack else { return }
-            player.pause()
-            player.load(track.url)
-            if player.cuePoint > 0 { player.seek(to: player.cuePoint) }
-            if AppFeatures.shared.playOnLoad { player.play() }
+            decks[deck, default: DeckState()].loaded = track
+            player.loadCued(track.url)
         case .hotCue(let pad):
             CueStore.shared.triggerHotCue(pad, on: player)
         case .clearHotCue(let pad):
             if let url = player.currentURL { CueStore.shared.clearHotCue(pad, for: url) }
         case .callCue(let forward):
             CueStore.shared.callMemoryCue(forward: forward, on: player)
-        case .zoom(let steps):
-            zoomSteps.send(steps)
         case .jogTouch(let touched):
-            platterTouched = touched
+            decks[deck, default: DeckState()].platterTouched = touched
         case .jogPlatter(let ticks):
-            if platterTouched || !player.isPlaying { scrub(ticks) } else { nudge(ticks) }
+            let touched = decks[deck]?.platterTouched ?? false
+            if touched || !player.isPlaying { scrub(deck, ticks) } else { nudge(deck, ticks) }
         case .jogSide(let ticks):
-            if player.isPlaying { nudge(ticks) } else { scrub(ticks) }
+            if player.isPlaying { nudge(deck, ticks) } else { scrub(deck, ticks) }
         }
     }
 
-    private func applyFaderTempo() {
-        guard let position = faderPosition else { return }
-        player?.tempoRate = Float(1 + position * DDJFLX4Map.tempoRange)
+    private func perform(_ action: MixerAction) {
+        let mixer = Mixer.shared
+        switch action {
+        case .fader(let deck, let value): mixer.update(deck) { $0.fader = value }
+        case .trim(let deck, let value): mixer.update(deck) { $0.trim = value }
+        case .eq(let deck, let band, let value): mixer.update(deck) { $0[band] = value }
+        case .cue(let deck): mixer.update(deck) { $0.cue.toggle() }
+        case .crossfader(let value): mixer.crossfader = value
+        case .headMix(let value): mixer.headMix = value
+        }
+    }
+
+    private func applyFaderTempo(_ deck: Deck) {
+        guard let position = decks[deck]?.faderPosition else { return }
+        mix?.deck(deck).tempoRate = Float(1 + position * DDJFLX4Map.tempoRange)
+    }
+
+    /**
+     * Sync
+     * Matches the deck's tempo to the other deck's playing BPM. With no BPM to
+     * match, it puts the deck back to its normal speed.
+     */
+    private func sync(_ deck: Deck) {
+        guard let mix else { return }
+        decks[deck, default: DeckState()].faderPosition = nil
+        let player = mix.deck(deck)
+        let other = mix.deck(deck.other)
+        guard let ownBPM = bpm(of: deck), let otherBPM = bpm(of: deck.other), ownBPM > 0 else {
+            player.resetTempoAndPitch()
+            return
+        }
+        player.tempoRate = Float(otherBPM * Double(other.tempoRate) / ownBPM)
+    }
+
+    // The loaded track's own BPM, from the shown list or the track Load put there.
+    private func bpm(of deck: Deck) -> Double? {
+        guard let url = mix?.deck(deck).currentURL else { return nil }
+        if let bpm = library?.track(at: url)?.bpm { return bpm }
+        let loaded = decks[deck]?.loaded
+        return loaded?.url == url ? loaded?.bpm : nil
     }
 
     /**
@@ -204,25 +264,24 @@ final class MidiController: ObservableObject {
      * A held platter, or any turn while paused, moves the playhead; a turn
      * while playing bends the tempo for as long as the wheel keeps moving.
      */
-    private func scrub(_ ticks: Int) {
-        pendingScrub += Double(ticks) * DDJFLX4Map.secondsPerJogTick
-        guard !scrubScheduled else { return }
-        scrubScheduled = true
+    private func scrub(_ deck: Deck, _ ticks: Int) {
+        decks[deck, default: DeckState()].pendingScrub += Double(ticks) * DDJFLX4Map.secondsPerJogTick
+        guard decks[deck]?.scrubScheduled != true else { return }
+        decks[deck]?.scrubScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.scrubInterval) { [weak self] in
-            guard let self else { return }
-            let delta = self.pendingScrub
-            self.pendingScrub = 0
-            self.scrubScheduled = false
-            self.player?.scrub(by: delta)
+            guard let self, let delta = self.decks[deck]?.pendingScrub else { return }
+            self.decks[deck]?.pendingScrub = 0
+            self.decks[deck]?.scrubScheduled = false
+            self.mix?.deck(deck).scrub(by: delta)
         }
     }
 
-    private func nudge(_ ticks: Int) {
+    private func nudge(_ deck: Deck, _ ticks: Int) {
         let limit = DDJFLX4Map.nudgeRateLimit
-        player?.nudge(rate: max(-limit, min(limit, Float(ticks) * DDJFLX4Map.nudgeRatePerTick)))
-        nudgeReset?.cancel()
-        let reset = DispatchWorkItem { [weak self] in self?.player?.nudge(rate: 0) }
-        nudgeReset = reset
+        mix?.deck(deck).nudge(rate: max(-limit, min(limit, Float(ticks) * DDJFLX4Map.nudgeRatePerTick)))
+        decks[deck]?.nudgeReset?.cancel()
+        let reset = DispatchWorkItem { [weak self] in self?.mix?.deck(deck).nudge(rate: 0) }
+        decks[deck, default: DeckState()].nudgeReset = reset
         DispatchQueue.main.asyncAfter(deadline: .now() + DDJFLX4Map.nudgeHold, execute: reset)
     }
 
@@ -230,15 +289,22 @@ final class MidiController: ObservableObject {
      * Sending
      * LED states and the keep-alive go out as Universal MIDI Packets.
      */
-    private func lightLEDs(playing: Bool, loaded: Bool) {
-        send(DDJFLX4Map.message(for: .play, on: playing))
-        send(DDJFLX4Map.message(for: .cue, on: loaded))
+    private func lightLEDs(_ deck: Deck, playing: Bool, loaded: Bool) {
+        send(DDJFLX4Map.message(for: .play, deck: deck, on: playing))
+        send(DDJFLX4Map.message(for: .cue, deck: deck, on: loaded))
     }
 
-    // Each pad is lit while the loaded track has a hot cue on it.
-    private func lightPads(for url: URL?) {
+    // Each pad is lit while the deck's loaded track has a hot cue on it.
+    private func lightPads(_ deck: Deck, for url: URL?) {
         for pad in 0..<DDJFLX4Map.padCount {
-            DDJFLX4Map.messages(forPad: pad, on: CueStore.shared.hotCue(pad, for: url) != nil).forEach(send)
+            DDJFLX4Map.messages(forPad: pad, deck: deck, on: CueStore.shared.hotCue(pad, for: url) != nil).forEach(send)
+        }
+    }
+
+    // Read a turn later, once the published channels have landed.
+    private func lightHeadphoneCues() {
+        for deck in Deck.allCases {
+            send(DDJFLX4Map.message(for: .headphoneCue, deck: deck, on: Mixer.shared.channel(deck).cue))
         }
     }
 
