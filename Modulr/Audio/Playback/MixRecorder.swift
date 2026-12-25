@@ -3,8 +3,8 @@ import AVFoundation
 /**
  * MixRecorder
  * Records the master mix to a WAV file in the Music folder, named by the
- * date and time it began. Buffers arrive from the master bus's tap, off the
- * main thread; the file opens on the first one, in that buffer's format.
+ * date and time it began. Buffers arrive from the master bus's tap, before the
+ * master level and off the main thread; the file opens on the first one, in that buffer's format.
  */
 final class MixRecorder: ObservableObject {
     // When the recording began; nil while not recording.

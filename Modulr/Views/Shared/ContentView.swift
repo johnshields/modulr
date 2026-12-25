@@ -89,10 +89,6 @@ struct ContentView: View {
                             deckView(.a, player)
                             deckView(.b, deckB)
                         }
-                        HStack(spacing: 1) {
-                            DeckPadStrip(player: player)
-                            DeckPadStrip(player: deckB)
-                        }
                         BeatAlignView()
                         MixerView()
                     } else {

@@ -14,8 +14,6 @@ final class PlaybackMonitor: ObservableObject {
     // Floor of the meters in dBFS.
     private static let floor: Float = -60
     private static let tapFrames: AVAudioFrameCount = 1024
-    // Handed every metered buffer on the tap's thread, for a recorder; set before metering starts.
-    var onBuffer: ((AVAudioPCMBuffer) -> Void)?
 
     // Meters `node`'s output: per-buffer RMS in dBFS, left and right.
     // Replaces any meter already on the node, so it can follow a change of format.
@@ -23,7 +21,6 @@ final class PlaybackMonitor: ObservableObject {
         node.removeTap(onBus: 0)
         node.installTap(onBus: 0, bufferSize: Self.tapFrames, format: nil) { [weak self] buffer, _ in
             guard let self, let channels = buffer.floatChannelData else { return }
-            self.onBuffer?(buffer)
             let frameCount = Int(buffer.frameLength)
             let chs = Int(buffer.format.channelCount)
             var l: Float = 0

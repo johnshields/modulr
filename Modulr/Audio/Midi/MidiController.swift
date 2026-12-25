@@ -91,6 +91,10 @@ final class MidiController: ObservableObject {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _, url in self?.lightPads(deck, for: url) }
                 .store(in: &subscriptions)
+            player.$loop.combineLatest(player.$currentURL)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] loop, url in self?.lightLoopPads(deck, loop: loop, loaded: url != nil) }
+                .store(in: &subscriptions)
         }
         Mixer.shared.$channels
             .receive(on: DispatchQueue.main)
@@ -344,6 +348,14 @@ final class MidiController: ObservableObject {
     private func lightPads(_ deck: Deck, for url: URL?) {
         for pad in 0..<DDJFLX4Map.padCount {
             DDJFLX4Map.messages(forPad: pad, deck: deck, on: CueStore.shared.hotCue(pad, for: url) != nil).forEach(send)
+        }
+    }
+
+    // In beat loop mode the pad of the loop going round is lit; in beat jump mode every pad is lit while a track is loaded.
+    private func lightLoopPads(_ deck: Deck, loop: AudioPlayer.Loop?, loaded: Bool) {
+        for pad in 0..<DDJFLX4Map.padCount {
+            send(DDJFLX4Map.message(forBeatLoopPad: pad, deck: deck, on: loop?.beats == DDJFLX4Map.beatLoopBeats(pad: pad)))
+            send(DDJFLX4Map.message(forBeatJumpPad: pad, deck: deck, on: loaded))
         }
     }
 

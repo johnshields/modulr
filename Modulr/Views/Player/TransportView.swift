@@ -30,10 +30,10 @@ struct TransportView: View {
         .help(label)
     }
 
-    // Icon only when the row is narrow, otherwise icon and title on one line.
+    // Icon only when the row is narrow or shares its width with the decks' pads, otherwise icon and title on one line.
     @ViewBuilder
     private func compactLabel(_ title: String, systemImage: String) -> some View {
-        if isCompact {
+        if isCompact || features.mixerMode {
             Image(systemName: systemImage)
         } else {
             Label(title, systemImage: systemImage)
@@ -53,6 +53,12 @@ struct TransportView: View {
 
     private var content: some View {
         HStack(spacing: 12) {
+            // In mixer view each deck's pads sit at its end of the row, the row's own controls between them.
+            if features.mixerMode {
+                DeckPadStrip(player: player)
+                Spacer(minLength: 0)
+            }
+
             // These follow the single deck or prepare files; in mixer view each deck shows its own BPM and key, and tracks are loaded by hand.
             if !features.mixerMode {
                 chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
@@ -69,13 +75,18 @@ struct TransportView: View {
                 chip("Grid", system: "ruler", on: features.showGrid, tint: Theme.accent) { features.showGrid.toggle() }
             }
 
-            Spacer()
+            if !features.mixerMode { Spacer() }
 
             HStack(spacing: 8) {
                 OutputDeviceMenu(muted: mixer.master == 0)
                     .frame(height: 22)
                 VolumeSlider(value: $mixer.master)
                     .frame(width: 110, height: 16)
+            }
+
+            if features.mixerMode {
+                Spacer(minLength: 0)
+                DeckPadStrip(player: MixEngine.shared.deck(.b))
             }
         }
         .foregroundStyle(.white)

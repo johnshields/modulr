@@ -346,6 +346,12 @@ struct WaveformView: View {
                         Image(systemName: "plus.magnifyingglass")
                     }
                     .disabled(zoom >= maxZoom)
+
+                    Button { setZoom(defaultZoom) } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                    }
+                    .help("Reset zoom")
+                    .disabled(zoom == defaultZoom)
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.white)

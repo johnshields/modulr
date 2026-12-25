@@ -211,6 +211,24 @@ struct DDJFLX4Map {
     // The shortest beat loop, on the first pad; each pad after doubles it, up to 32 beats.
     private static let shortestBeatLoop = 0.25
 
+    // The length in beats of the loop on a pad in beat loop mode, pads counted 0 to 7.
+    static func beatLoopBeats(pad: Int) -> Double {
+        shortestBeatLoop * pow(2, Double(pad))
+    }
+
+    // A pad's LED in beat loop mode, then in beat jump mode.
+    static func message(forBeatLoopPad pad: Int, deck: Deck, on: Bool) -> MidiMessage {
+        padMessage(note: Note.beatLoopPad + UInt8(pad), deck: deck, on: on)
+    }
+
+    static func message(forBeatJumpPad pad: Int, deck: Deck, on: Bool) -> MidiMessage {
+        padMessage(note: Note.beatJumpPad + UInt8(pad), deck: deck, on: on)
+    }
+
+    private static func padMessage(note: UInt8, deck: Deck, on: Bool) -> MidiMessage {
+        MidiMessage(status: Status.pad + Status.padDeckStep * UInt8(deck.rawValue), data1: note, data2: on ? pressed : 0)
+    }
+
     // What a pressed pad asks for in its mode; the notes of the modes not handled are passed over.
     private static func padAction(note: UInt8, shifted: Bool) -> DeckAction? {
         let pads = UInt8(padCount)
@@ -218,7 +236,7 @@ struct DDJFLX4Map {
         case 0..<pads:
             return shifted ? .clearHotCue(pad: Int(note)) : .hotCue(pad: Int(note))
         case Note.beatLoopPad..<(Note.beatLoopPad + pads) where !shifted:
-            return .beatLoop(beats: shortestBeatLoop * pow(2, Double(note - Note.beatLoopPad)))
+            return .beatLoop(beats: beatLoopBeats(pad: Int(note - Note.beatLoopPad)))
         case Note.beatJumpPad..<(Note.beatJumpPad + pads) where !shifted:
             // The pads go in pairs, back then forward: 1, 2, 4 and 8 beats.
             let pad = Int(note - Note.beatJumpPad)

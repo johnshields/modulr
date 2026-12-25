@@ -2,9 +2,9 @@ import SwiftUI
 
 /**
  * DeckPadStrip
- * A deck's performance pads as a row under it in mixer view: the eight hot
- * cues in their rekordbox colours, beat loops, reloop or exit, and a beat
- * jump either way. A click on an empty hot cue sets it at the playhead, on
+ * A deck's performance pads, at its end of the transport row in mixer view:
+ * the eight hot cues in their rekordbox colours, beat loops, reloop or exit,
+ * and a beat jump either way. A click on an empty hot cue sets it at the playhead, on
  * a set one jumps to it; a Shift-click clears it.
  */
 struct DeckPadStrip: View {
@@ -17,17 +17,16 @@ struct DeckPadStrip: View {
     private static let jumpSizes: [Double] = [1, 2, 4, 8, 16, 32]
     private static let defaultJump: Double = 4
     private static let padHeight: CGFloat = 20
-    private static let padWidth: CGFloat = 26
+    private static let padWidth: CGFloat = 22
     private static let cornerRadius: CGFloat = 4
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             HStack(spacing: 3) {
                 ForEach(RekordboxLibrary.Mark.padNames.indices, id: \.self) { hotCue($0) }
             }
-            Spacer(minLength: 0)
             HStack(spacing: 3) {
-                Text("LOOP").opacity(0.6)
+                Image(systemName: "repeat").opacity(0.6).help("Loop")
                 ForEach(Self.loopSizes, id: \.self) { beats in
                     pad(Self.label(beats), lit: player.loop?.beats == beats, tint: Theme.meter[1]) {
                         player.beatLoop(beats)
@@ -40,7 +39,7 @@ struct DeckPadStrip: View {
                 .help("Leave the loop, or go back to the last one")
             }
             HStack(spacing: 3) {
-                Text("JUMP").opacity(0.6)
+                Image(systemName: "arrow.left.and.right").opacity(0.6).help("Beat jump")
                 pad("◀", lit: false, tint: Theme.accent) { player.beatJump(-jumpBeats) }
                     .help("Back \(Self.label(jumpBeats)) beats")
                 Menu {
@@ -59,9 +58,7 @@ struct DeckPadStrip: View {
         }
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(.white)
-        .padding(.horizontal, 10).padding(.vertical, 4)
-        .frame(maxWidth: .infinity)
-        .background(Theme.playerBackground)
+        .fixedSize()
         .disabled(player.currentURL == nil)
     }
 
