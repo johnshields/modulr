@@ -34,8 +34,6 @@ struct WaveformView: View {
     static let meterWidth: CGFloat = 64
     // Lying over a deck screen's waveform the artwork is drawn at this share of its size, to cover less of it.
     private static let overlaidArtwork: CGFloat = 0.65
-    // On a deck screen deck A is laid out as deck B's mirror, so the two artworks meet in the middle of the screen.
-    private var mirrored: Bool { fillsHeight && player.deck == .a }
     private var artworkSize: CGFloat { Self.height * (fillsHeight ? Self.overlaidArtwork : 1) }
     // How far right of the view's centre its waveform's centre sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
@@ -115,11 +113,11 @@ struct WaveformView: View {
         }
     }
 
-    // Beside the artwork, or on a deck screen across the whole deck with the artwork over its inner bottom corner.
+    // Beside the artwork, or on a deck screen across the whole deck with the artwork over its bottom corner.
     @ViewBuilder
     private var artworkAndWaveform: some View {
         if fillsHeight {
-            ZStack(alignment: mirrored ? .bottomTrailing : .bottomLeading) {
+            ZStack(alignment: .bottomLeading) {
                 waveformArea
                 artworkTile
             }
@@ -334,8 +332,7 @@ struct WaveformView: View {
         VStack {
             Spacer()
             HStack {
-                // The controls keep the corner the artwork leaves free.
-                if !mirrored { Spacer() }
+                Spacer()
 
                 HStack(spacing: 4) {
                     Button { features.showCues.toggle() } label: {
@@ -380,8 +377,6 @@ struct WaveformView: View {
                 .padding(6)
                 .background(Theme.playerOverlay)
                 .cornerRadius(6)
-
-                if mirrored { Spacer() }
             }
             .padding(8)
         }
