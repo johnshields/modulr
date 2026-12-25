@@ -175,7 +175,7 @@ final class AppFeatures: ObservableObject {
         deckScreenDisplay = d.string(forKey: Keys.deckScreenDisplay) ?? ""
         deckScreenSecondDisplay = d.string(forKey: Keys.deckScreenSecondDisplay) ?? ""
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
-        crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .sharp
+        crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .off
         tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
         masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true
         quantise = d.object(forKey: Keys.quantise) as? Bool ?? true

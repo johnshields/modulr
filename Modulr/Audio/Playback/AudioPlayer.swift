@@ -333,6 +333,12 @@ final class AudioPlayer: ObservableObject {
         return 60 / bpm
     }
 
+    // A beat's length as heard at the deck's tempo, for an effect timed in beats.
+    var playedBeatLength: TimeInterval? {
+        guard let beatLength, tempoRate > 0 else { return nil }
+        return beatLength / Double(tempoRate)
+    }
+
     // `time` moved to the nearest beat while quantise is on and the track has a grid.
     func quantised(_ time: TimeInterval) -> TimeInterval {
         guard AppFeatures.shared.quantise else { return time }

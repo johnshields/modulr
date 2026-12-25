@@ -38,6 +38,58 @@ enum ColourEffect: CaseIterable, Identifiable {
     }
 }
 
+// A beat effect, as on a controller's Beat FX section: one effect for the mixer, timed in beats of the deck it is on.
+enum BeatEffect: CaseIterable, Identifiable {
+    case echo
+    // An echo of the track without its bass, so the repeats stay out of the kick's way.
+    case lowCutEcho
+    case reverb
+
+    var id: Self { self }
+    var label: String {
+        switch self {
+        case .echo: return "ECHO"
+        case .lowCutEcho: return "LOW CUT ECHO"
+        case .reverb: return "REVERB"
+        }
+    }
+}
+
+/**
+ * BeatFXState
+ * The Beat FX section: the effect, the decks it is on, its length in beats,
+ * how much of it is heard, and whether it is on.
+ */
+struct BeatFXState: Equatable {
+    // The lengths the BEAT buttons step through, in beats, with their labels.
+    static let lengths: [(beats: Double, label: String)] = [
+        (0.125, "1/8"), (0.25, "1/4"), (0.5, "1/2"), (0.75, "3/4"), (1, "1"), (2, "2"), (4, "4"),
+    ]
+    private static let oneBeat = lengths.firstIndex { $0.beats == 1 } ?? 0
+
+    var effect = BeatEffect.echo
+    var decks = Set(Deck.allCases)
+    private(set) var length = oneBeat
+    // LEVEL/DEPTH, 0 to 1.
+    var depth = ChannelState.centre
+    var on = false
+
+    var beats: Double { Self.lengths[length].beats }
+    var beatsLabel: String { Self.lengths[length].label }
+
+    // The next effect round, or with a negative step the one before.
+    mutating func stepEffect(by steps: Int) {
+        let all = BeatEffect.allCases
+        guard let index = all.firstIndex(of: effect) else { return }
+        effect = all[((index + steps) % all.count + all.count) % all.count]
+    }
+
+    // A longer or shorter length, stopping at the ends.
+    mutating func stepLength(by steps: Int) {
+        length = max(0, min(Self.lengths.count - 1, length + steps))
+    }
+}
+
 /**
  * ChannelState
  * One mixer channel. Knobs read 0 to 1 with their centre detent at 0.5;
@@ -89,6 +141,7 @@ final class Mixer: ObservableObject {
     @Published var master: Float = 1
     // Headphones: 0 hears the cued decks only, 1 the master only.
     @Published var headMix: Float = 0
+    @Published var beatFX = BeatFXState()
 
     private init() {}
 

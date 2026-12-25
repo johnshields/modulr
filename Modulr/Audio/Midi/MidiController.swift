@@ -12,8 +12,8 @@ struct MidiMessage: Equatable {
 /**
  * MidiController
  * Finds a DDJ-FLX4 over CoreMIDI, plays its controls into two CDJ-style decks,
- * the software mixer and the library, and lights its PLAY, CUE, headphone CUE
- * and pad LEDs.
+ * the software mixer and the library, and lights its PLAY, CUE, headphone CUE,
+ * Beat FX and pad LEDs.
  */
 final class MidiController: ObservableObject {
     static let shared = MidiController()
@@ -100,6 +100,10 @@ final class MidiController: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.lightHeadphoneCues() }
             .store(in: &subscriptions)
+        Mixer.shared.$beatFX.map(\.on).removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] on in self?.lightBeatFX(on) }
+            .store(in: &subscriptions)
 
         rescan()
     }
@@ -137,6 +141,7 @@ final class MidiController: ObservableObject {
             lightPads(deck, for: player?.currentURL)
         }
         lightHeadphoneCues()
+        lightBeatFX(Mixer.shared.beatFX.on)
     }
 
     private static func endpoint(count: Int, at index: (Int) -> MIDIEndpointRef) -> MIDIEndpointRef? {
@@ -260,6 +265,13 @@ final class MidiController: ObservableObject {
         case .cue(let deck): mixer.update(deck) { $0.cue.toggle() }
         case .crossfader(let value): mixer.crossfader = value
         case .headMix(let value): mixer.headMix = value
+        case .beatFXAssign(let deck, let on):
+            if on { mixer.beatFX.decks.insert(deck) } else { mixer.beatFX.decks.remove(deck) }
+        case .beatFXSelect(let steps): mixer.beatFX.stepEffect(by: steps)
+        case .beatFXLength(let steps): mixer.beatFX.stepLength(by: steps)
+        case .beatFXDepth(let value): mixer.beatFX.depth = value
+        case .beatFXToggle: mixer.beatFX.on.toggle()
+        case .beatFXOff: mixer.beatFX.on = false
         }
     }
 
@@ -370,6 +382,10 @@ final class MidiController: ObservableObject {
         for deck in Deck.allCases {
             send(DDJFLX4Map.message(for: .headphoneCue, deck: deck, on: Mixer.shared.channel(deck).cue))
         }
+    }
+
+    private func lightBeatFX(_ on: Bool) {
+        DDJFLX4Map.beatFXMessages(on: on).forEach(send)
     }
 
     private func send(_ message: MidiMessage) {

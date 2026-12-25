@@ -216,7 +216,25 @@ struct ContentView: View {
 
     // A track chosen in the list plays at once on the single deck; in mixer view it asks which deck to load.
     private func open(_ url: URL) {
-        if showsDeckB { deckChoice = url } else { player.loadAndPlay(url) }
+        guard showsDeckB else {
+            player.loadAndPlay(url)
+            return
+        }
+        // An empty deck A takes the track without asking.
+        if player.currentURL == nil {
+            player.loadCued(url)
+            return
+        }
+        guard DeckScreens.isShown(features) else {
+            deckChoice = url
+            return
+        }
+        // Asking would bring the main window up over a deck screen, so with one up the track goes
+        // to the first deck with nothing on it, else the first that is not playing.
+        let decks = Deck.allCases.map { MixEngine.shared.deck($0) }
+        let free = decks.first { $0.currentURL == nil } ?? decks.first { !$0.isPlaying }
+        free?.loadCued(url)
+        DeckScreens.shared.trackLoaded()
     }
 
     private func deckChoiceNote(for url: URL) -> String {

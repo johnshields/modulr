@@ -35,6 +35,14 @@ enum MixerAction: Equatable {
     case cue(Deck)
     case crossfader(Float)
     case headMix(Float)
+    // The Beat FX section: its channel switch, FX SELECT, the BEAT buttons, LEVEL/DEPTH and ON/OFF.
+    case beatFXAssign(Deck, Bool)
+    case beatFXSelect(steps: Int)
+    case beatFXLength(steps: Int)
+    case beatFXDepth(Float)
+    case beatFXToggle
+    // SHIFT and ON/OFF.
+    case beatFXOff
 }
 
 // Anything a controller sends: a deck's control, the mixer, or the shared browse section.
@@ -86,6 +94,9 @@ struct DDJFLX4Map {
         static let deckControl: UInt8 = 0xB0
         static let browseNote: UInt8 = 0x96
         static let browseControl: UInt8 = 0xB6
+        // The Beat FX section: its buttons send on the first status with its channel switch on 1 or 1&2, on the next with it on 2.
+        static let beatFXNote: UInt8 = 0x94
+        static let beatFXControl: UInt8 = 0xB4
         // Deck A's pads in hot cue mode, plain and with SHIFT held.
         static let pad: UInt8 = 0x97
         static let padShifted: UInt8 = 0x98
@@ -113,6 +124,14 @@ struct DDJFLX4Map {
         static let load: [UInt8] = [0x46, 0x47]
         // The browse knob pressed, on the browse section.
         static let browsePress: UInt8 = 0x41
+        // On the Beat FX section: the channel switch's note for deck A, then deck B, held down while the deck is chosen.
+        static let beatFXAssign: [UInt8] = [0x10, 0x11]
+        static let beatFXSelect: UInt8 = 0x63
+        static let beatFXSelectShifted: UInt8 = 0x64
+        static let beatFXShorter: UInt8 = 0x4A
+        static let beatFXLonger: UInt8 = 0x4B
+        static let beatFXOnOff: UInt8 = 0x47
+        static let beatFXOnOffShifted: UInt8 = 0x43
     }
 
     private enum Control {
@@ -133,6 +152,8 @@ struct DDJFLX4Map {
         static let browse: UInt8 = 0x40
         // The browse knob turned with SHIFT held.
         static let zoom: UInt8 = 0x64
+        // LEVEL/DEPTH, on the Beat FX section.
+        static let beatFXDepth: UInt8 = 0x02
         // A 14-bit control sends its coarse byte on its number and its fine byte this far above.
         static let fineOffset: UInt8 = 0x20
     }
@@ -159,6 +180,11 @@ struct DDJFLX4Map {
             return .deck(deck, .load)
         case Status.browseControl:
             return browseControl(message)
+        case Status.beatFXNote, Status.beatFXNote + 1:
+            return Self.beatFXButton(message.data1, down: message.data2 == Self.pressed).map { .mixer($0) }
+        case Status.beatFXControl:
+            guard message.data1 == Control.beatFXDepth else { return nil }
+            return .mixer(.beatFXDepth(Float(message.data2) / Float(Self.pressed)))
         default:
             break
         }
@@ -187,6 +213,29 @@ struct DDJFLX4Map {
         case .headphoneCue: note = Note.headphoneCue
         }
         return MidiMessage(status: Status.deckNote + UInt8(deck.rawValue), data1: note, data2: on ? pressed : 0)
+    }
+
+    // The Beat FX ON/OFF LED, on both its plain and SHIFT layers.
+    static func beatFXMessages(on: Bool) -> [MidiMessage] {
+        [Note.beatFXOnOff, Note.beatFXOnOffShifted].map {
+            MidiMessage(status: Status.beatFXNote, data1: $0, data2: on ? pressed : 0)
+        }
+    }
+
+    private static func beatFXButton(_ note: UInt8, down: Bool) -> MixerAction? {
+        if let index = Note.beatFXAssign.firstIndex(of: note), let deck = Deck(rawValue: index) {
+            return .beatFXAssign(deck, down)
+        }
+        guard down else { return nil }
+        switch note {
+        case Note.beatFXSelect: return .beatFXSelect(steps: 1)
+        case Note.beatFXSelectShifted: return .beatFXSelect(steps: -1)
+        case Note.beatFXShorter: return .beatFXLength(steps: -1)
+        case Note.beatFXLonger: return .beatFXLength(steps: 1)
+        case Note.beatFXOnOff: return .beatFXToggle
+        case Note.beatFXOnOffShifted: return .beatFXOff
+        default: return nil
+        }
     }
 
     // A pad's LED, on both its plain and SHIFT layers so it stays lit while SHIFT is held.

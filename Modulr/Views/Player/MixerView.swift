@@ -5,8 +5,8 @@ import SwiftUI
  * The software mixer as one slim row under the decks: headphone CUE, trim
  * and 3-band EQ knobs, channel fader and colour effect per deck, with the crossfader and headphone
  * mix between them. A controller has all of these as hardware, so the row
- * mostly shows where they sit; it can be set here too. The master level and
- * output device sit with the crossfader. No label in the row is ever cut short.
+ * mostly shows where they sit; it can be set here too. The master level,
+ * output device and the Beat FX section sit with the crossfader. No label in the row is ever cut short.
  */
 struct MixerView: View {
     @ObservedObject private var mixer = Mixer.shared
@@ -14,7 +14,7 @@ struct MixerView: View {
     @ObservedObject private var recorder = MixEngine.shared.recorder
     @ObservedObject private var features = AppFeatures.shared
 
-    // A knob's column width and its size; a fader's longest and shortest lengths.
+    // A knob's column width and its size. A deck's faders take whatever room the row has left.
     private static let knobWidth: CGFloat = 44
     static let knobSize: CGFloat = 26
     private static let cueSize: CGFloat = 34
@@ -22,17 +22,19 @@ struct MixerView: View {
     private static let outputMenuHeight: CGFloat = 18
     private static let outputMenuGap: CGFloat = 6
     private static let menuArrowSize: CGFloat = 7
-    private static let faderWidth: CGFloat = 220
+    private static let beatArrowSize: CGFloat = 8
+    // Room for the longest beat length's label, so the arrows either side stay put.
+    private static let beatLabelWidth: CGFloat = 22
     private static let crossfaderWidth: CGFloat = 150
     // A fader keeps enough length to be set by hand.
     private static let minimumFader: CGFloat = 90
+    // How close to its centre, as a share of its length, a fader with a centre snaps onto it.
+    static let centreSnap: Float = 0.015
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
             channel(.a)
-            Spacer(minLength: 0)
             centre
-            Spacer(minLength: 0)
             channel(.b)
         }
         .font(.system(size: 10, weight: .semibold))
@@ -41,25 +43,35 @@ struct MixerView: View {
         .background(Theme.playerBackground)
     }
 
+    // As a controller lays a deck out from its outer edge inwards: the tempo fader, the channel fader, then the knobs.
     private func channel(_ deck: Deck) -> some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        let tempo = TempoFader(player: MixEngine.shared.deck(deck))
+            .frame(minWidth: Self.minimumFader, maxWidth: .infinity)
+        let volume = fader("VOL \(deck.label)", value: binding(deck, \.fader), width: .infinity, showsLevel: true)
+        return HStack(alignment: .bottom, spacing: 8) {
+            if deck == .a {
+                tempo
+                volume
+            }
             cueButton(deck)
             colour(deck)
             ForEach(EQBand.allCases.reversed(), id: \.self) { band in
                 knob(band.label, value: binding(deck, \.[band]))
             }
             knob("TRIM", value: binding(deck, \.trim))
-            fader("VOL \(deck.label)", value: binding(deck, \.fader), width: Self.faderWidth, showsLevel: true)
-            TempoFader(player: MixEngine.shared.deck(deck))
-                .frame(minWidth: Self.minimumFader, maxWidth: Self.faderWidth)
+            if deck == .b {
+                volume
+                tempo
+            }
         }
     }
 
     private var centre: some View {
         HStack(alignment: .bottom, spacing: 10) {
             if features.crossfaderCurve != .off {
-                fader("A  X-FADER  B", value: $mixer.crossfader, width: Self.crossfaderWidth)
+                fader("A  X-FADER  B", value: Self.snappingToCentre($mixer.crossfader), width: Self.crossfaderWidth)
             }
+            beatFX
             knob("CUE  MST", value: $mixer.headMix,
                  help: "Headphones: the cued decks to the left, the master to the right; double-click for an even mix")
             Image(systemName: engine.headphonesRouted ? "headphones" : "headphones.slash")
@@ -102,28 +114,83 @@ struct MixerView: View {
         }
     }
 
+    /**
+     * Beat FX
+     * As the section on a controller: the decks the effect is on, its
+     * length in beats, the effect's name as a menu over its LEVEL/DEPTH
+     * knob, and ON.
+     */
+    private var beatFX: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            VStack(spacing: 4) {
+                HStack(spacing: 2) {
+                    beatStep("chevron.left", by: -1)
+                    Text(mixer.beatFX.beatsLabel).monospacedDigit().lineLimit(1).fixedSize()
+                        .frame(minWidth: Self.beatLabelWidth)
+                    beatStep("chevron.right", by: 1)
+                }
+                .help("Beat FX length in beats of the deck it is on")
+                HStack(spacing: 2) {
+                    ForEach(Deck.allCases) { deck in
+                        pill(deck.label, on: mixer.beatFX.decks.contains(deck), tint: Theme.accent) {
+                            mixer.beatFX.decks.formSymmetricDifference([deck])
+                        }
+                        .help("Beat FX on deck \(deck.label)")
+                    }
+                }
+            }
+            VStack(spacing: 2) {
+                nameMenu(mixer.beatFX.effect.label) {
+                    ForEach(BeatEffect.allCases) { effect in
+                        Button(effect.label) { mixer.beatFX.effect = effect }
+                    }
+                }
+                // The arc rises from nothing, and a double-click takes the effect back out.
+                Knob(value: $mixer.beatFX.depth, arcFrom: 0, rest: 0).frame(width: Self.knobSize, height: Self.knobSize)
+            }
+            .frame(minWidth: Self.knobWidth)
+            .help("Beat FX level and depth: drag up or down, double-click for none")
+            pill("FX", on: mixer.beatFX.on, tint: Theme.meter[1]) { mixer.beatFX.on.toggle() }
+                .help("Beat FX on or off; what is ringing dies away once it is off")
+        }
+    }
+
+    private func beatStep(_ systemImage: String, by steps: Int) -> some View {
+        Button {
+            mixer.beatFX.stepLength(by: steps)
+        } label: {
+            Image(systemName: systemImage).font(.system(size: Self.beatArrowSize, weight: .bold))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     // The channel's colour effect: its name is a menu of the effects, its knob is off at the centre.
     private func colour(_ deck: Deck) -> some View {
         VStack(spacing: 2) {
-            Menu {
+            nameMenu(mixer.channel(deck).colourEffect.label) {
                 ForEach(ColourEffect.allCases) { effect in
                     Button(effect.label) { mixer.update(deck) { $0.colourEffect = effect } }
                 }
-            } label: {
-                // Drawn as the knob labels are, with a small arrow to show it opens.
-                HStack(spacing: 2) {
-                    Text(mixer.channel(deck).colourEffect.label).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.system(size: Self.menuArrowSize, weight: .bold))
-                }
-                .contentShape(Rectangle())
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
             Knob(value: binding(deck, \.colour)).frame(width: Self.knobSize, height: Self.knobSize)
         }
         .help("Colour effect on deck \(deck.label): off at the centre; drag up or down, double-click to centre")
+    }
+
+    // An effect's name as a menu of the choices, drawn as the knob labels are with a small arrow to show it opens.
+    private func nameMenu<Items: View>(_ title: String, @ViewBuilder items: () -> Items) -> some View {
+        Menu(content: items) {
+            HStack(spacing: 2) {
+                Text(title).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: Self.menuArrowSize, weight: .bold))
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 
     // A labelled knob, as a mixer has them: by default one that rests at its centre, such as trim or an EQ band.
@@ -180,6 +247,14 @@ struct MixerView: View {
         .buttonStyle(.borderless)
     }
 
+    // A fader position that lands on the centre when set close to it.
+    static func snappingToCentre(_ position: Binding<Float>) -> Binding<Float> {
+        Binding(
+            get: { position.wrappedValue },
+            set: { position.wrappedValue = abs($0 - ChannelState.centre) < centreSnap ? ChannelState.centre : $0 }
+        )
+    }
+
     private func binding(_ deck: Deck, _ keyPath: WritableKeyPath<ChannelState, Float>) -> Binding<Float> {
         Binding(
             get: { mixer.channel(deck)[keyPath: keyPath] },
@@ -199,9 +274,7 @@ private struct TempoFader: View {
     @ObservedObject var player: AudioPlayer
     @ObservedObject private var features = AppFeatures.shared
 
-    private static let centre: Float = 0.5
-    // How close to the centre, as a share of the fader's length, the cap snaps onto it.
-    private static let snap: Float = 0.015
+    private static let centre = ChannelState.centre
 
     // The fader's position for the deck's tempo, and the tempo for a position.
     private var position: Binding<Float> {
@@ -211,8 +284,7 @@ private struct TempoFader: View {
                 return Self.centre + Float(max(-1, min(1, offset))) * Self.centre
             },
             set: { value in
-                let snapped = abs(value - Self.centre) < Self.snap ? Self.centre : value
-                let offset = Double((snapped - Self.centre) / Self.centre)
+                let offset = Double((value - Self.centre) / Self.centre)
                 player.tempoRate = Float(1 + offset * features.tempoRange.amount)
                 MidiController.shared.tempoSetOnScreen(player.deck)
             }
@@ -231,7 +303,7 @@ private struct TempoFader: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
-            Fader(value: position, rest: Self.centre).frame(height: MixerView.knobSize)
+            Fader(value: MixerView.snappingToCentre(position), rest: Self.centre).frame(height: MixerView.knobSize)
         }
         .help("Tempo of deck \(player.deck.label), within \(features.tempoRange.label); double-click for the track's own tempo")
     }
