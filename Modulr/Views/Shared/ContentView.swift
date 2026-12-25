@@ -40,15 +40,21 @@ struct ContentView: View {
         } detail: {
             VStack(spacing: 0) {
                 if !editingOrder {
-                    WaveformView(monitor: player.monitor)
-                        .environmentObject(library)
-                        .overlay(alignment: .topLeading) { if showsDeckB { deckBadge(.a) } }
                     if showsDeckB {
-                        WaveformView(monitor: deckB.monitor)
-                            .environmentObject(library)
-                            .environmentObject(deckB)
-                            .overlay(alignment: .topLeading) { deckBadge(.b) }
+                        // The two decks side by side, each over its own side of the mixer.
+                        HStack(spacing: 1) {
+                            WaveformView(monitor: player.monitor)
+                                .environmentObject(library)
+                                .overlay(alignment: .topLeading) { deckBadge(.a) }
+                            WaveformView(monitor: deckB.monitor)
+                                .environmentObject(library)
+                                .environmentObject(deckB)
+                                .overlay(alignment: .topLeading) { deckBadge(.b) }
+                        }
                         MixerView()
+                    } else {
+                        WaveformView(monitor: player.monitor)
+                            .environmentObject(library)
                     }
                     TransportView(showAnalyze: $showAnalyze)
                         .environmentObject(library)
