@@ -110,11 +110,11 @@ struct WaveformView: View {
         }
     }
 
-    // Beside the artwork, or on a deck screen across the whole deck with the artwork over its top corner.
+    // Beside the artwork, or on a deck screen across the whole deck with the artwork over its bottom corner.
     @ViewBuilder
     private var artworkAndWaveform: some View {
         if fillsHeight {
-            ZStack(alignment: .topLeading) {
+            ZStack(alignment: .bottomLeading) {
                 waveformArea
                 artworkTile
             }
@@ -320,8 +320,8 @@ struct WaveformView: View {
         .font(.system(.caption, design: .monospaced))
         .foregroundStyle(.white.opacity(0.85))
         .padding(8)
-        // Clear of the artwork where it lies over the waveform.
-        .padding(.leading, fillsHeight ? artworkSize : 0)
+        // Clear of the deck's badge, which sits in this corner on a deck screen.
+        .padding(.leading, fillsHeight ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
         .allowsHitTesting(false)
     }
 

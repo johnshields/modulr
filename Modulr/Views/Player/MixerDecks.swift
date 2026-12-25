@@ -16,6 +16,10 @@ struct MixerDecks: View {
     // The zoom both decks' waveforms share.
     @State private var zoom = CGFloat(AppFeatures.shared.mixerZoom)
 
+    // The deck's letter in the corner of its waveform, and its distance from the edges.
+    static let badgeSize: CGFloat = 22
+    static let badgeInset: CGFloat = 6
+
     var body: some View {
         VStack(spacing: 0) {
             // The two decks side by side, each over its own side of the mixer.
@@ -49,9 +53,9 @@ struct MixerDecks: View {
         Text(deck.label)
             .font(.system(size: 13, weight: .heavy, design: .rounded))
             .foregroundStyle(.white)
-            .frame(width: 22, height: 22)
+            .frame(width: Self.badgeSize, height: Self.badgeSize)
             .background(Theme.accent, in: RoundedRectangle(cornerRadius: 5))
-            .padding(6)
+            .padding(Self.badgeInset)
             .allowsHitTesting(false)
     }
 }
