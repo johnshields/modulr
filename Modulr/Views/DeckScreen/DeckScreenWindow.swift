@@ -61,13 +61,18 @@ final class DeckScreens: ObservableObject {
     // Turns off the deck screen on one display, remembering where it was.
     func leave(_ screen: NSScreen) {
         let features = AppFeatures.shared
-        features.deckScreenHiddenDisplays = [features.deckScreenDisplay, features.deckScreenSecondDisplay]
+        remember(features)
         if features.deckScreenDisplay == screen.localizedName { features.deckScreenDisplay = "" }
         if features.deckScreenSecondDisplay == screen.localizedName { features.deckScreenSecondDisplay = "" }
     }
 
     func toggle() {
         mode = mode == .decks ? .tracks : .decks
+    }
+
+    // Keeps the deck screen's displays, first screen then second, for showing it on them again.
+    private func remember(_ features: AppFeatures) {
+        features.deckScreenHiddenDisplays = [features.deckScreenDisplay, features.deckScreenSecondDisplay]
     }
 
     // Whether a display is chosen for the deck screen.
@@ -82,7 +87,7 @@ final class DeckScreens: ObservableObject {
     func toggleShown() {
         let features = AppFeatures.shared
         if Self.isShown(features) {
-            features.deckScreenHiddenDisplays = [features.deckScreenDisplay, features.deckScreenSecondDisplay]
+            remember(features)
             features.deckScreenDisplay = ""
             features.deckScreenSecondDisplay = ""
         } else {
