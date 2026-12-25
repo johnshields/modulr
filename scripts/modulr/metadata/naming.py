@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 
 from ..theory.constants import CAMELOT_TO_MUSICAL
-from ..theory.keys import normalise_musical
+from ..theory.keys import normalize_musical
 
 FORMATS = ("slug_key_bpm", "title", "title_key_bpm", "artist_title", "artist_title_key_bpm")
 KEY_NOTATIONS = ("musical", "camelot", "open_key")
@@ -118,7 +118,7 @@ _MUSICAL_TO_CAMELOT = {v: k for k, v in CAMELOT_TO_MUSICAL.items()}
 
 def key_label(key, notation):
     """The key in the chosen notation. Tags stay musical; only names change."""
-    musical = normalise_musical(key) or key
+    musical = normalize_musical(key) or key
     camelot = _MUSICAL_TO_CAMELOT.get(musical)
     if notation == "musical" or camelot is None:
         return musical
@@ -141,7 +141,7 @@ def apply_case(text, case):
     if case == "upper":
         return text.upper()
     if case == "title":
-        # Capitalise after a space, hyphen, bracket or slash, so "(haai remix)" reads "(Haai Remix)".
+        # Capitalize after a space, hyphen, bracket or slash, so "(haai remix)" reads "(Haai Remix)".
         return re.sub(r"[^\s\-\[(/]+", lambda m: _cap(m.group(0)), text)
     if case == "sentence":
         lowered = text.lower()
@@ -190,7 +190,7 @@ def strip_key_remnants(title, key=None):
     if not tail:
         return title
     before = words[-1 - tail].lower()
-    root = (normalise_musical(key) or "")[:1].lower() if key else ""
+    root = (normalize_musical(key) or "")[:1].lower() if key else ""
     if tail >= 2 or before in REMIX_KINDS or (tail == 1 and words[-1].lower() == root):
         return " ".join(words[:-tail])
     return title

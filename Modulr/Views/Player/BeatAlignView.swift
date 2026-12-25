@@ -54,7 +54,7 @@ struct PlatterDrag {
 /**
  * BeatAlignView
  * Both decks' zoomed waveforms stacked across the full width, deck A over
- * deck B, each passing under the same centred playhead with its beat grid,
+ * deck B, each passing under the same centered playhead with its beat grid,
  * as a CDJ shows two players for beat matching. Each is drawn at its playing
  * tempo, so matched tempos scroll alike and the beats line up when the decks
  * are in time. The phase meter between them has deck A's row above deck B's.
@@ -82,7 +82,7 @@ struct BeatAlignView: View {
     }
 }
 
-// One deck's zoomed waveform, scrolling under the centred playhead at the deck's playing tempo.
+// One deck's zoomed waveform, scrolling under the centered playhead at the deck's playing tempo.
 private struct BeatAlignRow: View {
     let deck: Deck
     let visibleSeconds: TimeInterval
@@ -119,7 +119,7 @@ private struct BeatAlignRow: View {
             let trackSeconds = visibleSeconds * max(Double(player.tempoRate), Self.minimumTempo)
             Canvas { ctx, size in
                 WaveformRenderer(slices: slices, player: player, progress: progress)
-                    .drawCentred(in: ctx, size: size, showing: trackSeconds)
+                    .drawCentered(in: ctx, size: size, showing: trackSeconds)
             }
             .contentShape(Rectangle())
             .gesture(jog(pointsPerSecond: geo.size.width / CGFloat(trackSeconds)))
@@ -145,7 +145,7 @@ private struct BeatAlignRow: View {
  * PhaseMeter
  * The CDJ-3000's phase meter: two rows of beat blocks, the other deck's on
  * top and this deck's below, each scrolled so the deck's place in the bar
- * sits on the centre line. The blocks line up when the decks are in phase;
+ * sits on the center line. The blocks line up when the decks are in phase;
  * the first beat of each bar is the bright one. A deck with no beat grid
  * shows an empty row.
  */
@@ -159,8 +159,8 @@ struct PhaseMeter: View {
     // Bars across the meter, and the gap between blocks as a share of a beat.
     private static let barsShown = 2
     private static let blockGap: CGFloat = 0.12
-    private static let otherColour = Theme.meter[1]
-    private static let ownColour = Theme.folder
+    private static let otherColor = Theme.meter[1]
+    private static let ownColor = Theme.folder
     private static let offBeatOpacity = 0.45
 
     init(deck: Deck) {
@@ -179,33 +179,33 @@ struct PhaseMeter: View {
         let other = position(deck.other, at: otherMonitor.currentTime)
         Canvas { ctx, size in
             let rowHeight = (size.height - 2) / 2
-            Self.drawRow(other, colour: Self.otherColour, in: ctx,
+            Self.drawRow(other, color: Self.otherColor, in: ctx,
                          rect: CGRect(x: 0, y: 0, width: size.width, height: rowHeight))
-            Self.drawRow(own, colour: Self.ownColour, in: ctx,
+            Self.drawRow(own, color: Self.ownColor, in: ctx,
                          rect: CGRect(x: 0, y: rowHeight + 2, width: size.width, height: rowHeight))
             ctx.fill(Path(CGRect(x: size.width / 2 - 1, y: 0, width: 2, height: size.height)), with: .color(.white))
         }
     }
 
-    // One row of beat blocks, scrolled so `position` falls on the centre of `rect`.
-    private static func drawRow(_ position: BeatPhase.Position?, colour: Color, in ctx: GraphicsContext, rect: CGRect) {
+    // One row of beat blocks, scrolled so `position` falls on the center of `rect`.
+    private static func drawRow(_ position: BeatPhase.Position?, color: Color, in ctx: GraphicsContext, rect: CGRect) {
         ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(.white.opacity(0.08)))
         guard let position else { return }
         let beatsPerBar = WaveformRenderer.beatsPerBar
         let beatsShown = barsShown * beatsPerBar
         let beatWidth = rect.width / CGFloat(beatsShown)
-        // Beats into the bar at the centre line.
-        let centreBeat = position.barFraction * Double(beatsPerBar)
+        // Beats into the bar at the center line.
+        let centerBeat = position.barFraction * Double(beatsPerBar)
         var row = ctx
         row.clip(to: Path(rect))
         for index in -beatsShown...beatsShown {
-            let x = rect.midX + (CGFloat(index) - CGFloat(centreBeat)) * beatWidth
+            let x = rect.midX + (CGFloat(index) - CGFloat(centerBeat)) * beatWidth
             guard x + beatWidth > rect.minX, x < rect.maxX else { continue }
             let firstOfBar = ((index % beatsPerBar) + beatsPerBar) % beatsPerBar == 0
             let block = CGRect(x: x + beatWidth * blockGap / 2, y: rect.minY,
                                width: beatWidth * (1 - blockGap), height: rect.height)
             row.fill(Path(roundedRect: block, cornerRadius: 2),
-                     with: .color(colour.opacity(firstOfBar ? 1 : offBeatOpacity)))
+                     with: .color(color.opacity(firstOfBar ? 1 : offBeatOpacity)))
         }
     }
 }

@@ -13,7 +13,7 @@ struct SelectionAction {
 
 /**
  * SelectionSheetShell
- * Common frame of the bulk selection modals (Add to Playlist, Re-analyse,
+ * Common frame of the bulk selection modals (Add to Playlist, Re-analyze,
  * Move): icon header, per-sheet content, then a trailing footer action, at a
  * fixed 600x540 with the close button in the corner. A nil action hides the
  * footer.

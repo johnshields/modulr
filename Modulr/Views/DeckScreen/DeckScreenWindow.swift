@@ -128,7 +128,7 @@ final class DeckScreens: ObservableObject {
  * DeckScreenWindow
  * A borderless window filling one display. On the display holding the menu
  * bar it is an ordinary window instead, with a title bar and the close,
- * minimise and full screen buttons, sized to the space between the menu bar
+ * minimize and full screen buttons, sized to the space between the menu bar
  * and the Dock; its close button turns the deck screen off. It never takes keyboard focus, so
  * the main window keeps Space and the hot cue keys, and it takes the first
  * click or tap straight away instead of spending it on activating the window.

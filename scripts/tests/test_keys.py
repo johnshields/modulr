@@ -1,4 +1,4 @@
-"""Pure-function tests for modulr.theory.keys.normalise_musical + musical_to_pc_mode.
+"""Pure-function tests for modulr.theory.keys.normalize_musical + musical_to_pc_mode.
 Run from project root:  python3 -m unittest scripts.tests.test_keys
 """
 import os
@@ -7,46 +7,46 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.theory.keys import musical_to_pc_mode, normalise_musical
+from modulr.theory.keys import musical_to_pc_mode, normalize_musical
 
 
-class NormaliseMusicalTests(unittest.TestCase):
+class NormalizeMusicalTests(unittest.TestCase):
     def test_camelot_to_musical(self):
-        self.assertEqual(normalise_musical("8A"), "Am")
-        self.assertEqual(normalise_musical("8B"), "C")
-        self.assertEqual(normalise_musical("11A"), "F#m")
-        self.assertEqual(normalise_musical("10b"), "D")
+        self.assertEqual(normalize_musical("8A"), "Am")
+        self.assertEqual(normalize_musical("8B"), "C")
+        self.assertEqual(normalize_musical("11A"), "F#m")
+        self.assertEqual(normalize_musical("10b"), "D")
 
     def test_lowercase_min_suffix(self):
-        self.assertEqual(normalise_musical("emin"), "Em")
-        self.assertEqual(normalise_musical("a min"), "Am")
-        self.assertEqual(normalise_musical("c#min"), "Dbm")
+        self.assertEqual(normalize_musical("emin"), "Em")
+        self.assertEqual(normalize_musical("a min"), "Am")
+        self.assertEqual(normalize_musical("c#min"), "Dbm")
 
     def test_word_minor(self):
-        self.assertEqual(normalise_musical("C# minor"), "Dbm")
-        self.assertEqual(normalise_musical("Bb minor"), "Bbm")
-        self.assertEqual(normalise_musical("a moll"), "Am")
+        self.assertEqual(normalize_musical("C# minor"), "Dbm")
+        self.assertEqual(normalize_musical("Bb minor"), "Bbm")
+        self.assertEqual(normalize_musical("a moll"), "Am")
 
     def test_sharps_fold_to_flats(self):
-        self.assertEqual(normalise_musical("C#"), "Db")
-        self.assertEqual(normalise_musical("D#m"), "Ebm")
-        self.assertEqual(normalise_musical("G#"), "Ab")
-        self.assertEqual(normalise_musical("F#m"), "F#m")
+        self.assertEqual(normalize_musical("C#"), "Db")
+        self.assertEqual(normalize_musical("D#m"), "Ebm")
+        self.assertEqual(normalize_musical("G#"), "Ab")
+        self.assertEqual(normalize_musical("F#m"), "F#m")
 
     def test_already_canonical(self):
         for label in ("C", "F#", "Bbm", "Em", "Db"):
-            self.assertEqual(normalise_musical(label), label)
+            self.assertEqual(normalize_musical(label), label)
 
     def test_major_suffix_dropped(self):
-        self.assertEqual(normalise_musical("Cmaj"), "C")
-        self.assertEqual(normalise_musical("Ebmaj"), "Eb")
+        self.assertEqual(normalize_musical("Cmaj"), "C")
+        self.assertEqual(normalize_musical("Ebmaj"), "Eb")
 
     def test_empty_or_none(self):
-        self.assertIsNone(normalise_musical(""))
-        self.assertIsNone(normalise_musical(None))
+        self.assertIsNone(normalize_musical(""))
+        self.assertIsNone(normalize_musical(None))
 
     def test_garbage_returns_input(self):
-        self.assertEqual(normalise_musical("xyz"), "xyz")
+        self.assertEqual(normalize_musical("xyz"), "xyz")
 
 
 class MusicalToPcModeTests(unittest.TestCase):

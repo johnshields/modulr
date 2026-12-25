@@ -2,7 +2,7 @@ import AVFoundation
 
 /**
  * MixRecorder
- * Records the master mix to a WAV file in the Music folder, named by the
+ * Records the master mix to a WAV file in the folder chosen in Settings, named by the
  * date and time it began. Buffers arrive from the master bus's tap, before the
  * master level and off the main thread; the file opens on the first one, in that buffer's format.
  */
@@ -15,7 +15,13 @@ final class MixRecorder: ObservableObject {
     private static let bitDepth = 24
     private static let fileNameFormat = "yyyy-MM-dd HH.mm.ss"
 
+    // The folder chosen in Settings, else the Recordings folder in Music.
     static var folder: URL {
+        let chosen = AppFeatures.shared.recordingsFolder
+        return chosen.isEmpty ? defaultFolder : URL(fileURLWithPath: chosen, isDirectory: true)
+    }
+
+    static var defaultFolder: URL {
         let music = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music")
         return music.appendingPathComponent("Modulr/Recordings", isDirectory: true)

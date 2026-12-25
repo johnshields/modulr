@@ -3,11 +3,11 @@ import Foundation
 /**
  * Track list filters
  * The predicates behind the track list's search box and its
- * Un-analysed and Unformatted toggles.
+ * Un-analyzed and Unformatted toggles.
  */
 extension Track {
     // Missing BPM or key.
-    var isUnanalysed: Bool {
+    var isUnanalyzed: Bool {
         bpm == nil || key == nil
     }
 

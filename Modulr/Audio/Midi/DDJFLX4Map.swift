@@ -31,10 +31,18 @@ enum MixerAction: Equatable {
     case trim(Deck, Float)
     case eq(Deck, EQBand, Float)
     // The channel's CFX knob, off at 0.5.
-    case colour(Deck, Float)
+    case color(Deck, Float)
     case cue(Deck)
     case crossfader(Float)
     case headMix(Float)
+    // The Beat FX section: its channel switch, FX SELECT, the BEAT buttons, LEVEL/DEPTH and ON/OFF.
+    case beatFXAssign(Deck, Bool)
+    case beatFXSelect(steps: Int)
+    case beatFXLength(steps: Int)
+    case beatFXDepth(Float)
+    case beatFXToggle
+    // SHIFT and ON/OFF.
+    case beatFXOff
 }
 
 // Anything a controller sends: a deck's control, the mixer, or the shared browse section.
@@ -44,10 +52,10 @@ enum ControllerEvent: Equatable {
     case browse(steps: Int)
     // Waveform zoom, positive to zoom in.
     case zoom(steps: Int)
-    // The browse knob pressed: the deck screen between the decks and the track list.
+    // The browse knob pressed, or SHIFT and SMART FADER: the deck screen between the decks and the track list.
     case toggleDeckScreen
     // SHIFT and a headphone CUE button.
-    case toggleQuantise
+    case toggleQuantize
 }
 
 /**
@@ -86,6 +94,9 @@ struct DDJFLX4Map {
         static let deckControl: UInt8 = 0xB0
         static let browseNote: UInt8 = 0x96
         static let browseControl: UInt8 = 0xB6
+        // The Beat FX section: its buttons send on the first status with its channel switch on 1 or 1&2, on the next with it on 2.
+        static let beatFXNote: UInt8 = 0x94
+        static let beatFXControl: UInt8 = 0xB4
         // Deck A's pads in hot cue mode, plain and with SHIFT held.
         static let pad: UInt8 = 0x97
         static let padShifted: UInt8 = 0x98
@@ -113,6 +124,16 @@ struct DDJFLX4Map {
         static let load: [UInt8] = [0x46, 0x47]
         // The browse knob pressed, on the browse section.
         static let browsePress: UInt8 = 0x41
+        // SMART FADER with SHIFT held, on the browse section.
+        static let smartFaderShifted: UInt8 = 0x09
+        // On the Beat FX section: the channel switch's note for deck A, then deck B, held down while the deck is chosen.
+        static let beatFXAssign: [UInt8] = [0x10, 0x11]
+        static let beatFXSelect: UInt8 = 0x63
+        static let beatFXSelectShifted: UInt8 = 0x64
+        static let beatFXShorter: UInt8 = 0x4A
+        static let beatFXLonger: UInt8 = 0x4B
+        static let beatFXOnOff: UInt8 = 0x47
+        static let beatFXOnOffShifted: UInt8 = 0x43
     }
 
     private enum Control {
@@ -129,10 +150,12 @@ struct DDJFLX4Map {
         static let headMix: UInt8 = 0x0C
         static let crossfader: UInt8 = 0x1F
         // The CFX knob for deck A, then deck B.
-        static let colour: [UInt8] = [0x17, 0x18]
+        static let color: [UInt8] = [0x17, 0x18]
         static let browse: UInt8 = 0x40
         // The browse knob turned with SHIFT held.
         static let zoom: UInt8 = 0x64
+        // LEVEL/DEPTH, on the Beat FX section.
+        static let beatFXDepth: UInt8 = 0x02
         // A 14-bit control sends its coarse byte on its number and its fine byte this far above.
         static let fineOffset: UInt8 = 0x20
     }
@@ -141,9 +164,9 @@ struct DDJFLX4Map {
     // The eight pads send notes 0 to 7.
     static let padCount = RekordboxLibrary.Mark.padKinds.count
     // Relative controls count from here: above is clockwise, below anticlockwise.
-    private static let jogCentre = 64
-    // The 14-bit tempo fader reads this at its centre detent.
-    private static let tempoCentre = 0x2000
+    private static let jogCenter = 64
+    // The 14-bit tempo fader reads this at its center detent.
+    private static let tempoCenter = 0x2000
     private static let fourteenBitMax = 0x3FFF
 
     // Each 14-bit control's coarse byte, by status and control number, until its fine byte completes it.
@@ -153,12 +176,17 @@ struct DDJFLX4Map {
         switch message.status {
         case Status.browseNote:
             guard message.data2 == Self.pressed else { return nil }
-            if message.data1 == Note.browsePress { return .toggleDeckScreen }
+            if message.data1 == Note.browsePress || message.data1 == Note.smartFaderShifted { return .toggleDeckScreen }
             guard let index = Note.load.firstIndex(of: message.data1),
                   let deck = Deck(rawValue: index) else { return nil }
             return .deck(deck, .load)
         case Status.browseControl:
             return browseControl(message)
+        case Status.beatFXNote, Status.beatFXNote + 1:
+            return Self.beatFXButton(message.data1, down: message.data2 == Self.pressed).map { .mixer($0) }
+        case Status.beatFXControl:
+            guard message.data1 == Control.beatFXDepth else { return nil }
+            return .mixer(.beatFXDepth(Float(message.data2) / Float(Self.pressed)))
         default:
             break
         }
@@ -187,6 +215,29 @@ struct DDJFLX4Map {
         case .headphoneCue: note = Note.headphoneCue
         }
         return MidiMessage(status: Status.deckNote + UInt8(deck.rawValue), data1: note, data2: on ? pressed : 0)
+    }
+
+    // The Beat FX ON/OFF LED, on both its plain and SHIFT layers.
+    static func beatFXMessages(on: Bool) -> [MidiMessage] {
+        [Note.beatFXOnOff, Note.beatFXOnOffShifted].map {
+            MidiMessage(status: Status.beatFXNote, data1: $0, data2: on ? pressed : 0)
+        }
+    }
+
+    private static func beatFXButton(_ note: UInt8, down: Bool) -> MixerAction? {
+        if let index = Note.beatFXAssign.firstIndex(of: note), let deck = Deck(rawValue: index) {
+            return .beatFXAssign(deck, down)
+        }
+        guard down else { return nil }
+        switch note {
+        case Note.beatFXSelect: return .beatFXSelect(steps: 1)
+        case Note.beatFXSelectShifted: return .beatFXSelect(steps: -1)
+        case Note.beatFXShorter: return .beatFXLength(steps: -1)
+        case Note.beatFXLonger: return .beatFXLength(steps: 1)
+        case Note.beatFXOnOff: return .beatFXToggle
+        case Note.beatFXOnOffShifted: return .beatFXOff
+        default: return nil
+        }
     }
 
     // A pad's LED, on both its plain and SHIFT layers so it stays lit while SHIFT is held.
@@ -256,7 +307,7 @@ struct DDJFLX4Map {
         case Note.cueCallForward where down: action = .callCue(forward: true)
         case Note.jogTouch: action = .jogTouch(down)
         case Note.headphoneCue where down: return .mixer(.cue(deck))
-        case Note.headphoneCueShifted where down: return .toggleQuantise
+        case Note.headphoneCueShifted where down: return .toggleQuantize
         case Note.loopIn where down: action = .loopIn
         case Note.loopOut where down: action = .loopOut
         case Note.reloopExit where down: action = .reloopExit
@@ -268,9 +319,9 @@ struct DDJFLX4Map {
     private mutating func deckControl(_ deck: Deck, _ message: MidiMessage) -> ControllerEvent? {
         switch message.data1 {
         case Control.jogSide:
-            return .deck(deck, .jogSide(ticks: Int(message.data2) - Self.jogCentre))
+            return .deck(deck, .jogSide(ticks: Int(message.data2) - Self.jogCenter))
         case Control.jogPlatterVinyl, Control.jogPlatter:
-            return .deck(deck, .jogPlatter(ticks: Int(message.data2) - Self.jogCentre))
+            return .deck(deck, .jogPlatter(ticks: Int(message.data2) - Self.jogCenter))
         default:
             break
         }
@@ -279,7 +330,7 @@ struct DDJFLX4Map {
         switch control {
         case Control.tempo:
             // The fader reads low at the top (slow) and high at the bottom (fast).
-            let tempo = Double(raw - Self.tempoCentre) / Double(Self.tempoCentre)
+            let tempo = Double(raw - Self.tempoCenter) / Double(Self.tempoCenter)
             return .deck(deck, .tempo(max(-1, min(1, tempo))))
         case Control.trim: return .mixer(.trim(deck, position))
         case Control.eqHigh: return .mixer(.eq(deck, .high, position))
@@ -295,7 +346,7 @@ struct DDJFLX4Map {
         case Control.browse, Control.zoom:
             // One click clockwise reads 1, one anticlockwise 127.
             let value = Int(message.data2)
-            let steps = value < Self.jogCentre ? value : value - 128
+            let steps = value < Self.jogCenter ? value : value - 128
             return message.data1 == Control.browse ? .browse(steps: steps) : .zoom(steps: steps)
         default:
             break
@@ -306,8 +357,8 @@ struct DDJFLX4Map {
         case Control.crossfader: return .mixer(.crossfader(position))
         case Control.headMix: return .mixer(.headMix(position))
         default:
-            guard let index = Control.colour.firstIndex(of: control), let deck = Deck(rawValue: index) else { return nil }
-            return .mixer(.colour(deck, position))
+            guard let index = Control.color.firstIndex(of: control), let deck = Deck(rawValue: index) else { return nil }
+            return .mixer(.color(deck, position))
         }
     }
 

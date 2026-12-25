@@ -6,26 +6,26 @@ extension Notification.Name {
     static let libraryFolderReloaded = Notification.Name("modulr.libraryFolderReloaded")
 }
 
-enum LibrarySource: Equatable { case folder, playlist, favourites }
+enum LibrarySource: Equatable { case folder, playlist, favorites }
 
 /**
  * Library
- * Holds the current track list, playlists, favourites and recents.
+ * Holds the current track list, playlists, favorites and recents.
  * Tag and file ops route through TagService; persistence goes to RecentsStore
  * and PlaylistStore.
  */
 final class Library: ObservableObject {
     @Published var tracks: [Track] = []
-    @Published var favouriteTracks: Set<URL> = []
+    @Published var favoriteTracks: Set<URL> = []
     @Published var recents: [URL] = []
-    @Published var favouriteFolders: [URL] = []
+    @Published var favoriteFolders: [URL] = []
     @Published var currentFolder: URL?
 
     @Published var playlists: [Playlist] = []
     @Published var currentPlaylist: Playlist?
     @Published var source: LibrarySource = .folder
     // Main pane shows the Soulseek screen instead of the track list. Any
-    // folder, playlist or favourites open switches back.
+    // folder, playlist or favorites open switches back.
     @Published var showingSoulseek = false
 
     // Selected rows of the track list, held here so a hardware controller can browse and load.
@@ -38,8 +38,8 @@ final class Library: ObservableObject {
 
     init() {
         recents = store.loadRecents()
-        favouriteFolders = store.loadFavouriteFolders()
-        favouriteTracks = Set(store.loadFavouriteTracks())
+        favoriteFolders = store.loadFavoriteFolders()
+        favoriteTracks = Set(store.loadFavoriteTracks())
         playlists = playlistStore.loadAll()
         if let url = store.lastFolder { openFolder(url) }
     }
@@ -169,7 +169,7 @@ final class Library: ObservableObject {
         if currentPlaylist?.id == playlistID { openPlaylist(playlists[idx]) }
     }
 
-    // A file Modulr renamed or moved: playlists and favourites follow it,
+    // A file Modulr renamed or moved: playlists and favorites follow it,
     // and rekordbox is told at its next sync so its cues stay attached.
     func trackMoved(from old: URL, to new: URL) {
         updatePlaylistURL(from: old, to: new)
@@ -192,9 +192,9 @@ final class Library: ObservableObject {
 
     func updatePlaylistURL(from old: URL, to new: URL) {
         guard old != new else { return }
-        if favouriteTracks.remove(old) != nil {
-            favouriteTracks.insert(new)
-            store.saveFavouriteTracks(Array(favouriteTracks))
+        if favoriteTracks.remove(old) != nil {
+            favoriteTracks.insert(new)
+            store.saveFavoriteTracks(Array(favoriteTracks))
         }
         remapPlaylistURLs { $0 == old ? new : nil }
     }
@@ -233,7 +233,7 @@ final class Library: ObservableObject {
 
     /**
      * Moves each extra copy into `_duplicates` inside its own folder and
-     * repoints playlists and favourites at the copy that stays. Nothing is
+     * repoints playlists and favorites at the copy that stays. Nothing is
      * deleted, and the kept copy is never moved or renamed.
      */
     @discardableResult
@@ -358,8 +358,8 @@ final class Library: ObservableObject {
             if let folder = currentFolder { openFolder(folder) }
         case .playlist:
             if let p = currentPlaylist { openPlaylist(p) }
-        case .favourites:
-            openFavourites()
+        case .favorites:
+            openFavorites()
         }
     }
 
@@ -403,17 +403,17 @@ final class Library: ObservableObject {
         }
     }
 
-    func isFavouriteFolder(_ url: URL) -> Bool {
-        favouriteFolders.contains(url)
+    func isFavoriteFolder(_ url: URL) -> Bool {
+        favoriteFolders.contains(url)
     }
 
-    func toggleFavouriteFolder(_ url: URL) {
-        if let idx = favouriteFolders.firstIndex(of: url) {
-            favouriteFolders.remove(at: idx)
+    func toggleFavoriteFolder(_ url: URL) {
+        if let idx = favoriteFolders.firstIndex(of: url) {
+            favoriteFolders.remove(at: idx)
         } else {
-            favouriteFolders.append(url)
+            favoriteFolders.append(url)
         }
-        store.saveFavouriteFolders(favouriteFolders)
+        store.saveFavoriteFolders(favoriteFolders)
     }
 
     func openFolder(_ url: URL) {
@@ -426,25 +426,25 @@ final class Library: ObservableObject {
         loadTracks { await LibraryScanner.scan(url) }
     }
 
-    func isFavouriteTrack(_ url: URL) -> Bool {
-        favouriteTracks.contains(url)
+    func isFavoriteTrack(_ url: URL) -> Bool {
+        favoriteTracks.contains(url)
     }
 
-    func toggleFavouriteTrack(_ url: URL) {
-        if favouriteTracks.contains(url) {
-            favouriteTracks.remove(url)
-            if source == .favourites { tracks.removeAll { $0.url == url } }
+    func toggleFavoriteTrack(_ url: URL) {
+        if favoriteTracks.contains(url) {
+            favoriteTracks.remove(url)
+            if source == .favorites { tracks.removeAll { $0.url == url } }
         } else {
-            favouriteTracks.insert(url)
+            favoriteTracks.insert(url)
         }
-        store.saveFavouriteTracks(Array(favouriteTracks))
+        store.saveFavoriteTracks(Array(favoriteTracks))
     }
 
-    func openFavourites() {
+    func openFavorites() {
         showingSoulseek = false
-        source = .favourites
+        source = .favorites
         currentPlaylist = nil
-        let urls = Array(favouriteTracks).filter { FileManager.default.fileExists(atPath: $0.path) }
+        let urls = Array(favoriteTracks).filter { FileManager.default.fileExists(atPath: $0.path) }
         loadTracks { await LibraryScanner.scanURLs(urls) }
     }
 
@@ -459,13 +459,13 @@ final class Library: ObservableObject {
     }
 
     // Moves any track file to the Trash, wherever it lives, and drops it
-    // from the open list and favourites.
+    // from the open list and favorites.
     func trashTrack(at url: URL) throws {
         var resultingURL: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
         tracks.removeAll { $0.url == url }
-        if favouriteTracks.remove(url) != nil {
-            store.saveFavouriteTracks(Array(favouriteTracks))
+        if favoriteTracks.remove(url) != nil {
+            store.saveFavoriteTracks(Array(favoriteTracks))
         }
     }
 

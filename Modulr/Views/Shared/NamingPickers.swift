@@ -2,7 +2,7 @@ import SwiftUI
 
 /**
  * NamingPickers
- * Filename and title pickers (NamingSettings) for the Analyse menu and Settings.
+ * Filename and title pickers (NamingSettings) for the Analyze menu and Settings.
  */
 struct NamingPickers: View {
     @ObservedObject private var naming = NamingSettings.shared

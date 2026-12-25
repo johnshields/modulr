@@ -8,7 +8,7 @@ extension SoulseekClient.DownloadState {
     var icon: String {
         switch self {
         case .complete: return "checkmark.circle.fill"
-        case .failed, .cancelled: return "xmark.octagon.fill"
+        case .failed, .canceled: return "xmark.octagon.fill"
         case .downloading: return "arrow.down.circle.fill"
         case .searching: return "magnifyingglass.circle"
         case .waiting: return "clock"
@@ -18,7 +18,7 @@ extension SoulseekClient.DownloadState {
     var tint: Color {
         switch self {
         case .complete: return Theme.keyMatch
-        case .failed, .cancelled: return .red
+        case .failed, .canceled: return .red
         case .downloading, .searching: return Theme.soulseek
         case .waiting: return .secondary
         }
@@ -43,8 +43,8 @@ extension SoulseekClient.Download {
             return parts.filter { !$0.isEmpty }.joined(separator: " · ")
         case .complete:
             return [username ?? "", "Complete"].filter { !$0.isEmpty }.joined(separator: " · ")
-        case .failed, .cancelled:
-            let head = state == .cancelled ? "Cancelled" : "Failed"
+        case .failed, .canceled:
+            let head = state == .canceled ? "Canceled" : "Failed"
             return [username ?? "", head, detail ?? reason ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         }
     }

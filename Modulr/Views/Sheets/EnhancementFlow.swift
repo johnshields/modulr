@@ -144,7 +144,7 @@ func enhancementHeader(phase: EnhancementPhase, icon: String, titles: Enhancemen
     }
 }
 
-// Centred caption shown in place of the buttons while ffmpeg runs.
+// Centered caption shown in place of the buttons while ffmpeg runs.
 func enhancementWorkingNote(_ text: String) -> some View {
     Text(text)
         .font(.caption).foregroundStyle(.secondary)

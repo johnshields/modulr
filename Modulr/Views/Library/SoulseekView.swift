@@ -86,7 +86,7 @@ struct SoulseekView: View {
 
     /**
      * Banner
-     * Flat band in the Sockseek icon's background colour, so the logo blends
+     * Flat band in the Sockseek icon's background color, so the logo blends
      * in, with the serif title beside it.
      */
     private var banner: some View {
@@ -109,7 +109,7 @@ struct SoulseekView: View {
                     .font(.system(size: 26, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
                 HStack(spacing: 6) {
-                    Circle().fill(statusColour).frame(width: 6, height: 6)
+                    Circle().fill(statusColor).frame(width: 6, height: 6)
                     Text(statusLine)
                 }
                 .font(.system(.caption, design: .serif))
@@ -139,9 +139,9 @@ struct SoulseekView: View {
             Button("Download Folder: \(client.downloadFolder?.lastPathComponent ?? "None")…") { chooseFolder() }
             Toggle("Prefer Extended Mixes", isOn: $client.preferExtended)
             Section("After Download") {
-                Toggle("Analyse BPM + Key", isOn: $processor.analyse)
+                Toggle("Analyze BPM + Key", isOn: $processor.analyze)
                 Toggle("Rename to DJ Format", isOn: $processor.rename)
-                    .disabled(!processor.analyse)
+                    .disabled(!processor.analyze)
                 Toggle("Find Artwork", isOn: $processor.artwork)
             }
             if !client.ignoredUsers.isEmpty {
@@ -182,7 +182,7 @@ struct SoulseekView: View {
 
     private var autoSummary: String {
         var parts: [String] = []
-        if processor.analyse { parts.append(processor.rename ? "Analyse + Rename" : "Analyse") }
+        if processor.analyze { parts.append(processor.rename ? "Analyze + Rename" : "Analyze") }
         if processor.artwork { parts.append("Art") }
         return parts.joined(separator: ", ")
     }
@@ -273,7 +273,7 @@ struct SoulseekView: View {
                 Label("Retry Failed (\(client.retryableCount))", systemImage: "arrow.clockwise")
             }
             .toolbarButton()
-            .help("Retry every failed or cancelled download; searches run together in one Sockseek run")
+            .help("Retry every failed or canceled download; searches run together in one Sockseek run")
         }
     }
 
@@ -345,7 +345,7 @@ struct SoulseekView: View {
     /**
      * Audio Only
      * A plain button in two styles: a button-style Toggle draws its on state
-     * in the system accent colour and ignores the Sockseek tint.
+     * in the system accent color and ignores the Sockseek tint.
      */
     @ViewBuilder
     private var audioOnlyButton: some View {
@@ -372,7 +372,7 @@ struct SoulseekView: View {
         return "Ready as \(client.username)"
     }
 
-    private var statusColour: Color {
+    private var statusColor: Color {
         guard client.sockseekPath != nil, client.accountReady else { return .secondary }
         return client.isBusy ? Theme.soulseek : Theme.keyMatch
     }

@@ -5,7 +5,7 @@ import AppKit
  * DeckPanel
  * One deck on a deck screen, CDJ style: artwork, title and artist; BPM,
  * tempo, key, beat in the bar and time; the phase against the other deck;
- * a zoomed waveform that scrolls under a centred playhead; and the whole
+ * a zoomed waveform that scrolls under a centered playhead; and the whole
  * track with its playhead and cues.
  */
 struct DeckPanel: View {
@@ -162,11 +162,11 @@ struct DeckPanel: View {
         }
     }
 
-    // The track zoomed to `visibleSeconds`, passing under a centred playhead.
+    // The track zoomed to `visibleSeconds`, passing under a centered playhead.
     private var zoomedWaveform: some View {
         Canvas { ctx, size in
             WaveformRenderer(slices: slices, player: player, progress: progress)
-                .drawCentred(in: ctx, size: size, showing: visibleSeconds)
+                .drawCentered(in: ctx, size: size, showing: visibleSeconds)
         }
         .frame(minHeight: metrics.unit * 18, maxHeight: .infinity)
         .background(Color.white.opacity(0.03))

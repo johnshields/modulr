@@ -7,6 +7,7 @@ struct TransportView: View {
     @ObservedObject private var naming = NamingSettings.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var mixer = Mixer.shared
+    @ObservedObject private var recorder = MixEngine.shared.recorder
     @Binding var showAnalyze: Bool
     // On a deck screen the row is laid out as in mixer view whatever the main window shows.
     var onDeckScreen = false
@@ -22,7 +23,7 @@ struct TransportView: View {
     private static let volumeWidth: CGFloat = 170
     private var showsPads: Bool { mixerLayout && features.showPads }
 
-    private static let autoPlayColor = Theme.favourites
+    private static let autoPlayColor = Theme.favorites
     private static let shuffleColor  = Theme.playlist
 
     private func chip(_ label: String, system: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
@@ -34,6 +35,39 @@ struct TransportView: View {
         .buttonStyle(.borderless)
         .transportPill(fill: on ? tint.opacity(0.85) : Theme.pillFill)
         .help(label)
+    }
+
+    // A switch that keeps its word however narrow the row.
+    private func wordChip(_ label: String, systemImage: String? = nil, on: Bool, tint: Color,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if let systemImage { Label(label, systemImage: systemImage).labelStyle(.titleAndIcon) } else { Text(label) }
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(on ? .white : .white.opacity(0.6))
+        }
+        .buttonStyle(.borderless)
+        .transportPill(fill: on ? tint.opacity(0.85) : Theme.pillFill)
+    }
+
+    // Record shows the time recorded so far; a right-click opens the folder the mixes are kept in.
+    private var recordChip: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let elapsed = recorder.startedAt.map { Formatters.mmss(context.date.timeIntervalSince($0)) }
+            wordChip(elapsed.map { "RECORD \($0)" } ?? "RECORD", systemImage: "record.circle",
+                     on: recorder.isRecording, tint: Theme.playhead) {
+                recorder.toggle()
+            }
+        }
+        .help(recorder.failure ?? (recorder.isRecording ? "Stop recording" : "Record the master mix to a WAV file"))
+        .contextMenu {
+            Button("Show Recordings") {
+                try? FileManager.default.createDirectory(at: MixRecorder.folder, withIntermediateDirectories: true)
+                NSWorkspace.shared.open(MixRecorder.folder)
+            }
+        }
     }
 
     // Icon only when the row is narrow or shares its width with the decks' pads, otherwise icon and title on one line.
@@ -69,16 +103,23 @@ struct TransportView: View {
             if !mixerLayout {
                 chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
                 chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
-                analyseMenu
+                analyzeMenu
                 loudnessMenu
                 PitchPanel(player: player)
             }
 
             chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) { features.mixerMode.toggle() }
 
-            if features.rekordboxEnabled {
+            // Left out of mixer view, where the row is short of room; the cue and grid switches are also in Settings.
+            if features.rekordboxEnabled && !mixerLayout {
                 chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
                 chip("Grid", system: "ruler", on: features.showGrid, tint: Theme.accent) { features.showGrid.toggle() }
+            }
+
+            if mixerLayout {
+                wordChip("QUANTIZE", on: features.quantize, tint: Theme.meter[1]) { features.quantize.toggle() }
+                    .help("Quantize: new cues and loop ends land on the nearest beat")
+                recordChip
             }
 
             if !showsPads { Spacer() }
@@ -105,9 +146,9 @@ struct TransportView: View {
         .background(Theme.playerBackground)
     }
 
-    private var analyseMenu: some View {
+    private var analyzeMenu: some View {
         Menu {
-            Section("Analyse") {
+            Section("Analyze") {
                 currentButton("Current Track", systemImage: "music.note") {
                     analyzer.analyzeFile($0, rename: analyzer.renameAfter) {}
                 }
@@ -118,7 +159,7 @@ struct TransportView: View {
 
             Section("Options") {
                 Toggle(isOn: $analyzer.renameAfter) {
-                    Label("Rename file after analyse", systemImage: "pencil.line")
+                    Label("Rename file after analyze", systemImage: "pencil.line")
                 }
                 namingMenu
             }
@@ -141,14 +182,14 @@ struct TransportView: View {
                 }
             }
         } label: {
-            compactLabel("Analyse", systemImage: "waveform.badge.magnifyingglass")
+            compactLabel("Analyze", systemImage: "waveform.badge.magnifyingglass")
                 .foregroundStyle(.white)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.visible)
         .fixedSize()
         .transportPill(fill: Theme.accent.opacity(0.25), stroke: Theme.accent.opacity(0.5))
-        .help("Analyse")
+        .help("Analyze")
     }
 
     private var loudnessMenu: some View {
@@ -183,7 +224,7 @@ struct TransportView: View {
     /**
      * Menu jobs
      * Each job runs on the open folder or the playing (taggable) track, then
-     * opens the analyse sheet. Disabled while there is nothing to run on.
+     * opens the analyze sheet. Disabled while there is nothing to run on.
      */
     private func folderButton(_ title: String, systemImage: String, job: @escaping (URL) -> Void) -> some View {
         Button {

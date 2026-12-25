@@ -7,7 +7,7 @@ import SwiftUI
  * place of a slider's round thumb. Pressed or dragged anywhere along its
  * length, the cap goes to the pointer. Given a resting value, a
  * double-click returns to it. A level fader lights its slot up to the cap
- * in the meter's colours.
+ * in the meter's colors.
  */
 struct Fader: View {
     @Binding var value: Float
@@ -24,7 +24,7 @@ struct Fader: View {
 
     var body: some View {
         GeometryReader { geo in
-            // The cap's centre travels the width less half a cap at each end.
+            // The cap's center travels the width less half a cap at each end.
             let travel = max(1, geo.size.width - Self.capWidth)
             Canvas { ctx, size in
                 let middle = size.height / 2
@@ -41,19 +41,19 @@ struct Fader: View {
                 ctx.fill(Path(roundedRect: slot, cornerRadius: Self.slotHeight / 2), with: .color(.black))
                 ctx.stroke(Path(roundedRect: slot, cornerRadius: Self.slotHeight / 2), with: .color(.white.opacity(0.2)), lineWidth: 0.5)
 
-                let centre = Self.capWidth / 2 + travel * CGFloat(min(1, max(0, value)))
+                let center = Self.capWidth / 2 + travel * CGFloat(min(1, max(0, value)))
                 if showsLevel {
-                    // The colours span the whole slot, so the lit part shows how far up the scale the level is.
-                    let lit = CGRect(x: slot.minX, y: slot.minY, width: centre - slot.minX, height: slot.height)
+                    // The colors span the whole slot, so the lit part shows how far up the scale the level is.
+                    let lit = CGRect(x: slot.minX, y: slot.minY, width: center - slot.minX, height: slot.height)
                     ctx.fill(Path(roundedRect: lit, cornerRadius: Self.slotHeight / 2),
                              with: .linearGradient(Gradient(colors: Theme.meter),
                                                    startPoint: CGPoint(x: slot.minX, y: middle), endPoint: CGPoint(x: slot.maxX, y: middle)))
                 }
-                let cap = CGRect(x: centre - Self.capWidth / 2, y: 0, width: Self.capWidth, height: size.height)
+                let cap = CGRect(x: center - Self.capWidth / 2, y: 0, width: Self.capWidth, height: size.height)
                 ctx.fill(Path(roundedRect: cap, cornerRadius: Self.capCorner),
                          with: .linearGradient(Gradient(colors: [Color(white: 0.85), Color(white: 0.55)]),
-                                               startPoint: CGPoint(x: centre, y: 0), endPoint: CGPoint(x: centre, y: size.height)))
-                ctx.fill(Path(CGRect(x: centre - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(.black.opacity(0.8)))
+                                               startPoint: CGPoint(x: center, y: 0), endPoint: CGPoint(x: center, y: size.height)))
+                ctx.fill(Path(CGRect(x: center - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(.black.opacity(0.8)))
             }
             .contentShape(Rectangle())
             .gesture(

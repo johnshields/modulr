@@ -4,7 +4,7 @@ import Foundation
  * AppFeatures
  * Integrations that can be switched off in Settings, and the BPM and key
  * source. Stored in UserDefaults, first written by `just install`. All on
- * by default, with Modulr's analyser as the source.
+ * by default, with Modulr's analyzer as the source.
  */
 final class AppFeatures: ObservableObject {
     static let shared = AppFeatures()
@@ -42,16 +42,16 @@ final class AppFeatures: ObservableObject {
     }
 
     enum CrossfaderCurve: String, CaseIterable, Identifiable {
-        // Both decks at full level from the centre; only the far side fades.
+        // Both decks at full level from the center; only the far side fades.
         case sharp
-        // A constant-power blend, each deck about 3 dB down at the centre.
+        // A constant-power blend, each deck about 3 dB down at the center.
         case smooth
         // The crossfader does nothing: both decks pass at full level, mixed on the channel faders alone.
         case off
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .sharp: return "Full level at the centre"
+            case .sharp: return "Full level at the center"
             case .smooth: return "Smooth blend"
             case .off: return "Off"
             }
@@ -97,6 +97,8 @@ final class AppFeatures: ObservableObject {
     @Published var deckScreenLayout: DeckScreenLayout {
         didSet { defaults.set(deckScreenLayout.rawValue, forKey: Keys.deckScreenLayout) }
     }
+    // Where recorded mixes are saved; empty for the Recordings folder in Music.
+    @Published var recordingsFolder: String { didSet { defaults.set(recordingsFolder, forKey: Keys.recordingsFolder) } }
     @Published var deckScreenDisplay: String { didSet { defaults.set(deckScreenDisplay, forKey: Keys.deckScreenDisplay) } }
     @Published var deckScreenSecondDisplay: String {
         didSet { defaults.set(deckScreenSecondDisplay, forKey: Keys.deckScreenSecondDisplay) }
@@ -119,7 +121,7 @@ final class AppFeatures: ObservableObject {
         didSet { defaults.set(crossfaderCurve.rawValue, forKey: Keys.crossfaderCurve) }
     }
     // New cues and loop ends land on the nearest beat of the track's grid.
-    @Published var quantise: Bool { didSet { defaults.set(quantise, forKey: Keys.quantise) } }
+    @Published var quantize: Bool { didSet { defaults.set(quantize, forKey: Keys.quantize) } }
     // The zoom a track's waveform opens at, on the single deck and in mixer view.
     @Published var singleDeckZoom: Double { didSet { defaults.set(singleDeckZoom, forKey: Keys.singleDeckZoom) } }
     @Published var mixerZoom: Double { didSet { defaults.set(mixerZoom, forKey: Keys.mixerZoom) } }
@@ -147,6 +149,7 @@ final class AppFeatures: ObservableObject {
         static let mixerMode = "modulr.mixerMode"
         static let deckScreenLayout = "modulr.deckScreenLayout"
         static let deckScreenDisplay = "modulr.deckScreenDisplay"
+        static let recordingsFolder = "modulr.recordingsFolder"
         static let deckScreenSecondDisplay = "modulr.deckScreenSecondDisplay"
         static let deckScreenHiddenDisplays = "modulr.deckScreenHiddenDisplays"
         static let decksAfterLoad = "modulr.decksAfterLoad"
@@ -154,7 +157,7 @@ final class AppFeatures: ObservableObject {
         static let tempoRange = "modulr.tempoRange"
         static let masterTempo = "modulr.masterTempo"
         static let mixerListTextSize = "modulr.mixerListTextSize"
-        static let quantise = "modulr.quantise"
+        static let quantize = "modulr.quantise"
         static let singleDeckZoom = "modulr.singleDeckZoom"
         static let mixerZoom = "modulr.mixerZoom"
         static let showPads = "modulr.showPads"
@@ -173,12 +176,13 @@ final class AppFeatures: ObservableObject {
         mixerMode = d.bool(forKey: Keys.mixerMode)
         deckScreenLayout = d.string(forKey: Keys.deckScreenLayout).flatMap(DeckScreenLayout.init) ?? .bar
         deckScreenDisplay = d.string(forKey: Keys.deckScreenDisplay) ?? ""
+        recordingsFolder = d.string(forKey: Keys.recordingsFolder) ?? ""
         deckScreenSecondDisplay = d.string(forKey: Keys.deckScreenSecondDisplay) ?? ""
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
-        crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .sharp
+        crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .off
         tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
         masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true
-        quantise = d.object(forKey: Keys.quantise) as? Bool ?? true
+        quantize = d.object(forKey: Keys.quantize) as? Bool ?? true
         singleDeckZoom = d.object(forKey: Keys.singleDeckZoom) as? Double ?? 1
         mixerZoom = d.object(forKey: Keys.mixerZoom) as? Double ?? 64
         showPads = d.object(forKey: Keys.showPads) as? Bool ?? true

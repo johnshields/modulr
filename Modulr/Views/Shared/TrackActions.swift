@@ -28,7 +28,7 @@ struct TrashRequest: Identifiable {
 /**
  * Track menu
  * One track gets every action; a multi-selection gets the ones that work
- * on many files at once (play, re-analyse, playlists, Finder, Trash).
+ * on many files at once (play, re-analyze, playlists, Finder, Trash).
  */
 struct TrackActionsMenu: View {
     let tracks: [Track]
@@ -48,9 +48,9 @@ struct TrackActionsMenu: View {
         } else if let first = tracks.first {
             Button { onPlay(first.url) } label: { Label("Play First", systemImage: "play.fill") }
             Button {
-                analyzer.reanalyseFiles(tracks.map(\.url)) { onChanged() }
+                analyzer.reanalyzeFiles(tracks.map(\.url)) { onChanged() }
                 showAnalyze = true
-            } label: { Label("Re-analyse \(tracks.count) Tracks", systemImage: "waveform.badge.magnifyingglass") }
+            } label: { Label("Re-analyze \(tracks.count) Tracks", systemImage: "waveform.badge.magnifyingglass") }
             Divider()
             shared
         }
@@ -73,7 +73,7 @@ struct TrackActionsMenu: View {
         Button {
             analyzer.analyzeFile(t.url, rename: analyzer.renameAfter || t.isDJFormatted) { onChanged() }
             showAnalyze = true
-        } label: { Label("Re-analyse BPM/Key", systemImage: "waveform.badge.magnifyingglass") }
+        } label: { Label("Re-analyze BPM/Key", systemImage: "waveform.badge.magnifyingglass") }
             .disabled(!TagService.supportsTags(t.url))
         Button { state.spectrumTrack = t } label: {
             Label("Show Spectrum", systemImage: "waveform.path")
@@ -86,7 +86,7 @@ struct TrackActionsMenu: View {
             Label("Brighten Track…", systemImage: "sparkles")
         }
         Button { state.loudnessTrack = t } label: {
-            Label("Normalise Loudness…", systemImage: "speaker.wave.3.fill")
+            Label("Normalize Loudness…", systemImage: "speaker.wave.3.fill")
         }
         Button {
             analyzer.trimSilenceFile(t.url) { onChanged() }

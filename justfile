@@ -12,7 +12,7 @@ reboot:
     #!/usr/bin/env zsh
     set -e
     export SDKROOT="{{sdk}}" MODULR_SIGN_IDENTITY="{{sign}}"
-    trap 'print "\nReboot cancelled"; exit 0' INT
+    trap 'print "\nReboot canceled"; exit 0' INT
     swift build -c release
     if pgrep -f "{{busy}}" >/dev/null; then
         print "Sockseek or analysis is running, waiting for it to finish..."
@@ -25,8 +25,8 @@ reboot:
     bash scripts/run.sh --install
     print "Modulr rebooted"
 
-# Delete Modulr's local database after a yes: playlists, recents, favourites, settings and Sockseek history
-[confirm("Delete Modulr's database (playlists, recents, favourites, settings, Sockseek history)? [y/N]")]
+# Delete Modulr's local database after a yes: playlists, recents, favorites, settings and Sockseek history
+[confirm("Delete Modulr's database (playlists, recents, favorites, settings, Sockseek history)? [y/N]")]
 reset:
     #!/usr/bin/env zsh
     set -e

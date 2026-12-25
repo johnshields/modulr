@@ -20,14 +20,14 @@ DEFAULT_DB = os.path.expanduser("~/Library/Pioneer/rekordbox/master.db")
 SIDECARS = ("-wal", "-shm")
 
 
-# rekordbox's hot cue palette has codes 1-62; 0 or none is the default colour.
+# rekordbox's hot cue palette has codes 1-62; 0 or none is the default color.
 PALETTE_SIZE = 62
-# rekordbox's own settings, holding the per-pad colour scheme it shows for uncoloured cues.
+# rekordbox's own settings, holding the per-pad color scheme it shows for uncolored cues.
 SETTINGS_JSON = os.path.expanduser("~/Library/Application Support/Pioneer/rekordbox6/rekordbox_export_settings.json")
 
 
-def pad_colours(path=SETTINGS_JSON):
-    """{"A": [r, g, b], ...} from the pad colour scheme selected in rekordbox,
+def pad_colors(path=SETTINGS_JSON):
+    """{"A": [r, g, b], ...} from the pad color scheme selected in rekordbox,
     or {} when the settings are missing or unreadable."""
     try:
         with open(path, encoding="utf-8") as f:
@@ -48,9 +48,9 @@ def marks(cues):
         if ms is None or ms < 0:
             continue
         mark = {"ms": int(ms), "kind": int(getattr(c, "Kind", 0) or 0)}
-        colour = getattr(c, "ColorTableIndex", None)
-        if colour and 1 <= colour <= PALETTE_SIZE:
-            mark["colour"] = int(colour)
+        color = getattr(c, "ColorTableIndex", None)
+        if color and 1 <= color <= PALETTE_SIZE:
+            mark["color"] = int(color)
         end = getattr(c, "OutMsec", None)
         if end is not None and end > ms:
             mark["end"] = int(end)
@@ -104,7 +104,7 @@ def grids(contents, share_dir):
     return out
 
 
-def summarise(contents, cues, playlist_songs, track_grids=None):
+def summarize(contents, cues, playlist_songs, track_grids=None):
     """Tracks with a real file path, how many cues and playlist slots use each,
     the cue marks and, when given, the beat grid."""
     cue_counts = Counter(str(c.ContentID) for c in cues)
@@ -191,8 +191,8 @@ def read(db_path=DEFAULT_DB):
             contents = list(db.get_content())
             # The copy has no analysis files beside it; those are read where rekordbox keeps them.
             track_grids = grids(contents, os.path.join(os.path.dirname(db_path), SHARE_DIR))
-            return {"tracks": summarise(contents, db.get_cue(), db.get_playlist_songs(), track_grids),
-                    "pads": pad_colours()}
+            return {"tracks": summarize(contents, db.get_cue(), db.get_playlist_songs(), track_grids),
+                    "pads": pad_colors()}
     except Unavailable as exc:
         return {"tracks": [], "error": str(exc)}
     except Exception as exc:  # reported to the UI; duplicates still work without rekordbox
@@ -204,8 +204,8 @@ def fold(path):
     return os.path.normpath(path).lower()
 
 
-def analysed(contents, key_names):
-    """{folded path: (path, key, bpm)} for tracks rekordbox has analysed.
+def analyzed(contents, key_names):
+    """{folded path: (path, key, bpm)} for tracks rekordbox has analyzed.
     BPM keeps rekordbox's decimals (127.5); whole tempos stay whole."""
     out = {}
     for c in contents:
@@ -228,8 +228,8 @@ def analysis(db_path=DEFAULT_DB):
     """rekordbox's BPM and key per file, or {} when its library cannot be read."""
     try:
         with open_copy(db_path) as db:
-            return analysed(db.get_content(), {str(k.ID): k.ScaleName for k in db.get_key()})
-    except Exception:  # no rekordbox means Modulr's own analyser is used
+            return analyzed(db.get_content(), {str(k.ID): k.ScaleName for k in db.get_key()})
+    except Exception:  # no rekordbox means Modulr's own analyzer is used
         return {}
 
 

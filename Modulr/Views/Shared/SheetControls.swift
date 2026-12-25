@@ -40,7 +40,7 @@ func sheetSectionLabel(_ text: String) -> some View {
 }
 
 extension View {
-    // The font and colour of `sheetSectionLabel`, for rows of column headings.
+    // The font and color of `sheetSectionLabel`, for rows of column headings.
     func sheetSectionLabelStyle() -> some View {
         self.font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.secondary)
@@ -56,7 +56,7 @@ extension View {
 
 /**
  * FolderChooserRow
- * A labelled row showing the chosen folder's path, or "No folder chosen",
+ * A labeled row showing the chosen folder's path, or "No folder chosen",
  * with a Choose/Change button.
  */
 struct FolderChooserRow: View {

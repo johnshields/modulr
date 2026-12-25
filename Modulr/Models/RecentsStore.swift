@@ -2,7 +2,7 @@ import Foundation
 
 /**
  * RecentsStore
- * SQLite-backed store for the last opened folder, recents and favourites in
+ * SQLite-backed store for the last opened folder, recents and favorites in
  * `~/Library/Application Support/Modulr/`. Values found in the legacy
  * UserDefaults keys are imported once, then those keys cleared.
  */
@@ -36,20 +36,20 @@ final class RecentsStore {
         return loadRecents()
     }
 
-    func loadFavouriteFolders() -> [URL] { favourites("folder") }
-    func saveFavouriteFolders(_ urls: [URL]) { saveFavourites("folder", urls) }
-    func loadFavouriteTracks() -> [URL] { favourites("track") }
-    func saveFavouriteTracks(_ urls: [URL]) { saveFavourites("track", urls) }
+    func loadFavoriteFolders() -> [URL] { favorites("folder") }
+    func saveFavoriteFolders(_ urls: [URL]) { saveFavorites("folder", urls) }
+    func loadFavoriteTracks() -> [URL] { favorites("track") }
+    func saveFavoriteTracks(_ urls: [URL]) { saveFavorites("track", urls) }
 
-    private func favourites(_ kind: String) -> [URL] {
-        paths(LibraryQueries.favouritesByKind, [.text(kind)])
+    private func favorites(_ kind: String) -> [URL] {
+        paths(LibraryQueries.favoritesByKind, [.text(kind)])
     }
 
-    private func saveFavourites(_ kind: String, _ urls: [URL]) {
+    private func saveFavorites(_ kind: String, _ urls: [URL]) {
         db.transaction {
-            db.exec(LibraryQueries.favouriteClearKind, [.text(kind)])
+            db.exec(LibraryQueries.favoriteClearKind, [.text(kind)])
             for url in urls {
-                db.exec(LibraryQueries.favouriteInsert, [.text(UID.gen("FAV")), .text(kind), .text(url.path)])
+                db.exec(LibraryQueries.favoriteInsert, [.text(UID.gen("FAV")), .text(kind), .text(url.path)])
             }
         }
     }
@@ -73,9 +73,9 @@ final class RecentsStore {
         for path in (d.stringArray(forKey: "modulr.recents") ?? []).reversed() {
             db.exec(LibraryQueries.recentUpsert, [.text(UID.gen("RCT")), .text(path)])
         }
-        saveFavourites("folder", (d.stringArray(forKey: "modulr.favouriteFolders") ?? [])
+        saveFavorites("folder", (d.stringArray(forKey: "modulr.favouriteFolders") ?? [])
             .map { URL(fileURLWithPath: $0) })
-        saveFavourites("track", (d.stringArray(forKey: "modulr.favouriteTracks") ?? [])
+        saveFavorites("track", (d.stringArray(forKey: "modulr.favouriteTracks") ?? [])
             .map { URL(fileURLWithPath: $0) })
         keys.forEach { d.removeObject(forKey: $0) }
     }

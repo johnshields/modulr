@@ -15,9 +15,9 @@ CUE_FRAMES_PER_SECOND = 150
 MS_PER_SECOND = 1000
 # A plain cue has no loop end.
 NO_LOOP_MS = -1
-# Colour fields as rekordbox writes them: a hot cue's colour is a palette
+# Color fields as rekordbox writes them: a hot cue's color is a palette
 # index beside a fixed Color, a memory cue has neither.
-HOT_COLOUR, MEMORY_COLOUR, NO_PALETTE_INDEX = 255, -1, 0
+HOT_COLOR, MEMORY_COLOR, NO_PALETTE_INDEX = 255, -1, 0
 # Palette index rekordbox gives each pad, for a library with no hot cue on that pad to copy.
 DEFAULT_PAD_PALETTE = {1: 43, 2: 8, 3: 23, 5: 60, 6: 19, 7: 38, 8: 1, 9: 32}
 
@@ -77,7 +77,7 @@ def new_cue(db, content, kind, ms, palette):
         ID=str(db.generate_unused_id(DjmdCue)), UUID=str(uuid4()),
         ContentID=str(content.ID), ContentUUID=content.UUID, Kind=kind,
         InMpegFrame=0, InMpegAbs=0, OutMpegFrame=0, OutMpegAbs=0,
-        Color=HOT_COLOUR if hot else MEMORY_COLOUR,
+        Color=HOT_COLOR if hot else MEMORY_COLOR,
         ColorTableIndex=palette.get(kind, NO_PALETTE_INDEX) if hot else NO_PALETTE_INDEX,
         Comment="", BeatLoopSize=0, CueMicrosec=0,
     )

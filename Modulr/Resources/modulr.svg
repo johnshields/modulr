@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <!-- Subtle dark gradient: deeper black at edges, slight lift in centre -->
+    <!-- Subtle dark gradient: deeper black at edges, slight lift in center -->
     <radialGradient id="bg" cx="0.5" cy="0.35" r="0.85">
       <stop offset="0%" stop-color="#1a1a24"/>
       <stop offset="60%" stop-color="#0a0a10"/>

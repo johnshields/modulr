@@ -8,7 +8,7 @@ import subprocess
 WINDOW_SECONDS = 60
 # A conversion pads the end by a few frames; a different edit is far longer.
 MAX_LENGTH_DIFF_SECONDS = 0.25
-# Normalised correlation a true copy reaches; a different track stays well below.
+# Normalized correlation a true copy reaches; a different track stays well below.
 MIN_MATCH = 0.9
 
 

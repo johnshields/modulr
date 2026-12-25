@@ -1,4 +1,4 @@
-"""Composite track analyser — combines BPM + Key detection into one DJ result."""
+"""Composite track analyzer — combines BPM + Key detection into one DJ result."""
 from ..theory.constants import MUSICAL
 from .bpm import (
     BPMDetector,
@@ -16,7 +16,7 @@ from .key import (
 )
 
 
-class TrackAnalyser:
+class TrackAnalyzer:
     """Composes BPM + Key detection into one DJ-friendly result.
     BPM is clamped to the [DJ_MIN_BPM, DJ_MAX_BPM] band by halving / doubling.
     """
@@ -28,7 +28,7 @@ class TrackAnalyser:
         self._bpm_detector = bpm_detector
         self._key_detector = key_detector
 
-    def analyse(self, path):
+    def analyze(self, path):
         # Decode once and share the buffer with both Essentia detectors.
         audio = self._preload(path)
         bpm = self._clamp_bpm(self._bpm_detector.detect(path, audio=audio))
@@ -53,7 +53,7 @@ class TrackAnalyser:
         return int(round(bpm))
 
 
-def default_analyser() -> TrackAnalyser:
+def default_analyzer() -> TrackAnalyzer:
     """Preferred wiring: Essentia primary (fast, rekordbox-like), madmom then librosa."""
     bpm = FallbackBPMDetector(
         EssentiaBPMDetector(),
@@ -63,4 +63,4 @@ def default_analyser() -> TrackAnalyser:
         EssentiaKeyDetector(),
         FallbackKeyDetector(MadmomKeyDetector(), LibrosaKeyDetector()),
     )
-    return TrackAnalyser(bpm, key)
+    return TrackAnalyzer(bpm, key)

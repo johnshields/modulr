@@ -40,7 +40,7 @@ final class CueStore: ObservableObject {
             guard let uid = row["uid"] as? String, let path = row["path"] as? String,
                   let key = row["path_key"] as? String,
                   let kind = row["kind"] as? Int, let ms = row["ms"] as? Int else { continue }
-            let mark = Mark(ms: ms, kind: kind, endMs: row["end_ms"] as? Int, colour: row["colour"] as? Int)
+            let mark = Mark(ms: ms, kind: kind, endMs: row["end_ms"] as? Int, color: row["colour"] as? Int)
             cues[key, default: []].append(SavedCue(uid: uid, path: path, mark: mark,
                                                    pending: (row["pending"] as? Int ?? 0) != 0,
                                                    removed: row["deleted_at"] != nil))
@@ -107,7 +107,7 @@ final class CueStore: ObservableObject {
         if let mark = hotCue(pad, for: url) {
             player.seek(to: Double(mark.ms) / 1000)
         } else {
-            setHotCue(pad, at: player.quantised(player.currentTime), for: url)
+            setHotCue(pad, at: player.quantized(player.currentTime), for: url)
         }
     }
 
@@ -139,7 +139,7 @@ final class CueStore: ObservableObject {
         let moved = held.map { cue in
             SavedCue(uid: cue.uid, path: new.path,
                      mark: Mark(ms: max(0, cue.mark.ms + shift), kind: cue.mark.kind,
-                                endMs: cue.mark.endMs.map { $0 + shift }, colour: cue.mark.colour),
+                                endMs: cue.mark.endMs.map { $0 + shift }, color: cue.mark.color),
                      pending: cue.pending, removed: cue.removed)
         }
         db.transaction {
@@ -244,7 +244,7 @@ final class CueStore: ObservableObject {
     private func insert(_ cue: SavedCue, key: String) {
         db.exec(CueQueries.insert, [
             .text(cue.uid), .text(cue.path), .text(key), .int(cue.mark.kind), .int(cue.mark.ms),
-            cue.mark.endMs.map { .int($0) } ?? .null, cue.mark.colour.map { .int($0) } ?? .null,
+            cue.mark.endMs.map { .int($0) } ?? .null, cue.mark.color.map { .int($0) } ?? .null,
             .int(cue.pending ? 1 : 0), .int(cue.removed ? 1 : 0),
         ])
     }

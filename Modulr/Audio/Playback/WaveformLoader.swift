@@ -4,7 +4,7 @@ import AVFoundation
 /**
  * WaveSlice
  * One downsampled column of the waveform: overall peak for bar height plus
- * per-band energy (low/mid/high) normalised 0...1 for rekordbox-style RGB.
+ * per-band energy (low/mid/high) normalized 0...1 for rekordbox-style RGB.
  */
 struct WaveSlice {
     let peak: Float

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Modulr analyse + tag CLI.
+"""Modulr analyze + tag CLI.
 Thin dispatcher over the modulr package. Maintains the stdout protocol
 consumed by Modulr/Audio/Analysis/PythonRunner.swift (PROGRESS / DONE / ERROR lines).
 """
@@ -14,12 +14,12 @@ warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modulr.logger import log_batch, log_error
-from modulr.mastering.loudness import LoudnessNormaliser
+from modulr.mastering.loudness import LoudnessNormalizer
 from modulr.mastering.silence import SilenceTrimmer
 from modulr.metadata.tags import TagIO
 from modulr.pipelines import (
     AdoptRekordboxPipeline,
-    AnalysePipeline,
+    AnalyzePipeline,
     BrightenPipeline,
     ConvertPipeline,
     ResetPipeline,
@@ -32,14 +32,14 @@ def _build_parser():
     p.add_argument("--folder")
     p.add_argument("--file")
     p.add_argument("--prepare-files", nargs="+", metavar="FILE",
-                   help="Analyse untagged, keep tagged, then rename each to DJ format")
-    p.add_argument("--reanalyse-files", nargs="+", metavar="FILE",
+                   help="Analyze untagged, keep tagged, then rename each to DJ format")
+    p.add_argument("--reanalyze-files", nargs="+", metavar="FILE",
                    help="Force fresh BPM+key detection ignoring existing tags, then rename")
     p.add_argument("--rename", action="store_true")
     p.add_argument("--only-untagged", action="store_true",
                    help="With --folder, skip tracks that already have BPM and key")
     p.add_argument("--reset", action="store_true",
-                   help="Strip _KEY_BPM and NNN_ from filenames; do not analyse")
+                   help="Strip _KEY_BPM and NNN_ from filenames; do not analyze")
     p.add_argument("--normalize", metavar="FOLDER",
                    help="Measure loudness of all tracks; report gain plan")
     p.add_argument("--normalize-file", metavar="FILE",
@@ -84,8 +84,8 @@ def _require_target(args, missing):
         sys.exit(1)
 
 
-def _analyse(args):
-    pipeline = AnalysePipeline()
+def _analyze(args):
+    pipeline = AnalyzePipeline()
     if args.file:
         pipeline.run_one(args.file, args.rename, allow_skip=False)
         return
@@ -102,8 +102,8 @@ def _reset(args):
     pipeline.run_folder(args.folder)
 
 
-def _analyse_files(files, allow_skip):
-    pipeline = AnalysePipeline()
+def _analyze_files(files, allow_skip):
+    pipeline = AnalyzePipeline()
     log_batch(files, pipeline.run_one, do_rename=True, allow_skip=allow_skip)
 
 
@@ -127,18 +127,18 @@ def _rekordbox_playlists(args):
     print_playlists()
 
 
-# Flag and action, checked in order: the first flag given runs, else analyse.
+# Flag and action, checked in order: the first flag given runs, else analyze.
 ACTIONS = (
     ("rekordbox_sync", _rekordbox_sync),
     ("rekordbox_adopt", lambda a: AdoptRekordboxPipeline().run()),
     ("rekordbox_tracks", _rekordbox_tracks),
     ("rekordbox_playlists", _rekordbox_playlists),
     ("playlist_name", _playlist_name),
-    # --prepare-files keeps existing tags; --reanalyse-files forces detection.
-    ("prepare_files", lambda a: _analyse_files(a.prepare_files, allow_skip=True)),
-    ("reanalyse_files", lambda a: _analyse_files(a.reanalyse_files, allow_skip=False)),
-    ("normalize", lambda a: LoudnessNormaliser().match_folder(a.normalize, apply=a.apply)),
-    ("normalize_file", lambda a: LoudnessNormaliser().boost_one(a.normalize_file, apply=a.apply)),
+    # --prepare-files keeps existing tags; --reanalyze-files forces detection.
+    ("prepare_files", lambda a: _analyze_files(a.prepare_files, allow_skip=True)),
+    ("reanalyze_files", lambda a: _analyze_files(a.reanalyze_files, allow_skip=False)),
+    ("normalize", lambda a: LoudnessNormalizer().match_folder(a.normalize, apply=a.apply)),
+    ("normalize_file", lambda a: LoudnessNormalizer().boost_one(a.normalize_file, apply=a.apply)),
     ("sync_filename", lambda a: SyncFilenamePipeline().run(a.sync_filename)),
     ("set_title", lambda a: TagIO().set_title(*a.set_title)),
     ("set_tag", lambda a: TagIO().set_tag(*a.set_tag)),
@@ -148,7 +148,7 @@ ACTIONS = (
     ("convert_folder_mp3", lambda a: ConvertPipeline().convert_folder(
         a.convert_folder_mp3, delete_original=a.delete_source)),
     ("brighten", lambda a: BrightenPipeline().brighten(a.brighten)),
-    ("boost_file_sibling", lambda a: LoudnessNormaliser().boost_to_sibling(a.boost_file_sibling)),
+    ("boost_file_sibling", lambda a: LoudnessNormalizer().boost_to_sibling(a.boost_file_sibling)),
     ("trim_silence", lambda a: SilenceTrimmer().trim_one(a.trim_silence)),
     ("reset", _reset),
 )
@@ -156,7 +156,7 @@ ACTIONS = (
 
 def main():
     args = _build_parser().parse_args()
-    run = next((action for flag, action in ACTIONS if getattr(args, flag)), _analyse)
+    run = next((action for flag, action in ACTIONS if getattr(args, flag)), _analyze)
     run(args)
 
 

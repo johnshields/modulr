@@ -31,6 +31,8 @@ final class MixEngine: ObservableObject {
     // The master bus passes through here on its way out: the master level without headphones routed, and the point the master meter reads.
     private let outputLevel = AVAudioMixerNode()
     private static let recordTapFrames: AVAudioFrameCount = 4096
+    // The beat a beat effect keeps on a track with no BPM, in seconds: 120 BPM.
+    private static let fallbackBeat: TimeInterval = 0.5
     // The output level's inputs: the master bus, and without headphones the cue bus beside it.
     private static let masterLevelInput: AVAudioNodeBus = 0
     private static let cueLevelInput: AVAudioNodeBus = 1
@@ -101,7 +103,22 @@ final class MixEngine: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.applyMixer() }
             .store(in: &subscriptions)
+        // A beat effect keeps time with its deck as the tempo moves or another track is loaded.
+        for player in players {
+            player.$tempoRate.map { _ in () }.merge(with: player.$currentURL.map { _ in () })
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in self?.applyBeatFX() }
+                .store(in: &subscriptions)
+        }
         applyMixer()
+    }
+
+    private func applyBeatFX() {
+        let fx = Mixer.shared.beatFX
+        for player in players {
+            player.strip.applyBeatFX(fx, sending: fx.on && fx.decks.contains(player.deck),
+                                     beatLength: player.playedBeatLength ?? Self.fallbackBeat)
+        }
     }
 
     private func applyMixer() {
@@ -119,6 +136,7 @@ final class MixEngine: ObservableObject {
             player.strip.output.destination(forMixer: masterBus, bus: bus)?.volume = toMaster
             player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? cued : 0
         }
+        applyBeatFX()
         if wantsHeadphones != headphonesRouted { reconnect() } else { applyMasterLevel() }
     }
 
