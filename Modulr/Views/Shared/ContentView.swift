@@ -25,13 +25,19 @@ struct ContentView: View {
     @State private var dropDeck: Deck?
     // "Artist - Title" from the playing file's tags, read when it changes.
     @State private var nowPlayingName: String?
+    // The same for deck B's track, for the window title in mixer view.
+    @State private var deckBName: String?
 
     // Deck B and the mixer show in mixer mode, with a controller connected, or while deck B has a track.
     private var showsDeckB: Bool { MixEngine.twoDecks || deckB.currentURL != nil }
 
+    // "Now Playing" with one deck; in mixer view, "Now Mixing" with the loaded decks' tracks, A then B.
     var windowTitle: String {
-        guard let url = player.currentURL else { return "Modulr" }
-        return "Now Playing: \(nowPlayingName ?? url.deletingPathExtension().lastPathComponent)"
+        let nameA = player.currentURL.map { nowPlayingName ?? $0.deletingPathExtension().lastPathComponent }
+        guard showsDeckB else { return nameA.map { "Now Playing: \($0)" } ?? "Modulr" }
+        let nameB = deckB.currentURL.map { deckBName ?? $0.deletingPathExtension().lastPathComponent }
+        let names = [nameA, nameB].compactMap { $0 }
+        return names.isEmpty ? "Modulr" : "Now Mixing: \(names.joined(separator: " X "))"
     }
 
     var body: some View {
@@ -137,6 +143,12 @@ struct ContentView: View {
         .onOpenURL { url in
             handleOpenedFile(url)
         }
+        .task(id: deckB.currentURL) {
+            deckBName = nil
+            guard let url = deckB.currentURL else { return }
+            let (title, artist) = await trackName(url)
+            if deckB.currentURL == url { deckBName = artist.map { "\($0) - \(title)" } ?? title }
+        }
         .onChange(of: player.currentURL) { _, url in
             updateNowPlaying(url: url)
         }
@@ -190,19 +202,24 @@ struct ContentView: View {
         player.loadAndPlay(url)
     }
 
+    // A track's title and artist: its tags beat the DJ-format filename.
+    private func trackName(_ url: URL) async -> (title: String, artist: String?) {
+        let track = library.tracks.first(where: { $0.url == url })
+        let stem = url.deletingPathExtension().lastPathComponent
+        let meta = await Task.detached { try? TagService.read(url) }.value
+        let title = meta.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? track?.title ?? stem
+        let artist = meta.map(\.artist).flatMap { $0.isEmpty ? nil : $0 } ?? track?.artist
+        return (title, artist)
+    }
+
     private func updateNowPlaying(url: URL?) {
         nowPlayingName = nil
         guard let url else {
             NowPlaying.shared.clear()
             return
         }
-        let track = library.tracks.first(where: { $0.url == url })
-        let stem = url.deletingPathExtension().lastPathComponent
         Task {
-            // Tag title and artist beat the DJ-format filename.
-            let meta = await Task.detached { try? TagService.read(url) }.value
-            let title = meta.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? track?.title ?? stem
-            let artist = meta.map(\.artist).flatMap { $0.isEmpty ? nil : $0 } ?? track?.artist
+            let (title, artist) = await trackName(url)
             let art = await ArtworkLoader.load(url)
             await MainActor.run {
                 guard player.currentURL == url else { return }
