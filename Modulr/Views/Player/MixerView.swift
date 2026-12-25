@@ -30,9 +30,6 @@ struct MixerView: View {
     private static let crossfaderWidth: CGFloat = 150
     // A fader keeps enough length to be set by hand.
     private static let minimumFader: CGFloat = 90
-    // The faint line between the row's sections.
-    private static let sectionLineWidth: CGFloat = 1
-    private static let sectionLineOpacity = 0.12
     // How close to its center, as a share of its length, a fader with a center snaps onto it.
     static let centerSnap: Float = 0.015
 
@@ -90,9 +87,7 @@ struct MixerView: View {
 
     // Splits the row into its sections: each deck, the Beat FX, and the headphones and master.
     private var sectionLine: some View {
-        Rectangle()
-            .fill(.white.opacity(Self.sectionLineOpacity))
-            .frame(width: Self.sectionLineWidth, height: Self.cueSize)
+        SectionLine(height: Self.cueSize)
     }
 
     private var headphoneNote: String {

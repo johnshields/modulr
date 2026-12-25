@@ -38,7 +38,8 @@ struct TransportView: View {
     }
 
     // A switch that keeps its word however narrow the row.
-    private func wordChip(_ label: String, systemImage: String? = nil, on: Bool, tint: Color,
+    // With `tintsText` the word is white when off and its tint on black when on, not white on its tint.
+    private func wordChip(_ label: String, systemImage: String? = nil, on: Bool, tint: Color, tintsText: Bool = false,
                           action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
@@ -46,10 +47,10 @@ struct TransportView: View {
             }
             .lineLimit(1)
             .fixedSize()
-            .foregroundStyle(on ? .white : .white.opacity(0.6))
+            .foregroundStyle(tintsText ? (on ? tint : .white) : .white.opacity(on ? 1 : 0.6))
         }
         .buttonStyle(.borderless)
-        .transportPill(fill: on ? tint.opacity(0.85) : Theme.pillFill)
+        .transportPill(fill: on ? (tintsText ? .black : tint.opacity(0.85)) : Theme.pillFill)
     }
 
     // Record shows the time recorded so far; a right-click opens the folder the mixes are kept in.
@@ -96,7 +97,7 @@ struct TransportView: View {
             // In mixer view each deck's pads sit at its end of the row, the row's own controls between them.
             if showsPads {
                 DeckPadStrip(player: player)
-                Spacer(minLength: 0)
+                padsLine
             }
 
             // These follow the single deck or prepare files; in mixer view each deck shows its own BPM and key, and tracks are loaded by hand.
@@ -117,7 +118,7 @@ struct TransportView: View {
             }
 
             if mixerLayout {
-                wordChip("QUANTIZE", on: features.quantize, tint: Theme.meter[1]) { features.quantize.toggle() }
+                wordChip("QUANTIZE", on: features.quantize, tint: Theme.meter[1], tintsText: true) { features.quantize.toggle() }
                     .help("Quantize: new cues and loop ends land on the nearest beat")
                 recordChip
             }
@@ -135,7 +136,7 @@ struct TransportView: View {
             }
 
             if showsPads {
-                Spacer(minLength: 0)
+                padsLine
                 DeckPadStrip(player: MixEngine.shared.deck(.b))
             }
         }
@@ -144,6 +145,15 @@ struct TransportView: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(Theme.playerBackground)
+    }
+
+    // The room between a deck's pads and the row's own controls, with a faint line down its middle.
+    private var padsLine: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            SectionLine(height: DeckPadStrip.padHeight)
+            Spacer(minLength: 0)
+        }
     }
 
     private var analyzeMenu: some View {
