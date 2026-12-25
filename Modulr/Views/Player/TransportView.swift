@@ -38,7 +38,7 @@ struct TransportView: View {
     }
 
     // A switch that keeps its word however narrow the row.
-    // With `tintsText` the word is white when off and its tint on black when on, not white on its tint.
+    // With `tintsText` the pill keeps its plain fill and the word turns from white to its tint when on.
     private func wordChip(_ label: String, systemImage: String? = nil, on: Bool, tint: Color, tintsText: Bool = false,
                           action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -50,7 +50,7 @@ struct TransportView: View {
             .foregroundStyle(tintsText ? (on ? tint : .white) : .white.opacity(on ? 1 : 0.6))
         }
         .buttonStyle(.borderless)
-        .transportPill(fill: on ? (tintsText ? .black : tint.opacity(0.85)) : Theme.pillFill)
+        .transportPill(fill: on && !tintsText ? tint.opacity(0.85) : Theme.pillFill)
     }
 
     // Record shows the time recorded so far; a right-click opens the folder the mixes are kept in.

@@ -80,10 +80,16 @@ final class DeckScreens: ObservableObject {
     /**
      * Hides the deck screen, remembering its displays, or shows it on them
      * again. With none remembered it goes on the display holding the main window.
+     * A deck screen that is on but minimized or behind another window is
+     * brought forward instead, so one press always changes what is seen.
      */
     func toggleShown() {
         let features = AppFeatures.shared
         if Self.isShown(features) {
+            guard windows.isEmpty || windowsInFront else {
+                windows.forEach { $0.bringForward() }
+                return
+            }
             remember(features)
             features.deckScreenDisplay = ""
             features.deckScreenSecondDisplay = ""
@@ -92,6 +98,20 @@ final class DeckScreens: ObservableObject {
             let first = remembered.first { !$0.isEmpty } ?? NSScreen.main?.localizedName ?? ""
             features.deckScreenDisplay = first
             features.deckScreenSecondDisplay = remembered.last.flatMap { $0 == first ? nil : $0 } ?? ""
+        }
+    }
+
+    // True while every deck screen window is on screen with none of the app's other windows over it.
+    private var windowsInFront: Bool {
+        // The app's windows on screen, front to back.
+        let order = (NSWindow.windowNumbers(options: []) ?? []).map(\.intValue)
+        return windows.allSatisfy { deck in
+            guard deck.isVisible, !deck.isMiniaturized, let place = order.firstIndex(of: deck.windowNumber) else { return false }
+            let ahead = Set(order[..<place])
+            return !NSApp.windows.contains {
+                !($0 is DeckScreenWindow) && $0.styleMask.contains(.titled) && ahead.contains($0.windowNumber)
+                    && $0.frame.intersects(deck.frame)
+            }
         }
     }
 
@@ -159,6 +179,11 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    func bringForward() {
+        if isMiniaturized { deminiaturize(nil) }
+        orderFrontRegardless()
+    }
 
     // The close button turns the deck screen off in Settings, which closes the window.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
