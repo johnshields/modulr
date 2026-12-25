@@ -388,11 +388,28 @@ struct TrackListView: View {
         .help(help)
     }
 
+    // Mixer view is read from further back, at a deck, so its rows take the size chosen in Settings.
+    private var rowTextSize: AppFeatures.ListTextSize { features.mixerMode ? features.mixerListTextSize : .standard }
+    private var rowFont: Font {
+        switch rowTextSize {
+        case .standard: return .body
+        case .large: return .title2
+        case .extraLarge: return .title
+        }
+    }
+    private var smallRowFont: Font {
+        switch rowTextSize {
+        case .standard: return .caption
+        case .large: return .body
+        case .extraLarge: return .title3
+        }
+    }
+
     private var tableBody: some View {
         Table(of: Track.self, selection: $library.selection, sortOrder: $sortOrder) {
             TableColumn("#", value: \.trackNumberSort) { t in
                 Text(t.trackNumberDisplay)
-                    .font(.caption.monospaced())
+                    .font(smallRowFont.monospaced())
                     .foregroundStyle(.secondary)
             }
             .width(min: 32, ideal: 40, max: 56)
@@ -443,7 +460,7 @@ struct TrackListView: View {
 
             TableColumn("Added", value: \.dateAddedSort) { t in
                 Text(t.dateAddedDisplay)
-                    .font(.caption)
+                    .font(smallRowFont)
                     .foregroundStyle(.secondary)
             }
             .width(min: 100, ideal: 120, max: 150)
@@ -463,6 +480,7 @@ struct TrackListView: View {
                 }
             }
         }
+        .font(rowFont)
         .contextMenu(forSelectionType: Track.ID.self) { ids in
             let picked = visible.filter { ids.contains($0.id) }
             if !picked.isEmpty {

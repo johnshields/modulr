@@ -9,7 +9,15 @@ struct WaveformView: View {
     @State private var artwork: NSImage?
     @State private var hoverX: CGFloat?
     @State private var platterDrag = PlatterDrag()
-    @State private var zoom: CGFloat = 1.0
+    @State private var ownZoom: CGFloat = 1.0
+    // In mixer view both decks share one zoom, so their beats stay comparable.
+    var sharedZoom: Binding<CGFloat>?
+    private var zoom: CGFloat {
+        get { sharedZoom?.wrappedValue ?? ownZoom }
+        nonmutating set {
+            if let sharedZoom { sharedZoom.wrappedValue = newValue } else { ownZoom = newValue }
+        }
+    }
     // Where the waveform's left edge sat when a seek drag began.
     @State private var dragOrigin: CGFloat?
     // Where the pointer last was over the waveform; a right-click menu acts on this point.
@@ -25,13 +33,15 @@ struct WaveformView: View {
     // How far right of the view's centre its waveform's centre sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
 
-    // In mixer view, zoomed in, a drag jogs the track; this far before a press counts as a drag, in points.
+    // Zoomed in, a drag jogs the track; this far before a press counts as a drag, in points.
     private static let jogSlop: CGFloat = 2
-    private var jogsOnDrag: Bool { MixEngine.twoDecks && zoom > minZoom }
+    private var jogsOnDrag: Bool { zoom > minZoom }
 
     private let minZoom: CGFloat = 1.0
+    // From this zoom up the playhead holds the centre of the view.
+    private static let centredZoom: CGFloat = 2
     // A track opens at this zoom in mixer view, close enough to see its beats; at 1x otherwise.
-    private static let mixerZoom: CGFloat = 64
+    static let mixerZoom: CGFloat = 64
     private var defaultZoom: CGFloat { MixEngine.twoDecks ? Self.mixerZoom : minZoom }
     // Zooms in until the closest zoom's span of the track fills the view.
     private var maxZoom: CGFloat { max(minZoom, CGFloat(player.duration / DeckZoom.minimumSeconds)) }
@@ -70,14 +80,17 @@ struct WaveformView: View {
             .padding(.bottom, 8)
         }
         // Each step from the controller's zoom control doubles or halves the zoom.
-        .onReceive(midi.zoomSteps) { steps in setZoom(zoom * pow(2, CGFloat(steps))) }
+        // A shared zoom is stepped once, by deck A's view.
+        .onReceive(midi.zoomSteps) { steps in
+            if sharedZoom == nil || player.deck == .a { setZoom(zoom * pow(2, CGFloat(steps))) }
+        }
         .task(id: player.currentURL) {
             guard let url = player.currentURL else {
                 slices = []
                 artwork = nil
                 return
             }
-            zoom = defaultZoom
+            if sharedZoom == nil { zoom = defaultZoom }
             async let p = WaveformLoader.slices(from: url)
             async let a = ArtworkLoader.load(url)
             slices = await p
@@ -165,12 +178,18 @@ struct WaveformView: View {
     // Left edge of the waveform within the view: zoomed in, the playhead holds
     // the centre and the waveform passes under it; at 1x the whole track fits.
     private func waveformOrigin(viewWidth: CGFloat) -> CGFloat {
-        zoom > 1 ? viewWidth / 2 - viewWidth * zoom * progress : 0
+        let contentWidth = viewWidth * zoom
+        let centred = viewWidth / 2 - contentWidth * progress
+        // Kept filling the view, as it does at 1x.
+        let filling = max(viewWidth - contentWidth, min(0, centred))
+        // From 1x to this zoom the waveform eases from filling the view to holding the playhead at the centre, so a smooth zoom never jumps.
+        let blend = max(0, min(1, (zoom - minZoom) / (Self.centredZoom - minZoom)))
+        return filling + (centred - filling) * blend
     }
 
     /**
      * Waveform canvas
-     * The zoomable waveform (click or drag to seek; in mixer view, zoomed in, a
+     * The zoomable waveform (click or drag to seek; zoomed in, a
      * drag jogs instead) and the hover time tooltip.
      */
     private func waveformCanvas(viewWidth: CGFloat, height: CGFloat) -> some View {
@@ -187,6 +206,8 @@ struct WaveformView: View {
                     .draw(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
             }
             .contentShape(Rectangle())
+            // The scroll wheel and a pinch zoom smoothly about the playhead; the buttons step by doubling.
+            .onZoom { zoomTo(zoom * $0) }
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let pt):
@@ -211,7 +232,7 @@ struct WaveformView: View {
                             player.seek(to: time(at: value.location.x, origin: start))
                             return
                         }
-                        // In mixer view a drag holds the platter and moves the track with the pointer, as on the stacked waveforms.
+                        // A drag holds the platter and moves the track with the pointer, as on the stacked waveforms.
                         let moved = value.translation.width
                         guard platterDrag.isActive || abs(moved) >= Self.jogSlop, player.duration > 0 else { return }
                         platterDrag.move(to: moved, pointsPerSecond: contentWidth / CGFloat(player.duration), on: player)
@@ -337,9 +358,12 @@ struct WaveformView: View {
     }
 
     private func setZoom(_ z: CGFloat) {
-        withAnimation(.easeInOut(duration: 0.25)) {
-            zoom = max(minZoom, min(maxZoom, z))
-        }
+        withAnimation(.easeInOut(duration: 0.25)) { zoomTo(z) }
+    }
+
+    // Sets the zoom at once, kept within its range, for a zoom that follows the hand.
+    private func zoomTo(_ z: CGFloat) {
+        zoom = max(minZoom, min(maxZoom, z))
     }
 
     private func skip(_ delta: TimeInterval) {

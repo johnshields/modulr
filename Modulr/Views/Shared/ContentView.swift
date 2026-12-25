@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var nowPlayingName: String?
     // The same for deck B's track, for the window title in mixer view.
     @State private var deckBName: String?
+    // The zoom both decks' waveforms share in mixer view.
+    @State private var mixerZoom = WaveformView.mixerZoom
     // Where the area the decks sit in lies in the window, for the title bar's deck names.
     @State private var detailFrame: CGRect = .zero
     // Room kept between the two names, and the height of their row.
@@ -86,6 +88,10 @@ struct ContentView: View {
                         HStack(spacing: 1) {
                             deckView(.a, player)
                             deckView(.b, deckB)
+                        }
+                        HStack(spacing: 1) {
+                            DeckPadStrip(player: player)
+                            DeckPadStrip(player: deckB)
                         }
                         BeatAlignView()
                         MixerView()
@@ -151,7 +157,11 @@ struct ContentView: View {
             RekordboxSync.shared.start(library: library)
             MidiController.shared.start(mix: MixEngine.shared, library: library)
             DeckScreens.shared.start(library: library)
-            Deck.allCases.forEach { CueStore.shared.attach(to: MixEngine.shared.deck($0)) }
+            Deck.allCases.forEach { deck in
+                let deckPlayer = MixEngine.shared.deck(deck)
+                CueStore.shared.attach(to: deckPlayer)
+                deckPlayer.trackBPM = { [weak library] in library?.track(at: $0)?.bpm }
+            }
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
             soulseek.onDownloadComplete = { id, file in
@@ -210,7 +220,7 @@ struct ContentView: View {
 
     // One deck in mixer view: its waveform, badge, and a drop target that loads a dragged track onto it.
     private func deckView(_ deck: Deck, _ deckPlayer: AudioPlayer) -> some View {
-        WaveformView(monitor: deckPlayer.monitor)
+        WaveformView(monitor: deckPlayer.monitor, sharedZoom: $mixerZoom)
             .environmentObject(library)
             .environmentObject(deckPlayer)
             .overlay(alignment: .topLeading) { deckBadge(deck) }

@@ -31,11 +31,6 @@ struct SettingsView: View {
                 note("Off, a loaded track waits cued, as on a CDJ.")
                 Toggle("Keep each track's CUE point", isOn: $features.keepCuePoints)
                 note("Off, every track loads with its CUE point back at the start.")
-                Toggle("Headphone cue on outputs 3-4", isOn: $features.headphoneCue)
-                note("Plays the cued decks to a controller's headphone socket. Needs an output with four channels, such as a DDJ-FLX4.")
-                Picker("Crossfader", selection: $features.crossfaderCurve) {
-                    ForEach(AppFeatures.CrossfaderCurve.allCases) { Text($0.label).tag($0) }
-                }
                 Picker("Tempo fader range", selection: $features.tempoRange) {
                     ForEach(AppFeatures.TempoRange.allCases) { Text($0.label).tag($0) }
                 }
@@ -47,6 +42,21 @@ struct SettingsView: View {
                 DeckScreenPickers(titleCase: false)
                 Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
                 note("The corner button or the controller's browse knob press switches between the decks and the track list.")
+            }
+
+            tab("Mixer", systemImage: "slider.vertical.3") {
+                Toggle("Mixer view", isOn: $features.mixerMode)
+                note("Shows deck B and the mixer. A controller turns it on as it connects.")
+                Picker("Track list text", selection: $features.mixerListTextSize) {
+                    ForEach(AppFeatures.ListTextSize.allCases) { Text($0.label).tag($0) }
+                }
+                Toggle("Quantise", isOn: $features.quantise)
+                note("New cues and loop ends land on the nearest beat of the track's rekordbox grid.")
+                Picker("Crossfader", selection: $features.crossfaderCurve) {
+                    ForEach(AppFeatures.CrossfaderCurve.allCases) { Text($0.label).tag($0) }
+                }
+                Toggle("Headphone cue on outputs 3-4", isOn: $features.headphoneCue)
+                note("Plays the cued decks to a controller's headphone socket. Needs an output with four channels, such as a DDJ-FLX4.")
             }
 
             tab("Naming", systemImage: "textformat") {

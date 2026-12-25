@@ -17,6 +17,8 @@ final class DeckSource {
     // How long the speed takes to settle on a new target, and how long a jump in position fades in, in seconds.
     private static let glide = 0.004
     private static let fadeIn = 0.004
+    // The shorter fade as a loop comes round, brief enough to keep the beat it lands on.
+    private static let loopFade = 0.001
     // Below this speed, with a target of stopped, the source rests silent.
     private static let stillSpeed = 1e-4
 
@@ -29,12 +31,16 @@ final class DeckSource {
         var targetSpeed = 0.0
         // Raised by every jump in position, so the audio thread drops a position it worked out before the jump.
         var jumps = 0
+        // The loop's ends in track frames; no loop while the end is not past the start.
+        var loopStart = 0.0
+        var loopEnd = 0.0
     }
 
     private let shared = OSAllocatedUnfairLock(initialState: Shared())
     // Audio thread only.
     private var speed = 0.0
     private var fadeFramesLeft = 0
+    private var fadeFrames = 1
     private var seenJumps = 0
 
     private(set) lazy var node = AVAudioSourceNode(format: Self.format) { [unowned self] _, _, frameCount, output in
@@ -63,6 +69,24 @@ final class DeckSource {
             state.buffer = buffer
             state.position = time * (buffer?.format.sampleRate ?? 0)
             state.jumps += 1
+            state.loopStart = 0
+            state.loopEnd = 0
+        }
+    }
+
+    // Loops the track between two times: a playhead that reaches either end from inside comes round to the other.
+    func setLoop(from start: TimeInterval, to end: TimeInterval) {
+        shared.withLock { state in
+            guard let rate = state.buffer?.format.sampleRate else { return }
+            state.loopStart = start * rate
+            state.loopEnd = end * rate
+        }
+    }
+
+    func clearLoop() {
+        shared.withLock { state in
+            state.loopStart = 0
+            state.loopEnd = 0
         }
     }
 
@@ -89,7 +113,8 @@ final class DeckSource {
         }
         if state.jumps != seenJumps {
             seenJumps = state.jumps
-            fadeFramesLeft = Int(Self.fadeIn * Self.format.sampleRate)
+            fadeFrames = max(1, Int(Self.fadeIn * Self.format.sampleRate))
+            fadeFramesLeft = fadeFrames
         }
         let length = Int(buffer.frameLength)
         let left = channels[0]
@@ -97,7 +122,8 @@ final class DeckSource {
         // Track frames per output frame at normal speed.
         let step = buffer.format.sampleRate / Self.format.sampleRate
         let ease = 1 - exp(-1 / (Self.glide * Self.format.sampleRate))
-        let fadeLength = Float(max(1, Int(Self.fadeIn * Self.format.sampleRate)))
+        let loopLength = state.loopEnd - state.loopStart
+        let loopFadeFrames = max(1, Int(Self.loopFade * Self.format.sampleRate))
         var position = state.position
 
         for frame in 0..<frames {
@@ -110,7 +136,7 @@ final class DeckSource {
             let index = Int(position.rounded(.down))
             var gain: Float = 1
             if fadeFramesLeft > 0 {
-                gain = 1 - Float(fadeFramesLeft) / fadeLength
+                gain = 1 - Float(fadeFramesLeft) / Float(fadeFrames)
                 fadeFramesLeft -= 1
             }
             if index < 0 || index >= length {
@@ -122,7 +148,17 @@ final class DeckSource {
                 outRight?[frame] = gain * Self.sample(right, index, fraction, length)
             }
             // Held at the ends, so a reverse scratch stops at the start and the track rests at its end.
-            position = max(0, min(position + speed * step, Double(length)))
+            var next = position + speed * step
+            if loopLength > 0 {
+                let wrapsForward = speed > 0 && position < state.loopEnd && next >= state.loopEnd
+                let wrapsBack = speed < 0 && position >= state.loopStart && next < state.loopStart
+                if wrapsForward || wrapsBack {
+                    next += wrapsForward ? -loopLength : loopLength
+                    fadeFrames = loopFadeFrames
+                    fadeFramesLeft = loopFadeFrames
+                }
+            }
+            position = max(0, min(next, Double(length)))
         }
 
         let reached = position

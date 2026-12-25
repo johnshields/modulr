@@ -59,6 +59,7 @@ struct DeckPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
         .onReceive(MidiController.shared.zoomSteps) { visibleSeconds = DeckZoom.apply($0, to: visibleSeconds) }
+        .onZoom { visibleSeconds = DeckZoom.zoomed(visibleSeconds, by: Double($0)) }
         .task(id: player.currentURL) {
             slices = []
             artwork = nil

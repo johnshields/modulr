@@ -14,6 +14,8 @@ final class PlaybackMonitor: ObservableObject {
     // Floor of the meters in dBFS.
     private static let floor: Float = -60
     private static let tapFrames: AVAudioFrameCount = 1024
+    // Handed every metered buffer on the tap's thread, for a recorder; set before metering starts.
+    var onBuffer: ((AVAudioPCMBuffer) -> Void)?
 
     // Meters `node`'s output: per-buffer RMS in dBFS, left and right.
     // Replaces any meter already on the node, so it can follow a change of format.
@@ -21,6 +23,7 @@ final class PlaybackMonitor: ObservableObject {
         node.removeTap(onBus: 0)
         node.installTap(onBus: 0, bufferSize: Self.tapFrames, format: nil) { [weak self] buffer, _ in
             guard let self, let channels = buffer.floatChannelData else { return }
+            self.onBuffer?(buffer)
             let frameCount = Int(buffer.frameLength)
             let chs = Int(buffer.format.channelCount)
             var l: Float = 0
@@ -61,6 +64,8 @@ final class AudioPlayer: ObservableObject {
     @Published var autoPlay = true
     @Published var tempoRate: Float = 1.0 { didSet { applyRateAndPitch() } }
     @Published var pitchCents: Float = 0.0 { didSet { applyRateAndPitch() } }
+    // The loop the deck is going round, if any.
+    @Published private(set) var loop: Loop?
 
     // Fires on the main queue when the currently-scheduled file finishes playing
     // naturally (not when stopped, seeked or replaced). Owner wires this to
@@ -108,6 +113,11 @@ final class AudioPlayer: ObservableObject {
     // The cue point saved for a file, asked for on load, and the place to save a moved one.
     var savedCuePoint: ((URL) -> TimeInterval?)?
     var onCuePointMoved: ((URL, TimeInterval) -> Void)?
+    // A track's BPM from its tags, for loops and beat jumps on a track with no beat grid.
+    var trackBPM: ((URL) -> Double?)?
+    // The loop last set, which RELOOP brings back, and where LOOP IN was pressed.
+    private var lastLoop: Loop?
+    private var loopInPoint: TimeInterval?
     // How close to the cue point a paused playhead counts as sitting on it, in seconds.
     static let cueTolerance: TimeInterval = 0.05
 
@@ -184,6 +194,9 @@ final class AudioPlayer: ObservableObject {
             nudgeRate = 0
             jog.release()
             resetTempoAndPitch()
+            loop = nil
+            lastLoop = nil
+            loopInPoint = nil
             source.setTrack(nil)
             pendingStart = 0
             didFireFinish = false
@@ -215,6 +228,8 @@ final class AudioPlayer: ObservableObject {
     func seek(to time: TimeInterval) {
         guard audioFile != nil else { return }
         let target = max(0, min(time, duration))
+        // A jump to anywhere outside the loop leaves it.
+        if let loop, !(loop.start...loop.end).contains(target) { exitLoop() }
         didFireFinish = false
         pendingStart = target
         source.seek(to: target)
@@ -292,6 +307,114 @@ final class AudioPlayer: ObservableObject {
         jog.release()
     }
 
+    /**
+     * Loops and beat jump
+     * Counted on rekordbox's beat grid, or from the track's BPM when it has
+     * no grid. With quantise on, a loop's ends and a new cue land on the
+     * nearest beat of the grid.
+     */
+    struct Loop: Equatable {
+        var start: TimeInterval
+        var end: TimeInterval
+        // Its length in beats when set as a beat loop; nil for one set with LOOP IN and LOOP OUT.
+        var beats: Double?
+    }
+
+    // The shortest loop LOOP OUT will make, in seconds.
+    private static let shortestLoop: TimeInterval = 0.01
+
+    // The playhead as the source has it now, ahead of the last tick.
+    private var liveTime: TimeInterval { source.hasTrack ? source.time : pendingStart }
+
+    private var grid: [RekordboxLibrary.GridRun] {
+        AppFeatures.shared.rekordboxEnabled ? RekordboxCues.shared.grid(for: currentURL) : []
+    }
+
+    private var beatLength: TimeInterval? {
+        if let length = BeatPhase.beatLength(at: liveTime, in: grid) { return length }
+        guard let url = currentURL, let bpm = trackBPM?(url), bpm > 0 else { return nil }
+        return 60 / bpm
+    }
+
+    // `time` moved to the nearest beat while quantise is on and the track has a grid.
+    func quantised(_ time: TimeInterval) -> TimeInterval {
+        guard AppFeatures.shared.quantise else { return time }
+        return BeatPhase.nearestBeat(to: time, in: grid) ?? time
+    }
+
+    // Starts a loop of `beats` at the playhead. The size already looping leaves the loop; another size resizes it from its start.
+    func beatLoop(_ beats: Double) {
+        guard audioFile != nil, let length = beatLength else { return }
+        if let loop, loop.beats == beats {
+            exitLoop()
+            return
+        }
+        let now = liveTime
+        let start = loop?.start ?? quantised(now)
+        let resized = Loop(start: start, end: start + beats * length, beats: beats)
+        guard resized.end <= duration else { return }
+        let wasInside = loop.map { ($0.start...$0.end).contains(now) } ?? false
+        setLoop(resized)
+        // A playhead the shorter loop no longer reaches is brought round into it.
+        if wasInside, now >= resized.end { seek(to: Self.wrapped(now, into: resized)) }
+    }
+
+    func loopIn() {
+        guard audioFile != nil else { return }
+        exitLoop()
+        loopInPoint = quantised(liveTime)
+    }
+
+    func loopOut() {
+        guard audioFile != nil, loop == nil, let start = loopInPoint else { return }
+        let now = liveTime
+        let made = Loop(start: start, end: quantised(now), beats: nil)
+        guard made.end - made.start >= Self.shortestLoop else { return }
+        setLoop(made)
+        if now >= made.end { seek(to: Self.wrapped(now, into: made)) }
+    }
+
+    // RELOOP/EXIT: leaves the loop, or goes back to the start of the last one and loops it again.
+    func reloopOrExit() {
+        if loop != nil {
+            exitLoop()
+        } else if let lastLoop {
+            setLoop(lastLoop)
+            seek(to: lastLoop.start)
+        }
+    }
+
+    func exitLoop() {
+        guard loop != nil else { return }
+        loop = nil
+        source.clearLoop()
+    }
+
+    // Jumps by `beats`, negative for backwards. Inside a loop, the loop moves with the playhead.
+    func beatJump(_ beats: Double) {
+        guard audioFile != nil, let length = beatLength else { return }
+        let now = liveTime
+        let distance = beats * length
+        if var moved = loop, (moved.start...moved.end).contains(now) {
+            moved.start += distance
+            moved.end += distance
+            guard moved.start >= 0, moved.end <= duration else { return }
+            setLoop(moved)
+        }
+        seek(to: now + distance)
+    }
+
+    private func setLoop(_ new: Loop) {
+        loop = new
+        lastLoop = new
+        source.setLoop(from: new.start, to: new.end)
+    }
+
+    // Where a playhead past a loop's end falls once brought round into it.
+    private static func wrapped(_ time: TimeInterval, into loop: Loop) -> TimeInterval {
+        loop.start + (time - loop.start).truncatingRemainder(dividingBy: loop.end - loop.start)
+    }
+
     // Moves to a stored cue and waits there paused, making it the deck's cue point.
     func callCue(at time: TimeInterval) {
         guard audioFile != nil else { return }
@@ -324,7 +447,8 @@ final class AudioPlayer: ObservableObject {
             let now = self.source.hasTrack ? self.source.time : self.pendingStart
             if now != self.currentTime { self.currentTime = now }
             // Natural end of track: fire once, let owner advance via onPlaybackFinished.
-            if self.isPlaying, self.scratchSpeed == nil, !self.didFireFinish,
+            // A loop up against the end keeps going round; it is not the track finishing.
+            if self.isPlaying, self.scratchSpeed == nil, !self.didFireFinish, self.loop == nil,
                self.duration > 0, now >= self.duration - Self.endMargin {
                 self.didFireFinish = true
                 self.isPlaying = false

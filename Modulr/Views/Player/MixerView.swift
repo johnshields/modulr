@@ -11,6 +11,8 @@ import SwiftUI
 struct MixerView: View {
     @ObservedObject private var mixer = Mixer.shared
     @ObservedObject private var engine = MixEngine.shared
+    @ObservedObject private var recorder = MixEngine.shared.recorder
+    @ObservedObject private var features = AppFeatures.shared
 
     // Slider widths; each gives way down to its minimum in a narrow window.
     private static let knobWidth: CGFloat = 44
@@ -56,6 +58,26 @@ struct MixerView: View {
                 .font(.system(size: 12))
                 .opacity(engine.headphonesRouted ? 1 : 0.6)
                 .help(engine.headphonesRouted ? "Headphones on outputs 3-4" : "No headphone output")
+            pill("Q", on: features.quantise, tint: Theme.accent) { features.quantise.toggle() }
+                .help("Quantise: new cues and loop ends land on the nearest beat")
+            recordButton
+        }
+    }
+
+    // REC shows the time recorded so far; a right-click opens the folder the mixes are kept in.
+    private var recordButton: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let elapsed = recorder.startedAt.map { Formatters.mmss(context.date.timeIntervalSince($0)) }
+            pill(elapsed ?? "REC", systemImage: "record.circle", on: recorder.isRecording, tint: Theme.playhead) {
+                recorder.toggle()
+            }
+        }
+        .help(recorder.failure ?? (recorder.isRecording ? "Stop recording" : "Record the master mix to a WAV file"))
+        .contextMenu {
+            Button("Show Recordings") {
+                try? FileManager.default.createDirectory(at: MixRecorder.folder, withIntermediateDirectories: true)
+                NSWorkspace.shared.open(MixRecorder.folder)
+            }
         }
     }
 
@@ -88,17 +110,24 @@ struct MixerView: View {
     }
 
     private func cueButton(_ deck: Deck) -> some View {
-        let on = mixer.channel(deck).cue
-        return Button {
+        pill("CUE", systemImage: "headphones", on: mixer.channel(deck).cue, tint: Theme.accent) {
             mixer.update(deck) { $0.cue.toggle() }
-        } label: {
-            Label("CUE", systemImage: "headphones")
-                .foregroundStyle(on ? .white : .white.opacity(0.7))
-                .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(on ? Theme.accent.opacity(0.85) : Theme.pillFill, in: RoundedRectangle(cornerRadius: 5))
+        }
+        .help("Send deck \(deck.label) to the headphones")
+    }
+
+    // A small switch in the row, filled with its tint while on.
+    private func pill(_ title: String, systemImage: String? = nil, on: Bool, tint: Color,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if let systemImage { Label(title, systemImage: systemImage) } else { Text(title) }
+            }
+            .foregroundStyle(on ? .white : .white.opacity(0.7))
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(on ? tint.opacity(0.85) : Theme.pillFill, in: RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.borderless)
-        .help("Send deck \(deck.label) to the headphones")
     }
 
     private func binding(_ deck: Deck, _ keyPath: WritableKeyPath<ChannelState, Float>) -> Binding<Float> {

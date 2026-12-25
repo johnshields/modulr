@@ -191,6 +191,8 @@ final class MidiController: ObservableObject {
             zoomSteps.send(steps)
         case .toggleDeckScreen:
             DeckScreens.shared.toggle()
+        case .toggleQuantise:
+            AppFeatures.shared.quantise.toggle()
         }
     }
 
@@ -216,6 +218,16 @@ final class MidiController: ObservableObject {
             if let url = player.currentURL { CueStore.shared.clearHotCue(pad, for: url) }
         case .callCue(let forward):
             CueStore.shared.callMemoryCue(forward: forward, on: player)
+        case .loopIn:
+            player.loopIn()
+        case .loopOut:
+            player.loopOut()
+        case .reloopExit:
+            player.reloopOrExit()
+        case .beatLoop(let beats):
+            player.beatLoop(beats)
+        case .beatJump(let beats):
+            player.beatJump(beats)
         case .jogTouch(let touched):
             decks[deck, default: DeckState()].platterTouched = touched
             decks[deck]?.platterIdle?.cancel()

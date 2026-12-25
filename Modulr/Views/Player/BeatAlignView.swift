@@ -13,7 +13,12 @@ enum DeckZoom {
 
     // Each step in halves the seconds shown, each step out doubles them.
     static func apply(_ steps: Int, to seconds: TimeInterval) -> TimeInterval {
-        min(range.upperBound, max(range.lowerBound, seconds / pow(2, Double(steps))))
+        zoomed(seconds, by: pow(2, Double(steps)))
+    }
+
+    // The seconds shown after zooming by `factor`: above 1 closes in, below 1 pulls out.
+    static func zoomed(_ seconds: TimeInterval, by factor: Double) -> TimeInterval {
+        min(range.upperBound, max(range.lowerBound, seconds / factor))
     }
 }
 
@@ -69,6 +74,7 @@ struct BeatAlignView: View {
         }
         .background(Theme.playerBackground)
         .onReceive(MidiController.shared.zoomSteps) { visibleSeconds = DeckZoom.apply($0, to: visibleSeconds) }
+        .onZoom { visibleSeconds = DeckZoom.zoomed(visibleSeconds, by: Double($0)) }
     }
 }
 

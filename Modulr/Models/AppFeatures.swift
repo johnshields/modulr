@@ -50,6 +50,19 @@ final class AppFeatures: ObservableObject {
         var label: String { self == .sharp ? "Full level at the centre" : "Smooth blend" }
     }
 
+    // How large the track list's text is set in mixer view, read from further back at a deck.
+    enum ListTextSize: String, CaseIterable, Identifiable {
+        case standard, large, extraLarge
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .standard: return "Standard"
+            case .large: return "Large"
+            case .extraLarge: return "Extra large"
+            }
+        }
+    }
+
     enum AnalysisSource: String, CaseIterable, Identifiable {
         case modulr, rekordbox
         var id: String { rawValue }
@@ -88,6 +101,11 @@ final class AppFeatures: ObservableObject {
     @Published var crossfaderCurve: CrossfaderCurve {
         didSet { defaults.set(crossfaderCurve.rawValue, forKey: Keys.crossfaderCurve) }
     }
+    // New cues and loop ends land on the nearest beat of the track's grid.
+    @Published var quantise: Bool { didSet { defaults.set(quantise, forKey: Keys.quantise) } }
+    @Published var mixerListTextSize: ListTextSize {
+        didSet { defaults.set(mixerListTextSize.rawValue, forKey: Keys.mixerListTextSize) }
+    }
     @Published var analysisSource: AnalysisSource {
         didSet { defaults.set(analysisSource.rawValue, forKey: Keys.analysisSource) }
     }
@@ -111,6 +129,8 @@ final class AppFeatures: ObservableObject {
         static let crossfaderCurve = "modulr.crossfaderCurve"
         static let tempoRange = "modulr.tempoRange"
         static let masterTempo = "modulr.masterTempo"
+        static let mixerListTextSize = "modulr.mixerListTextSize"
+        static let quantise = "modulr.quantise"
     }
 
     private init() {
@@ -130,6 +150,8 @@ final class AppFeatures: ObservableObject {
         crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .sharp
         tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
         masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true
+        quantise = d.object(forKey: Keys.quantise) as? Bool ?? true
+        mixerListTextSize = d.string(forKey: Keys.mixerListTextSize).flatMap(ListTextSize.init) ?? .large
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }
 

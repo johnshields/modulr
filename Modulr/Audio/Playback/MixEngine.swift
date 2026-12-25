@@ -20,6 +20,8 @@ final class MixEngine: ObservableObject {
     @Published private(set) var headphonesRouted = false
     // Master output levels.
     let monitor = PlaybackMonitor()
+    // Records the master mix, taken where it is metered.
+    let recorder = MixRecorder()
 
     private let engine = AVAudioEngine()
     private let masterBus = AVAudioMixerNode()
@@ -47,6 +49,7 @@ final class MixEngine: ObservableObject {
         engine.attach(masterBus)
         engine.attach(cueBus)
         players.forEach(add)
+        monitor.onBuffer = { [recorder] in recorder.write($0) }
         bindOutputToDefaultDevice()
         connectOutput(headphones: false)
         start()
