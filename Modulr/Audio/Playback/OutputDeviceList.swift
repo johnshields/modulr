@@ -147,6 +147,11 @@ final class OutputDeviceList: ObservableObject {
         return ids.compactMap(Self.describeIfOutput)
     }
 
+    // The name of the device the sound goes out on.
+    static var currentName: String? {
+        defaultOutputDeviceID().flatMap(deviceName)
+    }
+
     private static func describeIfOutput(_ id: AudioDeviceID) -> OutputDevice? {
         guard hasOutputStreams(id), !isHidden(id), !isSoftwareTransport(id) else { return nil }
         let name = deviceName(id) ?? "Unknown"
