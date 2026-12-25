@@ -7,6 +7,7 @@ struct TransportView: View {
     @ObservedObject private var naming = NamingSettings.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var mixer = Mixer.shared
+    @ObservedObject private var recorder = MixEngine.shared.recorder
     @Binding var showAnalyze: Bool
     // On a deck screen the row is laid out as in mixer view whatever the main window shows.
     var onDeckScreen = false
@@ -34,6 +35,39 @@ struct TransportView: View {
         .buttonStyle(.borderless)
         .transportPill(fill: on ? tint.opacity(0.85) : Theme.pillFill)
         .help(label)
+    }
+
+    // A switch that keeps its word however narrow the row.
+    private func wordChip(_ label: String, systemImage: String? = nil, on: Bool, tint: Color,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if let systemImage { Label(label, systemImage: systemImage).labelStyle(.titleAndIcon) } else { Text(label) }
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(on ? .white : .white.opacity(0.6))
+        }
+        .buttonStyle(.borderless)
+        .transportPill(fill: on ? tint.opacity(0.85) : Theme.pillFill)
+    }
+
+    // Record shows the time recorded so far; a right-click opens the folder the mixes are kept in.
+    private var recordChip: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let elapsed = recorder.startedAt.map { Formatters.mmss(context.date.timeIntervalSince($0)) }
+            wordChip(elapsed.map { "Record \($0)" } ?? "Record", systemImage: "record.circle",
+                     on: recorder.isRecording, tint: Theme.playhead) {
+                recorder.toggle()
+            }
+        }
+        .help(recorder.failure ?? (recorder.isRecording ? "Stop recording" : "Record the master mix to a WAV file"))
+        .contextMenu {
+            Button("Show Recordings") {
+                try? FileManager.default.createDirectory(at: MixRecorder.folder, withIntermediateDirectories: true)
+                NSWorkspace.shared.open(MixRecorder.folder)
+            }
+        }
     }
 
     // Icon only when the row is narrow or shares its width with the decks' pads, otherwise icon and title on one line.
@@ -79,6 +113,12 @@ struct TransportView: View {
             if features.rekordboxEnabled {
                 chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
                 chip("Grid", system: "ruler", on: features.showGrid, tint: Theme.accent) { features.showGrid.toggle() }
+            }
+
+            if mixerLayout {
+                wordChip("Quantise", on: features.quantise, tint: Theme.accent) { features.quantise.toggle() }
+                    .help("Quantise: new cues and loop ends land on the nearest beat")
+                recordChip
             }
 
             if !showsPads { Spacer() }
