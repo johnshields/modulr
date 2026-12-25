@@ -62,6 +62,19 @@ struct SettingsView: View {
                 Picker("Crossfader", selection: $features.crossfaderCurve) {
                     ForEach(AppFeatures.CrossfaderCurve.allCases) { Text($0.label).tag($0) }
                 }
+                LabeledContent("Recordings folder") {
+                    HStack {
+                        Text((MixRecorder.folder.path as NSString).abbreviatingWithTildeInPath)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .foregroundStyle(.secondary)
+                        Button("Choose…") { chooseRecordingsFolder() }
+                        if !features.recordingsFolder.isEmpty {
+                            Button("Use Default") { features.recordingsFolder = "" }
+                        }
+                    }
+                }
+                note("RECORD saves the master mix here as a WAV file.")
                 Toggle("Headphone cue", isOn: $features.headphoneCue)
                 note("Plays the cued decks to a controller's headphone socket on outputs 3-4, such as a DDJ-FLX4's. On an output with one stereo pair, a cued deck plays on the main output whatever its fader.")
             }
@@ -111,6 +124,12 @@ struct SettingsView: View {
 
     private var zoomChoices: some View {
         ForEach(AppFeatures.zoomChoices, id: \.self) { Text("\(Int($0))x").tag($0) }
+    }
+
+    private func chooseRecordingsFolder() {
+        guard let url = FolderPicker.choose(prompt: "Choose", message: "Choose a folder for recorded mixes",
+                                            canCreateDirectories: true) else { return }
+        features.recordingsFolder = url.path
     }
 
     private func showBackups() {

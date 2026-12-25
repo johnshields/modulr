@@ -3,9 +3,11 @@ import SwiftUI
 /**
  * DeckPadStrip
  * A deck's performance pads, at its end of the transport row in mixer view:
- * the eight hot cues in their rekordbox colors, beat loops, reloop or exit,
- * and a beat jump either way. A click on an empty hot cue sets it at the playhead, on
- * a set one jumps to it; a Shift-click clears it.
+ * the eight hot cues in their rekordbox colors, memory cues, beat loops,
+ * reloop or exit, and a beat jump either way. A click on an empty hot cue
+ * sets it at the playhead, on a set one jumps to it; a Shift-click clears
+ * it. MEMORY sets a memory cue at the playhead, with a call to the one
+ * before or after either side of it, as a CDJ's CUE/LOOP CALL has them.
  */
 struct DeckPadStrip: View {
     @ObservedObject var player: AudioPlayer
@@ -26,6 +28,18 @@ struct DeckPadStrip: View {
         HStack(spacing: 0) {
             HStack(spacing: Self.padGap) {
                 ForEach(RekordboxLibrary.Mark.padNames.indices, id: \.self) { hotCue($0) }
+            }
+            groupSpacer
+            HStack(spacing: Self.padGap) {
+                pad("◀", lit: false, tint: Theme.accent) { cues.callMemoryCue(forward: false, on: player) }
+                    .help("To the memory cue before the playhead")
+                pad("MEMORY", lit: false, tint: Theme.accent, wide: true) {
+                    guard let url = player.currentURL else { return }
+                    cues.addMemoryCue(at: player.quantized(player.currentTime), for: url)
+                }
+                .help("Set a memory cue here")
+                pad("▶", lit: false, tint: Theme.accent) { cues.callMemoryCue(forward: true, on: player) }
+                    .help("To the memory cue after the playhead")
             }
             groupSpacer
             HStack(spacing: Self.padGap) {

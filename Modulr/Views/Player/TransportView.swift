@@ -117,7 +117,7 @@ struct TransportView: View {
             }
 
             if mixerLayout {
-                wordChip("QUANTIZE", on: features.quantize, tint: Theme.accent) { features.quantize.toggle() }
+                wordChip("QUANTIZE", on: features.quantize, tint: Theme.meter[1]) { features.quantize.toggle() }
                     .help("Quantize: new cues and loop ends land on the nearest beat")
                 recordChip
             }

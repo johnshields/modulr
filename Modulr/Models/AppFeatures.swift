@@ -97,6 +97,8 @@ final class AppFeatures: ObservableObject {
     @Published var deckScreenLayout: DeckScreenLayout {
         didSet { defaults.set(deckScreenLayout.rawValue, forKey: Keys.deckScreenLayout) }
     }
+    // Where recorded mixes are saved; empty for the Recordings folder in Music.
+    @Published var recordingsFolder: String { didSet { defaults.set(recordingsFolder, forKey: Keys.recordingsFolder) } }
     @Published var deckScreenDisplay: String { didSet { defaults.set(deckScreenDisplay, forKey: Keys.deckScreenDisplay) } }
     @Published var deckScreenSecondDisplay: String {
         didSet { defaults.set(deckScreenSecondDisplay, forKey: Keys.deckScreenSecondDisplay) }
@@ -147,6 +149,7 @@ final class AppFeatures: ObservableObject {
         static let mixerMode = "modulr.mixerMode"
         static let deckScreenLayout = "modulr.deckScreenLayout"
         static let deckScreenDisplay = "modulr.deckScreenDisplay"
+        static let recordingsFolder = "modulr.recordingsFolder"
         static let deckScreenSecondDisplay = "modulr.deckScreenSecondDisplay"
         static let deckScreenHiddenDisplays = "modulr.deckScreenHiddenDisplays"
         static let decksAfterLoad = "modulr.decksAfterLoad"
@@ -173,6 +176,7 @@ final class AppFeatures: ObservableObject {
         mixerMode = d.bool(forKey: Keys.mixerMode)
         deckScreenLayout = d.string(forKey: Keys.deckScreenLayout).flatMap(DeckScreenLayout.init) ?? .bar
         deckScreenDisplay = d.string(forKey: Keys.deckScreenDisplay) ?? ""
+        recordingsFolder = d.string(forKey: Keys.recordingsFolder) ?? ""
         deckScreenSecondDisplay = d.string(forKey: Keys.deckScreenSecondDisplay) ?? ""
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
         crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .off
