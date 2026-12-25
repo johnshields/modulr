@@ -218,7 +218,7 @@ extension WaveformRenderer {
             showCues: features.showCues,
             cueColour: { RekordboxCues.shared.colour(of: $0).map(RekordboxPalette.color) },
             hoverX: hoverX,
-            loop: player.loop.map { $0.start...$0.end }
+            loop: player.loop?.range
         )
     }
 }

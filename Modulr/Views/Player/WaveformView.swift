@@ -9,7 +9,7 @@ struct WaveformView: View {
     @State private var artwork: NSImage?
     @State private var hoverX: CGFloat?
     @State private var platterDrag = PlatterDrag()
-    @State private var ownZoom: CGFloat = 1.0
+    @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
     // In mixer view both decks share one zoom, so their beats stay comparable.
     var sharedZoom: Binding<CGFloat>?
     private var zoom: CGFloat {
@@ -40,9 +40,8 @@ struct WaveformView: View {
     private let minZoom: CGFloat = 1.0
     // From this zoom up the playhead holds the centre of the view.
     private static let centredZoom: CGFloat = 2
-    // A track opens at this zoom in mixer view, close enough to see its beats; at 1x otherwise.
-    static let mixerZoom: CGFloat = 64
-    private var defaultZoom: CGFloat { MixEngine.twoDecks ? Self.mixerZoom : minZoom }
+    // A track opens at the zoom chosen in Settings for the view it is in.
+    private var defaultZoom: CGFloat { CGFloat(MixEngine.twoDecks ? features.mixerZoom : features.singleDeckZoom) }
     // Zooms in until the closest zoom's span of the track fills the view.
     private var maxZoom: CGFloat { max(minZoom, CGFloat(player.duration / DeckZoom.minimumSeconds)) }
 
@@ -90,7 +89,7 @@ struct WaveformView: View {
                 artwork = nil
                 return
             }
-            if sharedZoom == nil { zoom = defaultZoom }
+            if sharedZoom == nil { zoomTo(defaultZoom) }
             async let p = WaveformLoader.slices(from: url)
             async let a = ArtworkLoader.load(url)
             slices = await p
@@ -206,8 +205,6 @@ struct WaveformView: View {
                     .draw(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
             }
             .contentShape(Rectangle())
-            // The scroll wheel and a pinch zoom smoothly about the playhead; the buttons step by doubling.
-            .onZoom { zoomTo(zoom * $0) }
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let pt):
@@ -247,6 +244,8 @@ struct WaveformView: View {
                         dragOrigin = nil
                     }
             )
+            // The scroll wheel and a pinch zoom smoothly about the playhead; the buttons step by doubling.
+            .onZoom { zoomTo(zoom * $0) }
 
             if let hx = hoverX {
                 Text(Formatters.mmss(time(at: hx, origin: origin)))

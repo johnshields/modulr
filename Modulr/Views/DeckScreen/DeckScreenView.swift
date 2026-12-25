@@ -123,6 +123,7 @@ struct DeckScreenMixer: View {
     // Leaves the bottom of the column clear for the corner toggle.
     let reservesCorner: Bool
     @ObservedObject private var mixer = Mixer.shared
+    @ObservedObject private var features = AppFeatures.shared
 
     // One channel's width in units: five labelled bars and the spacing between them.
     private static let channelUnits: CGFloat = 38
@@ -132,7 +133,8 @@ struct DeckScreenMixer: View {
             HStack(alignment: .bottom, spacing: metrics.unit * 3) {
                 ForEach(decks) { channel($0) }
             }
-            crossfader
+            // Turned off in Settings, the crossfader is not shown at all.
+            if features.crossfaderCurve != .off { crossfader }
             if reservesCorner { Spacer().frame(height: DeckScreenMetrics.toggleSize) }
         }
         .padding(DeckScreenMetrics.gap)

@@ -26,7 +26,7 @@ struct ContentView: View {
     // The same for deck B's track, for the window title in mixer view.
     @State private var deckBName: String?
     // The zoom both decks' waveforms share in mixer view.
-    @State private var mixerZoom = WaveformView.mixerZoom
+    @State private var mixerZoom = CGFloat(AppFeatures.shared.mixerZoom)
     // Where the area the decks sit in lies in the window, for the title bar's deck names.
     @State private var detailFrame: CGRect = .zero
     // Room kept between the two names, and the height of their row.
@@ -156,7 +156,7 @@ struct ContentView: View {
             Deck.allCases.forEach { deck in
                 let deckPlayer = MixEngine.shared.deck(deck)
                 CueStore.shared.attach(to: deckPlayer)
-                deckPlayer.trackBPM = { [weak library] in library?.track(at: $0)?.bpm }
+                deckPlayer.trackBPM = { library.track(at: $0)?.bpm }
             }
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
@@ -203,6 +203,7 @@ struct ContentView: View {
             if deckB.currentURL == url { deckBName = artist.map { "\($0) - \(title)" } ?? title }
         }
         // Back to the single deck: deck B is out of sight, so it stops playing.
+        .onChange(of: features.mixerZoom) { _, zoom in mixerZoom = CGFloat(zoom) }
         .onChange(of: features.mixerMode) { _, on in
             if !on { deckB.pause() }
         }

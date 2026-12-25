@@ -226,7 +226,7 @@ final class AudioPlayer: ObservableObject {
         guard audioFile != nil else { return }
         let target = max(0, min(time, duration))
         // A jump to anywhere outside the loop leaves it.
-        if let loop, !(loop.start...loop.end).contains(target) { exitLoop() }
+        if let loop, !loop.range.contains(target) { exitLoop() }
         didFireFinish = false
         pendingStart = target
         source.seek(to: target)
@@ -315,6 +315,8 @@ final class AudioPlayer: ObservableObject {
         var end: TimeInterval
         // Its length in beats when set as a beat loop; nil for one set with LOOP IN and LOOP OUT.
         var beats: Double?
+
+        var range: ClosedRange<TimeInterval> { start...end }
     }
 
     // The shortest loop LOOP OUT will make, in seconds.
@@ -350,7 +352,7 @@ final class AudioPlayer: ObservableObject {
         let start = loop?.start ?? quantised(now)
         let resized = Loop(start: start, end: start + beats * length, beats: beats)
         guard resized.end <= duration else { return }
-        let wasInside = loop.map { ($0.start...$0.end).contains(now) } ?? false
+        let wasInside = loop?.range.contains(now) ?? false
         setLoop(resized)
         // A playhead the shorter loop no longer reaches is brought round into it.
         if wasInside, now >= resized.end { seek(to: Self.wrapped(now, into: resized)) }
@@ -392,7 +394,7 @@ final class AudioPlayer: ObservableObject {
         guard audioFile != nil, let length = beatLength else { return }
         let now = liveTime
         let distance = beats * length
-        if var moved = loop, (moved.start...moved.end).contains(now) {
+        if var moved = loop, moved.range.contains(now) {
             moved.start += distance
             moved.end += distance
             guard moved.start >= 0, moved.end <= duration else { return }

@@ -283,6 +283,11 @@ final class MidiController: ObservableObject {
         player.tempoRate = tempo
     }
 
+    // The tempo was set on screen, away from where the hardware fader sits: the fader must reach it before it takes over again.
+    func tempoSetOnScreen(_ deck: Deck) {
+        decks[deck, default: DeckState()].awaitingPickup = true
+    }
+
     /**
      * Sync
      * Matches the deck's tempo to the other deck's playing BPM. With no BPM to

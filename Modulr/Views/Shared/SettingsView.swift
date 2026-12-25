@@ -47,6 +47,13 @@ struct SettingsView: View {
             tab("Mixer", systemImage: "slider.vertical.3") {
                 Toggle("Mixer view", isOn: $features.mixerMode)
                 note("Shows deck B and the mixer. A controller turns it on as it connects.")
+                Picker("Waveform zoom in mixer view", selection: $features.mixerZoom) { zoomChoices }
+                Picker("Waveform zoom on the single deck", selection: $features.singleDeckZoom) { zoomChoices }
+                note("The zoom a track opens at, and the zoom reset goes back to.")
+                Toggle("Hot cue, loop and jump pads in the bottom bar", isOn: $features.showPads)
+                Picker("Beat jump", selection: $features.beatJumpSize) {
+                    ForEach(AppFeatures.beatJumpSizes, id: \.self) { Text("\(Int($0)) beats").tag($0) }
+                }
                 Picker("Track list text", selection: $features.mixerListTextSize) {
                     ForEach(AppFeatures.ListTextSize.allCases) { Text($0.label).tag($0) }
                 }
@@ -100,6 +107,10 @@ struct SettingsView: View {
             .formStyle(.grouped)
             .fixedSize(horizontal: false, vertical: true)
             .tabItem { Label(title, systemImage: systemImage) }
+    }
+
+    private var zoomChoices: some View {
+        ForEach(AppFeatures.zoomChoices, id: \.self) { Text("\(Int($0))x").tag($0) }
     }
 
     private func showBackups() {

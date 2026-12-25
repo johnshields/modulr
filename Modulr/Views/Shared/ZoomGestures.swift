@@ -3,19 +3,22 @@ import SwiftUI
 /**
  * Zoom gestures
  * How every waveform zooms by hand: the scroll wheel, or a two-finger
- * scroll, while the pointer is over it, and a pinch. SwiftUI on macOS has
- * no scroll wheel event for a plain view, so scrolls are read from the
- * window's events while the pointer is inside; the scroll is taken, so
- * nothing behind moves. Up, or apart, zooms in.
+ * scroll, and a pinch, while the pointer is over it. Both are read from the
+ * window's events for as long as the pointer is inside, not as SwiftUI
+ * gestures, so nothing here stands between the pointer and a view's own
+ * click or drag. The scroll is taken, so nothing behind moves. Up, or
+ * apart, zooms in.
  */
-private struct ScrollWheelModifier: ViewModifier {
-    // Given the zoom doublings a scroll asks for: positive for up, scaled so a wheel notch and a trackpad swipe feel alike.
+private struct ZoomModifier: ViewModifier {
+    // Given the factor to multiply the zoom by: above 1 to zoom in, below to zoom out.
     let action: (CGFloat) -> Void
     @State private var monitor: Any?
 
     // Zoom doublings for each point of a trackpad scroll, and for each notch of a wheel.
     private static let perPoint: CGFloat = 0.01
     private static let perNotch: CGFloat = 0.25
+    // A pinch closing all the way in one event still leaves this much of the zoom.
+    private static let smallestPinch: CGFloat = 0.1
 
     func body(content: Content) -> some View {
         content
@@ -27,10 +30,14 @@ private struct ScrollWheelModifier: ViewModifier {
 
     private func start() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { event in
+            if event.type == .magnify {
+                action(max(Self.smallestPinch, 1 + event.magnification))
+                return nil
+            }
             let delta = event.scrollingDeltaY
             guard delta != 0 else { return event }
-            action(delta * (event.hasPreciseScrollingDeltas ? Self.perPoint : Self.perNotch))
+            action(pow(2, delta * (event.hasPreciseScrollingDeltas ? Self.perPoint : Self.perNotch)))
             return nil
         }
     }
@@ -38,26 +45,6 @@ private struct ScrollWheelModifier: ViewModifier {
     private func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-    }
-}
-
-private struct ZoomModifier: ViewModifier {
-    let action: (CGFloat) -> Void
-    // How far the pinch under way had opened when last read.
-    @State private var pinched: CGFloat = 1
-
-    func body(content: Content) -> some View {
-        content
-            .modifier(ScrollWheelModifier { doublings in action(pow(2, doublings)) })
-            .simultaneousGesture(
-                MagnifyGesture()
-                    .onChanged { value in
-                        guard value.magnification > 0 else { return }
-                        action(value.magnification / pinched)
-                        pinched = value.magnification
-                    }
-                    .onEnded { _ in pinched = 1 }
-            )
     }
 }
 

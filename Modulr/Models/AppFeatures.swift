@@ -46,8 +46,16 @@ final class AppFeatures: ObservableObject {
         case sharp
         // A constant-power blend, each deck about 3 dB down at the centre.
         case smooth
+        // The crossfader does nothing: both decks pass at full level, mixed on the channel faders alone.
+        case off
         var id: String { rawValue }
-        var label: String { self == .sharp ? "Full level at the centre" : "Smooth blend" }
+        var label: String {
+            switch self {
+            case .sharp: return "Full level at the centre"
+            case .smooth: return "Smooth blend"
+            case .off: return "Off"
+            }
+        }
     }
 
     // How large the track list's text is set in mixer view, read from further back at a deck.
@@ -62,6 +70,10 @@ final class AppFeatures: ObservableObject {
             }
         }
     }
+
+    // The zooms a waveform can open at, and the sizes a beat jump can be, in beats.
+    static let zoomChoices: [Double] = [1, 2, 4, 8, 16, 32, 64, 128]
+    static let beatJumpSizes: [Double] = [1, 2, 4, 8, 16, 32]
 
     enum AnalysisSource: String, CaseIterable, Identifiable {
         case modulr, rekordbox
@@ -103,6 +115,12 @@ final class AppFeatures: ObservableObject {
     }
     // New cues and loop ends land on the nearest beat of the track's grid.
     @Published var quantise: Bool { didSet { defaults.set(quantise, forKey: Keys.quantise) } }
+    // The zoom a track's waveform opens at, on the single deck and in mixer view.
+    @Published var singleDeckZoom: Double { didSet { defaults.set(singleDeckZoom, forKey: Keys.singleDeckZoom) } }
+    @Published var mixerZoom: Double { didSet { defaults.set(mixerZoom, forKey: Keys.mixerZoom) } }
+    // Each deck's hot cue, loop and jump pads in the bottom bar in mixer view, and the jump size they start at.
+    @Published var showPads: Bool { didSet { defaults.set(showPads, forKey: Keys.showPads) } }
+    @Published var beatJumpSize: Double { didSet { defaults.set(beatJumpSize, forKey: Keys.beatJumpSize) } }
     @Published var mixerListTextSize: ListTextSize {
         didSet { defaults.set(mixerListTextSize.rawValue, forKey: Keys.mixerListTextSize) }
     }
@@ -131,6 +149,10 @@ final class AppFeatures: ObservableObject {
         static let masterTempo = "modulr.masterTempo"
         static let mixerListTextSize = "modulr.mixerListTextSize"
         static let quantise = "modulr.quantise"
+        static let singleDeckZoom = "modulr.singleDeckZoom"
+        static let mixerZoom = "modulr.mixerZoom"
+        static let showPads = "modulr.showPads"
+        static let beatJumpSize = "modulr.beatJumpSize"
     }
 
     private init() {
@@ -151,6 +173,10 @@ final class AppFeatures: ObservableObject {
         tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
         masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true
         quantise = d.object(forKey: Keys.quantise) as? Bool ?? true
+        singleDeckZoom = d.object(forKey: Keys.singleDeckZoom) as? Double ?? 1
+        mixerZoom = d.object(forKey: Keys.mixerZoom) as? Double ?? 64
+        showPads = d.object(forKey: Keys.showPads) as? Bool ?? true
+        beatJumpSize = d.object(forKey: Keys.beatJumpSize) as? Double ?? 4
         mixerListTextSize = d.string(forKey: Keys.mixerListTextSize).flatMap(ListTextSize.init) ?? .large
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }

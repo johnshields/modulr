@@ -11,21 +11,24 @@ struct DeckPadStrip: View {
     @ObservedObject var player: AudioPlayer
     @ObservedObject private var cues = CueStore.shared
     // How far the jump buttons move, in beats.
-    @State private var jumpBeats = DeckPadStrip.defaultJump
+    @State private var jumpBeats = AppFeatures.shared.beatJumpSize
 
     private static let loopSizes: [Double] = [4, 8, 16]
-    private static let jumpSizes: [Double] = [1, 2, 4, 8, 16, 32]
-    private static let defaultJump: Double = 4
     private static let padHeight: CGFloat = 20
+    // Pads and the gaps between their groups grow from their least to their most as the row has room.
     private static let padWidth: CGFloat = 22
+    private static let widestPad: CGFloat = 36
+    private static let padGap: CGFloat = 5
+    private static let groupGap: ClosedRange<CGFloat> = 10...32
     private static let cornerRadius: CGFloat = 4
 
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 3) {
+        HStack(spacing: 0) {
+            HStack(spacing: Self.padGap) {
                 ForEach(RekordboxLibrary.Mark.padNames.indices, id: \.self) { hotCue($0) }
             }
-            HStack(spacing: 3) {
+            groupSpacer
+            HStack(spacing: Self.padGap) {
                 Image(systemName: "repeat").opacity(0.6).help("Loop")
                 ForEach(Self.loopSizes, id: \.self) { beats in
                     pad(Self.label(beats), lit: player.loop?.beats == beats, tint: Theme.meter[1]) {
@@ -38,12 +41,13 @@ struct DeckPadStrip: View {
                 }
                 .help("Leave the loop, or go back to the last one")
             }
-            HStack(spacing: 3) {
+            groupSpacer
+            HStack(spacing: Self.padGap) {
                 Image(systemName: "arrow.left.and.right").opacity(0.6).help("Beat jump")
                 pad("◀", lit: false, tint: Theme.accent) { player.beatJump(-jumpBeats) }
                     .help("Back \(Self.label(jumpBeats)) beats")
                 Menu {
-                    ForEach(Self.jumpSizes, id: \.self) { beats in
+                    ForEach(AppFeatures.beatJumpSizes, id: \.self) { beats in
                         Button("\(Self.label(beats)) beats") { jumpBeats = beats }
                     }
                 } label: {
@@ -58,8 +62,11 @@ struct DeckPadStrip: View {
         }
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(.white)
-        .fixedSize()
         .disabled(player.currentURL == nil)
+    }
+
+    private var groupSpacer: some View {
+        Spacer(minLength: Self.groupGap.lowerBound).frame(maxWidth: Self.groupGap.upperBound)
     }
 
     private func hotCue(_ index: Int) -> some View {
@@ -77,8 +84,10 @@ struct DeckPadStrip: View {
             }
         } label: {
             Text(name)
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(mark == nil ? .white.opacity(0.6) : .black)
-                .frame(width: Self.padWidth, height: Self.padHeight)
+                .frame(minWidth: Self.padWidth, maxWidth: Self.widestPad, minHeight: Self.padHeight)
                 .background(mark == nil ? Theme.pillFill : colour, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         }
         .buttonStyle(.borderless)
@@ -89,9 +98,11 @@ struct DeckPadStrip: View {
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(lit ? .black : .white)
                 .padding(.horizontal, wide ? 6 : 0)
-                .frame(minWidth: Self.padWidth, minHeight: Self.padHeight)
+                .frame(minWidth: Self.padWidth, maxWidth: wide ? nil : Self.widestPad, minHeight: Self.padHeight)
                 .background(lit ? tint : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         }
         .buttonStyle(.borderless)
