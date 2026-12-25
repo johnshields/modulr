@@ -80,13 +80,11 @@ struct WaveformRenderer {
         draw(in: ctx, size: size, contentWidth: contentWidth, origin: size.width / 2 - contentWidth * progress)
     }
 
-    // How bright the quietest and loudest slices are drawn, and the white mixed into every colour.
-    private static let quietBrightness = 0.7
-    private static let loudBrightness = 1.0
-    private static let whiteLift = 0.18
+    // Lifts every bar's colour, and the least bright a bar's strongest colour is drawn: quiet passages
+    // are raised to this, keeping their hue, so they show on black without the loud parts washing out.
+    private static let colourGain = 1.3
+    private static let quietBrightness = 0.55
 
-    // The slice's colour: its hue from the balance of low (red), mid (green) and high (blue), kept bright
-    // however quiet the slice is, since the bar's height already shows how loud it is.
     private static func bandColor(_ s: WaveSlice) -> Color {
         let gamma = 0.85
         var r = pow(Double(s.low), gamma) * 1.7
@@ -96,11 +94,8 @@ struct WaveformRenderer {
         r -= floor; g -= floor; b -= floor
         let strongest = max(r, max(g, b))
         guard strongest > 0 else { return .clear }
-        let brightness = quietBrightness + (loudBrightness - quietBrightness) * min(1, strongest)
-        let gain = brightness / strongest
-        // A little white in every colour, so a pure blue or red still reads on black.
-        func channel(_ value: Double) -> Double { whiteLift + (1 - whiteLift) * min(1, value * gain) }
-        return Color(red: channel(r), green: channel(g), blue: channel(b))
+        let gain = max(colourGain, quietBrightness / strongest)
+        return Color(red: min(1, r * gain), green: min(1, g * gain), blue: min(1, b * gain))
     }
 
     // A full-height vertical line stroked widest and faintest first; opacity 1 keeps the colour as is.
