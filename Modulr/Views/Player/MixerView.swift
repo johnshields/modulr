@@ -49,7 +49,7 @@ struct MixerView: View {
                 knob(band.label, value: binding(deck, \.[band]))
             }
             colour(deck)
-            fader("VOL \(deck.label)", value: binding(deck, \.fader), width: Self.faderWidth)
+            fader("VOL \(deck.label)", value: binding(deck, \.fader), width: Self.faderWidth, showsLevel: true)
             TempoFader(player: MixEngine.shared.deck(deck))
                 .frame(minWidth: Self.minimumFader, maxWidth: Self.faderWidth)
         }
@@ -140,11 +140,11 @@ struct MixerView: View {
     }
 
     // A channel fader or the crossfader, drawn as a mixer's fader.
-    private func fader(_ title: String, value: Binding<Float>, width: CGFloat) -> some View {
+    private func fader(_ title: String, value: Binding<Float>, width: CGFloat, showsLevel: Bool = false) -> some View {
         VStack(spacing: 2) {
             Text(title).lineLimit(1).fixedSize()
             // Held in a knob's height, so its label and its centre line up with the knobs beside it.
-            Fader(value: value).frame(minWidth: Self.minimumFader, maxWidth: width)
+            Fader(value: value, showsLevel: showsLevel).frame(minWidth: Self.minimumFader, maxWidth: width)
                 .frame(height: Self.knobSize)
         }
     }
@@ -196,7 +196,7 @@ struct MixerView: View {
  * A deck's tempo as a fader in the mixer row: its centre is the track's own
  * tempo, its ends the range chosen in Settings, slower to the left. The
  * cap snaps onto the centre when dragged close to it. The label shows the
- * change in percent; a double-click goes back to the centre.
+ * change in percent and the BPM that gives; a double-click goes back to the centre.
  */
 private struct TempoFader: View {
     @ObservedObject var player: AudioPlayer
@@ -222,9 +222,16 @@ private struct TempoFader: View {
         )
     }
 
+    // The deck, its tempo change in percent and, for a track with a known BPM, the BPM it plays at.
+    private var label: String {
+        let change = String(format: "TEMPO %@  %+.1f%%", player.deck.label, (Double(player.tempoRate) - 1) * 100)
+        guard let url = player.currentURL, let bpm = player.trackBPM?(url), bpm > 0 else { return change }
+        return "\(change)  \(Formatters.bpm(bpm * Double(player.tempoRate))) BPM"
+    }
+
     var body: some View {
         VStack(spacing: 2) {
-            Text(String(format: "TEMPO %@  %+.1f%%", player.deck.label, (Double(player.tempoRate) - 1) * 100))
+            Text(label)
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()

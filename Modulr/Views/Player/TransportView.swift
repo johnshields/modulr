@@ -89,7 +89,7 @@ struct TransportView: View {
                 HStack(spacing: 8) {
                     OutputDeviceMenu(muted: mixer.master == 0)
                         .frame(height: 22)
-                    Fader(value: $mixer.master)
+                    Fader(value: $mixer.master, showsLevel: true)
                         .frame(width: Self.volumeWidth)
                 }
             }

@@ -41,7 +41,8 @@ struct MixerDecks: View {
             .overlay(alignment: .topLeading) { badge(deck) }
             .overlay { if dropDeck == deck { Rectangle().strokeBorder(Theme.accent, lineWidth: 3) } }
             .dropDestination(for: URL.self) { urls, _ in
-                guard let url = TrackDrag.take(urls).first else { return false }
+                // A playing deck keeps its track.
+                guard !player.isPlaying, let url = TrackDrag.take(urls).first else { return false }
                 player.loadCued(url)
                 return true
             } isTargeted: { over in

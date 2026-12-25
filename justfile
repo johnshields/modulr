@@ -12,7 +12,10 @@ reboot:
     #!/usr/bin/env zsh
     set -e
     export SDKROOT="{{sdk}}" MODULR_SIGN_IDENTITY="{{sign}}"
-    swift build -c release
+    # Ctrl-C stops quietly; nothing is installed until the build has finished.
+    trap 'print "\nReboot cancelled"; exit 0' INT
+    print "Building Modulr..."
+    swift build -c release --quiet
     if pgrep -f "{{busy}}" >/dev/null; then
         print "Sockseek or analysis is running, waiting for it to finish..."
         while pgrep -f "{{busy}}" >/dev/null; do sleep 2; done
@@ -21,7 +24,8 @@ reboot:
     if pgrep -f "{{running}}" >/dev/null; then osascript -e 'quit app id "com.fromlost.modulr"'; fi
     for i in {1..40}; do pgrep -f "{{running}}" >/dev/null || break; sleep 0.5; done
     if pgrep -f "{{running}}" >/dev/null; then print "Modulr did not quit"; exit 1; fi
-    bash scripts/run.sh --install
+    # The script builds again, which finds nothing to do; its progress lines are left out.
+    bash scripts/run.sh --install >/dev/null
     print "Modulr rebooted"
 
 # Delete Modulr's local database after a yes: playlists, recents, favourites, settings and Sockseek history

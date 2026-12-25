@@ -212,7 +212,8 @@ final class MidiController: ObservableObject {
             decks[deck, default: DeckState()].faderPosition = position
             applyFaderTempo(deck, moved: true)
         case .load:
-            guard let track = library.selectedTrack else { return }
+            // A playing deck keeps its track, as a CDJ's load lock does.
+            guard !player.isPlaying, let track = library.selectedTrack else { return }
             decks[deck, default: DeckState()].loaded = track
             player.loadCued(track.url)
             DeckScreens.shared.trackLoaded()
