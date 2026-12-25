@@ -163,14 +163,9 @@ struct DeckPanel: View {
 
     // The track zoomed to `visibleSeconds`, passing under a centred playhead.
     private var zoomedWaveform: some View {
-        GeometryReader { geo in
-            let duration = max(player.duration, 1)
-            let contentWidth = geo.size.width * CGFloat(duration / visibleSeconds)
-            let origin = geo.size.width / 2 - contentWidth * progress
-            Canvas { ctx, size in
-                WaveformRenderer(slices: slices, player: player, progress: progress)
-                    .draw(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
-            }
+        Canvas { ctx, size in
+            WaveformRenderer(slices: slices, player: player, progress: progress)
+                .drawCentred(in: ctx, size: size, showing: visibleSeconds)
         }
         .frame(minHeight: metrics.unit * 18, maxHeight: .infinity)
         .background(Color.white.opacity(0.03))

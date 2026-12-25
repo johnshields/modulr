@@ -38,6 +38,9 @@ final class MixEngine: ObservableObject {
     private static let cueInput: UInt32 = pair
     // The matrix mixer's element for its overall volume.
     private static let matrixGlobal: AudioUnitElement = 0xFFFF_FFFF
+    // The matrix mixer's buses: the master and cue buses in, the output device out.
+    private static let matrixInputBuses: UInt32 = 2
+    private static let matrixOutputBuses: UInt32 = 1
 
     private init() {
         players = Deck.allCases.map(AudioPlayer.init(deck:))
@@ -101,13 +104,12 @@ final class MixEngine: ObservableObject {
                 channel.fader * mixer.crossfaderGain(player.deck)
             player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? 1 : 0
         }
-        if wantsHeadphones != headphonesRouted {
-            reconnect()
-        } else if headphonesRouted {
-            setCrosspoints()
-        } else {
-            masterBus.outputVolume = mixer.master
-        }
+        if wantsHeadphones != headphonesRouted { reconnect() } else { applyMasterLevel() }
+    }
+
+    // The master level is a matrix crosspoint with headphones routed, the master bus's volume without.
+    private func applyMasterLevel() {
+        if headphonesRouted { setCrosspoints() } else { masterBus.outputVolume = Mixer.shared.master }
     }
 
     private var wantsHeadphones: Bool {
@@ -162,7 +164,7 @@ final class MixEngine: ObservableObject {
             return
         }
         monitor.meter(masterBus)
-        if headphonesRouted { setCrosspoints() } else { masterBus.outputVolume = Mixer.shared.master }
+        applyMasterLevel()
         players.forEach { $0.resumeAfterEngineRestart() }
     }
 
@@ -196,8 +198,8 @@ final class MixEngine: ObservableObject {
                 print("MixEngine: matrix mixer unavailable: \(String(describing: error))")
                 return
             }
-            var inputs: UInt32 = 2
-            var outputs: UInt32 = 1
+            var inputs = Self.matrixInputBuses
+            var outputs = Self.matrixOutputBuses
             let size = UInt32(MemoryLayout<UInt32>.size)
             AudioUnitSetProperty(unit.audioUnit, kAudioUnitProperty_ElementCount, kAudioUnitScope_Input, 0, &inputs, size)
             AudioUnitSetProperty(unit.audioUnit, kAudioUnitProperty_ElementCount, kAudioUnitScope_Output, 0, &outputs, size)

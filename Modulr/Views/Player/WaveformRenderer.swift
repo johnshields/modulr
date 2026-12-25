@@ -73,6 +73,13 @@ struct WaveformRenderer {
         }
     }
 
+    // Draws `seconds` of the track across the view, the playhead held at its centre.
+    func drawCentred(in ctx: GraphicsContext, size: CGSize, showing seconds: TimeInterval) {
+        guard seconds > 0 else { return }
+        let contentWidth = size.width * CGFloat(max(duration, 1) / seconds)
+        draw(in: ctx, size: size, contentWidth: contentWidth, origin: size.width / 2 - contentWidth * progress)
+    }
+
     private static func bandColor(_ s: WaveSlice, played: Bool) -> Color {
         let gamma = 0.85
         var r = pow(Double(s.low), gamma) * 1.7

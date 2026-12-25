@@ -83,18 +83,15 @@ private struct BeatAlignRow: View {
 
     var body: some View {
         GeometryReader { geo in
-            let duration = max(player.duration, 1)
-            let progress = player.duration > 0 ? CGFloat(monitor.currentTime / duration) : 0
+            let progress = player.duration > 0 ? CGFloat(monitor.currentTime / player.duration) : 0
             // A track playing faster covers more of itself in the same width.
             let trackSeconds = visibleSeconds * max(Double(player.tempoRate), Self.minimumTempo)
-            let contentWidth = geo.size.width * CGFloat(duration / trackSeconds)
-            let origin = geo.size.width / 2 - contentWidth * progress
             Canvas { ctx, size in
                 WaveformRenderer(slices: slices, player: player, progress: progress)
-                    .draw(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
+                    .drawCentred(in: ctx, size: size, showing: trackSeconds)
             }
             .contentShape(Rectangle())
-            .gesture(jog(pointsPerSecond: contentWidth / CGFloat(duration)))
+            .gesture(jog(pointsPerSecond: geo.size.width / CGFloat(trackSeconds)))
         }
         .background(Color.white.opacity(0.03))
         .overlay(alignment: .topLeading) {
