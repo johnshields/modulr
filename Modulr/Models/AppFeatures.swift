@@ -93,6 +93,8 @@ final class AppFeatures: ObservableObject {
     @Published var playOnLoad: Bool { didSet { defaults.set(playOnLoad, forKey: Keys.playOnLoad) } }
     // Each track's CUE point is saved and comes back when the track is loaded again.
     @Published var keepCuePoints: Bool { didSet { defaults.set(keepCuePoints, forKey: Keys.keepCuePoints) } }
+    // A set hot cue starts a stopped deck playing from it.
+    @Published var hotCuesPlay: Bool { didSet { defaults.set(hotCuesPlay, forKey: Keys.hotCuesPlay) } }
     // The deck screen's layout, and the displays it uses by name; empty for none.
     @Published var deckScreenLayout: DeckScreenLayout {
         didSet { defaults.set(deckScreenLayout.rawValue, forKey: Keys.deckScreenLayout) }
@@ -145,6 +147,7 @@ final class AppFeatures: ObservableObject {
         static let showGrid = "modulr.showGrid"
         static let playOnLoad = "modulr.playOnLoad"
         static let keepCuePoints = "modulr.keepCuePoints"
+        static let hotCuesPlay = "modulr.hotCuesPlay"
         static let headphoneCue = "modulr.headphoneCue"
         static let mixerMode = "modulr.mixerMode"
         static let deckScreenLayout = "modulr.deckScreenLayout"
@@ -172,6 +175,7 @@ final class AppFeatures: ObservableObject {
         showGrid = d.object(forKey: Keys.showGrid) as? Bool ?? true
         playOnLoad = d.bool(forKey: Keys.playOnLoad)
         keepCuePoints = d.object(forKey: Keys.keepCuePoints) as? Bool ?? true
+        hotCuesPlay = d.object(forKey: Keys.hotCuesPlay) as? Bool ?? true
         headphoneCue = d.object(forKey: Keys.headphoneCue) as? Bool ?? true
         mixerMode = d.bool(forKey: Keys.mixerMode)
         deckScreenLayout = d.string(forKey: Keys.deckScreenLayout).flatMap(DeckScreenLayout.init) ?? .bar

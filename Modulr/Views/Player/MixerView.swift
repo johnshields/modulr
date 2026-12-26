@@ -26,17 +26,14 @@ struct MixerView: View {
     private static let fxFlashDim = 0.45
     private static let beatLabelWidth: CGFloat = 22
     private static let crossfaderWidth: CGFloat = 150
-    private static let minimumFader: CGFloat = knobWidth
+    static let minimumFader: CGFloat = knobWidth
     // How close to its center, as a share of its length, a fader with a center snaps onto it.
     static let centerSnap: Float = 0.015
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            channel(.a)
-            sectionLine
-            center
-            sectionLine
-            channel(.b)
+        ViewThatFits(in: .horizontal) {
+            row(knobWidth: Self.knobWidth)
+            row(knobWidth: Self.knobSize)
         }
         .font(.system(size: 10, weight: .semibold))
         .foregroundStyle(.white)
@@ -44,17 +41,28 @@ struct MixerView: View {
         .background(Theme.playerBackground)
     }
 
-    private func channel(_ deck: Deck) -> some View {
+    // The row with its EQ and trim knobs in columns of the given width.
+    private func row(knobWidth: CGFloat) -> some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            channel(.a, knobWidth: knobWidth)
+            sectionLine
+            center
+            sectionLine
+            channel(.b, knobWidth: knobWidth)
+        }
+    }
+
+    private func channel(_ deck: Deck, knobWidth: CGFloat) -> some View {
         HStack(alignment: .bottom, spacing: 8) {
             TempoFader(player: MixEngine.shared.deck(deck))
-                .frame(minWidth: Self.minimumFader, maxWidth: .infinity)
+                .frame(maxWidth: .infinity)
             fader("VOL \(deck.label)", value: binding(deck, \.fader), width: .infinity, showsLevel: true)
             cueButton(deck)
             color(deck)
             ForEach(EQBand.allCases.reversed(), id: \.self) { band in
-                knob(band.label, value: binding(deck, \.[band]))
+                knob(band.label, value: binding(deck, \.[band]), width: knobWidth)
             }
-            knob("TRIM", value: binding(deck, \.trim))
+            knob("TRIM", value: binding(deck, \.trim), width: knobWidth)
         }
     }
 
@@ -177,12 +185,12 @@ struct MixerView: View {
 
     // A labeled knob: by default one that rests at its center, such as trim or an EQ band.
     private func knob(_ title: String, value: Binding<Float>, arcFrom: Float = Knob.center, rest: Float = Knob.center,
-                      help: String? = nil) -> some View {
+                      width: CGFloat = knobWidth, help: String? = nil) -> some View {
         VStack(spacing: 2) {
             Text(title).lineLimit(1).fixedSize()
             Knob(value: value, arcFrom: arcFrom, rest: rest).frame(width: Self.knobSize, height: Self.knobSize)
         }
-        .frame(minWidth: Self.knobWidth)
+        .frame(minWidth: width)
         .help(help ?? "\(title): drag up or down, double-click to center")
     }
 
@@ -287,7 +295,9 @@ private struct TempoFader: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
-            Fader(value: MixerView.snappingToCenter(position), rest: Self.center).frame(height: MixerView.knobSize)
+            Fader(value: MixerView.snappingToCenter(position), rest: Self.center)
+                .frame(minWidth: MixerView.minimumFader)
+                .frame(height: MixerView.knobSize)
         }
         .help("Tempo of deck \(player.deck.label), within \(features.tempoRange.label); double-click for the track's own tempo")
     }

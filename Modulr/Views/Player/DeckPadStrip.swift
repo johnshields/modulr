@@ -11,6 +11,8 @@ import SwiftUI
  */
 struct DeckPadStrip: View {
     @ObservedObject var player: AudioPlayer
+    // The strip at its narrowest: smaller pads and gaps.
+    var compact = false
     @ObservedObject private var cues = CueStore.shared
     // How far the jump buttons move, in beats.
     @State private var jumpBeats = AppFeatures.shared.beatJumpSize
@@ -18,19 +20,21 @@ struct DeckPadStrip: View {
     private static let loopSizes: [Double] = [4, 8, 16]
     static let padHeight: CGFloat = 20
     // Pads and the gaps between their groups grow from their least to their most as the row has room.
-    private static let padWidth: CGFloat = 22
+    private var padWidth: CGFloat { compact ? 16 : 22 }
     private static let widestPad: CGFloat = 36
-    private static let padGap: CGFloat = 5
-    private static let groupGap: ClosedRange<CGFloat> = 10...32
+    private var padGap: CGFloat { compact ? 3 : 5 }
+    private var groupGap: ClosedRange<CGFloat> { compact ? 6...32 : 10...32 }
+    private var widePadding: CGFloat { compact ? 4 : 6 }
     private static let cornerRadius: CGFloat = 4
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: Self.padGap) {
+            HStack(spacing: padGap) {
                 ForEach(RekordboxLibrary.Mark.padNames.indices, id: \.self) { hotCue($0) }
             }
+            .layoutPriority(1)
             groupSpacer
-            HStack(spacing: Self.padGap) {
+            HStack(spacing: padGap) {
                 pad("◀", lit: false, tint: Theme.accent) { cues.callMemoryCue(forward: false, on: player) }
                     .help("To the memory cue before the playhead")
                 pad("MEMORY", lit: false, tint: Theme.accent, wide: true) {
@@ -41,8 +45,9 @@ struct DeckPadStrip: View {
                 pad("▶", lit: false, tint: Theme.accent) { cues.callMemoryCue(forward: true, on: player) }
                     .help("To the memory cue after the playhead")
             }
+            .layoutPriority(1)
             groupSpacer
-            HStack(spacing: Self.padGap) {
+            HStack(spacing: padGap) {
                 Image(systemName: "repeat").opacity(0.6).help("Loop")
                 ForEach(Self.loopSizes, id: \.self) { beats in
                     pad(Self.label(beats), lit: player.loop?.beats == beats, tint: Theme.meter[1]) {
@@ -55,8 +60,9 @@ struct DeckPadStrip: View {
                 }
                 .help("Leave the loop, or go back to the last one")
             }
+            .layoutPriority(1)
             groupSpacer
-            HStack(spacing: Self.padGap) {
+            HStack(spacing: padGap) {
                 Image(systemName: "arrow.left.and.right").opacity(0.6).help("Beat jump")
                 pad("◀", lit: false, tint: Theme.accent) { player.beatJump(-jumpBeats) }
                     .help("Back \(Self.label(jumpBeats)) beats")
@@ -65,7 +71,7 @@ struct DeckPadStrip: View {
                         Button("\(Self.label(beats)) beats") { jumpBeats = beats }
                     }
                 } label: {
-                    Text(Self.label(jumpBeats)).frame(minWidth: Self.padWidth)
+                    Text(Self.label(jumpBeats)).frame(minWidth: padWidth)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -73,6 +79,7 @@ struct DeckPadStrip: View {
                 pad("▶", lit: false, tint: Theme.accent) { player.beatJump(jumpBeats) }
                     .help("Forward \(Self.label(jumpBeats)) beats")
             }
+            .layoutPriority(1)
         }
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(.white)
@@ -81,7 +88,7 @@ struct DeckPadStrip: View {
 
     // The gap between two groups of pads.
     private var groupSpacer: some View {
-        Spacer(minLength: Self.groupGap.lowerBound).frame(maxWidth: Self.groupGap.upperBound)
+        Spacer(minLength: groupGap.lowerBound).frame(maxWidth: groupGap.upperBound)
             .overlay { SectionLine(height: Self.padHeight) }
     }
 
@@ -103,7 +110,7 @@ struct DeckPadStrip: View {
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(mark == nil ? .white.opacity(0.6) : .black)
-                .frame(minWidth: Self.padWidth, maxWidth: Self.widestPad, minHeight: Self.padHeight)
+                .frame(minWidth: padWidth, maxWidth: Self.widestPad, minHeight: Self.padHeight)
                 .background(mark == nil ? Theme.pillFill : color, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         }
         .buttonStyle(.borderless)
@@ -117,8 +124,9 @@ struct DeckPadStrip: View {
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(lit ? .black : .white)
-                .padding(.horizontal, wide ? 6 : 0)
-                .frame(minWidth: Self.padWidth, maxWidth: wide ? nil : Self.widestPad, minHeight: Self.padHeight)
+                .padding(.horizontal, wide ? widePadding : 0)
+                .frame(minWidth: padWidth, maxWidth: wide ? nil : Self.widestPad, minHeight: Self.padHeight)
+                .fixedSize(horizontal: wide, vertical: false)
                 .background(lit ? tint : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         }
         .buttonStyle(.borderless)

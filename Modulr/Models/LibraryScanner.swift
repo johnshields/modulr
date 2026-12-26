@@ -4,7 +4,9 @@ import AVFoundation
 /**
  * LibraryScanner
  * Walks a folder, builds Track entries with metadata.
- * Files are read concurrently (bounded).
+ * Async to use the modern AVAsset.load API (kills macOS 13 duration deprecation
+ * warnings) and avoids blocking the main thread on large folders. Files are read
+ * concurrently (bounded) so a 200-track folder is not gated on serial IO.
  */
 enum LibraryScanner {
     static let supportedExtensions: Set<String> = ["mp3", "m4a", "wav", "aif", "aiff", "flac", "aac"]
