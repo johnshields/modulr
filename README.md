@@ -5,11 +5,72 @@ Audio analysis runs through a Python toolkit invoked as a subprocess; playlists,
 
 ![Modulr](assets/img/modulr_v_2.png)
 
+## Features
+
+### Library and tagging
+
+- BPM and key detection, from Modulr's analyzer or from rekordbox first with decimals
+- Camelot-compatible key highlighting, search by title, key or BPM
+- Tag editor with iTunes artwork finder
+- DJ-format rename, `title_KEY_BPM` by default; format, case, key notation and brackets set in Settings
+- Genres filled from iTunes, set by hand or in bulk
+- Loudness measure and match, tempo + pitch bake
+- Bulk move, add and re-analyze tracks
+- Playlists, favorites and recents in a local SQLite database
+- Find duplicate tracks in a crate, with bitrate and quality side by side
+- Spectrogram with cutoff quality verdict
+- Open With integration (single-instance window)
+
+### Decks and mixer
+
+- rekordbox-style RGB waveform
+- Pioneer DDJ-FLX4 or DDJ-800 as two CDJ-style decks
+- Software mixer for both decks, with headphone cue and REC to record the master mix to a WAV file
+- Mixer view: both decks side by side over stacked beat-matching waveforms and a phase meter
+- Deck screens on an external display
+
+### Cues
+
+- Hot cues, memory cues and a saved CUE point set in Modulr: keys 1-8, right-click on the waveform, or controller pads
+- Hot and memory cues shown on the waveform in their colors, toggled on or off
+- Beat loops and beat jumps, with quantize to the beat grid
+
+### rekordbox
+
+- Playlists, cues and genres sync both ways with rekordbox while it is closed
+- rekordbox playlists can be imported
+- Renamed, moved or converted files keep their rekordbox entry and cues
+- The rekordbox library is backed up before each write; files rekordbox uses are never moved
+
+### Sockseek
+
+- Get a track by `Artist - Title`, preview ranked sources
+- Optional auto analyze, rename and artwork on each download
+- Bulk download from a pasted list, a text or CSV file, or a Spotify playlist link (needs a Spotify developer app)
+
+## Screenshots
+
+Single deck:
+
+![Single deck](assets/img/modulr-single-deck.png)
+
+Mixer view:
+
+![Mixer view](assets/img/modulr-mixer.png)
+
+Deck screen:
+
+![Deck screen](assets/img/modulr-deck-screen.png)
+
+Deck screen track list:
+
+![Deck screen track list](assets/img/modulr-deck-screen-tracks.png)
+
 ## Components
 
 - **Modulr.app**: entry point to the system. SwiftUI interface for browsing folders, playlists and favorites, tagging tracks and playback. Calls the Python toolkit for analysis and SQLite for persistence.
 - **scripts/analyze.py**: detects BPM and key (Essentia, madmom, librosa fallback) and measures loudness (ffmpeg `volumedetect`).
-- **TagEditor / TagService**: reads and writes tags, renames files to the chosen naming format, fetches artwork and genres via the iTunes API.
+- **TagService**: reads and writes tags, renames files to the chosen naming format, fetches artwork and genres via the iTunes API.
 - **PlaylistStore / RecentsStore**: SQLite persistence for playlists, favorites and recents.
 - **SockseekRunner / SoulseekClient**: drives the [`sockseek`](https://github.com/fiso64/sockseek) CLI to find and download tracks from Soulseek, one job at a time, with the password kept in an owner-only file.
 
@@ -78,44 +139,6 @@ brew install --cask fromlost/modulr/modulr
 ## User guide
 
 See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screenshots.
-
-## Features
-
-- BPM + key detection, Camelot-compatible key highlighting, search by title, key or BPM
-- Tag editor with iTunes artwork finder
-- DJ-format rename, `title_KEY_BPM` by default; format, case, key notation and brackets set in Settings
-- Genres filled from iTunes (credited artist only), set by hand or in bulk, messy tags tidied
-- Loudness measure and match, tempo + pitch bake
-- Bulk move, add and re-analyze tracks via sortable track-picker sheets
-- Playlists, favorites and recents in a local SQLite database; new playlists open with a suggested name
-- rekordbox-style RGB waveform and spectrogram with cutoff quality verdict; hot and memory cues shown in their colors, toggled on or off
-- Hot cues, memory cues and a saved CUE point set in Modulr: keys 1-8, right-click on the waveform, or controller pads
-- Pioneer DDJ-FLX4 or DDJ-800 as two CDJ-style decks: play, cue, sync to the other deck, tempo in 6, 10, 16% or wide ranges with Master Tempo to keep the key, jog scratch and nudge, browse, load to either deck, loop in, out and reloop, and pads for hot cues, beat loops and beat jumps
-- Software mixer for both decks: trim, 3-band EQ, channel faders, crossfader, master and a color effect per channel (filter, dub echo, space, crush), with headphone cue on a controller's second output pair; a Mixer switch shows it without a controller, and REC records the master mix to a WAV file
-- Mixer view: both decks side by side over stacked beat-matching waveforms and a phase meter; each deck's hot cue, beat loop and beat jump pads in the bottom bar, with quantize to the beat grid; drag a track onto a deck to load it, drag a zoomed waveform to scratch it like a jog, scroll or pinch to zoom
-- Deck screens on an external display: zoomed and whole-track waveforms, BPM, tempo, key, time, beat counter and phase meter per deck, the mixer, and a track list for browsing; a corner button or the browse knob press switches between them
-- Open With integration (single-instance window)
-- Sockseek screen: get a track by `Artist - Title`, preview ranked sources, optional auto analyze, rename and artwork on each download
-- Find duplicate tracks in a crate, with bitrate and quality side by side; files rekordbox uses are never moved
-- Playlists, cues and genres sync both ways with rekordbox while it is closed; rekordbox playlists can be imported; renamed, moved or converted files keep their rekordbox entry and cues; the rekordbox library is backed up before each write
-- BPM and key from Modulr's analyzer, or from rekordbox first with decimals
-- Bulk download from a pasted list, a text or CSV file, or a Spotify playlist link (needs a Spotify developer app)
-
-Single deck:
-
-![Single deck](assets/img/modulr-single-deck.png)
-
-Mixer view:
-
-![Mixer view](assets/img/modulr-mixer.png)
-
-Deck screen:
-
-![Deck screen](assets/img/modulr-deck-screen.png)
-
-Deck screen track list:
-
-![Deck screen track list](assets/img/modulr-deck-screen-tracks.png)
 
 ## License
 
