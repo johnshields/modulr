@@ -12,13 +12,13 @@ import os
  * from the main thread; the audio thread reads them under a brief lock.
  */
 final class DeckSource {
-    // The node's fixed output: stereo at the sample rate most music is in, so such a track passes through untouched at normal speed.
+    // The node's fixed output: stereo at the sample rate most music is in.
     static let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
 
     // How long the speed takes to settle on a new target, and how long a jump in position fades in, in seconds.
     private static let glide = 0.004
     private static let fadeIn = 0.004
-    // The shorter fade as a loop comes round, brief enough to keep the beat it lands on.
+    // The shorter fade as a loop comes round.
     private static let loopFade = 0.001
     // Below this speed, with a target of stopped, the source rests silent.
     private static let stillSpeed = 1e-4

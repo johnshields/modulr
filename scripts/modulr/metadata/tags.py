@@ -539,7 +539,7 @@ class TagIO:
                 parts = parts[1:]
             title_part = slug(parts[0]) if parts else ""
 
-        # Drop a featured-artist clause; those names belong in the ARTIST tag.
+        # Drop a featured-artist clause.
         title_part = re.sub(r"-(?:feat|ft|featuring)(?:-.*)?$", "", title_part)
         stripped = self._strip_artist_tokens(title_part, artist)
         stripped = self._strip_edition(stripped)
@@ -655,7 +655,7 @@ class TagIO:
 
     def derived_dj_name(self, path, key, bpm, keep_numbers=False):
         """Name in the chosen format with key and BPM, preserving the extension.
-        The NNN_ prefix is only kept for the slug format, whose style it shares."""
+        The NNN_ prefix is only kept for the slug format."""
         filename = os.path.basename(path)
         new_name = self.derived_name(path, filename, key, bpm)
         if keep_numbers and naming.settings().is_slug:

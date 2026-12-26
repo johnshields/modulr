@@ -36,7 +36,7 @@ final class MidiController: ObservableObject {
 
     // What the controller tracks for each deck between messages.
     private struct DeckState {
-        // Where the tempo fader sits, so a newly loaded track takes its tempo.
+        // Where the tempo fader sits.
         var faderPosition: Double?
         // The tempo the fader last asked for, and whether Sync has left the deck at another tempo,
         // which the fader must reach before it takes over again.
@@ -137,7 +137,6 @@ final class MidiController: ObservableObject {
         keepAlive?.invalidate()
         keepAlive = nil
         guard connected else { return }
-        // A controller plays both decks, so mixer view comes up with it; the Mixer switch can still turn it off.
         AppFeatures.shared.mixerMode = true
         map = DDJMap(model: source.flatMap(Self.model) ?? map.model)
         decks = [:]

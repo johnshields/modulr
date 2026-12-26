@@ -7,7 +7,7 @@ import SwiftUI
  * reloop or exit, and a beat jump either way. A click on an empty hot cue
  * sets it at the playhead, on a set one jumps to it; a Shift-click clears
  * it. MEMORY sets a memory cue at the playhead, with a call to the one
- * before or after either side of it, as a CDJ's CUE/LOOP CALL has them.
+ * before or after either side of it.
  */
 struct DeckPadStrip: View {
     @ObservedObject var player: AudioPlayer
@@ -79,7 +79,7 @@ struct DeckPadStrip: View {
         .disabled(player.currentURL == nil)
     }
 
-    // The gap between two groups of pads, with a faint line down its middle.
+    // The gap between two groups of pads.
     private var groupSpacer: some View {
         Spacer(minLength: Self.groupGap.lowerBound).frame(maxWidth: Self.groupGap.upperBound)
             .overlay { SectionLine(height: Self.padHeight) }

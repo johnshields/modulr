@@ -28,7 +28,7 @@ final class Library: ObservableObject {
     // folder, playlist or favorites open switches back.
     @Published var showingSoulseek = false
 
-    // Selected rows of the track list, held here so a hardware controller can browse and load.
+    // Selected rows of the track list.
     @Published var selection: Set<Track.ID> = []
     // The track list as shown, sorted and filtered; TrackListView keeps it current.
     @Published var browseOrder: [Track] = []
@@ -83,7 +83,7 @@ final class Library: ObservableObject {
      * Naming
      * A generated adjective and music noun ("daring_bassoon") for a new
      * playlist, numbered when a playlist already has that name. Nil when the
-     * generator cannot run, so the name is simply left to be typed.
+     * generator cannot run.
      */
     func suggestPlaylistName(completion: @escaping (String?) -> Void) {
         PythonRunner.shared.generatedName { [weak self] name in

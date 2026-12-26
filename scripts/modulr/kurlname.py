@@ -43,7 +43,6 @@ def _nouns() -> tuple[str, ...]:
 
 
 def generate() -> str:
-    # Deferred so the other analyze.py commands do not pay for the import.
     from coolname import generate as coolname_words
     from coolname import generate_slug
 

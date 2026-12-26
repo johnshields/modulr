@@ -4,7 +4,7 @@ import AVFoundation
 /**
  * MetadataReader
  * Pulls common metadata fields out of AVURLAsset using the modern async API.
- * Callers load asset metadata once and pass the array in to avoid repeated IO.
+ * Callers load asset metadata once and pass the array in.
  */
 enum MetadataReader {
     static func loadMetadata(_ asset: AVURLAsset) async -> [AVMetadataItem] {
@@ -70,7 +70,7 @@ enum MetadataReader {
     /**
      * Approximate bitrate in kbps. Tries AVAssetTrack.estimatedDataRate first,
      * falls back to file size / duration for VBR mp3s where AVFoundation reports 0.
-     * Pass a pre-loaded duration to avoid re-loading the asset.
+     * Pass a pre-loaded duration.
      */
     static func bitrateKbps(_ asset: AVURLAsset, knownDuration: Double) async -> Int? {
         let tracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []

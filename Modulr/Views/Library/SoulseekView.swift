@@ -86,8 +86,6 @@ struct SoulseekView: View {
 
     /**
      * Banner
-     * Flat band in the Sockseek icon's background color, so the logo blends
-     * in, with the serif title beside it.
      */
     private var banner: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -130,9 +128,8 @@ struct SoulseekView: View {
 
     /**
      * Options menu
-     * Settings and housekeeping that are set once and rarely touched, kept
-     * out of the header: download folder, after-download steps, extended
-     * mixes, ignored peers, the log and clearing finished rows.
+     * Settings and housekeeping: download folder, after-download steps,
+     * extended mixes, ignored peers, the log and clearing finished rows.
      */
     private var optionsMenu: some View {
         Menu {
@@ -189,8 +186,7 @@ struct SoulseekView: View {
 
     /**
      * Header
-     * Mirrors TrackListView.header: caption count, search pill, trailing
-     * small bordered actions.
+     * Caption count, search pill and actions.
      */
     private var header: some View {
         HStack(spacing: 10) {
@@ -379,7 +375,7 @@ struct SoulseekView: View {
 
     /**
      * Downloads
-     * One table for everything fetched, in the track list's columns: rows
+     * One table for everything fetched: rows
      * still in progress or failed first, then the saved history. Double-click
      * plays a downloaded track or retries a failed one.
      */
@@ -409,7 +405,7 @@ struct SoulseekView: View {
                 Text(r.track.map { Formatters.mmss($0.duration) } ?? "")
             }
             .width(min: 50, ideal: 60, max: 70)
-            // Type, bitrate and quality verdict, as in the track list.
+            // Type, bitrate and quality verdict.
             TableColumn("Type", value: \.fileType) { r in
                 if let track = r.track { TypeQualityCell(track: track, quality: quality) }
             }
@@ -505,14 +501,12 @@ struct SoulseekView: View {
 
     /**
      * Results
-     * Same Table treatment as the track list. Double-click or the context
-     * menu downloads the selection.
+     * Double-click or the context menu downloads the selection.
      */
     private var resultsTable: some View {
         Table(sortedHits, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.name) { h in
                 HStack(spacing: 4) {
-                    // Same status glyph as the downloads table.
                     if let d = client.download(for: h) {
                         statusGlyph(d).help(statusText(d))
                     }

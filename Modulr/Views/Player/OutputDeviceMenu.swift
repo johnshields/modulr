@@ -9,7 +9,7 @@ import AppKit
  * macOS Sound settings for pairing new AirPlay receivers.
  */
 struct OutputDeviceMenu: View {
-    // True at zero volume, so this one icon also shows the mute state.
+    // True at zero volume.
     var muted = false
     @StateObject private var deviceList = OutputDeviceList()
 
@@ -17,7 +17,6 @@ struct OutputDeviceMenu: View {
         deviceList.devices.first { $0.id == deviceList.currentDeviceID }
     }
 
-    // Accent while playing through AirPlay or Bluetooth, white on the Mac's own output, dimmed when muted.
     private var iconColor: Color {
         if muted { return .white.opacity(0.5) }
         if let device = currentDevice, device.isAirPlay || device.isBluetooth { return Theme.accent }
@@ -53,7 +52,6 @@ struct OutputDeviceMenu: View {
             }
         } label: {
             HStack(spacing: 3) {
-                // Chevron marks the icon as a picker, not just a volume glyph.
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 8, weight: .bold))
                     .opacity(0.6)

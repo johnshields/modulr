@@ -144,7 +144,7 @@ func enhancementHeader(phase: EnhancementPhase, icon: String, titles: Enhancemen
     }
 }
 
-// Centered caption shown in place of the buttons while ffmpeg runs.
+// Caption shown in place of the buttons while ffmpeg runs.
 func enhancementWorkingNote(_ text: String) -> some View {
     Text(text)
         .font(.caption).foregroundStyle(.secondary)
@@ -155,8 +155,8 @@ func enhancementWorkingNote(_ text: String) -> some View {
 /**
  * EnhancementSheetShell
  * Common frame of the enhancement modals: phase header, error or
- * target-exists warning, per-sheet details, divider, then the phase's
- * buttons, with the close button in the corner. Reloads the folder on open.
+ * target-exists warning, per-sheet details, then the phase's
+ * buttons. Reloads the folder on open.
  */
 struct EnhancementSheetShell<Details: View, PreviewButtons: View, DoneButtons: View>: View {
     @Binding var phase: EnhancementPhase

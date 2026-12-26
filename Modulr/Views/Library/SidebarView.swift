@@ -4,7 +4,7 @@ import SwiftUI
  * SidebarView
  * Sidebar listing favorite folders, the current folder + star toggle, recents,
  * playlists and the Soulseek entry point. Section expansion state persists per section via
- * `@AppStorage` so the layout survives relaunches.
+ * `@AppStorage`.
  */
 struct SidebarView: View {
     @EnvironmentObject var library: Library
@@ -19,7 +19,7 @@ struct SidebarView: View {
     @State private var showNewPlaylistAlert = false
     @State private var showImport = false
     @State private var renamingPlaylist: Playlist?
-    // Playlist a drag is hovering over, highlighted so the drop target is clear.
+    // Playlist a drag is hovering over.
     @State private var dropTarget: String?
     @State private var renamingName = ""
     @State private var consolidating = false
@@ -74,7 +74,7 @@ struct SidebarView: View {
                                 Button("New Playlist", action: startNewPlaylist)
                                 Button("Import from rekordbox…") { showImport = true }
                             } label: { plusIcon }
-                            // A plain button menu keeps the icon's own color, matching the other sections' +.
+                            // A plain button menu keeps the icon's own color.
                             .menuStyle(.button)
                             .buttonStyle(.plain)
                             .menuIndicator(.hidden)
@@ -180,7 +180,6 @@ struct SidebarView: View {
         } label: {
             HStack(spacing: 6) {
                 if let logo = Theme.sockseekLogo {
-                    // Template-tinted so it matches the other sidebar icons.
                     Image(nsImage: logo)
                         .renderingMode(.template)
                         .resizable()

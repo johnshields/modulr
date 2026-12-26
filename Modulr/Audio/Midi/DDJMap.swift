@@ -290,7 +290,7 @@ struct DDJMap {
         }
     }
 
-    // A pad's LED, on both its plain and SHIFT layers so it stays lit while SHIFT is held.
+    // A pad's LED, on both its plain and SHIFT layers.
     static func messages(forPad pad: Int, deck: Deck, on: Bool) -> [MidiMessage] {
         let step = Status.padDeckStep * UInt8(deck.rawValue)
         return [Status.pad + step, Status.padShifted + step].map {

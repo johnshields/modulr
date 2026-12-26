@@ -18,7 +18,7 @@ final class RekordboxRelocations {
         var offsetMs: Double?
     }
 
-    // Fires after a move is queued, so a sync can be scheduled.
+    // Fires after a move is queued.
     var onChange: (() -> Void)?
 
     private let settings = SettingsStore()

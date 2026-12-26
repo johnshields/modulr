@@ -2,8 +2,7 @@ import SwiftUI
 
 /**
  * SheetControls
- * Reusable title header and button styles shared across the modals, keeping
- * primary, secondary and destructive actions consistent.
+ * Reusable title header and button styles shared across the modals.
  */
 
 // Title over a one-line caption. `subtitleLines` raises the caption's line
@@ -20,7 +19,7 @@ func sheetTitle(_ title: String, _ subtitle: String, subtitleLines: Int? = 1) ->
     }
 }
 
-// Large tinted icon beside a sheetTitle, pushed to the leading edge.
+// Icon beside a sheetTitle.
 // `pulsing` animates the icon while a task runs.
 func sheetHeader(icon: String, tint: Color, title: String, subtitle: String,
                  subtitleLines: Int? = 1, pulsing: Bool = false) -> some View {
@@ -34,7 +33,7 @@ func sheetHeader(icon: String, tint: Color, title: String, subtitle: String,
     }
 }
 
-// Small uppercase caption above a sheet section, such as "DESTINATION".
+// Caption above a sheet section, such as "DESTINATION".
 func sheetSectionLabel(_ text: String) -> some View {
     Text(text).sheetSectionLabelStyle()
 }
@@ -46,7 +45,6 @@ extension View {
             .foregroundStyle(.secondary)
     }
 
-    // Padded row on a faint white fill with rounded corners.
     func insetPanel() -> some View {
         self.padding(.horizontal, 10).padding(.vertical, 8)
             .background(Color.white.opacity(0.05))

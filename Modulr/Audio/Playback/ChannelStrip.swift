@@ -68,7 +68,7 @@ final class ChannelStrip {
         engine.connect(fxReturn, to: output, fromBus: 0, toBus: Self.fxInput, format: nil)
     }
 
-    // The bands meet where Mixxx's do, in Hz, so LOW takes the whole kick and bassline and HI the hats and air.
+    // The bands meet where Mixxx's do, in Hz.
     // Boost and trim ranges in dB, as a Pioneer DJM's; a band's cut goes all the way to silence.
     private enum Tuning {
         static let lowCrossover: Float = 250

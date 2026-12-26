@@ -56,7 +56,7 @@ enum TagService {
 
     /**
      * AVAsset fallback for m4a/wav. Reads common iTunes-style atoms.
-     * Sync wrapper around the async load(.metadata) call since callers expect throws-only.
+     * Sync wrapper around the async load(.metadata) call.
      */
     private static func readViaAVAsset(_ url: URL) -> TrackMeta {
         let asset = AVURLAsset(url: url)
@@ -141,7 +141,6 @@ enum TagService {
 
     /**
      * Write track-number tag (TRCK on ID3, trkn on MP4). Pass "5" or "5/12".
-     * Rekordbox honours this so libraries survive without filename renumbering.
      */
     static func setTrackNumber(_ url: URL, index: Int, total: Int) {
         let value = "\(index)/\(total)"

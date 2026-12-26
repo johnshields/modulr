@@ -2,12 +2,10 @@ import SwiftUI
 
 /**
  * Fader
- * A mixer's fader laid along the row, for a level from 0 to 1: a dark slot
- * with scale marks either side and a flat cap with a line across it, in
- * place of a slider's round thumb. Pressed or dragged anywhere along its
- * length, the cap goes to the pointer. Given a resting value, a
- * double-click returns to it. A level fader lights its slot up to the cap
- * in the meter's colors.
+ * A mixer's fader laid along the row, for a level from 0 to 1. Pressed or
+ * dragged anywhere along its length, the cap goes to the pointer. Given a
+ * resting value, a double-click returns to it. A level fader lights its
+ * slot up to the cap.
  */
 struct Fader: View {
     @Binding var value: Float
@@ -18,7 +16,7 @@ struct Fader: View {
     private static let capWidth: CGFloat = 11
     private static let capCorner: CGFloat = 2
     private static let slotHeight: CGFloat = 4
-    // Scale marks along the slot, the ends and the middle longer than those between.
+    // Scale marks along the slot.
     private static let marks = 11
     private static let markLength: (long: CGFloat, short: CGFloat) = (5, 3)
 
@@ -43,7 +41,6 @@ struct Fader: View {
 
                 let center = Self.capWidth / 2 + travel * CGFloat(min(1, max(0, value)))
                 if showsLevel {
-                    // The colors span the whole slot, so the lit part shows how far up the scale the level is.
                     let lit = CGRect(x: slot.minX, y: slot.minY, width: center - slot.minX, height: slot.height)
                     ctx.fill(Path(roundedRect: lit, cornerRadius: Self.slotHeight / 2),
                              with: .linearGradient(Gradient(colors: Theme.meter),

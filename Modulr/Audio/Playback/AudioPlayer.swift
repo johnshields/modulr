@@ -17,7 +17,7 @@ final class PlaybackMonitor: ObservableObject {
     private static let tapFrames: AVAudioFrameCount = 1024
 
     // Meters `node`'s output: per-buffer RMS in dBFS, left and right.
-    // Replaces any meter already on the node, so it can follow a change of format.
+    // Replaces any meter already on the node.
     func meter(_ node: AVAudioNode) {
         node.removeTap(onBus: 0)
         node.installTap(onBus: 0, bufferSize: Self.tapFrames, format: nil) { [weak self] buffer, _ in
@@ -60,7 +60,7 @@ final class AudioPlayer: ObservableObject {
     @Published var isShuffled = false
     // Moves on to the next track when one ends.
     @Published var autoPlay = true
-    // Published by the monitor: a tempo fader sends a stream of values, which only the tempo readouts need to follow.
+    // Published by the monitor.
     var tempoRate: Float {
         get { monitor.tempoRate }
         set {
@@ -76,7 +76,6 @@ final class AudioPlayer: ObservableObject {
     // the next-track advancer.
     var onPlaybackFinished: (() -> Void)?
 
-    // Hot updates live in a separate ObservableObject so the rest of the UI does not re-render
     let monitor = PlaybackMonitor()
     var currentTime: TimeInterval {
         get { monitor.currentTime }
@@ -127,7 +126,6 @@ final class AudioPlayer: ObservableObject {
 
     init(deck: Deck) {
         self.deck = deck
-        // Max overlap = best phase-vocoder quality (more CPU/latency)
         timePitch.overlap = 32
         // Force peak-locking on AUNewTimePitch for phase coherence.
         // Param ID 3 = kNewTimePitchParam_EnablePeakLocking on AUNewTimePitch.

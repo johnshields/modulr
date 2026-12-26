@@ -3,8 +3,7 @@ import Foundation
 /**
  * IgnoredUsers
  * Peers that list a file and then refuse it with "File not shared" are
- * remembered and passed to Sockseek as banned users, so files from those peers
- * drop out of searches and Get Best never picks one. Kept in the settings
+ * remembered and passed to Sockseek as banned users. Kept in the settings
  * table, one name per line.
  */
 struct IgnoredUsers {

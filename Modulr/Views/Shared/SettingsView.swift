@@ -3,7 +3,7 @@ import SwiftUI
 /**
  * SettingsView
  * The Settings window (Cmd+,), one tab per area in alphabetical order. Values
- * live in AppFeatures, NamingSettings and UserDefaults, so changes apply at once.
+ * live in AppFeatures, NamingSettings and UserDefaults.
  */
 struct SettingsView: View {
     @ObservedObject private var features = AppFeatures.shared
@@ -113,7 +113,7 @@ struct SettingsView: View {
         .frame(width: 480)
     }
 
-    // One tab of the window: a grouped form as tall as its rows need.
+    // One tab of the window: a grouped form.
     private func tab<Content: View>(_ title: String, systemImage: String,
                                     @ViewBuilder content: () -> Content) -> some View {
         Form(content: content)

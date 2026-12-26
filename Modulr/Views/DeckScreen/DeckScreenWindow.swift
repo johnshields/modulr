@@ -6,7 +6,7 @@ import Carbon.HIToolbox
 enum DeckScreenRole: Equatable {
     // Both decks and the mixer, side by side (bar) or stacked (compact).
     case both(compact: Bool)
-    // One deck, with its mixer channel on the edge facing the other screen.
+    // One deck, with its mixer channel.
     case deck(Deck)
 
     // The track list replaces the decks here; deck B's own screen keeps its deck.
@@ -81,7 +81,7 @@ final class DeckScreens: ObservableObject {
      * Hides the deck screen, remembering its displays, or shows it on them
      * again. With none remembered it goes on the display holding the main window.
      * A deck screen that is on but minimized or behind another window is
-     * brought forward instead, so one press always changes what is seen.
+     * brought forward instead.
      */
     func toggleShown() {
         let features = AppFeatures.shared

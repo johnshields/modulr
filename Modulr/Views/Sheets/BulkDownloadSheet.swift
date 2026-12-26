@@ -6,8 +6,7 @@ import UniformTypeIdentifiers
  * BulkDownloadSheet
  * Builds a list of tracks, one `Artist - Title` per line, for a single
  * Sockseek list run. Lines are typed, pasted, imported from a text or CSV
- * file, or read from a Spotify link; nothing downloads until Get. Mirrors
- * AddToPlaylistSheet's layout.
+ * file, or read from a Spotify link; nothing downloads until Get.
  */
 struct BulkDownloadSheet: View {
     @ObservedObject var client: SoulseekClient

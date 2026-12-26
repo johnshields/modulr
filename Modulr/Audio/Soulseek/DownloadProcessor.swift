@@ -5,8 +5,7 @@ import Combine
  * DownloadProcessor
  * Optional post-download steps for Soulseek files, the same ones a library
  * track gets: analyze (BPM + key tags), rename to DJ format, iTunes artwork.
- * Files run one at a time on a dedicated subprocess so the Analyze sheet and
- * its state stay untouched.
+ * Files run one at a time on a dedicated subprocess.
  */
 final class DownloadProcessor: ObservableObject {
     enum Stage: Equatable {
@@ -41,7 +40,7 @@ final class DownloadProcessor: ObservableObject {
 
     // Called on the main queue with the file's final URL (after any rename).
     var onFinished: ((_ id: String, _ file: URL) -> Void)?
-    // Writes artwork through Library so open views refresh the thumbnails.
+    // Writes artwork through Library.
     var applyArtwork: ((URL, Data, String) -> Void)?
 
     var anyEnabled: Bool { analyze || artwork }

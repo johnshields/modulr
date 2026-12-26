@@ -3,7 +3,7 @@ import Foundation
 /**
  * Formatters
  * Shared formatters for BPM, durations, frequencies, byte counts and file
- * timestamps, so every caller renders these values the same way.
+ * timestamps.
  */
 enum Formatters {
     // BPM as tags and names carry it: whole tempos whole, else up to two decimals (127.5).
@@ -26,7 +26,7 @@ enum Formatters {
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 
-    // "5 kHz" above 1k, "850 Hz" below. Drops decimals so axes stay tidy.
+    // "5 kHz" above 1k, "850 Hz" below. Drops decimals.
     static func hertz(_ hz: Double) -> String {
         hz >= 1_000 ? "\(Int(hz / 1_000)) kHz" : "\(Int(hz)) Hz"
     }

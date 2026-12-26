@@ -4,7 +4,7 @@ import Foundation
  * RekordboxPlaylist
  * One ordinary rekordbox playlist and its files, from
  * `analyze.py --rekordbox-playlists`, for importing into Modulr. Read from a
- * copy of rekordbox's library, so rekordbox can stay open.
+ * copy of rekordbox's library.
  */
 struct RekordboxPlaylist: Identifiable, Hashable {
     let id: String

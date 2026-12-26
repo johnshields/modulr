@@ -7,7 +7,7 @@ import SwiftUI
  */
 enum DeckZoom {
     static let defaultSeconds: TimeInterval = 10
-    // The closest zoom, about what rekordbox and Mixxx reach: a second of the track across the view.
+    // The closest zoom: a second of the track across the view.
     static let minimumSeconds: TimeInterval = 1
     private static let range: ClosedRange<TimeInterval> = minimumSeconds...80
 
@@ -54,14 +54,12 @@ struct PlatterDrag {
 /**
  * BeatAlignView
  * Both decks' zoomed waveforms stacked across the full width, deck A over
- * deck B, each passing under the same centered playhead with its beat grid,
- * as a CDJ shows two players for beat matching. Each is drawn at its playing
- * tempo, so matched tempos scroll alike and the beats line up when the decks
- * are in time. The phase meter above them has deck A's row over deck B's.
+ * deck B, each passing under the same centered playhead with its beat grid.
+ * Each is drawn at its playing tempo.
  */
 struct BeatAlignView: View {
     @State private var visibleSeconds = DeckZoom.defaultSeconds
-    // On a deck screen the two waveforms are drawn taller, leaving the rest of the height to the decks.
+    // On a deck screen the two waveforms are drawn taller.
     var fillsHeight = false
 
     private static let waveHeight: CGFloat = 56
@@ -145,9 +143,8 @@ private struct BeatAlignRow: View {
  * PhaseMeter
  * The CDJ-3000's phase meter: two rows of beat blocks, the other deck's on
  * top and this deck's below, each scrolled so the deck's place in the bar
- * sits on the center line. The blocks line up when the decks are in phase;
- * the first beat of each bar is the bright one. A deck with no beat grid
- * shows an empty row.
+ * sits on the center line. The blocks line up when the decks are in phase.
+ * A deck with no beat grid shows an empty row.
  */
 struct PhaseMeter: View {
     let deck: Deck

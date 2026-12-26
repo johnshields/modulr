@@ -4,10 +4,7 @@ import AVFoundation
 
 /**
  * SpectrumSheet
- * Spek-style spectrum view for a single track. Top header carries codec /
- * bitrate / sample-rate; the heatmap fills the middle with a left frequency
- * axis, bottom time axis, and a right dB legend; a footer surfaces the
- * lossy-source heuristic.
+ * Spek-style spectrum view for a single track.
  */
 struct SpectrumSheet: View {
     let trackURL: URL

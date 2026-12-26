@@ -3,8 +3,7 @@ import SwiftUI
 
 /**
  * QualityVerdict
- * Label + color + tooltip detail. Carries the detected cutoff so callers
- * (BrightenSheet) can branch on bandwidth without re-running the analysis.
+ * Label + color + tooltip detail. Carries the detected cutoff.
  */
 struct QualityVerdict: Hashable {
     let label: String
@@ -32,8 +31,7 @@ struct QualityVerdict: Hashable {
     }
 
     // True when the cutoff sits at or above the healthy floor (default 19 kHz,
-    // proportional for low-Nyquist files). Used by BrightenSheet to nudge
-    // against exciting sources that already carry real top-end.
+    // proportional for low-Nyquist files).
     var hasHealthyTop: Bool {
         guard let cutoff = cutoffHz, let sampleRate = sampleRateHz else { return false }
         let nyquist = sampleRate / 2

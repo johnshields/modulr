@@ -10,8 +10,7 @@ enum GenreFinder {
     static let pause: Duration = .seconds(3)
 
     // First iTunes genre for a title and artist; nil when nothing matches.
-    // Only results by one of the credited artists count, so a looser
-    // title-only search can never borrow another artist's genre.
+    // Only results by one of the credited artists count.
     static func lookup(title: String, artist: String?) async -> String? {
         let names = creditedNames(artist)
         guard !names.isEmpty else { return nil }

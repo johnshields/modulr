@@ -75,7 +75,7 @@ def shift_cue(cue, offset_ms):
 
 def shift_grid(anlz_files, offset_ms):
     """Moves every beatgrid in the ANLZ files later by offset_ms. Returns the
-    paths changed, so the caller saves exactly those."""
+    paths changed."""
     changed = []
     for path, anlz in anlz_files.items():
         tags = [t for t in anlz.tags if t.type in GRID_TAGS]
