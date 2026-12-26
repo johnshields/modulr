@@ -251,6 +251,8 @@ final class MidiController: ObservableObject {
             player.deckPlayPause()
         case .cue(let pressed):
             if pressed { player.cuePressed() } else { player.cueReleased() }
+        case .trackStart:
+            player.stop()
         case .sync:
             sync(deck)
         case .tempo(let position):

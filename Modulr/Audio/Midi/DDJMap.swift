@@ -4,6 +4,8 @@ import Foundation
 enum DeckAction: Equatable {
     case playPause
     case cue(pressed: Bool)
+    // SHIFT and CUE: to the start of the track, stopped.
+    case trackStart
     case sync
     // Tempo fader position, -1 at the slow end to +1 at the fast end.
     case tempo(Double)
@@ -140,6 +142,7 @@ struct DDJMap {
     private enum Note {
         static let play: UInt8 = 0x0B
         static let cue: UInt8 = 0x0C
+        static let cueShifted: UInt8 = 0x48
         static let jogTouch: UInt8 = 0x36
         static let sync: UInt8 = 0x58
         static let cueCallBack: UInt8 = 0x51
@@ -352,6 +355,7 @@ struct DDJMap {
         switch note {
         case Note.play where down: action = .playPause
         case Note.cue: action = .cue(pressed: down)
+        case Note.cueShifted where down: action = .trackStart
         case Note.sync where down: action = .sync
         case Note.cueCallBack where down: action = .callCue(forward: false)
         case Note.cueCallForward where down: action = .callCue(forward: true)
