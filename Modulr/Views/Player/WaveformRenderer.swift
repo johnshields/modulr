@@ -40,17 +40,24 @@ struct WaveformRenderer {
     private static let beatLine: [(opacity: Double, width: CGFloat)] = [(0.12, 3), (0.55, 1)]
     // The narrowest a waveform bar is drawn, in points.
     private static let minBarWidth: CGFloat = 1
+    // How strongly the part already played is drawn where the whole track is in view.
+    private static let playedOpacity = 0.4
+    // The playhead: a dark edge under its line, so it shows on a wave of its own color.
+    private static let playheadEdge: [(opacity: Double, width: CGFloat)] = [(0.9, 5)]
+    private static let playheadLine: [(opacity: Double, width: CGFloat)] = [(1, 2)]
 
     /**
      * Waveform canvas
-     * One bar per slice colored by band, then the
-     * cues, the glowing playhead and the fainter hover line.
+     * One bar per slice colored by band, then the cues, the playhead and
+     * the fainter hover line. With the whole track in view the part already
+     * played is dimmed; a zoomed waveform keeps its full color either side.
      */
     func draw(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         guard !slices.isEmpty else { return }
         let mid = size.height / 2
         let step = contentWidth / CGFloat(slices.count)
         let progressX = origin + contentWidth * progress
+        let fadesPlayed = contentWidth <= size.width
 
         // Zoomed out, several slices share a point: each bar then stands for a group, drawn as its loudest slice.
         // Groups start on multiples of their size, so the bars hold still as the waveform scrolls.
@@ -65,7 +72,8 @@ struct WaveformRenderer {
                 let x = origin + CGFloat(start) * step
                 let h = CGFloat(s.peak) * size.height
                 let rect = CGRect(x: x, y: mid - h/2, width: max(1, barWidth - 0.5), height: h)
-                ctx.fill(Path(rect), with: .color(Self.bandColor(s)))
+                let color = Self.bandColor(s)
+                ctx.fill(Path(rect), with: .color(fadesPlayed && rect.maxX <= progressX ? color.opacity(Self.playedOpacity) : color))
             }
         }
 
@@ -73,8 +81,8 @@ struct WaveformRenderer {
         drawLoop(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
         drawCues(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
 
-        Self.strokeGlow(in: ctx, x: progressX, height: size.height, color: Theme.playhead,
-                        layers: [(0.25, 6), (0.5, 3), (1, 1.5)])
+        Self.strokeGlow(in: ctx, x: progressX, height: size.height, color: .black, layers: Self.playheadEdge)
+        Self.strokeGlow(in: ctx, x: progressX, height: size.height, color: Theme.playhead, layers: Self.playheadLine)
 
         if let hx = hoverX {
             Self.strokeGlow(in: ctx, x: hx, height: size.height, color: Theme.playhead,
