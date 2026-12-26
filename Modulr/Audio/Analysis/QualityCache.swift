@@ -5,7 +5,6 @@ import Foundation
  * Lazy per-URL verdicts via `SpectrumGenerator.findCutoff`. Cells request
  * scores from `.onAppear`; results live in memory for the session, keyed by URL.
  * A content-changing edit invalidates its own URL; a folder reload keeps verdicts.
- * Two concurrent operations cap CPU while scrolling large folders.
  */
 @MainActor
 final class QualityCache: ObservableObject {

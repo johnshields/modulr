@@ -21,7 +21,7 @@ struct WaveformRenderer {
     // The loop the deck is going round, in seconds.
     var loop: ClosedRange<TimeInterval>?
 
-    // Fallbacks when neither the cue nor rekordbox's pad scheme gives a color; loops orange.
+    // Fallbacks when neither the cue nor rekordbox's pad scheme gives a color.
     static let hotCueColor = Color(red: 0.16, green: 0.82, blue: 0.36)
     private static let memoryCueColor = Color(red: 0.95, green: 0.22, blue: 0.2)
     private static let loopColor = Color(red: 1.0, green: 0.6, blue: 0.1)
@@ -31,18 +31,18 @@ struct WaveformRenderer {
 
     // Beat grid lines are thinned to bars, then groups of bars, to stay at least this far apart.
     private static let gridMinGap: CGFloat = 8
-    // Lines this far apart or more are drawn at full strength; closer, they fade towards the faintest, so a zoomed-out grid does not bury the waveform.
+    // Lines this far apart or more are drawn at full strength; closer, they fade towards the faintest.
     private static let gridFullGap: CGFloat = 60
     private static let gridFaintest = 0.2
     static let beatsPerBar = 4
-    // Grid lines as glow layers: a bar start is bright with a halo, a beat a fainter single line.
+    // Grid lines as glow layers.
     private static let barLine: [(opacity: Double, width: CGFloat)] = [(0.18, 6), (0.4, 3), (0.95, 1.5)]
     private static let beatLine: [(opacity: Double, width: CGFloat)] = [(0.12, 3), (0.55, 1)]
     // The narrowest a waveform bar is drawn, in points.
     private static let minBarWidth: CGFloat = 1
     // How strongly the part already played is drawn where the whole track is in view.
     private static let playedOpacity = 0.4
-    // The playhead: a dark edge under its line, so it shows on a wave of its own color.
+    // The playhead: a dark edge under its line.
     private static let playheadEdge: [(opacity: Double, width: CGFloat)] = [(0.9, 5)]
     private static let playheadLine: [(opacity: Double, width: CGFloat)] = [(1, 2)]
 
@@ -98,7 +98,7 @@ struct WaveformRenderer {
     }
 
     // Lifts every bar's color, and the least bright a bar's strongest color is drawn: quiet passages
-    // are raised to this, keeping their hue, so they show on black without the loud parts washing out.
+    // are raised to this, keeping their hue.
     private static let colorGain = 1.3
     private static let quietBrightness = 0.55
 
@@ -129,8 +129,8 @@ struct WaveformRenderer {
 
     /**
      * Beat grid
-     * rekordbox's beat grid for the track: a line a beat, bar starts
-     * brighter and glowing. Zoomed out, only bars are drawn, then every 4th and 16th bar.
+     * rekordbox's beat grid for the track: a line a beat.
+     * Zoomed out, only bars are drawn, then every 4th and 16th bar.
      */
     private func drawGrid(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         guard duration > 0 else { return }

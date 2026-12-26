@@ -256,7 +256,7 @@ final class RekordboxSync: ObservableObject {
     /**
      * Import
      * rekordbox playlists brought in as Modulr playlists, linked from the
-     * start so the next sync finds both sides equal and later edits merge.
+     * start.
      */
     // The rekordbox playlists that Modulr playlists are already linked to.
     var linkedRekordboxIDs: Set<String> {

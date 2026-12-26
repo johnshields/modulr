@@ -26,7 +26,7 @@ struct DeckPanel: View {
     @State private var tags: TrackMeta?
     @State private var visibleSeconds = DeckZoom.defaultSeconds
 
-    // Remaining time turns red this close to the end, as on a CDJ.
+    // Remaining time turns red this close to the end.
     private static let endWarning: TimeInterval = 30
 
     init(deck: Deck, library: Library, metrics: DeckScreenMetrics, reservesCorner: Bool) {
@@ -150,7 +150,6 @@ struct DeckPanel: View {
         return Formatters.bpm(bpm * Double(player.tempoRate))
     }
 
-    // Four blocks, the one under the playhead lit; all dark with no beat grid.
     private var beatCounter: some View {
         let beat = BeatPhase.position(at: monitor.currentTime, in: grid)?.beat
         return HStack(spacing: metrics.unit * 0.8) {

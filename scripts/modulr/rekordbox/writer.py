@@ -61,8 +61,7 @@ def dedupe(paths):
 
 def adopt(db, name, claimed):
     """An unlinked Modulr playlist takes over the one rekordbox playlist of
-    the same name, if there is exactly one and no other playlist claims it,
-    so a second copy is not created beside it."""
+    the same name, if there is exactly one and no other playlist claims it."""
     matches = [p for p in db.get_playlist()
                if p.Attribute == PLAYLIST_ATTRIBUTE and str(p.ID) not in claimed
                and (p.Name or "").strip().lower() == name.lower()]

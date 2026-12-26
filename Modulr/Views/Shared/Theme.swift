@@ -8,8 +8,7 @@ enum Theme {
     static let playlist   = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
     static let favorites = Color(red: 0xff/255, green: 0x3b/255, blue: 0x3b/255)
     static let keyMatch   = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
-    // Taken from Sockseek's icon: the periwinkle of the logo and the icon's
-    // own dark background, so the logo sits flush on the banner.
+    // Taken from Sockseek's icon: the logo and the icon's own background.
     static let soulseek     = Color(red: 0x7c/255, green: 0x88/255, blue: 0xf7/255)
     static let soulseekDeep = Color(red: 0x1d/255, green: 0x20/255, blue: 0x25/255)
     // Level colors from quiet to loud, for the meters and the volume slider.
@@ -18,12 +17,12 @@ enum Theme {
         Color(red: 0xff/255, green: 0x8a/255, blue: 0x1e/255),
         Color(red: 1, green: 0.4, blue: 0.4),
     ]
-    // The near-black behind the player strip, and the darker badges floating on it.
+    // Behind the player strip, and the badges floating on it.
     static let playerBackground = Color.black.opacity(0.85)
     static let playerOverlay    = Color.black.opacity(0.6)
     // The red of the waveform playhead, and of the deck screens' first beat and closing seconds.
     static let playhead = Color(red: 1.0, green: 0.25, blue: 0.32)
-    // The faint fill behind a transport row pill that is off.
+    // The fill behind a transport row pill that is off.
     static let pillFill = Color.white.opacity(0.08)
 
     // Sockseek's logo (github.com/fiso64/sockseek, AGPL-3.0), copied into

@@ -3,7 +3,7 @@ import Foundation
 /**
  * DownloadsRow
  * One row of the downloads table: a download in progress, or a file from
- * the saved history. Sort keys are flat so the table can order mixed rows.
+ * the saved history.
  */
 struct DownloadsRow: Identifiable {
     static let downloadedStatus = "Downloaded"

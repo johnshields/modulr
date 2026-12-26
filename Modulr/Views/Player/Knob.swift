@@ -2,7 +2,7 @@ import SwiftUI
 
 /**
  * Knob
- * A rotary control as on a mixer, for a level from 0 to 1: the pointer
+ * A rotary control, for a level from 0 to 1: the pointer
  * sweeps from seven o'clock to five, with an arc from where the knob does
  * nothing to the pointer. By default that is its center, at twelve, for a
  * cut or boost. Dragged up or down to turn, snapping onto its resting value
@@ -50,14 +50,12 @@ struct Knob: View {
             }
             ctx.stroke(arc(from: 0, to: 1), with: .color(.white.opacity(0.15)),
                        style: StrokeStyle(lineWidth: Self.arcWidth, lineCap: .round))
-            // The arc takes the level colors round the sweep: green at the low end, through orange, to red at the top.
             // The gradient starts a little before the sweep, so the arc's rounded low end stays green.
             let lead = Self.gradientLead / 360
             let turnShare = Self.sweep * 2 / 360
             let stops = Theme.meter.enumerated().map { index, color in
                 Gradient.Stop(color: color, location: lead + turnShare * Double(index) / Double(Theme.meter.count - 1))
             }
-            // A knob that rests at twelve o'clock is a cut or a boost, not a level, so its arc is one plain color.
             let shading: GraphicsContext.Shading = arcColor != nil || arcFrom == Self.center
                 ? .color(arcColor ?? Self.centeredArc)
                 : .conicGradient(Gradient(stops: stops), center: middle, angle: angle(0) - .degrees(Self.gradientLead))

@@ -71,7 +71,7 @@ enum SpectrumGenerator {
         return CutoffResult(cutoffHz: cutoff, sampleRate: pcm.sampleRate)
     }
 
-    // Per-bin 90th percentile over time: keeps frequent transients, drops rare click spikes.
+    // Per-bin 90th percentile over time.
     static func percentileProfile(data: [Float], columns: Int, bins: Int,
                                   pct: Double = 0.90) -> [Float] {
         guard columns > 0 else { return [Float](repeating: minDB, count: bins) }
@@ -108,7 +108,6 @@ enum SpectrumGenerator {
         return sorted[sorted.count / 2]
     }
 
-    // Public so SpectrumAnalysis can reuse the same smoothing the cache path uses.
     static func smoothSpectrum(_ values: [Float]) -> [Float] {
         let width = max(5, values.count / 100)
         return movingAverage(values, width: width)
@@ -238,7 +237,7 @@ enum SpectrumGenerator {
 /**
  * SpectrumImageRenderer
  * Turns a Spectrum into a CGImage. Each pixel (x, y) maps to one time column +
- * one linearly-spaced frequency bin (Spek convention). Magma-style palette.
+ * one linearly-spaced frequency bin (Spek convention).
  */
 enum SpectrumImageRenderer {
     static func render(_ spectrum: SpectrumGenerator.Spectrum,

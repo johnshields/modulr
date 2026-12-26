@@ -10,11 +10,11 @@ final class AppFeatures: ObservableObject {
     static let shared = AppFeatures()
 
     enum DeckScreenLayout: String, CaseIterable, Identifiable {
-        // One wide screen: deck A, the mixer, deck B.
+        // One wide screen.
         case bar
-        // Two screens, one deck each, its mixer channel on the inner edge.
+        // Two screens, one deck each.
         case twoScreens
-        // One small screen such as 1024x600: the decks stacked, the mixer beside them.
+        // One small screen such as 1024x600.
         case compact
         var id: String { rawValue }
         var label: String {
@@ -58,7 +58,7 @@ final class AppFeatures: ObservableObject {
         }
     }
 
-    // How large the track list's text is set in mixer view, read from further back at a deck.
+    // How large the track list's text is set in mixer view.
     enum ListTextSize: String, CaseIterable, Identifiable {
         case standard, large, extraLarge
         var id: String { rawValue }

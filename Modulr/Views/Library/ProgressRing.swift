@@ -2,7 +2,7 @@ import SwiftUI
 
 /**
  * ProgressRing
- * Small circular progress indicator for a table cell, in the current tint.
+ * Small circular progress indicator for a table cell.
  */
 struct ProgressRing: View {
     let progress: Double

@@ -26,8 +26,7 @@ enum DuplicateFinder {
         }
         var out: [Group] = []
         for (key, bucket) in buckets where bucket.count > 1 {
-            // Within one title, split by duration and artist so a radio edit
-            // and an extended mix with the same words stay apart.
+            // Within one title, split by duration and artist.
             var clusters: [[Track]] = []
             for track in bucket.sorted(by: { $0.duration < $1.duration }) {
                 if let i = clusters.firstIndex(where: { cluster in
@@ -115,8 +114,7 @@ enum DuplicateFinder {
     /**
      * Which copy to keep
      * Higher is better: lossless first, then bitrate, then the spectral
-     * quality verdict. rekordbox membership is decided by the caller, since
-     * a copy rekordbox uses is always kept whatever its quality.
+     * quality verdict. rekordbox membership is decided by the caller.
      */
     static func qualityScore(_ track: Track, verdictRank: Int?) -> Int {
         let isLossless = lossless.contains(track.url.pathExtension.lowercased())

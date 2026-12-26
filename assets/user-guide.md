@@ -8,18 +8,19 @@ spectrograms.
 
 ## The main window
 
-- **Sidebar** (left): Favorites (starred tracks and folders), Folders (open a
-  folder, jump to recents), and Playlists. The accent color follows the active
-  source: blue for folders, green for playlists, red for favorites.
+- **Sidebar** (left): Favorites (starred tracks and folders), Crate (open a
+  folder, jump to recents), Playlists, and Seek. The accent color follows the
+  active source: blue for folders, green for playlists, red for favorites.
 - **Waveform** (top): an RGB render where bass reads red, mids green, and treble
   blue. The red line is the playhead. A green-amber-red meter sits on the right.
-- **Transport**: AutoPlay, Shuffle, Analyze, Loudness, and the live BPM and key.
+- **Transport**: AutoPlay, Shuffle, Analyze, Loudness, the live BPM and key, and
+  the **Mixer** switch.
 - **Track table**: name, artist, BPM, key, duration, type, and date added.
   Folders sort newest-added first; playlists sort by track number.
 
 ## Getting started
 
-1. Click **Open Folder…** in the sidebar and choose a folder of audio.
+1. Click **+** beside **Crate** in the sidebar and choose a folder of audio.
 2. Supported formats: MP3, M4A, AAC, WAV, AIFF, FLAC.
 3. Select any track to play it. Use the transport controls or the waveform to
    scrub.
@@ -50,7 +51,7 @@ Right-click any track:
 
 - **Edit Track Info** opens the tag editor (title prefills from the filename for
   untagged tracks).
-- **Analyze BPM/Key** and **Show Spectrum**.
+- **Re-analyze BPM/Key** and **Show Spectrum**.
 - **Convert to MP3**, **Brighten Track**, **Normalize Loudness**, and
   **Trim End Silence** (cuts trailing silence over ten seconds).
 - **Add to Playlist**, **Show in Finder**, **Move to Trash**.
@@ -73,8 +74,45 @@ cutoff frequency.
 
 ## Playlists and favorites
 
-- **New Playlist…** in the sidebar, then drag tracks onto it, or use **Add Tracks…** to pick a folder and tick tracks in bulk.
+- Click **+** beside **Playlists** in the sidebar, then drag tracks onto the new playlist, or use **Add Tracks…** to pick a folder and tick tracks in bulk.
 - Star a track to add it to **Favorites > Tracks**; star a folder to pin it.
 - Reorder a playlist with **Edit Order**, or **Move…** its tracks into one folder.
 - **Re-analyze…** force-redetects BPM and key, writing a filename backup first.
 - Playlists, favorites and recents are kept in a local SQLite database.
+
+## Decks and mixer
+
+![Mixer view](img/modulr-mixer.png)
+
+- Turn on **Mixer** in the transport row for two decks side by side.
+- Drag a track onto a deck to load it.
+- **RECORD** records the master mix to a WAV file.
+
+## Cues, loops and jumps
+
+- Pads **A** to **H**: click to set or jump to a hot cue, Shift-click to clear it.
+- **MEMORY** sets a memory cue; the arrows go to the one before or after.
+- **4**, **8** and **16** loop that many beats; **RELOOP** leaves or returns to the loop.
+- **QUANTIZE** lands new cues and loop ends on the nearest beat.
+
+## Controller
+
+A Pioneer DDJ-FLX4 or DDJ-800 plays Modulr as two CDJ-style decks.
+**SHIFT** + **CUE** goes back to the start of the track.
+
+## Deck screens
+
+![Deck screen](img/modulr-deck-screen.png)
+
+An external display can show the decks, the mixer and a track list. Set it up
+in Settings > Deck Screen.
+
+## rekordbox
+
+Turn on sync in Settings > rekordbox. Playlists, cues and genres sync both ways
+while rekordbox is closed, and its library is backed up before each write.
+
+## Sockseek
+
+Turn it on in Settings > Sockseek, then open **Sockseek** in the sidebar. Search
+as `Artist - Title` and click **Get Best**.

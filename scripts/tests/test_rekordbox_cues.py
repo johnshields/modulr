@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.rekordbox.cues import DEFAULT_PAD_PALETTE, MEMORY, apply, pad_palette, place, plan, valid
+from modulr.rekordbox.cues import DEFAULT_PAD_PALETTE, MEMORY, apply, place, plan, valid
 from modulr.rekordbox.reader import fold
 
 A, B = "/m/a.mp3", "/m/b.mp3"
@@ -79,12 +79,12 @@ class ApplyTests(unittest.TestCase):
         place(cue, 19)
         self.assertEqual(cue.InFrame, 2)
 
-    def test_pad_palette_follows_the_library(self):
-        cues = [FakeCue(PAD_A, 1, palette=7), FakeCue(PAD_A, 2, palette=7), FakeCue(PAD_A, 3, palette=9),
-                FakeCue(MEMORY, 4, palette=5), FakeCue(PAD_B, 5)]
-        palette = pad_palette(cues)
-        self.assertEqual(palette[PAD_A], 7)
-        self.assertEqual(palette[PAD_B], DEFAULT_PAD_PALETTE[PAD_B])
+    def test_a_set_pad_takes_its_own_color_whatever_it_had(self):
+        held = FakeCue(PAD_A, 1000, palette=21)
+        db = FakeDb({"1": [held]})
+        self.run_edit(db, [(PAD_A, 4000), (PAD_B, 500), (MEMORY, 700)])
+        colors = {c.Kind: c.ColorTableIndex for c in db.cues["1"]}
+        self.assertEqual(colors, {PAD_A: DEFAULT_PAD_PALETTE[PAD_A], PAD_B: DEFAULT_PAD_PALETTE[PAD_B], MEMORY: 0})
 
     def test_setting_a_held_pad_moves_it_and_drops_its_loop(self):
         loop = FakeCue(PAD_A, 1000, out_ms=3000)

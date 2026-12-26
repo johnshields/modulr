@@ -48,7 +48,7 @@ struct DeckScreenPickers: View {
     }
 }
 
-// A display for the deck screen: the ones connected now, plus the saved one while it is unplugged, so the choice is kept.
+// A display for the deck screen: the ones connected now, plus the saved one while it is unplugged.
 private struct DeckScreenDisplayPicker: View {
     let title: String
     @Binding var selection: String

@@ -5,7 +5,6 @@ An edit names a file and the cues to set and clear on it. A hot cue is a pad
 cue (kind 0) is known by its position. Files rekordbox does not have are
 left waiting for a later sync.
 """
-from collections import Counter
 from uuid import uuid4
 
 MEMORY = 0
@@ -18,7 +17,7 @@ NO_LOOP_MS = -1
 # Color fields as rekordbox writes them: a hot cue's color is a palette
 # index beside a fixed Color, a memory cue has neither.
 HOT_COLOR, MEMORY_COLOR, NO_PALETTE_INDEX = 255, -1, 0
-# Palette index rekordbox gives each pad, for a library with no hot cue on that pad to copy.
+# Palette index rekordbox gives each pad.
 DEFAULT_PAD_PALETTE = {1: 43, 2: 8, 3: 23, 5: 60, 6: 19, 7: 38, 8: 1, 9: 32}
 
 
@@ -49,7 +48,8 @@ def plan(edits, known, fold):
 
 
 def place(cue, ms):
-    """Puts a cue at ms as a plain cue, dropping any loop it carried."""
+    """Puts a cue at ms as a plain cue in its pad's color, dropping any loop it carried."""
+    cue.ColorTableIndex = DEFAULT_PAD_PALETTE.get(cue.Kind, NO_PALETTE_INDEX)
     cue.InMsec = ms
     cue.InFrame = ms * CUE_FRAMES_PER_SECOND // MS_PER_SECOND
     cue.OutMsec = NO_LOOP_MS
@@ -57,19 +57,7 @@ def place(cue, ms):
     cue.ActiveLoop = 0
 
 
-def pad_palette(cues):
-    """{pad kind: palette index}: what the library's hot cues mostly use on
-    each pad, with rekordbox's own choice for a pad none of them is on."""
-    seen = {}
-    for cue in cues:
-        if cue.Kind in HOT_KINDS and cue.ColorTableIndex:
-            seen.setdefault(cue.Kind, Counter())[cue.ColorTableIndex] += 1
-    palette = dict(DEFAULT_PAD_PALETTE)
-    palette.update({kind: counts.most_common(1)[0][0] for kind, counts in seen.items()})
-    return palette
-
-
-def new_cue(db, content, kind, ms, palette):
+def new_cue(db, content, kind, ms):
     """A new cue row for content, filled the way rekordbox fills a plain cue."""
     from pyrekordbox.masterdb.models import DjmdCue
     hot = kind != MEMORY
@@ -78,7 +66,7 @@ def new_cue(db, content, kind, ms, palette):
         ContentID=str(content.ID), ContentUUID=content.UUID, Kind=kind,
         InMpegFrame=0, InMpegAbs=0, OutMpegFrame=0, OutMpegAbs=0,
         Color=HOT_COLOR if hot else MEMORY_COLOR,
-        ColorTableIndex=palette.get(kind, NO_PALETTE_INDEX) if hot else NO_PALETTE_INDEX,
+        ColorTableIndex=NO_PALETTE_INDEX,
         Comment="", BeatLoopSize=0, CueMicrosec=0,
     )
     place(cue, ms)
@@ -95,9 +83,7 @@ def matches(cue, kind, ms):
 
 def apply(db, jobs, make=None):
     """Clears, then sets, each job's cues. Returns the paths written."""
-    if make is None and any(to_set for _, _, to_set, _ in jobs):
-        palette = pad_palette(db.get_cue())
-        make = lambda db, content, kind, ms: new_cue(db, content, kind, ms, palette)  # noqa: E731
+    make = make or new_cue
     written = []
     for path, content, to_set, to_clear in jobs:
         cues = list(db.get_cue(ContentID=content.ID))

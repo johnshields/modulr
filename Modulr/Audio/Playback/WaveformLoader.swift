@@ -20,8 +20,7 @@ struct WaveSlice {
  * per-band energy for an RGB waveform render.
  */
 enum WaveformLoader {
-    // Slices for each second of audio, the resolution of rekordbox's detailed waveform,
-    // so a waveform zoomed to a second or two still has detail.
+    // Slices for each second of audio, the resolution of rekordbox's detailed waveform.
     static let slicesPerSecond = 150.0
 
     static func slices(from url: URL) async -> [WaveSlice] {

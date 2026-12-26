@@ -60,7 +60,7 @@ class LoudnessNormalizer:
 
     def boost_to_sibling(self, path):
         """Write a `<stem>_loud<ext>` next to source with the safe-peak boost
-        applied; leaves original intact so the caller can A/B and commit.
+        applied; leaves original intact.
         """
         name = os.path.basename(path)
         gain = self._plan_boost(path, name, done_on_unmeasured=True)

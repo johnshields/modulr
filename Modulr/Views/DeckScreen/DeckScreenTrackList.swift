@@ -4,8 +4,7 @@ import SwiftUI
  * DeckScreenTrackList
  * The shown track list in large rows for browsing on a deck screen. The row
  * the controller's browse knob selects is lit and kept in view; a tap selects
- * a row. Tracks load onto a deck from the controller's LOAD buttons. A key
- * that mixes with what is playing is green, as in the main track list.
+ * a row. Tracks load onto a deck from the controller's LOAD buttons.
  */
 struct DeckScreenTrackList: View {
     @ObservedObject var library: Library
@@ -65,7 +64,7 @@ struct DeckScreenTrackList: View {
         .background(selected ? Theme.accent : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
     }
 
-    // Count and how to load, with the bottom-right corner left for the toggle.
+    // Count and how to load.
     private var footer: some View {
         HStack {
             Text("\(library.browseOrder.count) tracks")

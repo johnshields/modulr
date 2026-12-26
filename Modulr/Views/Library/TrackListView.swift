@@ -388,7 +388,7 @@ struct TrackListView: View {
         .help(help)
     }
 
-    // Mixer view is read from further back, at a deck, so its rows take the size chosen in Settings.
+    // Mixer view's rows take the size chosen in Settings.
     private var rowTextSize: AppFeatures.ListTextSize { features.mixerMode ? features.mixerListTextSize : .standard }
     private var rowFont: Font {
         switch rowTextSize {

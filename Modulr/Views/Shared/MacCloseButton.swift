@@ -2,10 +2,8 @@ import SwiftUI
 
 /**
  * MacCloseButton
- * Apple traffic-light style red dot used in every modal so closing a sheet
- * matches the native window-close affordance. Sits top-left, ~12pt diameter,
- * reveals an xmark glyph on hover. `.keyboardShortcut(.cancelAction)` keeps
- * ESC working.
+ * Apple traffic-light style red dot used in every modal.
+ * `.keyboardShortcut(.cancelAction)` keeps ESC working.
  */
 struct MacCloseButton: View {
     let action: () -> Void

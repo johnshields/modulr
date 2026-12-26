@@ -2,8 +2,7 @@ import SwiftUI
 
 /**
  * DeckScreenMetrics
- * Sizes on a deck screen scale with its height, so text stays large on a
- * 1024x600 panel and a short bar screen alike: `unit` is 1% of the height.
+ * Sizes on a deck screen scale with its height: `unit` is 1% of the height.
  */
 struct DeckScreenMetrics {
     let unit: CGFloat
@@ -16,14 +15,13 @@ struct DeckScreenMetrics {
         self.unit = unit
     }
 
-    // Two decks stacked share the height, so each is drawn at this share of the full size.
+    // Two decks stacked are each drawn at this share of the full size.
     static let stackedScale: CGFloat = 0.6
 
     func scaled(_ factor: CGFloat) -> DeckScreenMetrics {
         DeckScreenMetrics(unit: unit * factor)
     }
 
-    // The corner toggle, big enough to hit with a finger on a small panel.
     static let toggleSize: CGFloat = 64
     static let gap: CGFloat = 8
 
@@ -35,8 +33,7 @@ struct DeckScreenMetrics {
 /**
  * DeckScreenView
  * One deck screen window: the decks and mixer for its role, or the track
- * list, with the toggle between them fixed in the bottom-right corner. Each
- * layout leaves that corner empty, so the toggle covers nothing.
+ * list, with the toggle between them.
  */
 struct DeckScreenView: View {
     let role: DeckScreenRole
@@ -71,7 +68,7 @@ struct DeckScreenView: View {
         switch role {
         case .both(compact: false):
             // The bar screen is the main window's mixer view filling the screen: decks, mixer row and
-            // pad row, the pad row stopping short of the corner toggle.
+            // pad row.
             VStack(spacing: 0) {
                 MixerDecks(library: library, fillsHeight: true)
                 TransportView(showAnalyze: .constant(false), onDeckScreen: true)
@@ -101,7 +98,6 @@ struct DeckScreenView: View {
         }
     }
 
-    // The bar screen's toggle is the height of the pad row it sits beside; the others' is finger sized.
     private var toggleSize: CGFloat {
         role == .both(compact: false) && !showingTracks ? TransportView.height : DeckScreenMetrics.toggleSize
     }
@@ -134,7 +130,7 @@ struct DeckScreenMixer: View {
     @ObservedObject private var mixer = Mixer.shared
     @ObservedObject private var features = AppFeatures.shared
 
-    // One channel's width in units: five labeled bars and the spacing between them.
+    // One channel's width in units.
     private static let channelUnits: CGFloat = 38
 
     var body: some View {
@@ -186,7 +182,7 @@ struct DeckScreenMixer: View {
         }
     }
 
-    // A bar's label, kept on one line whatever the bar's width.
+    // A bar's label.
     private func label(_ title: String) -> some View {
         Text(title).font(metrics.font(2.8, weight: .bold)).lineLimit(1).fixedSize()
     }

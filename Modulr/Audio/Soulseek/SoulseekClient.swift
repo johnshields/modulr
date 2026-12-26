@@ -205,7 +205,7 @@ final class SoulseekClient: ObservableObject {
 
     /**
      * Search
-     * Replaces any queued search; the newest query is the one that matters.
+     * Replaces any queued search.
      */
     func search(_ query: String) {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)

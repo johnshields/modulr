@@ -93,13 +93,11 @@ struct TransportView: View {
 
     private var content: some View {
         HStack(spacing: 12) {
-            // In mixer view each deck's pads sit at its end of the row, the row's own controls between them.
             if showsPads {
                 DeckPadStrip(player: player)
                 padsLine
             }
 
-            // These follow the single deck or prepare files; in mixer view each deck shows its own BPM and key, and tracks are loaded by hand.
             if !mixerLayout {
                 chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
                 chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
@@ -110,21 +108,19 @@ struct TransportView: View {
 
             chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) { features.mixerMode.toggle() }
 
-            // Left out of mixer view, where the row is short of room; the cue and grid switches are also in Settings.
             if features.rekordboxEnabled && !mixerLayout {
                 chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
                 chip("Grid", system: "ruler", on: features.showGrid, tint: Theme.accent) { features.showGrid.toggle() }
             }
 
             if mixerLayout {
-                wordChip("QUANTIZE", on: features.quantize, tint: Theme.meter[1], tintsText: true) { features.quantize.toggle() }
+                wordChip("QUANTIZE", on: features.quantize, tint: Theme.favorites, tintsText: true) { features.quantize.toggle() }
                     .help("Quantize: new cues and loop ends land on the nearest beat")
                 recordChip
             }
 
             if !showsPads { Spacer() }
 
-            // In mixer view the master level sits in the mixer row, with the faders and crossfader.
             if !mixerLayout {
                 MasterVolume(width: Self.volumeWidth)
             }
@@ -141,7 +137,7 @@ struct TransportView: View {
         .background(Theme.playerBackground)
     }
 
-    // The room between a deck's pads and the row's own controls, with a faint line down its middle.
+    // The room between a deck's pads and the row's own controls.
     // Drawn over the spacer, which then takes only the room the pads leave.
     private var padsLine: some View {
         Spacer(minLength: 0)

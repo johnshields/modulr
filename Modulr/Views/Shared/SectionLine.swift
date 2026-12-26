@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The faint upright line that splits a row of controls into its sections.
+// The line that splits a row of controls into its sections.
 struct SectionLine: View {
     let height: CGFloat
 

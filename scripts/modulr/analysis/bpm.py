@@ -12,7 +12,7 @@ class BPMDetector(ABC):
 
 
 class EssentiaBPMDetector(BPMDetector):
-    """RhythmExtractor2013 multifeature. An order faster than madmom's DBN tracker."""
+    """RhythmExtractor2013 multifeature."""
 
     def detect(self, path, audio=None):
         from .audio import load_essentia
@@ -26,7 +26,7 @@ class EssentiaBPMDetector(BPMDetector):
 
 
 class MadmomBPMDetector(BPMDetector):
-    """RNN beat activations + DBN tracker. State of the art on tricky tempos."""
+    """RNN beat activations + DBN tracker."""
 
     def __init__(self, min_bpm=55, max_bpm=220, fps=100,
                  transition_lambda=100, num_tempi=60):

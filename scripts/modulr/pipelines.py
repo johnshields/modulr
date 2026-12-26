@@ -86,8 +86,7 @@ class AnalyzePipeline(_BasePipeline):
 
     def run_folder(self, folder, do_rename, only_untagged=False):
         """Iterate over folder. When `only_untagged` is set, pre-filter the
-        list so progress reflects the un-analyzed subset only, instead of
-        marching past every track and printing SKIP for the tagged ones.
+        list.
         """
         files = list_audio(folder, exts=_TAG_EXTS)
         if only_untagged:
@@ -299,8 +298,8 @@ class ConvertPipeline(_BasePipeline):
 
 class BrightenPipeline(_BasePipeline):
     """ffmpeg exciter + treble shelf for dull / lossy tracks.
-    Writes a `_bright` sibling next to the source so the caller can A/B before
-    committing. Bitrate matches the source (mp3 / m4a) or PCM for wav.
+    Writes a `_bright` sibling next to the source. Bitrate matches the source
+    (mp3 / m4a) or PCM for wav.
     """
 
     BITRATE = "320k"

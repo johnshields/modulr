@@ -4,16 +4,15 @@ import SwiftUI
  * MixerView
  * The software mixer as one slim row under the decks: headphone CUE, trim
  * and 3-band EQ knobs, channel fader and color effect per deck, with the crossfader and headphone
- * mix between them. A controller has all of these as hardware, so the row
- * mostly shows where they sit; it can be set here too. The master level,
- * output device and the Beat FX section sit with the crossfader. No label in the row is ever cut short.
+ * mix between them. The master level, output device and the Beat FX section
+ * sit with the crossfader. No label in the row is ever cut short.
  */
 struct MixerView: View {
     @ObservedObject private var mixer = Mixer.shared
     @ObservedObject private var engine = MixEngine.shared
     @ObservedObject private var features = AppFeatures.shared
 
-    // A knob's column width and its size. A deck's faders take whatever room the row has left.
+    // A knob's column width and its size.
     private static let knobWidth: CGFloat = 44
     static let knobSize: CGFloat = 26
     private static let cueSize: CGFloat = 34
@@ -25,11 +24,9 @@ struct MixerView: View {
     // How long the lit FX button stays bright, then dim, in seconds, and how dim it goes.
     private static let fxFlashInterval: TimeInterval = 0.4
     private static let fxFlashDim = 0.45
-    // Room for the longest beat length's label, so the arrows either side stay put.
     private static let beatLabelWidth: CGFloat = 22
     private static let crossfaderWidth: CGFloat = 150
-    // A fader keeps enough length to be set by hand.
-    private static let minimumFader: CGFloat = 90
+    private static let minimumFader: CGFloat = knobWidth
     // How close to its center, as a share of its length, a fader with a center snaps onto it.
     static let centerSnap: Float = 0.015
 
@@ -47,7 +44,6 @@ struct MixerView: View {
         .background(Theme.playerBackground)
     }
 
-    // Each deck reads the same way from its left: the tempo fader, the channel fader, then the knobs.
     private func channel(_ deck: Deck) -> some View {
         HStack(alignment: .bottom, spacing: 8) {
             TempoFader(player: MixEngine.shared.deck(deck))
@@ -76,7 +72,6 @@ struct MixerView: View {
                 .opacity(engine.headphonesRouted ? 1 : 0.6)
                 .help(headphoneNote)
             HStack(alignment: .bottom, spacing: Self.outputMenuGap) {
-                // The master level's arc rises from silence, and a double-click gives full level.
                 knob("MASTER", value: $mixer.master, arcFrom: 0, rest: 1,
                      help: "Master level: drag up or down, double-click for full")
                 OutputDeviceMenu(muted: mixer.master == 0)
@@ -98,7 +93,7 @@ struct MixerView: View {
 
     /**
      * Beat FX
-     * As the section on a controller: the decks the effect is on, its
+     * The decks the effect is on, its
      * length in beats, the effect's name as a menu over its LEVEL/DEPTH
      * knob, and ON.
      */
@@ -127,12 +122,11 @@ struct MixerView: View {
                         Button(effect.label) { mixer.beatFX.effect = effect }
                     }
                 }
-                // The arc rises from nothing, and a double-click takes the effect back out.
                 Knob(value: $mixer.beatFX.depth, arcFrom: 0, rest: 0, arcColor: Theme.accent).frame(width: Self.knobSize, height: Self.knobSize)
             }
             .frame(minWidth: Self.knobWidth)
             .help("Beat FX level and depth: drag up or down, double-click for none")
-            // Flashes while the effect is on, as the ON/OFF button on a controller does.
+            // Flashes while the effect is on.
             TimelineView(.periodic(from: .now, by: Self.fxFlashInterval)) { context in
                 let dimmed = mixer.beatFX.on
                     && Int(context.date.timeIntervalSinceReferenceDate / Self.fxFlashInterval).isMultiple(of: 2)
@@ -166,7 +160,7 @@ struct MixerView: View {
         .help("Color effect on deck \(deck.label): off at the center; drag up or down, double-click to center")
     }
 
-    // An effect's name as a menu of the choices, drawn as the knob labels are with a small arrow to show it opens.
+    // An effect's name as a menu of the choices.
     private func nameMenu<Items: View>(_ title: String, @ViewBuilder items: () -> Items) -> some View {
         Menu(content: items) {
             HStack(spacing: 2) {
@@ -181,7 +175,7 @@ struct MixerView: View {
         .fixedSize()
     }
 
-    // A labeled knob, as a mixer has them: by default one that rests at its center, such as trim or an EQ band.
+    // A labeled knob: by default one that rests at its center, such as trim or an EQ band.
     private func knob(_ title: String, value: Binding<Float>, arcFrom: Float = Knob.center, rest: Float = Knob.center,
                       help: String? = nil) -> some View {
         VStack(spacing: 2) {
@@ -195,7 +189,6 @@ struct MixerView: View {
     private func fader(_ title: String, value: Binding<Float>, width: CGFloat, showsLevel: Bool = false) -> some View {
         VStack(spacing: 2) {
             Text(title).lineLimit(1).fixedSize()
-            // Held in a knob's height, so its label and its center line up with the knobs beside it.
             Fader(value: value, showsLevel: showsLevel).frame(minWidth: Self.minimumFader, maxWidth: width)
                 .frame(height: Self.knobSize)
         }
@@ -203,7 +196,6 @@ struct MixerView: View {
 
     private func cueButton(_ deck: Deck) -> some View {
         let on = mixer.channel(deck).cue
-        // A square button lit orange, as a mixer's headphone cue is.
         return Button {
             mixer.update(deck) { $0.cue.toggle() }
         } label: {
@@ -219,7 +211,7 @@ struct MixerView: View {
         .help(engine.headphonesRouted || !features.headphoneCue ? "Send deck \(deck.label) to the headphones" : "Hear deck \(deck.label) whatever its fader")
     }
 
-    // A small switch in the row, filled with its tint while on.
+    // A small switch in the row.
     private func pill(_ title: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)

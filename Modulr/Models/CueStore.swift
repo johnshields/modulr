@@ -253,7 +253,6 @@ final class CueStore: ObservableObject {
         a.kind == b.kind && (a.kind != Mark.memoryKind || a.ms == b.ms)
     }
 
-    // A library's cues run to thousands, too many for the short ids other rows use.
     private static func newUID() -> String {
         "CUE_\(UUID().uuidString)"
     }

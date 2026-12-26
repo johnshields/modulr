@@ -10,7 +10,7 @@ struct WaveformView: View {
     @State private var hoverX: CGFloat?
     @State private var platterDrag = PlatterDrag()
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
-    // In mixer view both decks share one zoom, so their beats stay comparable.
+    // In mixer view both decks share one zoom.
     var sharedZoom: Binding<CGFloat>?
     // On a deck screen the waveform takes the height left over and runs behind the artwork, which keeps its size.
     var fillsHeight = false
@@ -32,7 +32,7 @@ struct WaveformView: View {
     // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
     static let meterWidth: CGFloat = 64
-    // Lying over a deck screen's waveform the artwork is drawn at this share of its size, to cover less of it.
+    // Lying over a deck screen's waveform the artwork is drawn at this share of its size.
     private static let overlaidArtwork: CGFloat = 0.65
     private var artworkSize: CGFloat { Self.height * (fillsHeight ? Self.overlaidArtwork : 1) }
     // How far right of the view's center its waveform's center sits, where a zoomed playhead holds.
@@ -110,7 +110,6 @@ struct WaveformView: View {
         }
     }
 
-    // Beside the artwork, or on a deck screen across the whole deck with the artwork over its bottom corner.
     @ViewBuilder
     private var artworkAndWaveform: some View {
         if fillsHeight {
@@ -131,7 +130,6 @@ struct WaveformView: View {
                 timeLabels
                 zoomControls
             }
-            // A deck screen is played, not edited, so it keeps the arrow.
             .cursor(fillsHeight ? .arrow : .iBeam)
         }
         .background(Theme.playerBackground)
@@ -159,8 +157,8 @@ struct WaveformView: View {
 
     /**
      * Deck readout
-     * Live BPM, key and tempo offset on a shadow at the foot of the artwork,
-     * shown in mixer mode or while a controller is connected.
+     * Live BPM, key and tempo offset, shown in mixer mode or while a
+     * controller is connected.
      */
     private var deckReadout: some View {
         let track = library.track(at: player.currentURL)
@@ -196,7 +194,7 @@ struct WaveformView: View {
         let centered = viewWidth / 2 - contentWidth * progress
         // Kept filling the view, as it does at 1x.
         let filling = max(viewWidth - contentWidth, min(0, centered))
-        // From 1x to this zoom the waveform eases from filling the view to holding the playhead at the center, so a smooth zoom never jumps.
+        // From 1x to this zoom the waveform eases from filling the view to holding the playhead at the center.
         let blend = max(0, min(1, (zoom - minZoom) / (Self.centeredZoom - minZoom)))
         return filling + (centered - filling) * blend
     }
@@ -244,7 +242,7 @@ struct WaveformView: View {
                             player.seek(to: time(at: value.location.x, origin: start))
                             return
                         }
-                        // A drag holds the platter and moves the track with the pointer, as on the stacked waveforms.
+                        // A drag holds the platter and moves the track with the pointer.
                         let moved = value.translation.width
                         guard platterDrag.isActive || abs(moved) >= Self.jogSlop, player.duration > 0 else { return }
                         platterDrag.move(to: moved, pointsPerSecond: contentWidth / CGFloat(player.duration), on: player)
@@ -320,7 +318,6 @@ struct WaveformView: View {
         .font(.system(.caption, design: .monospaced))
         .foregroundStyle(.white.opacity(0.85))
         .padding(8)
-        // Clear of the deck's badge, which sits in this corner on a deck screen.
         .padding(.leading, fillsHeight ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
         .allowsHitTesting(false)
     }

@@ -41,7 +41,7 @@ enum ColorEffect: CaseIterable, Identifiable {
 // A beat effect, as on a controller's Beat FX section: one effect for the mixer, timed in beats of the deck it is on.
 enum BeatEffect: CaseIterable, Identifiable {
     case echo
-    // An echo of the track without its bass, so the repeats stay out of the kick's way.
+    // An echo of the track without its bass.
     case lowCutEcho
     case reverb
 

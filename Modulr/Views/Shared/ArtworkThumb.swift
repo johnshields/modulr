@@ -3,8 +3,8 @@ import AppKit
 
 /**
  * ArtworkThumb
- * A track's embedded artwork as a square tile on a dark rounded backdrop,
- * with a music note until the artwork loads or when there is none. Loaded
+ * A track's embedded artwork, with a music note until the artwork loads
+ * or when there is none. Loaded
  * images go into the caller's cache so rows recreated by a lazy list do not
  * load again.
  */

@@ -73,9 +73,6 @@ struct SoulseekAccountPanel: View {
         }
     }
 
-    /**
-     * Panel heading in the serif style of the banner, ruled underneath.
-     */
     private func panelHeading(_ title: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)

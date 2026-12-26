@@ -4,11 +4,10 @@ matches what it hears when the MP3 has none (ConvertPipeline writes none).
 """
 import subprocess
 
-# Seconds of audio compared from the start; long enough to pass an intro.
+# Seconds of audio compared from the start.
 WINDOW_SECONDS = 60
-# A conversion pads the end by a few frames; a different edit is far longer.
 MAX_LENGTH_DIFF_SECONDS = 0.25
-# Normalized correlation a true copy reaches; a different track stays well below.
+# Normalized correlation a true copy reaches.
 MIN_MATCH = 0.9
 
 
