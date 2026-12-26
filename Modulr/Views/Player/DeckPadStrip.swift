@@ -11,20 +11,18 @@ import SwiftUI
  */
 struct DeckPadStrip: View {
     @ObservedObject var player: AudioPlayer
-    // The strip at its narrowest: smaller pads and gaps.
-    var compact = false
+    var size = Size.regular
     @ObservedObject private var cues = CueStore.shared
     // How far the jump buttons move, in beats.
     @State private var jumpBeats = AppFeatures.shared.beatJumpSize
 
     private static let loopSizes: [Double] = [4, 8, 16]
     static let padHeight: CGFloat = 20
-    // Pads and the gaps between their groups grow from their least to their most as the row has room.
-    private var padWidth: CGFloat { compact ? 16 : 22 }
-    private static let widestPad: CGFloat = 36
-    private var padGap: CGFloat { compact ? 3 : 5 }
-    private var groupGap: ClosedRange<CGFloat> { compact ? 6...32 : 10...32 }
-    private var widePadding: CGFloat { compact ? 4 : 6 }
+    private var padWidth: CGFloat { size.padWidth }
+    private var padGap: CGFloat { size == .compact ? 3 : 5 }
+    // The gaps between the groups of pads grow from their least to their most as the row has room.
+    private var groupGap: ClosedRange<CGFloat> { size == .compact ? 6...32 : 10...32 }
+    private var widePadding: CGFloat { size == .compact ? 4 : 6 }
     private static let cornerRadius: CGFloat = 4
 
     var body: some View {
@@ -32,7 +30,6 @@ struct DeckPadStrip: View {
             HStack(spacing: padGap) {
                 ForEach(RekordboxLibrary.Mark.padNames.indices, id: \.self) { hotCue($0) }
             }
-            .layoutPriority(1)
             groupSpacer
             HStack(spacing: padGap) {
                 pad("◀", lit: false, tint: Theme.accent) { cues.callMemoryCue(forward: false, on: player) }
@@ -45,7 +42,6 @@ struct DeckPadStrip: View {
                 pad("▶", lit: false, tint: Theme.accent) { cues.callMemoryCue(forward: true, on: player) }
                     .help("To the memory cue after the playhead")
             }
-            .layoutPriority(1)
             groupSpacer
             HStack(spacing: padGap) {
                 Image(systemName: "repeat").opacity(0.6).help("Loop")
@@ -60,7 +56,6 @@ struct DeckPadStrip: View {
                 }
                 .help("Leave the loop, or go back to the last one")
             }
-            .layoutPriority(1)
             groupSpacer
             HStack(spacing: padGap) {
                 Image(systemName: "arrow.left.and.right").opacity(0.6).help("Beat jump")
@@ -79,7 +74,6 @@ struct DeckPadStrip: View {
                 pad("▶", lit: false, tint: Theme.accent) { player.beatJump(jumpBeats) }
                     .help("Forward \(Self.label(jumpBeats)) beats")
             }
-            .layoutPriority(1)
         }
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(.white)
@@ -110,7 +104,8 @@ struct DeckPadStrip: View {
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(mark == nil ? .white.opacity(0.6) : .black)
-                .frame(minWidth: padWidth, maxWidth: Self.widestPad, minHeight: Self.padHeight)
+                .frame(minWidth: padWidth, minHeight: Self.padHeight)
+                .fixedSize(horizontal: true, vertical: false)
                 .background(mark == nil ? Theme.pillFill : color, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         }
         .buttonStyle(.borderless)
@@ -125,11 +120,24 @@ struct DeckPadStrip: View {
                 .fixedSize()
                 .foregroundStyle(lit ? .black : .white)
                 .padding(.horizontal, wide ? widePadding : 0)
-                .frame(minWidth: padWidth, maxWidth: wide ? nil : Self.widestPad, minHeight: Self.padHeight)
-                .fixedSize(horizontal: wide, vertical: false)
+                .frame(minWidth: padWidth, minHeight: Self.padHeight)
+                .fixedSize(horizontal: true, vertical: false)
                 .background(lit ? tint : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         }
         .buttonStyle(.borderless)
+    }
+
+    // The strip's pad widths, widest first.
+    enum Size: CaseIterable {
+        case wide, regular, compact
+
+        var padWidth: CGFloat {
+            switch self {
+            case .wide: 36
+            case .regular: 22
+            case .compact: 16
+            }
+        }
     }
 
     // Whole beats without a decimal point.

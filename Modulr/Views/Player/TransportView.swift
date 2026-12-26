@@ -41,7 +41,7 @@ struct TransportView: View {
     }
 
     // A switch that keeps its word however narrow the row.
-    // With `tintsText` the pill keeps its plain fill and the word turns from white to its tint when on.
+    // With `tintsText` the pill keeps its plain fill and the word takes its tint when on.
     private func wordChip(_ label: String, systemImage: String? = nil, on: Bool, tint: Color, tintsText: Bool = false,
                           action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -50,7 +50,7 @@ struct TransportView: View {
             }
             .lineLimit(1)
             .fixedSize()
-            .foregroundStyle(tintsText ? (on ? tint : .white) : .white.opacity(on ? 1 : 0.6))
+            .foregroundStyle(on && tintsText ? tint : .white.opacity(on ? 1 : 0.6))
         }
         .buttonStyle(.borderless)
         .transportPill(fill: on && !tintsText ? tint.opacity(0.85) : Theme.pillFill)
@@ -91,11 +91,10 @@ struct TransportView: View {
             Group {
                 if showsPads {
                     ViewThatFits(in: .horizontal) {
-                        content(compact: false)
-                        content(compact: true)
+                        ForEach(DeckPadStrip.Size.allCases, id: \.self) { content(pads: $0) }
                     }
                 } else {
-                    content(compact: false)
+                    content(pads: .regular)
                 }
             }
             .onAppear { isCompact = geo.size.width < 760 }
@@ -104,11 +103,12 @@ struct TransportView: View {
         .frame(height: Self.height)
     }
 
-    // The row, with its pads and spacing at their narrowest when `compact`.
-    private func content(compact: Bool) -> some View {
-        HStack(spacing: compact ? Self.compactSpacing : Self.spacing) {
+    // The row, with its pads at the given size.
+    private func content(pads: DeckPadStrip.Size) -> some View {
+        let compact = pads == .compact
+        return HStack(spacing: compact ? Self.compactSpacing : Self.spacing) {
             if showsPads {
-                DeckPadStrip(player: player, compact: compact)
+                DeckPadStrip(player: player, size: pads)
                 padsLine
             }
 
@@ -141,7 +141,7 @@ struct TransportView: View {
 
             if showsPads {
                 padsLine
-                DeckPadStrip(player: MixEngine.shared.deck(.b), compact: compact)
+                DeckPadStrip(player: MixEngine.shared.deck(.b), size: pads)
             }
         }
         .foregroundStyle(.white)
