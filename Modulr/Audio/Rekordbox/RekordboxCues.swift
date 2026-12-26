@@ -26,10 +26,10 @@ final class RekordboxCues: ObservableObject {
         }
     }
 
-    // A cue's color: its own palette color, else the pad's color in rekordbox's scheme.
+    // A hot cue's color is its pad's: from rekordbox's scheme, else the pad's palette code. A memory cue keeps its own.
     func color(of mark: RekordboxLibrary.Mark) -> (red: Double, green: Double, blue: Double)? {
-        if let own = RekordboxPalette.rgb(mark.color) { return own }
-        return mark.pad.flatMap { library?.padColors[$0] }.map(RekordboxPalette.split)
+        if let pad = mark.pad.flatMap({ library?.padColors[$0] }) { return RekordboxPalette.split(pad) }
+        return RekordboxPalette.rgb(RekordboxPalette.padCodes[mark.kind] ?? mark.color)
     }
 
     // rekordbox's beat grid for a track; empty when rekordbox has not analyzed it.

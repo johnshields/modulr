@@ -18,6 +18,9 @@ enum RekordboxPalette {
         0xB93CFF, 0xC542FF, 0xAA5AFF, 0xAA72FF, 0x8272FF, 0x6473FF
     ]
 
+    // The palette code rekordbox gives each pad, by cue kind.
+    static let padCodes = [1: 43, 2: 8, 3: 23, 5: 60, 6: 19, 7: 38, 8: 1, 9: 32]
+
     // Red, green and blue (0-1) for a palette code, nil outside 1-62.
     static func rgb(_ code: Int?) -> (red: Double, green: Double, blue: Double)? {
         guard let code, (1...hotCue.count).contains(code) else { return nil }
