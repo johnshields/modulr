@@ -299,7 +299,7 @@ private struct TempoFader: View {
         return "\(change)  \(bpm) BPM"
     }
 
-    // The label at each end of the range with its BPM to two decimals: the widest the label gets.
+    // The label at each end of the tempo range, with its BPM to two decimals.
     private var widestLabels: [String] {
         let amount = features.tempoRange.amount
         let bpm = trackBPM.map { String(format: "%.2f", $0 * (1 + amount)) }
@@ -308,7 +308,6 @@ private struct TempoFader: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            // The label keeps the width of its widest text.
             ZStack {
                 ForEach(widestLabels, id: \.self) { Text($0).hidden() }
                 Text(label)
