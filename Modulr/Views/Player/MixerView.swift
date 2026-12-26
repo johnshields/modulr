@@ -28,8 +28,8 @@ struct MixerView: View {
     // Room for the longest beat length's label, so the arrows either side stay put.
     private static let beatLabelWidth: CGFloat = 22
     private static let crossfaderWidth: CGFloat = 150
-    // A fader keeps enough length to be set by hand.
-    private static let minimumFader: CGFloat = 90
+    // A fader can shrink to a knob's column before the row asks for more width than the window has.
+    private static let minimumFader: CGFloat = knobWidth
     // How close to its center, as a share of its length, a fader with a center snaps onto it.
     static let centerSnap: Float = 0.015
 
