@@ -86,14 +86,14 @@ cutoff frequency.
 
 - Turn on **Mixer** in the transport row for two decks side by side.
 - Drag a track onto a deck to load it.
-- **RECORD** records the master mix to a WAV file.
+- **REC** records the master mix to a WAV file.
 
 ## Cues, loops and jumps
 
-- Pads **A** to **H**: click to set or jump to a hot cue, Shift-click to clear it.
+- Pads **A** to **H**: click to set a hot cue or play from it, Shift-click to clear it.
 - **MEMORY** sets a memory cue; the arrows go to the one before or after.
 - **4**, **8** and **16** loop that many beats; **RELOOP** leaves or returns to the loop.
-- **QUANTIZE** lands new cues and loop ends on the nearest beat.
+- **QNTZ** (quantize) lands new cues and loop ends on the nearest beat.
 
 ## Controller
 

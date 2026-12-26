@@ -481,6 +481,7 @@ struct TrackListView: View {
             }
         }
         .font(rowFont)
+        .id(rowTextSize)
         .contextMenu(forSelectionType: Track.ID.self) { ids in
             let picked = visible.filter { ids.contains($0.id) }
             if !picked.isEmpty {

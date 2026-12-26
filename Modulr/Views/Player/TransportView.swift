@@ -20,6 +20,10 @@ struct TransportView: View {
 
     @State private var isCompact = false
     private static let volumeWidth: CGFloat = 170
+    private static let spacing: CGFloat = 12
+    private static let compactSpacing: CGFloat = 6
+    private static let inset: CGFloat = 14
+    private static let compactInset: CGFloat = 8
     private var showsPads: Bool { mixerLayout && features.showPads }
 
     private static let autoPlayColor = Theme.favorites
@@ -37,7 +41,7 @@ struct TransportView: View {
     }
 
     // A switch that keeps its word however narrow the row.
-    // With `tintsText` the pill keeps its plain fill and the word turns from white to its tint when on.
+    // With `tintsText` the pill keeps its plain fill and the word takes its tint when on.
     private func wordChip(_ label: String, systemImage: String? = nil, on: Bool, tint: Color, tintsText: Bool = false,
                           action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -46,7 +50,7 @@ struct TransportView: View {
             }
             .lineLimit(1)
             .fixedSize()
-            .foregroundStyle(tintsText ? (on ? tint : .white) : .white.opacity(on ? 1 : 0.6))
+            .foregroundStyle(on && tintsText ? tint : .white.opacity(on ? 1 : 0.6))
         }
         .buttonStyle(.borderless)
         .transportPill(fill: on && !tintsText ? tint.opacity(0.85) : Theme.pillFill)
@@ -56,7 +60,7 @@ struct TransportView: View {
     private var recordChip: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let elapsed = recorder.startedAt.map { Formatters.mmss(context.date.timeIntervalSince($0)) }
-            wordChip(elapsed.map { "RECORD \($0)" } ?? "RECORD", systemImage: "record.circle",
+            wordChip(elapsed.map { "REC \($0)" } ?? "REC", systemImage: "record.circle",
                      on: recorder.isRecording, tint: Theme.playhead) {
                 recorder.toggle()
             }
@@ -84,17 +88,27 @@ struct TransportView: View {
 
     var body: some View {
         GeometryReader { geo in
-            content
-                .onAppear { isCompact = geo.size.width < 760 }
-                .onChange(of: geo.size.width) { _, w in isCompact = w < 760 }
+            Group {
+                if showsPads {
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(DeckPadStrip.Size.allCases, id: \.self) { content(pads: $0) }
+                    }
+                } else {
+                    content(pads: .regular)
+                }
+            }
+            .onAppear { isCompact = geo.size.width < 760 }
+            .onChange(of: geo.size.width) { _, w in isCompact = w < 760 }
         }
         .frame(height: Self.height)
     }
 
-    private var content: some View {
-        HStack(spacing: 12) {
+    // The row, with its pads at the given size.
+    private func content(pads: DeckPadStrip.Size) -> some View {
+        let compact = pads == .compact
+        return HStack(spacing: compact ? Self.compactSpacing : Self.spacing) {
             if showsPads {
-                DeckPadStrip(player: player)
+                DeckPadStrip(player: player, size: pads)
                 padsLine
             }
 
@@ -114,7 +128,7 @@ struct TransportView: View {
             }
 
             if mixerLayout {
-                wordChip("QUANTIZE", on: features.quantize, tint: Theme.favorites, tintsText: true) { features.quantize.toggle() }
+                wordChip("QNTZ", on: features.quantize, tint: Theme.favorites, tintsText: true) { features.quantize.toggle() }
                     .help("Quantize: new cues and loop ends land on the nearest beat")
                 recordChip
             }
@@ -127,13 +141,13 @@ struct TransportView: View {
 
             if showsPads {
                 padsLine
-                DeckPadStrip(player: MixEngine.shared.deck(.b))
+                DeckPadStrip(player: MixEngine.shared.deck(.b), size: pads)
             }
         }
         .foregroundStyle(.white)
         .tint(Theme.accent)
         .buttonStyle(.borderless)
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, compact ? Self.compactInset : Self.inset).padding(.vertical, 10)
         .background(Theme.playerBackground)
     }
 

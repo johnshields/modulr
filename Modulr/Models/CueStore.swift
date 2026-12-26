@@ -106,6 +106,7 @@ final class CueStore: ObservableObject {
         guard let url = player.currentURL else { return }
         if let mark = hotCue(pad, for: url) {
             player.seek(to: Double(mark.ms) / 1000)
+            if AppFeatures.shared.hotCuesPlay, !player.isPlaying { player.play() }
         } else {
             setHotCue(pad, at: player.quantized(player.currentTime), for: url)
         }
@@ -253,6 +254,7 @@ final class CueStore: ObservableObject {
         a.kind == b.kind && (a.kind != Mark.memoryKind || a.ms == b.ms)
     }
 
+    // A library's cues run to thousands, too many for the short ids other rows use.
     private static func newUID() -> String {
         "CUE_\(UUID().uuidString)"
     }

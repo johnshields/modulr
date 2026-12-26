@@ -31,6 +31,8 @@ struct SettingsView: View {
                 note("Off, a loaded track waits cued, as on a CDJ.")
                 Toggle("Keep each track's CUE point", isOn: $features.keepCuePoints)
                 note("Off, every track loads with its CUE point back at the start.")
+                Toggle("Hot cues start the deck playing", isOn: $features.hotCuesPlay)
+                note("Off, a hot cue on a stopped deck jumps to it and waits.")
                 Picker("Tempo fader range", selection: $features.tempoRange) {
                     ForEach(AppFeatures.TempoRange.allCases) { Text($0.label).tag($0) }
                 }

@@ -18,7 +18,6 @@ final class TrackActionState: ObservableObject {
     @Published var genre: TrashRequest?
 }
 
-// The tracks a Move to Trash confirmation is for.
 // The tracks a confirmation sheet (Move to Trash, Set Genre) acts on.
 struct TrashRequest: Identifiable {
     let id = UUID()

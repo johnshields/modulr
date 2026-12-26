@@ -162,13 +162,20 @@ struct WaveformView: View {
      */
     private var deckReadout: some View {
         let track = library.track(at: player.currentURL)
+        let bpm = track?.bpm.map { "\(Formatters.bpm($0 * Double(player.tempoRate))) BPM" }
+        let key = track?.keyDisplay ?? ""
         return VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                if let bpm = track?.bpm {
-                    Text("\(Formatters.bpm(bpm * Double(player.tempoRate))) BPM")
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    if let bpm { Text(bpm) }
+                    Spacer()
+                    Text(key)
                 }
-                Spacer()
-                Text(track?.keyDisplay ?? "")
+                VStack(alignment: .leading, spacing: 2) {
+                    if let bpm { Text(bpm) }
+                    Text(key)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.system(size: 13, weight: .semibold, design: .monospaced))
             Text(String(format: "%+.1f%%", (Double(player.tempoRate) - 1) * 100))
