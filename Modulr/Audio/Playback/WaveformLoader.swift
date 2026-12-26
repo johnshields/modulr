@@ -24,6 +24,10 @@ enum WaveformLoader {
     static let slicesPerSecond = 150.0
 
     static func slices(from url: URL) async -> [WaveSlice] {
+        await WaveformCache.shared.slices(for: url)
+    }
+
+    fileprivate static func decode(_ url: URL) -> [WaveSlice] {
         guard let file = try? AVAudioFile(forReading: url) else { return [] }
         let format = file.processingFormat
         let frameCount = AVAudioFrameCount(file.length)
@@ -90,5 +94,38 @@ enum WaveformLoader {
     private static func onePole(cutoff fc: Float, sampleRate fs: Float) -> Float {
         guard fs > 0 else { return 1 }
         return 1 / (1 + fs / (2 * .pi * fc))
+    }
+}
+
+/**
+ * WaveformCache
+ * Keeps decoded waveforms by file path and modification date, and shares one decode between views asking for the same file.
+ */
+private actor WaveformCache {
+    static let shared = WaveformCache()
+
+    private final class Entry {
+        let slices: [WaveSlice]
+        init(_ slices: [WaveSlice]) { self.slices = slices }
+    }
+
+    private let stored = NSCache<NSString, Entry>()
+    private var loading: [String: Task<[WaveSlice], Never>] = [:]
+
+    func slices(for url: URL) async -> [WaveSlice] {
+        let key = Self.key(url)
+        if let hit = stored.object(forKey: key as NSString) { return hit.slices }
+        if let task = loading[key] { return await task.value }
+        let task = Task.detached(priority: .userInitiated) { WaveformLoader.decode(url) }
+        loading[key] = task
+        let slices = await task.value
+        loading[key] = nil
+        if !slices.isEmpty { stored.setObject(Entry(slices), forKey: key as NSString) }
+        return slices
+    }
+
+    private static func key(_ url: URL) -> String {
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        return "\(url.path)|\(modified?.timeIntervalSince1970 ?? 0)"
     }
 }

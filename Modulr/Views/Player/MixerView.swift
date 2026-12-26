@@ -284,14 +284,35 @@ private struct TempoFader: View {
     }
 
     private var label: String {
-        let change = String(format: "TEMPO %@  %+.1f%%", player.deck.label, (Double(player.tempoRate) - 1) * 100)
-        guard let url = player.currentURL, let bpm = player.trackBPM?(url), bpm > 0 else { return change }
-        return "\(change)  \(Formatters.bpm(bpm * Double(player.tempoRate))) BPM"
+        let rate = Double(player.tempoRate)
+        return label(rate: rate, bpm: trackBPM.map { Formatters.bpm($0 * rate) })
+    }
+
+    private var trackBPM: Double? {
+        guard let url = player.currentURL, let bpm = player.trackBPM?(url), bpm > 0 else { return nil }
+        return bpm
+    }
+
+    private func label(rate: Double, bpm: String?) -> String {
+        let change = String(format: "TEMPO %@  %+.1f%%", player.deck.label, (rate - 1) * 100)
+        guard let bpm else { return change }
+        return "\(change)  \(bpm) BPM"
+    }
+
+    // The label at each end of the range with its BPM to two decimals: the widest the label gets.
+    private var widestLabels: [String] {
+        let amount = features.tempoRange.amount
+        let bpm = trackBPM.map { String(format: "%.2f", $0 * (1 + amount)) }
+        return [label(rate: 1 + amount, bpm: bpm), label(rate: 1 - amount, bpm: bpm)]
     }
 
     var body: some View {
         VStack(spacing: 2) {
-            Text(label)
+            // The label keeps the width of its widest text.
+            ZStack {
+                ForEach(widestLabels, id: \.self) { Text($0).hidden() }
+                Text(label)
+            }
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
