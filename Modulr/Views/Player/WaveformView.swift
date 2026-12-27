@@ -13,7 +13,7 @@ struct WaveformView: View {
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
     // In mixer view both decks share one zoom.
     var sharedZoom: Binding<CGFloat>?
-    // On a deck screen the waveform takes the height left over and runs behind the artwork, which keeps its size.
+    // On a deck screen the waveform takes the height left over and runs behind the artwork, sized as a share of that height.
     var fillsHeight = false
     private var zoom: CGFloat {
         get { sharedZoom?.wrappedValue ?? ownZoom }
@@ -33,9 +33,8 @@ struct WaveformView: View {
     // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
     static let meterWidth: CGFloat = 64
-    // The artwork's size lying over a deck screen's waveform.
-    private static let overlaidArtwork: CGFloat = 130
-    private var artworkSize: CGFloat { fillsHeight ? Self.overlaidArtwork : Self.height }
+    // The artwork's size lying over a deck screen's waveform, as a share of the waveform's height.
+    private static let overlaidArtworkShare: CGFloat = 0.5
     // How far right of the view's center its waveform's center sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
 
@@ -146,12 +145,14 @@ struct WaveformView: View {
     @ViewBuilder
     private var artworkAndWaveform: some View {
         if fillsHeight {
-            ZStack(alignment: .bottomLeading) {
-                waveformArea
-                artworkTile
+            GeometryReader { geo in
+                ZStack(alignment: .bottomLeading) {
+                    waveformArea
+                    artworkTile(size: geo.size.height * Self.overlaidArtworkShare)
+                }
             }
         } else {
-            artworkTile
+            artworkTile(size: Self.height)
             waveformArea
         }
     }
@@ -168,7 +169,7 @@ struct WaveformView: View {
         .background(Theme.playerBackground)
     }
 
-    private var artworkTile: some View {
+    private func artworkTile(size: CGFloat) -> some View {
         ZStack {
             Theme.playerBackground
             if let art = artwork {
@@ -181,7 +182,7 @@ struct WaveformView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: artworkSize, height: artworkSize)
+        .frame(width: size, height: size)
         .overlay(alignment: .bottom) {
             if player.currentURL != nil { deckReadout }
         }

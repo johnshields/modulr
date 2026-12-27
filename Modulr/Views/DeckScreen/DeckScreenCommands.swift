@@ -3,16 +3,20 @@ import AppKit
 
 /**
  * DeckScreenCommands
- * The View menu's mixer and deck screen items: the Mixer switch, the deck
- * screen's decks or track list, its layout and the display it uses.
+ * The View menu's mixer and deck screen items: the Mixer switch, recording
+ * the mix, the deck screen's decks or track list, its layout and the display
+ * it uses.
  */
 struct DeckScreenCommands: Commands {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var screens = DeckScreens.shared
+    @ObservedObject private var recorder = MixEngine.shared.recorder
 
     var body: some Commands {
         CommandGroup(before: .toolbar) {
             Toggle("Mixer", isOn: $features.mixerMode)
+            Button(recorder.isRecording ? "Stop Recording" : "Start Recording") { recorder.toggle() }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
             Button(DeckScreens.isShown(features) ? "Hide Deck Screen" : "Show Deck Screen") { screens.toggleShown() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
             Menu("Deck Screen") {

@@ -215,6 +215,8 @@ final class MidiController: ObservableObject {
             DeckScreens.shared.toggle()
         case .toggleDeckScreenShown:
             DeckScreens.shared.toggleShown()
+        case .toggleRecording:
+            MixEngine.shared.recorder.toggle()
         case .toggleQuantize:
             AppFeatures.shared.quantize.toggle()
         case .toggleMasterTempo:
