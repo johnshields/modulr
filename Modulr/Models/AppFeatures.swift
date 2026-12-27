@@ -117,6 +117,10 @@ final class AppFeatures: ObservableObject {
     @Published var deckScreenKeepsAwake: Bool {
         didSet { defaults.set(deckScreenKeepsAwake, forKey: Keys.deckScreenKeepsAwake) }
     }
+    // Do Not Disturb is on while a deck screen is shown.
+    @Published var blockNotifications: Bool {
+        didSet { defaults.set(blockNotifications, forKey: Keys.blockNotifications) }
+    }
     // Deck B and the mixer show; off is the single deck. A controller turns it on as it connects.
     @Published var mixerMode: Bool { didSet { defaults.set(mixerMode, forKey: Keys.mixerMode) } }
     // The cue mix plays on the output's second stereo pair, a controller's headphone socket.
@@ -163,6 +167,7 @@ final class AppFeatures: ObservableObject {
         static let deckScreenHiddenDisplays = "modulr.deckScreenHiddenDisplays"
         static let decksAfterLoad = "modulr.decksAfterLoad"
         static let deckScreenKeepsAwake = "modulr.deckScreenKeepsAwake"
+        static let blockNotifications = "modulr.blockNotifications"
         static let crossfaderCurve = "modulr.crossfaderCurve"
         static let tempoRange = "modulr.tempoRange"
         static let masterTempo = "modulr.masterTempo"
@@ -192,6 +197,7 @@ final class AppFeatures: ObservableObject {
         deckScreenSecondDisplay = d.string(forKey: Keys.deckScreenSecondDisplay) ?? ""
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
         deckScreenKeepsAwake = d.object(forKey: Keys.deckScreenKeepsAwake) as? Bool ?? true
+        blockNotifications = d.bool(forKey: Keys.blockNotifications)
         crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .off
         tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
         masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true

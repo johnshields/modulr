@@ -53,6 +53,9 @@ struct SettingsView: View {
                 DeckScreenPickers(inMenu: false)
                 Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
                 Toggle("Keep the display awake", isOn: $features.deckScreenKeepsAwake)
+                Toggle("Block notifications", isOn: $features.blockNotifications)
+                note("Runs the shortcuts \"\(DoNotDisturb.onShortcut)\" and \"\(DoNotDisturb.offShortcut)\". "
+                     + "Make both in the Shortcuts app with the Set Focus action.")
                 note("Shift-Command-L or the browse knob press switches to the track list.")
             }
 

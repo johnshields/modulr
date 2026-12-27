@@ -2,6 +2,9 @@ sdk := "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
 sign := "Modulr Local Signing"
 busy := "/sockseek( |$)|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
+built := ".build/local-builds"
+build_status := "local-build"
+ci := "modulr CI"
 
 # Install dependencies, then set up rekordbox sync and Sockseek
 install:
@@ -58,7 +61,51 @@ _build-release:
     #!/usr/bin/env zsh
     set -eo pipefail
     export SDKROOT="{{sdk}}"
+    key=$(just _build-key)
     swift build -c release 2>&1 | sed -l -E -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' -e 's|^.*/Package\.swift: Modulr-product: ||'
+    print "$key" >> "{{built}}"
+
+# Build this commit unless it was built here already, push the branch, and confirm the build for CI
+push:
+    #!/usr/bin/env zsh
+    set -eo pipefail
+    head=$(git rev-parse HEAD)
+    upstream=$(git rev-parse -q --verify "@{u}" 2>/dev/null || true)
+    key=$(just _build-key HEAD)
+    if ! grep -qx "$key" "{{built}}" 2>/dev/null; then
+        if [[ "$(just _build-key)" != "$key" ]]; then
+            print "Swift sources have changes that are not committed: commit or stash them, then push again"
+            exit 1
+        fi
+        just _build-release
+    fi
+    git push -u origin HEAD
+    gh api "repos/{owner}/{repo}/statuses/$head" \
+        -f state=success -f context="{{build_status}}" -f description="Built locally" >/dev/null
+    print "Local build confirmed for CI"
+    # Restarts the CI run of a commit that was pushed before.
+    [[ "$upstream" == "$head" ]] || exit 0
+    run=$(gh run list --commit "$head" --workflow "{{ci}}" --limit 1 --json databaseId -q '.[0].databaseId')
+    [[ -n "$run" ]] || exit 0
+    gh run cancel "$run" >/dev/null 2>&1 || true
+    gh run watch "$run" >/dev/null 2>&1 || true
+    gh run rerun "$run"
+    print "CI run restarted"
+
+# What the Swift build reads, as one hash: of a commit, or of the working tree when none is named
+_build-key ref="":
+    #!/usr/bin/env zsh
+    set -eo pipefail
+    tree="{{ref}}"
+    if [[ -z "$tree" ]]; then
+        index=$(mktemp)
+        trap 'rm -f "$index"' EXIT
+        cp "$(git rev-parse --git-dir)/index" "$index"
+        GIT_INDEX_FILE="$index" git add -A
+        tree=$(GIT_INDEX_FILE="$index" git write-tree)
+    fi
+    objects=$(git rev-parse "${tree}:Modulr" "${tree}:Package.swift")
+    print -r -- "$objects" | shasum -a 256 | cut -d' ' -f1
 
 # Run the Python unit tests
 test:
