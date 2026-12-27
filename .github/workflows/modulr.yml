@@ -27,6 +27,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PYTHON_VERSION: "3.12"
+
 jobs:
   python-lint:
     runs-on: ubuntu-latest
@@ -37,7 +40,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Check for syntax errors
         run: find scripts -name "*.py" -not -path "*/__pycache__/*" -exec python -m py_compile {} +
@@ -52,7 +55,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install test dependencies
         run: pip install pytest mutagen coolname faker faker-music

@@ -14,6 +14,16 @@ BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 [ "$BRANCH" = "main" ] || { echo "Release from main only (on $BRANCH)." >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "Working tree not clean; commit or stash first." >&2; exit 1; }
 
+# The newest Homebrew python@3.x with the analysis engine, as setup.sh and PythonRunner.swift pick it.
+PY_FORMULA=""
+for v in $(ls -d "$(brew --prefix)"/opt/python@3.* 2>/dev/null | sed 's/.*python@//' | sort -t. -k1,1nr -k2,2nr); do
+  if "$(brew --prefix)/opt/python@$v/bin/python$v" -c 'import essentia' >/dev/null 2>&1; then
+    PY_FORMULA="python@$v"
+    break
+  fi
+done
+[ -n "$PY_FORMULA" ] || { echo "No Homebrew Python has essentia; run just install first." >&2; exit 1; }
+
 git fetch --quiet --tags origin
 LATEST="$(git tag --list 'v*' --sort=-v:refname | head -1)"
 if [ -n "${1:-}" ]; then
@@ -29,6 +39,10 @@ gh release view "v$VERSION" >/dev/null 2>&1 && { echo "Release v$VERSION already
 # Build + sign + notarise + DMG. package.sh prints the version and sha256.
 MODULR_VERSION="$VERSION" ./scripts/package.sh
 
+# Homebrew's name for the oldest macOS the app runs on.
+MACOS_MIN="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
+MACOS_NAME="$(brew ruby -e 'puts MacOSVersion.new(ARGV[0]).to_sym' "${MACOS_MIN%%.*}")"
+
 DMG="dist/Modulr-$VERSION.dmg"
 TAG="v$VERSION"
 [ -f "$DMG" ] || { echo "Missing $DMG." >&2; exit 1; }
@@ -39,12 +53,16 @@ echo "About to publish:"
 echo "  tag     $TAG"
 echo "  dmg     $DMG"
 echo "  sha256  $SHA"
+echo "  python  $PY_FORMULA"
+echo "  macos   $MACOS_NAME"
 read -r -p "Publish and merge the cask bump? [y/N] " reply
 [ "$reply" = "y" ] || { echo "Aborted."; exit 0; }
 
-# Bump the in-repo cask to the new version + sha.
+# Bump the in-repo cask to the new version + sha, the Python the analysis runs on and the oldest macOS.
 sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/" "$CASK"
 sed -i '' -E "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
+sed -i '' -E "s/^  depends_on formula: \"python@.*\"/  depends_on formula: \"$PY_FORMULA\"/" "$CASK"
+sed -i '' -E "s/^  depends_on macos: .*/  depends_on macos: :$MACOS_NAME/" "$CASK"
 
 # Tag, publish the DMG, then merge the cask bump through a PR.
 git tag "$TAG"

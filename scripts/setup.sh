@@ -26,7 +26,7 @@ for v in $(ls -d "$(brew --prefix)"/opt/python@3.* 2>/dev/null | sed 's/.*python
   fi
 done
 if [ -z "$PY" ]; then
-  echo "No installed Homebrew Python has essentia wheels. Install an older one (e.g. brew install python@3.14), then re-run."
+  echo "No installed Homebrew Python has essentia wheels. Install an older python@3.x with brew, then re-run."
   exit 1
 fi
 
