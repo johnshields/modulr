@@ -62,7 +62,7 @@ struct BeatAlignView: View {
     // On a deck screen the two waveforms share the height the view is given.
     var fillsHeight = false
 
-    private static let waveHeight: CGFloat = 56
+    private static let waveHeight: CGFloat = 40
     private static let meterHeight: CGFloat = 16
     private static let spacing: CGFloat = 2
     private var rowHeight: CGFloat? { fillsHeight ? nil : Self.waveHeight }

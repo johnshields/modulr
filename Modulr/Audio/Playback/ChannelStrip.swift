@@ -40,7 +40,10 @@ final class ChannelStrip {
     private let fxReturn = AVAudioMixerNode()
 
     // Every node of the strip, for the engine to attach.
-    var nodes: [AVAudioNode] { [input] + EQBand.allCases.compactMap { bands[$0] } + [sum] + afterSum + fxLine + [meter] }
+    var nodes: [AVAudioNode] {
+        let split: [AVAudioNode] = [input] + EQBand.allCases.compactMap { bands[$0] } + [sum]
+        return split + afterSum + fxLine + [meter]
+    }
     private var fxLine: [AVAudioNode] { [fxSend, fxFilter, fxEcho, fxReverb, fxReturn] }
     // The output's inputs: the line, and the beat effect coming back beside it.
     private static let lineInput: AVAudioNodeBus = 0
