@@ -213,7 +213,7 @@ final class DeckScreens: ObservableObject {
         updateNotifications()
     }
 
-    // Do Not Disturb while a deck screen is shown, when that is turned on in Settings.
+    // Do Not Disturb while a deck screen is shown, unless that is left off in Settings.
     private func updateNotifications() {
         DoNotDisturb.shared.set(AppFeatures.shared.blockNotifications && !windows.isEmpty)
     }

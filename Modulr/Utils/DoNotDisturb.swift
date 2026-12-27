@@ -2,10 +2,9 @@ import AppKit
 
 /**
  * DoNotDisturb
- * Keeps macOS notifications away while a deck screen is shown, when that is
- * chosen in Settings. An app cannot set a Focus itself, so two shortcuts the
- * user makes in the Shortcuts app are run: one turns Do Not Disturb on, the
- * other turns it off.
+ * Do Not Disturb while a deck screen is shown, when that is chosen in
+ * Settings. Runs two shortcuts made in the Shortcuts app: one turns Do Not
+ * Disturb on, the other turns it off.
  */
 final class DoNotDisturb {
     static let shared = DoNotDisturb()
@@ -25,7 +24,7 @@ final class DoNotDisturb {
         }
     }
 
-    // `waits` holds on until the shortcut has run, for the one run as the app quits.
+    // With `waits` the call returns once the shortcut has run.
     func set(_ wanted: Bool, waits: Bool = false) {
         guard wanted != on else { return }
         on = wanted

@@ -98,8 +98,8 @@ struct DDJMap {
             allCases.contains { name.localizedCaseInsensitiveContains($0.deviceName) }
         }
 
-        // SysEx body (without the F0/F7 frame) that makes the controller report where its faders, knobs
-        // and switches sit; MASTER LEVEL and the headphone mix are not among them. Confirmed on the DDJ-FLX4 only.
+        // SysEx body (without the F0/F7 frame) asking where the faders, knobs and switches sit;
+        // MASTER LEVEL and the headphone mix are not reported. Confirmed on the DDJ-FLX4 only.
         var positionQuery: [UInt8]? {
             self == .flx4 ? [0x00, 0x40, 0x05, 0x00, 0x00, 0x04, 0x05, 0x00, 0x03, 0x01] : nil
         }

@@ -64,7 +64,7 @@ jobs:
         working-directory: scripts
         run: python -m pytest tests -q
 
-  # A commit whose Swift sources were built on the owner's machine carries a "local-build" status, set by `just push`.
+  # Looks for the "local-build" status `just push` sets on a commit built on the owner's machine.
   local-build-check:
     runs-on: ubuntu-latest
     timeout-minutes: 5

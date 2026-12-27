@@ -65,21 +65,25 @@ _build-release:
     swift build -c release 2>&1 | sed -l -E -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' -e 's|^.*/Package\.swift: Modulr-product: ||'
     print "$key" >> "{{built}}"
 
-# Push the branch; when the Swift sources of this commit were built here, tell CI so it skips its macOS build
+# Build this commit unless it was built here already, push the branch, and confirm the build for CI
 push:
     #!/usr/bin/env zsh
     set -eo pipefail
     head=$(git rev-parse HEAD)
     upstream=$(git rev-parse -q --verify "@{u}" 2>/dev/null || true)
-    git push -u origin HEAD
-    if ! grep -qx "$(just _build-key HEAD)" "{{built}}" 2>/dev/null; then
-        print "No local build of this commit: CI builds it on the macOS runner"
-        exit 0
+    key=$(just _build-key HEAD)
+    if ! grep -qx "$key" "{{built}}" 2>/dev/null; then
+        if [[ "$(just _build-key)" != "$key" ]]; then
+            print "Swift sources have changes that are not committed: commit or stash them, then push again"
+            exit 1
+        fi
+        just _build-release
     fi
+    git push -u origin HEAD
     gh api "repos/{owner}/{repo}/statuses/$head" \
         -f state=success -f context="{{build_status}}" -f description="Built locally" >/dev/null
     print "Local build confirmed for CI"
-    # A commit pushed before it was built has a CI run that looked for the status too early; that run starts again.
+    # Restarts the CI run of a commit that was pushed before.
     [[ "$upstream" == "$head" ]] || exit 0
     run=$(gh run list --commit "$head" --workflow "{{ci}}" --limit 1 --json databaseId -q '.[0].databaseId')
     [[ -n "$run" ]] || exit 0
