@@ -16,8 +16,8 @@ enum DeckScreenRole: Equatable {
 /**
  * DeckScreens
  * The deck screen windows on the displays chosen in Settings, and what they
- * show: the decks and mixer, or the track list for browsing. The corner
- * toggle and the controller's browse knob press switch between them.
+ * show: the decks and mixer, or the track list for browsing. The View
+ * menu's shortcut and the controller's browse knob press switch between them.
  * Escape turns off a deck screen on the display being worked on.
  */
 final class DeckScreens: ObservableObject {

@@ -6,7 +6,7 @@ import SwiftUI
  * while the pointer is over it.
  */
 struct HoverTitle: ViewModifier {
-    let title: String?
+    let title: String
     @State private var hovered = false
 
     private static let gap: CGFloat = 6
@@ -18,7 +18,7 @@ struct HoverTitle: ViewModifier {
         content
             .onHover { hovered = $0 }
             .overlay(alignment: .top) {
-                if hovered, let title {
+                if hovered {
                     Text(title)
                         .font(.caption)
                         .foregroundStyle(.white)
@@ -28,7 +28,8 @@ struct HoverTitle: ViewModifier {
                         .padding(.vertical, Self.insetY)
                         .background(Theme.playerBackground)
                         .cornerRadius(Self.corner)
-                        .alignmentGuide(.top) { $0[.bottom] + Self.gap }
+                        .frame(height: 0, alignment: .bottom)
+                        .offset(y: -Self.gap)
                         .allowsHitTesting(false)
                 }
             }
@@ -36,8 +37,7 @@ struct HoverTitle: ViewModifier {
 }
 
 extension View {
-    // Pass nil for a control that already shows its title.
-    func hoverTitle(_ title: String?) -> some View {
+    func hoverTitle(_ title: String) -> some View {
         modifier(HoverTitle(title: title))
     }
 }

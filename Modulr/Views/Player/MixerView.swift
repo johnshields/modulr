@@ -24,8 +24,6 @@ struct MixerView: View {
     private static let menuArrowSize: CGFloat = 7
     private static let beatArrowSize: CGFloat = 8
     // How long the lit FX button stays bright, then dim, in seconds, and how dim it goes.
-    private static let fxFlashInterval: TimeInterval = 0.4
-    private static let fxFlashDim = 0.45
     private static let beatLabelWidth: CGFloat = 22
     private static let crossfaderWidth: CGFloat = 150
     static let minimumFader: CGFloat = knobWidth
@@ -138,14 +136,9 @@ struct MixerView: View {
             }
             .frame(minWidth: Self.knobWidth)
             .help("Beat FX level and depth: drag up or down, double-click for none")
-            // Flashes while the effect is on.
-            TimelineView(.periodic(from: .now, by: Self.fxFlashInterval)) { context in
-                let dimmed = mixer.beatFX.on
-                    && Int(context.date.timeIntervalSinceReferenceDate / Self.fxFlashInterval).isMultiple(of: 2)
-                pill("FX", on: mixer.beatFX.on, tint: Theme.accent) { mixer.beatFX.on.toggle() }
-                    .opacity(dimmed ? Self.fxFlashDim : 1)
-            }
-            .help("Beat FX on or off; what is ringing dies away once it is off")
+            pill("FX", on: mixer.beatFX.on, tint: Theme.accent) { mixer.beatFX.on.toggle() }
+                .flashing(mixer.beatFX.on)
+                .help("Beat FX on or off; what is ringing dies away once it is off")
         }
     }
 

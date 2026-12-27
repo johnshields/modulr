@@ -88,14 +88,14 @@ cutoff frequency.
 
 - Turn on **Mixer** in the transport row for two decks side by side.
 - Drag a track onto a deck to load it.
-- **REC** records the master mix to a WAV file.
+- **Record** (the circle button) records the master mix to a WAV file and flashes while it runs.
 
 ## Cues, loops and jumps
 
 - Pads **A** to **H**: click to set a hot cue or play from it, Shift-click to clear it.
 - **MEMORY** sets a memory cue; the arrows go to the one before or after.
 - **4**, **8** and **16** loop that many beats; **RELOOP** leaves or returns to the loop.
-- **QNTZ** (quantize) lands new cues and loop ends on the nearest beat.
+- **Quantize** (the metronome button) lands new cues and loop ends on the nearest beat.
 
 ## Controller
 
@@ -107,7 +107,8 @@ A Pioneer DDJ-FLX4 or DDJ-800 plays Modulr as two CDJ-style decks.
 ![Deck screen](img/modulr-deck-screen.png)
 
 An external display can show the decks, the mixer and a track list. Set it up
-in Settings > Deck Screen.
+in Settings > Deck Screen. Shift-Command-L switches between the decks and the
+track list.
 
 ## rekordbox
 

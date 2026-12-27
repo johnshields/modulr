@@ -70,9 +70,7 @@ struct DeckScreenTrackList: View {
             Text("\(library.browseOrder.count) tracks")
             Text("Browse to pick, LOAD to put it on a deck")
             Spacer()
-            Spacer().frame(width: DeckScreenMetrics.toggleSize)
         }
         .font(metrics.font(3.8, weight: .semibold))
-        .frame(height: DeckScreenMetrics.toggleSize)
     }
 }

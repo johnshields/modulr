@@ -17,6 +17,7 @@ struct DeckScreenCommands: Commands {
                 .keyboardShortcut("d", modifiers: [.command, .shift])
             Menu("Deck Screen") {
                 Button(screens.mode == .decks ? "Show Track List" : "Show Decks") { screens.toggle() }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
                 Divider()
                 DeckScreenPickers(titleCase: true)
                 Toggle("Back to the Decks After a Load", isOn: $features.decksAfterLoad)

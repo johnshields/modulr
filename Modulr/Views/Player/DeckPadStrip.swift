@@ -104,8 +104,7 @@ struct DeckPadStrip: View {
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(mark == nil ? .white.opacity(0.6) : .black)
-                .frame(minWidth: padWidth, minHeight: Self.padHeight)
-                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: padWidth, maxWidth: size.maxPadWidth, minHeight: Self.padHeight)
                 .background(mark == nil ? Theme.pillFill : color, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         }
         .buttonStyle(.borderless)
@@ -120,8 +119,8 @@ struct DeckPadStrip: View {
                 .fixedSize()
                 .foregroundStyle(lit ? .black : .white)
                 .padding(.horizontal, wide ? widePadding : 0)
-                .frame(minWidth: padWidth, minHeight: Self.padHeight)
-                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: padWidth, maxWidth: wide ? nil : size.maxPadWidth, minHeight: Self.padHeight)
+                .fixedSize(horizontal: wide, vertical: false)
                 .background(lit ? tint : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         }
         .buttonStyle(.borderless)
@@ -137,6 +136,13 @@ struct DeckPadStrip: View {
             case .regular: 22
             case .compact: 16
             }
+        }
+
+        // The width a pad grows to while the row has room: the next size up.
+        var maxPadWidth: CGFloat {
+            let sizes = Self.allCases
+            let index = sizes.firstIndex(of: self) ?? 0
+            return sizes[max(index - 1, 0)].padWidth
         }
     }
 
