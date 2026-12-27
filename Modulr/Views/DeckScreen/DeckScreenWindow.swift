@@ -27,12 +27,22 @@ final class DeckScreens: ObservableObject {
     @Published private(set) var mode: Mode = .decks
 
     private var windows: [DeckScreenWindow] = []
+    // What the windows were last built for.
+    private var placed: [Placement] = []
     private var library: Library?
     private var subscriptions: Set<AnyCancellable> = []
     // Held while the display is kept awake.
     private var awake: NSObjectProtocol?
 
     private init() {}
+
+    // One display's deck screen: the display, where it sits, and what it shows.
+    private struct Placement: Equatable {
+        let name: String
+        let frame: CGRect
+        let primary: Bool
+        var roles: [DeckScreenRole]
+    }
 
     func start(library: Library) {
         guard self.library == nil else { return }
@@ -158,22 +168,19 @@ final class DeckScreens: ObservableObject {
         if mode == .tracks && AppFeatures.shared.decksAfterLoad { mode = .decks }
     }
 
+    // Builds the windows again when the displays or what they show have changed; otherwise the ones up are kept.
     private func rebuild() {
-        windows.forEach { $0.close() }
-        windows = []
         guard let library else { return }
         let features = AppFeatures.shared
-        func screen(named name: String) -> NSScreen? {
-            name.isEmpty ? nil : NSScreen.screens.first { $0.localizedName == name }
-        }
         // Each display with what it shows; two decks given the same display share it, half each.
-        var placements: [(screen: NSScreen, roles: [DeckScreenRole])] = []
+        var wanted: [(screen: NSScreen, placement: Placement)] = []
         func place(_ role: DeckScreenRole, on name: String) {
-            guard let s = screen(named: name) else { return }
-            if let i = placements.firstIndex(where: { $0.screen == s }) {
-                placements[i].roles.append(role)
+            guard !name.isEmpty, let screen = NSScreen.screens.first(where: { $0.localizedName == name }) else { return }
+            if let i = wanted.firstIndex(where: { $0.screen == screen }) {
+                wanted[i].placement.roles.append(role)
             } else {
-                placements.append((s, [role]))
+                let primary = screen == NSScreen.screens.first
+                wanted.append((screen, Placement(name: name, frame: screen.frame, primary: primary, roles: [role])))
             }
         }
         switch features.deckScreenLayout {
@@ -183,9 +190,13 @@ final class DeckScreens: ObservableObject {
             place(.deck(.a), on: features.deckScreenDisplay)
             place(.deck(.b), on: features.deckScreenSecondDisplay)
         }
-        windows = placements.map { screen, roles in
+        let placements = wanted.map(\.placement)
+        guard placements != placed else { return }
+        placed = placements
+        windows.forEach { $0.dismiss() }
+        windows = wanted.map { screen, placement in
             DeckScreenWindow(screen: screen, content: HStack(spacing: 0) {
-                ForEach(Array(roles.enumerated()), id: \.offset) { DeckScreenView(role: $0.element, library: library) }
+                ForEach(Array(placement.roles.enumerated()), id: \.offset) { DeckScreenView(role: $0.element, library: library) }
             })
         }
         updateAwake()
@@ -212,9 +223,17 @@ final class DeckScreens: ObservableObject {
  * turns the deck screen off. It takes keyboard focus only in full screen,
  * where it is alone on its space; otherwise the main window keeps it. It
  * takes the first click or tap straight away instead of spending it on
- * activating the window.
+ * activating the window. Dismissed in full screen, or on its way in or out,
+ * it leaves full screen first and closes once it is out.
  */
 final class DeckScreenWindow: NSWindow, NSWindowDelegate {
+    // Dismissed windows still leaving full screen, held until they close.
+    private static var leaving: Set<DeckScreenWindow> = []
+    // True from opening until the window is in full screen.
+    private var opensFullScreen = false
+    private var changingFullScreen = false
+    private var dismissed = false
+
     init<Content: View>(screen: NSScreen, content: Content) {
         // The first screen is the one holding the menu bar.
         let primary = screen == NSScreen.screens.first
@@ -237,23 +256,77 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
         isReleasedWhenClosed = false
         contentView = FirstClickHostingView(rootView: AnyView(content))
         orderFrontRegardless()
-        if primary { DispatchQueue.main.async { [weak self] in self?.enterFullScreen() } }
+        if primary {
+            opensFullScreen = true
+            DispatchQueue.main.async { [weak self] in self?.enterFullScreen() }
+        }
     }
 
     override var canBecomeKey: Bool { styleMask.contains(.fullScreen) }
     override var canBecomeMain: Bool { false }
 
+    // Waits for dismissed windows to finish leaving full screen; the last of them to close calls this again.
     private func enterFullScreen() {
-        guard isVisible, !styleMask.contains(.fullScreen) else { return }
+        guard opensFullScreen, !dismissed, !changingFullScreen, Self.leaving.isEmpty,
+              isVisible, !styleMask.contains(.fullScreen) else { return }
+        changingFullScreen = true
         toggleFullScreen(nil)
     }
 
+    // Closes the window for good.
+    func dismiss() {
+        dismissed = true
+        if changingFullScreen {
+            Self.leaving.insert(self)
+        } else if styleMask.contains(.fullScreen) {
+            Self.leaving.insert(self)
+            changingFullScreen = true
+            toggleFullScreen(nil)
+        } else {
+            close()
+        }
+    }
+
+    private func finishLeaving() {
+        close()
+        Self.leaving.remove(self)
+        guard Self.leaving.isEmpty else { return }
+        NSApp.windows.compactMap { $0 as? DeckScreenWindow }.forEach { $0.enterFullScreen() }
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        changingFullScreen = true
+    }
+
     func windowDidEnterFullScreen(_ notification: Notification) {
-        makeKey()
+        changingFullScreen = false
+        opensFullScreen = false
+        if dismissed {
+            changingFullScreen = true
+            toggleFullScreen(nil)
+        } else {
+            makeKey()
+        }
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        changingFullScreen = false
+        if dismissed { finishLeaving() }
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) {
+        changingFullScreen = true
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
+        changingFullScreen = false
         NSApp.windows.first { $0 !== self && $0.canBecomeMain && $0.isVisible }?.makeKey()
+        if dismissed { finishLeaving() }
+    }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        changingFullScreen = false
+        if dismissed { finishLeaving() }
     }
 
     func bringForward() {

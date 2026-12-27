@@ -11,6 +11,8 @@ struct MixerDecks: View {
     @ObservedObject var library: Library
     // On a deck screen the decks take the height left over, the stacked waveforms a larger fixed share.
     var fillsHeight = false
+    // False keeps the stacked waveforms at the main window's height on a deck screen.
+    var tallWaveforms = true
     var decks = Deck.allCases
     @ObservedObject private var features = AppFeatures.shared
     @State private var dropDeck: Deck?
@@ -25,7 +27,7 @@ struct MixerDecks: View {
             HStack(spacing: 1) {
                 ForEach(decks) { deckView($0) }
             }
-            BeatAlignView(fillsHeight: fillsHeight)
+            BeatAlignView(fillsHeight: fillsHeight && tallWaveforms)
             MixerView(decks: decks)
         }
         .onChange(of: features.mixerZoom) { _, value in zoom = CGFloat(value) }
