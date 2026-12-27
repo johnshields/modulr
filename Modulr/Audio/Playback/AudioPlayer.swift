@@ -279,6 +279,14 @@ final class AudioPlayer: ObservableObject {
         }
     }
 
+    // CUE from the screen: as cuePressed, then plays from the cue point until let go.
+    func cueHeld() {
+        cuePressed()
+        guard audioFile != nil, !cuePreviewing else { return }
+        cuePreviewing = true
+        play()
+    }
+
     func cueReleased() {
         guard cuePreviewing else { return }
         cuePreviewing = false

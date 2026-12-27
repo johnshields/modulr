@@ -11,18 +11,6 @@ struct DeckScreenMetrics {
         unit = size.height / 100
     }
 
-    private init(unit: CGFloat) {
-        self.unit = unit
-    }
-
-    // Two decks stacked are each drawn at this share of the full size.
-    static let stackedScale: CGFloat = 0.6
-
-    func scaled(_ factor: CGFloat) -> DeckScreenMetrics {
-        DeckScreenMetrics(unit: unit * factor)
-    }
-
-    static let toggleSize: CGFloat = 64
     static let gap: CGFloat = 8
 
     func font(_ units: CGFloat, weight: Font.Weight = .semibold, mono: Bool = false) -> Font {
@@ -33,7 +21,7 @@ struct DeckScreenMetrics {
 /**
  * DeckScreenView
  * One deck screen window: the decks and mixer for its role, or the track
- * list, with the toggle between them.
+ * list.
  */
 struct DeckScreenView: View {
     let role: DeckScreenRole
@@ -54,9 +42,6 @@ struct DeckScreenView: View {
             }
             .padding(DeckScreenMetrics.gap)
             .frame(width: geo.size.width, height: geo.size.height)
-            .overlay(alignment: .bottomTrailing) {
-                toggle.padding(DeckScreenMetrics.gap)
-            }
         }
         .background(Color.black)
         .foregroundStyle(.white)
@@ -66,54 +51,26 @@ struct DeckScreenView: View {
     private func decks(_ metrics: DeckScreenMetrics) -> some View {
         let gap = DeckScreenMetrics.gap
         switch role {
-        case .both(compact: false):
-            // The bar screen is the main window's mixer view filling the screen: decks, mixer row and
+        case .both:
+            // The screen is the main window's mixer view filling the screen: decks, mixer row and
             // pad row.
             VStack(spacing: 0) {
                 MixerDecks(library: library, fillsHeight: true)
                 TransportView(showAnalyze: .constant(false), onDeckScreen: true)
                     .environmentObject(library)
                     .environmentObject(MixEngine.shared.deck(.a))
-                    .padding(.trailing, toggleSize + gap)
-            }
-        case .both(compact: true):
-            HStack(spacing: gap) {
-                let stacked = metrics.scaled(DeckScreenMetrics.stackedScale)
-                VStack(spacing: gap) {
-                    DeckPanel(deck: .a, library: library, metrics: stacked, reservesCorner: false)
-                    DeckPanel(deck: .b, library: library, metrics: stacked, reservesCorner: false)
-                }
-                DeckScreenMixer(decks: Deck.allCases, metrics: metrics, reservesCorner: true)
             }
         case .deck(.a):
             HStack(spacing: gap) {
-                DeckPanel(deck: .a, library: library, metrics: metrics, reservesCorner: false)
-                DeckScreenMixer(decks: [.a], metrics: metrics, reservesCorner: true)
+                DeckPanel(deck: .a, library: library, metrics: metrics)
+                DeckScreenMixer(decks: [.a], metrics: metrics)
             }
         case .deck(.b):
             HStack(spacing: gap) {
-                DeckScreenMixer(decks: [.b], metrics: metrics, reservesCorner: false)
-                DeckPanel(deck: .b, library: library, metrics: metrics, reservesCorner: true)
+                DeckScreenMixer(decks: [.b], metrics: metrics)
+                DeckPanel(deck: .b, library: library, metrics: metrics)
             }
         }
-    }
-
-    private var toggleSize: CGFloat {
-        role == .both(compact: false) && !showingTracks ? TransportView.height : DeckScreenMetrics.toggleSize
-    }
-
-    private var toggle: some View {
-        let toTracks = screens.mode == .decks
-        return Button { screens.toggle() } label: {
-            Image(systemName: toTracks ? "list.bullet" : "opticaldisc")
-                .font(.system(size: toggleSize * 0.45, weight: .bold))
-                .frame(width: toggleSize, height: toggleSize)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.white)
-        .help(toTracks ? "Show the track list" : "Show the decks")
     }
 }
 
@@ -125,8 +82,6 @@ struct DeckScreenView: View {
 struct DeckScreenMixer: View {
     let decks: [Deck]
     let metrics: DeckScreenMetrics
-    // Leaves the bottom of the column clear for the corner toggle.
-    let reservesCorner: Bool
     @ObservedObject private var mixer = Mixer.shared
     @ObservedObject private var features = AppFeatures.shared
 
@@ -139,7 +94,6 @@ struct DeckScreenMixer: View {
                 ForEach(decks) { channel($0) }
             }
             if features.crossfaderCurve != .off { crossfader }
-            if reservesCorner { Spacer().frame(height: DeckScreenMetrics.toggleSize) }
         }
         .padding(DeckScreenMetrics.gap)
         .frame(width: metrics.unit * Self.channelUnits * CGFloat(decks.count) + DeckScreenMetrics.gap * 4)

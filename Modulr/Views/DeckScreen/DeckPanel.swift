@@ -12,8 +12,6 @@ struct DeckPanel: View {
     let deck: Deck
     @ObservedObject var library: Library
     let metrics: DeckScreenMetrics
-    // Leaves the overview's right end clear for the corner toggle.
-    let reservesCorner: Bool
 
     @ObservedObject private var player: AudioPlayer
     @ObservedObject private var monitor: PlaybackMonitor
@@ -29,11 +27,10 @@ struct DeckPanel: View {
     // Remaining time turns red this close to the end.
     private static let endWarning: TimeInterval = 30
 
-    init(deck: Deck, library: Library, metrics: DeckScreenMetrics, reservesCorner: Bool) {
+    init(deck: Deck, library: Library, metrics: DeckScreenMetrics) {
         self.deck = deck
         self.library = library
         self.metrics = metrics
-        self.reservesCorner = reservesCorner
         let mix = MixEngine.shared
         _player = ObservedObject(wrappedValue: mix.deck(deck))
         _monitor = ObservedObject(wrappedValue: mix.deck(deck).monitor)
@@ -179,8 +176,7 @@ struct DeckPanel: View {
                     .draw(in: ctx, size: size, contentWidth: size.width, origin: 0)
             }
             .background(Color.white.opacity(0.03))
-            if reservesCorner { Spacer().frame(width: DeckScreenMetrics.toggleSize) }
         }
-        .frame(height: max(metrics.unit * 9, reservesCorner ? DeckScreenMetrics.toggleSize : 0))
+        .frame(height: metrics.unit * 9)
     }
 }

@@ -10,18 +10,15 @@ final class AppFeatures: ObservableObject {
     static let shared = AppFeatures()
 
     enum DeckScreenLayout: String, CaseIterable, Identifiable {
-        // One wide screen.
-        case bar
+        // One screen holding both decks.
+        case oneScreen = "bar"
         // Two screens, one deck each.
         case twoScreens
-        // One small screen such as 1024x600.
-        case compact
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .bar: return "One bar screen"
-            case .twoScreens: return "Two screens"
-            case .compact: return "One small screen"
+            case .oneScreen: return "Single screen"
+            case .twoScreens: return "Double screen"
             }
         }
     }
@@ -95,6 +92,10 @@ final class AppFeatures: ObservableObject {
     @Published var keepCuePoints: Bool { didSet { defaults.set(keepCuePoints, forKey: Keys.keepCuePoints) } }
     // A set hot cue starts a stopped deck playing from it.
     @Published var hotCuesPlay: Bool { didSet { defaults.set(hotCuesPlay, forKey: Keys.hotCuesPlay) } }
+    // The memory cue arrows also move a deck that is playing.
+    @Published var memoryCuesWhilePlaying: Bool {
+        didSet { defaults.set(memoryCuesWhilePlaying, forKey: Keys.memoryCuesWhilePlaying) }
+    }
     // The deck screen's layout, and the displays it uses by name; empty for none.
     @Published var deckScreenLayout: DeckScreenLayout {
         didSet { defaults.set(deckScreenLayout.rawValue, forKey: Keys.deckScreenLayout) }
@@ -112,6 +113,10 @@ final class AppFeatures: ObservableObject {
     }
     // After a Load, the deck screen goes from the track list back to the decks.
     @Published var decksAfterLoad: Bool { didSet { defaults.set(decksAfterLoad, forKey: Keys.decksAfterLoad) } }
+    // The display stays awake while a deck screen is shown.
+    @Published var deckScreenKeepsAwake: Bool {
+        didSet { defaults.set(deckScreenKeepsAwake, forKey: Keys.deckScreenKeepsAwake) }
+    }
     // Deck B and the mixer show; off is the single deck. A controller turns it on as it connects.
     @Published var mixerMode: Bool { didSet { defaults.set(mixerMode, forKey: Keys.mixerMode) } }
     // The cue mix plays on the output's second stereo pair, a controller's headphone socket.
@@ -148,6 +153,7 @@ final class AppFeatures: ObservableObject {
         static let playOnLoad = "modulr.playOnLoad"
         static let keepCuePoints = "modulr.keepCuePoints"
         static let hotCuesPlay = "modulr.hotCuesPlay"
+        static let memoryCuesWhilePlaying = "modulr.memoryCuesWhilePlaying"
         static let headphoneCue = "modulr.headphoneCue"
         static let mixerMode = "modulr.mixerMode"
         static let deckScreenLayout = "modulr.deckScreenLayout"
@@ -156,6 +162,7 @@ final class AppFeatures: ObservableObject {
         static let deckScreenSecondDisplay = "modulr.deckScreenSecondDisplay"
         static let deckScreenHiddenDisplays = "modulr.deckScreenHiddenDisplays"
         static let decksAfterLoad = "modulr.decksAfterLoad"
+        static let deckScreenKeepsAwake = "modulr.deckScreenKeepsAwake"
         static let crossfaderCurve = "modulr.crossfaderCurve"
         static let tempoRange = "modulr.tempoRange"
         static let masterTempo = "modulr.masterTempo"
@@ -176,13 +183,15 @@ final class AppFeatures: ObservableObject {
         playOnLoad = d.bool(forKey: Keys.playOnLoad)
         keepCuePoints = d.object(forKey: Keys.keepCuePoints) as? Bool ?? true
         hotCuesPlay = d.object(forKey: Keys.hotCuesPlay) as? Bool ?? true
+        memoryCuesWhilePlaying = d.bool(forKey: Keys.memoryCuesWhilePlaying)
         headphoneCue = d.object(forKey: Keys.headphoneCue) as? Bool ?? true
         mixerMode = d.bool(forKey: Keys.mixerMode)
-        deckScreenLayout = d.string(forKey: Keys.deckScreenLayout).flatMap(DeckScreenLayout.init) ?? .bar
+        deckScreenLayout = d.string(forKey: Keys.deckScreenLayout).flatMap(DeckScreenLayout.init) ?? .oneScreen
         deckScreenDisplay = d.string(forKey: Keys.deckScreenDisplay) ?? ""
         recordingsFolder = d.string(forKey: Keys.recordingsFolder) ?? ""
         deckScreenSecondDisplay = d.string(forKey: Keys.deckScreenSecondDisplay) ?? ""
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
+        deckScreenKeepsAwake = d.object(forKey: Keys.deckScreenKeepsAwake) as? Bool ?? true
         crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .off
         tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
         masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true

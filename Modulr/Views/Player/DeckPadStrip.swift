@@ -2,8 +2,8 @@ import SwiftUI
 
 /**
  * DeckPadStrip
- * A deck's performance pads, at its end of the transport row in mixer view:
- * the eight hot cues in their rekordbox colors, memory cues, beat loops,
+ * A deck's performance pads in the transport row:
+ * the eight hot cues in their rekordbox colours, memory cues, beat loops,
  * reloop or exit, and a beat jump either way. A click on an empty hot cue
  * sets it at the playhead, on a set one jumps to it; a Shift-click clears
  * it. MEMORY sets a memory cue at the playhead, with a call to the one
@@ -19,10 +19,10 @@ struct DeckPadStrip: View {
     private static let loopSizes: [Double] = [4, 8, 16]
     static let padHeight: CGFloat = 20
     private var padWidth: CGFloat { size.padWidth }
-    private var padGap: CGFloat { size == .compact ? 3 : 5 }
+    private var padGap: CGFloat { size.isCompact ? 3 : 5 }
     // The gaps between the groups of pads grow from their least to their most as the row has room.
-    private var groupGap: ClosedRange<CGFloat> { size == .compact ? 6...32 : 10...32 }
-    private var widePadding: CGFloat { size == .compact ? 4 : 6 }
+    private var groupGap: ClosedRange<CGFloat> { size.isCompact ? 6...32 : 10...32 }
+    private var widePadding: CGFloat { size.isCompact ? 4 : 6 }
     private static let cornerRadius: CGFloat = 4
 
     var body: some View {
@@ -127,17 +127,20 @@ struct DeckPadStrip: View {
         .buttonStyle(.borderless)
     }
 
-    // The strip's pad widths, widest first.
-    enum Size: CaseIterable {
-        case wide, regular, compact
+    // A pad width the strip can be drawn at.
+    struct Size: Hashable {
+        let padWidth: CGFloat
 
-        var padWidth: CGFloat {
-            switch self {
-            case .wide: 36
-            case .regular: 22
-            case .compact: 16
-            }
-        }
+        static let wide = Size(padWidth: 36)
+        static let regular = Size(padWidth: 22)
+        static let compact = Size(padWidth: 16)
+        private static let step: CGFloat = 2
+
+        // The widths the row tries, widest first.
+        static let allCases = stride(from: wide.padWidth, through: compact.padWidth, by: -step).map(Size.init)
+
+        // Narrower than regular.
+        var isCompact: Bool { padWidth < Size.regular.padWidth }
     }
 
     // Whole beats without a decimal point.

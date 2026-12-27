@@ -141,6 +141,7 @@ struct ContentView: View {
             RekordboxSync.shared.start(library: library)
             MidiController.shared.start(mix: MixEngine.shared, library: library)
             DeckScreens.shared.start(library: library)
+            DeckSnap.shared.start(mix: MixEngine.shared)
             Deck.allCases.forEach { deck in
                 let deckPlayer = MixEngine.shared.deck(deck)
                 CueStore.shared.attach(to: deckPlayer)

@@ -18,7 +18,6 @@ struct TransportView: View {
         return u
     }
 
-    @State private var isCompact = false
     private static let spacing: CGFloat = 12
     private static let compactSpacing: CGFloat = 6
     private static let inset: CGFloat = 14
@@ -28,44 +27,41 @@ struct TransportView: View {
     private static let autoPlayColor = Theme.favorites
     private static let shuffleColor  = Theme.playlist
 
-    private func chip(_ label: String, system: String, on: Bool, tint: Color, titled: Bool,
+    private func chip(_ label: String, system: String, on: Bool, tint: Color, tintsIcon: Bool = false,
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            compactLabel(label, systemImage: system, titled: titled)
-                .labelStyle(.titleAndIcon)
-                .foregroundStyle(on ? .white : .white.opacity(0.6))
+            Image(systemName: system)
+                .foregroundStyle(on && tintsIcon ? tint : .white.opacity(on ? 1 : 0.6))
         }
         .buttonStyle(.borderless)
-        .transportPill(fill: on ? tint.opacity(0.85) : Theme.pillFill)
-        .hoverTitle(titled ? nil : label)
+        .transportPill(fill: on && !tintsIcon ? tint.opacity(0.85) : Theme.pillFill)
+        .help(label)
     }
 
-    // A switch that keeps its word however narrow the row.
-    // With `tintsText` the pill keeps its plain fill and the word takes its tint when on.
-    private func wordChip(_ label: String, systemImage: String? = nil, on: Bool, tint: Color, tintsText: Bool = false,
-                          action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Group {
-                if let systemImage { Label(label, systemImage: systemImage).labelStyle(.titleAndIcon) } else { Text(label) }
+    // The Mixer switch; on a deck screen it hides the deck screen.
+    @ViewBuilder
+    private var mixerChip: some View {
+        if onDeckScreen {
+            chip("Hide Deck Screen", system: "slider.vertical.3", on: true, tint: Theme.accent) {
+                DeckScreens.shared.hide()
             }
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(on && tintsText ? tint : .white.opacity(on ? 1 : 0.6))
+        } else {
+            chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) {
+                features.mixerMode.toggle()
+            }
         }
-        .buttonStyle(.borderless)
-        .transportPill(fill: on && !tintsText ? tint.opacity(0.85) : Theme.pillFill)
     }
 
-    // Record shows the time recorded so far; a right-click opens the folder the mixes are kept in.
+    // Record names the time recorded so far on hover; a right-click opens the folder the mixes are kept in.
     private var recordChip: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let elapsed = recorder.startedAt.map { Formatters.mmss(context.date.timeIntervalSince($0)) }
-            wordChip(elapsed.map { "REC \($0)" } ?? "REC", systemImage: "record.circle",
-                     on: recorder.isRecording, tint: Theme.playhead) {
+            chip(recorder.failure ?? elapsed.map { "Recording \($0)" } ?? "Record", system: "record.circle",
+                 on: recorder.isRecording, tint: Theme.playhead) {
                 recorder.toggle()
             }
         }
-        .help(recorder.failure ?? (recorder.isRecording ? "Stop recording" : "Record the master mix to a WAV file"))
+        .flashing(recorder.isRecording)
         .contextMenu {
             Button("Show Recordings") {
                 try? FileManager.default.createDirectory(at: MixRecorder.folder, withIntermediateDirectories: true)
@@ -74,65 +70,38 @@ struct TransportView: View {
         }
     }
 
-    @ViewBuilder
-    private func compactLabel(_ title: String, systemImage: String, titled: Bool) -> some View {
-        if !titled {
-            Image(systemName: systemImage)
-        } else {
-            Label(title, systemImage: systemImage)
-                .lineLimit(1)
-                .fixedSize()
-        }
-    }
-
     var body: some View {
-        GeometryReader { geo in
-            Group {
-                if showsPads {
-                    ViewThatFits(in: .horizontal) {
-                        ForEach(rowFits, id: \.self) { content(pads: $0.pads, titled: $0.titled) }
-                    }
-                } else {
-                    content(pads: .regular, titled: !isCompact)
+        GeometryReader { _ in
+            if showsPads {
+                ViewThatFits(in: .horizontal) {
+                    ForEach(DeckPadStrip.Size.allCases, id: \.self) { content(pads: $0) }
                 }
+            } else {
+                content(pads: .regular)
             }
-            .onAppear { isCompact = geo.size.width < 760 }
-            .onChange(of: geo.size.width) { _, w in isCompact = w < 760 }
         }
         .frame(height: Self.height)
     }
 
-    // The row's layouts, widest first.
-    private struct RowFit: Hashable {
-        let pads: DeckPadStrip.Size
-        let titled: Bool
-    }
-
-    private var rowFits: [RowFit] {
-        let sizes = DeckPadStrip.Size.allCases
-        let titled = mixerLayout ? [] : sizes.map { RowFit(pads: $0, titled: true) }
-        return titled + sizes.map { RowFit(pads: $0, titled: false) }
-    }
-
-    // The row in one of its layouts.
-    private func content(pads: DeckPadStrip.Size, titled: Bool) -> some View {
-        let compact = pads == .compact
+    // The row, with its pads at the given size.
+    private func content(pads: DeckPadStrip.Size) -> some View {
+        let compact = pads.isCompact
         return HStack(spacing: compact ? Self.compactSpacing : Self.spacing) {
             if showsPads {
                 DeckPadStrip(player: player, size: pads)
                 if mixerLayout { padsLine } else { SectionLine(height: DeckPadStrip.padHeight) }
             }
 
-            wordChip("QNTZ", on: features.quantize, tint: Theme.favorites, tintsText: true) { features.quantize.toggle() }
-                .help("Quantize: new cues and loop ends land on the nearest beat")
+            chip("Quantize", system: "metronome", on: features.quantize, tint: Theme.favorites, tintsIcon: true) { features.quantize.toggle() }
             recordChip
-            chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent, titled: titled) { features.mixerMode.toggle() }
+            mixerChip
 
-            if !(mixerLayout && showsPads) { Spacer() }
+            if mixerLayout && !showsPads { Spacer() }
 
             if !mixerLayout {
-                chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor, titled: false) { player.autoPlay.toggle() }
-                chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor, titled: false) { player.isShuffled.toggle() }
+                padsLine
+                chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
+                chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
                 analyzeMenu
                 loudnessMenu
             }
@@ -149,7 +118,7 @@ struct TransportView: View {
         .background(Theme.playerBackground)
     }
 
-    // The room between a deck's pads and the row's own controls.
+    // The room between two groups of the row.
     // Drawn over the spacer, which then takes only the room the pads leave.
     private var padsLine: some View {
         Spacer(minLength: 0)
@@ -197,7 +166,7 @@ struct TransportView: View {
         .menuIndicator(.visible)
         .fixedSize()
         .transportPill(fill: Theme.accent.opacity(0.25), stroke: Theme.accent.opacity(0.5))
-        .hoverTitle("Analyze")
+        .help("Analyze")
     }
 
     private var loudnessMenu: some View {
@@ -226,7 +195,7 @@ struct TransportView: View {
         .menuIndicator(.visible)
         .fixedSize()
         .transportPill()
-        .hoverTitle("Loudness")
+        .help("Loudness")
     }
 
     /**
