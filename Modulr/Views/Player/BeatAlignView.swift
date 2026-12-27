@@ -59,16 +59,18 @@ struct PlatterDrag {
  */
 struct BeatAlignView: View {
     @State private var visibleSeconds = DeckZoom.defaultSeconds
-    // On a deck screen the two waveforms are drawn taller.
+    // On a deck screen the two waveforms share the height the view is given.
     var fillsHeight = false
 
     private static let waveHeight: CGFloat = 56
     private static let meterHeight: CGFloat = 16
-    private static let filledScale: CGFloat = 2
-    private var rowHeight: CGFloat { Self.waveHeight * (fillsHeight ? Self.filledScale : 1) }
+    private static let spacing: CGFloat = 2
+    // The view's height in the main window.
+    static let height = meterHeight + 2 * (waveHeight + spacing)
+    private var rowHeight: CGFloat? { fillsHeight ? nil : Self.waveHeight }
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: Self.spacing) {
             // Deck B's meter puts the other deck, A, on its top row.
             PhaseMeter(deck: .b).frame(height: Self.meterHeight)
             BeatAlignRow(deck: .a, visibleSeconds: visibleSeconds).frame(height: rowHeight)

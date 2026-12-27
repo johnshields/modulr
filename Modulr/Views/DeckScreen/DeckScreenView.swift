@@ -48,18 +48,10 @@ struct DeckScreenView: View {
     }
 
     // The main window's mixer view filling the screen: decks, mixer row and pad row. A screen
-    // for one deck holds that deck's half of it. On a screen too short for the taller stacked
-    // waveforms they stay at the main window's height.
+    // for one deck holds that deck's half of it.
     private var decks: some View {
-        ViewThatFits(in: .vertical) {
-            decks(tallWaveforms: true)
-            decks(tallWaveforms: false)
-        }
-    }
-
-    private func decks(tallWaveforms: Bool) -> some View {
         VStack(spacing: 0) {
-            MixerDecks(library: library, fillsHeight: true, tallWaveforms: tallWaveforms, decks: shownDecks)
+            MixerDecks(library: library, fillsHeight: true, decks: shownDecks)
             TransportView(showAnalyze: .constant(false), onDeckScreen: true, decks: shownDecks)
                 .environmentObject(library)
                 .environmentObject(MixEngine.shared.deck(.a))
