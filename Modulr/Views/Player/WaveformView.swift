@@ -57,6 +57,7 @@ struct WaveformView: View {
     // CUE held and let go; with Shift, back to the start of the track.
     private var cueButton: some View {
         Image(systemName: "circle")
+            .font(.title2)
             .overlay {
                 Text("CUE")
                     .fontWeight(.heavy)
@@ -100,6 +101,7 @@ struct WaveformView: View {
                 cueButton
                 Button(action: player.toggle) {
                     Image(systemName: player.isPlaying ? "pause.circle" : "play.circle")
+                        .font(.title2)
                         .foregroundStyle(Theme.meter[0])
                 }
                 Button { skip(10) } label: { Image(systemName: "forward.fill") }
@@ -108,7 +110,6 @@ struct WaveformView: View {
                     .help("Next track")
             }
             .buttonStyle(.borderless)
-            .font(.title2)
             .foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(Theme.playerOverlay)
