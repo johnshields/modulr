@@ -37,7 +37,7 @@ struct TransportView: View {
         }
         .buttonStyle(.borderless)
         .transportPill(fill: on ? tint.opacity(0.85) : Theme.pillFill)
-        .help(label)
+        .hoverTitle(titled ? nil : label)
     }
 
     // A switch that keeps its word however narrow the row.
@@ -197,7 +197,7 @@ struct TransportView: View {
         .menuIndicator(.visible)
         .fixedSize()
         .transportPill(fill: Theme.accent.opacity(0.25), stroke: Theme.accent.opacity(0.5))
-        .help("Analyze")
+        .hoverTitle("Analyze")
     }
 
     private var loudnessMenu: some View {
@@ -226,7 +226,7 @@ struct TransportView: View {
         .menuIndicator(.visible)
         .fixedSize()
         .transportPill()
-        .help("Loudness")
+        .hoverTitle("Loudness")
     }
 
     /**
