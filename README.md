@@ -128,6 +128,7 @@ just build    # debug build
 just test     # Python unit tests
 just log      # follow the Sockseek log
 just reset    # delete the local database (playlists, recents, settings), asks first
+just release  # package, publish and open the cask pull request, from main, asks first
 ```
 
 ### Homebrew
