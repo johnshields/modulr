@@ -38,6 +38,20 @@ struct TransportView: View {
         .hoverTitle(label)
     }
 
+    // The Mixer switch; on a deck screen it hides the deck screen.
+    @ViewBuilder
+    private var mixerChip: some View {
+        if onDeckScreen {
+            chip("Hide Deck Screen", system: "slider.vertical.3", on: true, tint: Theme.accent) {
+                DeckScreens.shared.toggleShown()
+            }
+        } else {
+            chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) {
+                features.mixerMode.toggle()
+            }
+        }
+    }
+
     // Record names the time recorded so far on hover; a right-click opens the folder the mixes are kept in.
     private var recordChip: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -80,7 +94,7 @@ struct TransportView: View {
 
             chip("Quantize", system: "metronome", on: features.quantize, tint: Theme.favorites, tintsIcon: true) { features.quantize.toggle() }
             recordChip
-            chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) { features.mixerMode.toggle() }
+            mixerChip
 
             if !(mixerLayout && showsPads) { Spacer() }
 
