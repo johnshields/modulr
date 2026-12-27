@@ -226,6 +226,7 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
             title = "Deck Screen"
             appearance = NSAppearance(named: .darkAqua)
             collectionBehavior = [.fullScreenPrimary]
+            tabbingMode = .disallowed
             delegate = self
         } else {
             // Above the menu bar a secondary display can show.

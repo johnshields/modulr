@@ -25,6 +25,7 @@ struct MixerView: View {
     private static let beatArrowSize: CGFloat = 8
     private static let beatLabelWidth: CGFloat = 22
     private static let crossfaderWidth: CGFloat = 150
+    private static let volumeFaderWidth = crossfaderWidth / 2
     static let minimumFader: CGFloat = knobWidth
     // How close to its center, as a share of its length, a fader with a center snaps onto it.
     static let centerSnap: Float = 0.015
@@ -57,7 +58,7 @@ struct MixerView: View {
         HStack(alignment: .bottom, spacing: 8) {
             TempoFader(player: MixEngine.shared.deck(deck))
                 .frame(maxWidth: .infinity)
-            fader("VOL \(deck.label)", value: binding(deck, \.fader), width: .infinity, showsLevel: true)
+            fader("VOL \(deck.label)", value: binding(deck, \.fader), width: Self.volumeFaderWidth, showsLevel: true)
             cueButton(deck)
             color(deck)
             ForEach(EQBand.allCases.reversed(), id: \.self) { band in
@@ -203,13 +204,10 @@ struct MixerView: View {
         return Button {
             mixer.update(deck) { $0.cue.toggle() }
         } label: {
-            VStack(spacing: 1) {
-                Image(systemName: "headphones")
-                Text("CUE").lineLimit(1).fixedSize()
-            }
-            .foregroundStyle(on ? .black : .white.opacity(0.7))
-            .frame(width: Self.cueSize, height: Self.cueSize)
-            .background(on ? Theme.meter[1] : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cueCorner))
+            Image(systemName: "headphones")
+                .foregroundStyle(on ? .black : .white.opacity(0.7))
+                .frame(width: Self.cueSize, height: Self.cueSize)
+                .background(on ? Theme.meter[1] : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cueCorner))
         }
         .buttonStyle(.borderless)
         .help(engine.headphonesRouted || !features.headphoneCue ? "Send deck \(deck.label) to the headphones" : "Hear deck \(deck.label) whatever its fader")
