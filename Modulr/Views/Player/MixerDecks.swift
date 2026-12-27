@@ -5,11 +5,13 @@ import SwiftUI
  * Mixer view's decks, shared by the main window and the bar deck screen: the
  * two decks side by side, each a drop target for a dragged track, over the
  * stacked beat align waveforms and the mixer row. Both decks share one zoom.
+ * With `decks` it shows those decks only, as one half of the view.
  */
 struct MixerDecks: View {
     @ObservedObject var library: Library
     // On a deck screen the decks take the height left over, the stacked waveforms a larger fixed share.
     var fillsHeight = false
+    var decks = Deck.allCases
     @ObservedObject private var features = AppFeatures.shared
     @State private var dropDeck: Deck?
     @State private var zoom = CGFloat(AppFeatures.shared.mixerZoom)
@@ -21,10 +23,10 @@ struct MixerDecks: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 1) {
-                ForEach(Deck.allCases) { deckView($0) }
+                ForEach(decks) { deckView($0) }
             }
             BeatAlignView(fillsHeight: fillsHeight)
-            MixerView()
+            MixerView(decks: decks)
         }
         .onChange(of: features.mixerZoom) { _, value in zoom = CGFloat(value) }
     }

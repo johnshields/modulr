@@ -10,6 +10,8 @@ struct TransportView: View {
     @Binding var showAnalyze: Bool
     // On a deck screen the row is laid out as in mixer view whatever the main window shows.
     var onDeckScreen = false
+    // The decks whose pads the row holds in mixer view; the buttons between them go with deck A.
+    var decks = Deck.allCases
     static let height: CGFloat = 44
     private var mixerLayout: Bool { onDeckScreen || features.mixerMode }
 
@@ -87,16 +89,18 @@ struct TransportView: View {
     private func content(pads: DeckPadStrip.Size) -> some View {
         let compact = pads.isCompact
         return HStack(spacing: compact ? Self.compactSpacing : Self.spacing) {
-            if showsPads {
+            if showsPads && decks.contains(.a) {
                 DeckPadStrip(player: player, size: pads)
                 if mixerLayout { padsLine } else { SectionLine(height: DeckPadStrip.padHeight) }
             }
 
-            chip("Quantize", system: "metronome", on: features.quantize, tint: Theme.favorites, tintsIcon: true) { features.quantize.toggle() }
-            recordChip
-            mixerChip
+            if decks.contains(.a) {
+                chip("Quantize", system: "metronome", on: features.quantize, tint: Theme.favorites, tintsIcon: true) { features.quantize.toggle() }
+                recordChip
+                mixerChip
+            }
 
-            if mixerLayout && !showsPads { Spacer() }
+            if mixerLayout && (!showsPads || !decks.contains(.a)) { Spacer() }
 
             if !mixerLayout {
                 padsLine
@@ -106,8 +110,8 @@ struct TransportView: View {
                 loudnessMenu
             }
 
-            if mixerLayout && showsPads {
-                padsLine
+            if mixerLayout && showsPads && decks.contains(.b) {
+                if decks.contains(.a) { padsLine }
                 DeckPadStrip(player: MixEngine.shared.deck(.b), size: pads)
             }
         }
