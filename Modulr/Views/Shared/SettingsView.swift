@@ -21,48 +21,48 @@ struct SettingsView: View {
                     ForEach(AppFeatures.AnalysisSource.allCases) { Text($0.label).tag($0) }
                 }
                 if features.analysisSource == .rekordbox {
-                    note("Tracks rekordbox has analyzed take its BPM and key, decimals included; the rest use Modulr's analyzer. Files update by themselves after each sync.")
+                    note("Tracks rekordbox has analyzed use its BPM and key; the rest use Modulr's.")
                 }
                 Toggle("Rename file after analyze", isOn: $renameAfter)
             }
 
-            tab("Controller", systemImage: "opticaldisc") {
+            tab("Decks", systemImage: "opticaldisc") {
                 Toggle("Play a track as soon as Load is pressed", isOn: $features.playOnLoad)
-                note("Off, a loaded track waits cued, as on a CDJ.")
+                note("Off, a loaded track waits cued.")
                 Toggle("Keep each track's CUE point", isOn: $features.keepCuePoints)
-                note("Off, every track loads with its CUE point back at the start.")
+                note("Off, CUE points reset to the start.")
                 Toggle("Hot cues start the deck playing", isOn: $features.hotCuesPlay)
-                note("Off, a hot cue on a stopped deck jumps to it and waits.")
+                note("Off, a stopped deck jumps and waits.")
                 Toggle("Memory cue arrows work on a playing deck", isOn: $features.memoryCuesWhilePlaying)
                 note("Off, the arrows only move a stopped deck.")
                 Picker("Tempo fader range", selection: $features.tempoRange) {
                     ForEach(AppFeatures.TempoRange.allCases) { Text($0.label).tag($0) }
                 }
                 Toggle("Master Tempo", isOn: $features.masterTempo)
-                note("Keeps a track's key when its tempo changes. Off, the key rises and falls with the tempo, as a record's does.")
+                note("Keeps the key when the tempo changes.")
+                Toggle("Quantize", isOn: $features.quantize)
+                note("New cues and loop ends land on the nearest beat.")
+                Toggle("Hot cue, loop and jump pads in the bottom bar", isOn: $features.showPads)
+                Picker("Beat jump", selection: $features.beatJumpSize) {
+                    ForEach(AppFeatures.beatJumpSizes, id: \.self) { Text("\(Int($0)) beats").tag($0) }
+                }
             }
 
             tab("Deck Screen", systemImage: "display.2") {
                 DeckScreenPickers(titleCase: false)
                 Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
-                note("The corner button or the controller's browse knob press switches between the decks and the track list.")
+                note("Shift-Command-L or the browse knob press switches to the track list.")
             }
 
             tab("Mixer", systemImage: "slider.vertical.3") {
                 Toggle("Mixer view", isOn: $features.mixerMode)
-                note("Shows deck B and the mixer. A controller turns it on as it connects.")
+                note("Shows deck B and the mixer.")
                 Picker("Waveform zoom in mixer view", selection: $features.mixerZoom) { zoomChoices }
                 Picker("Waveform zoom on the single deck", selection: $features.singleDeckZoom) { zoomChoices }
-                note("The zoom a track opens at, and the zoom reset goes back to.")
-                Toggle("Hot cue, loop and jump pads in the bottom bar", isOn: $features.showPads)
-                Picker("Beat jump", selection: $features.beatJumpSize) {
-                    ForEach(AppFeatures.beatJumpSizes, id: \.self) { Text("\(Int($0)) beats").tag($0) }
-                }
+                note("The zoom a track opens at.")
                 Picker("Track list text", selection: $features.mixerListTextSize) {
                     ForEach(AppFeatures.ListTextSize.allCases) { Text($0.label).tag($0) }
                 }
-                Toggle("Quantize", isOn: $features.quantize)
-                note("New cues and loop ends land on the nearest beat of the track's rekordbox grid.")
                 Picker("Crossfader", selection: $features.crossfaderCurve) {
                     ForEach(AppFeatures.CrossfaderCurve.allCases) { Text($0.label).tag($0) }
                 }
@@ -78,9 +78,9 @@ struct SettingsView: View {
                         }
                     }
                 }
-                note("RECORD saves the master mix here as a WAV file.")
+                note("Record saves the master mix here.")
                 Toggle("Headphone cue", isOn: $features.headphoneCue)
-                note("Plays the cued decks to a controller's headphone socket on outputs 3-4, such as a DDJ-FLX4's. On an output with one stereo pair, a cued deck plays on the main output whatever its fader.")
+                note("Plays cued decks on outputs 3-4, a controller's headphone socket.")
             }
 
             tab("Naming", systemImage: "textformat") {
@@ -103,7 +103,7 @@ struct SettingsView: View {
                     }
                 }
                 HStack {
-                    note("A copy of rekordbox's library is kept before every change, with renames.csv listing every file Modulr renamed, moved or converted.")
+                    note("rekordbox's library is backed up before every change.")
                     Spacer()
                     Button("Show Backups") { showBackups() }
                 }

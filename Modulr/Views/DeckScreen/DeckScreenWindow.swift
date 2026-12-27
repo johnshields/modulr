@@ -45,9 +45,35 @@ final class DeckScreens: ObservableObject {
             .sink { [weak self] in self?.rebuild() }
             .store(in: &subscriptions)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == UInt16(kVK_Escape), let self, self.leaveScreen(of: event.window) else { return event }
+            guard let self, self.handle(event) else { return event }
             return nil
         }
+    }
+
+    // Escape leaves a deck screen; on its track list the arrows browse and Return loads. False for a key left alone.
+    private func handle(_ event: NSEvent) -> Bool {
+        let browsing = mode == .tracks && event.window is DeckScreenWindow
+        switch Int(event.keyCode) {
+        case kVK_Escape:
+            return leaveScreen(of: event.window)
+        case kVK_UpArrow where browsing:
+            library?.stepSelection(by: -1)
+        case kVK_DownArrow where browsing:
+            library?.stepSelection(by: 1)
+        case kVK_Return where browsing:
+            loadSelection()
+        default:
+            return false
+        }
+        return true
+    }
+
+    // Puts the selected track, cued, on the first deck that is not playing.
+    private func loadSelection() {
+        let decks = Deck.allCases.map { MixEngine.shared.deck($0) }
+        guard let track = library?.selectedTrack, let player = decks.first(where: { !$0.isPlaying }) else { return }
+        player.loadCued(track.url)
+        trackLoaded()
     }
 
     // Turns off the deck screen sharing a display with the window that has the keyboard; false when there is none.
@@ -155,9 +181,10 @@ final class DeckScreens: ObservableObject {
  * A borderless window filling one display. On the display holding the menu
  * bar it is an ordinary window instead, with a title bar and the close,
  * minimize and full screen buttons, opened in full screen; its close button
- * turns the deck screen off. It never takes keyboard focus, so
- * the main window keeps Space and the hot cue keys, and it takes the first
- * click or tap straight away instead of spending it on activating the window.
+ * turns the deck screen off. It takes keyboard focus only in full screen,
+ * where it is alone on its space; otherwise the main window keeps it. It
+ * takes the first click or tap straight away instead of spending it on
+ * activating the window.
  */
 final class DeckScreenWindow: NSWindow, NSWindowDelegate {
     init<Content: View>(screen: NSScreen, content: Content) {
@@ -184,12 +211,20 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
         if primary { DispatchQueue.main.async { [weak self] in self?.enterFullScreen() } }
     }
 
-    override var canBecomeKey: Bool { false }
+    override var canBecomeKey: Bool { styleMask.contains(.fullScreen) }
     override var canBecomeMain: Bool { false }
 
     private func enterFullScreen() {
         guard isVisible, !styleMask.contains(.fullScreen) else { return }
         toggleFullScreen(nil)
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        makeKey()
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        NSApp.windows.first { $0 !== self && $0.canBecomeMain && $0.isVisible }?.makeKey()
     }
 
     func bringForward() {
