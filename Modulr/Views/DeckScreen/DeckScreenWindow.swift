@@ -61,6 +61,9 @@ final class DeckScreens: ObservableObject {
         features.$deckScreenKeepsAwake.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateAwake() }
             .store(in: &subscriptions)
+        features.$blockNotifications.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateNotifications() }
+            .store(in: &subscriptions)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.handle(event) else { return event }
             return nil
@@ -207,6 +210,12 @@ final class DeckScreens: ObservableObject {
             })
         }
         updateAwake()
+        updateNotifications()
+    }
+
+    // Do Not Disturb while a deck screen is shown, when that is turned on in Settings.
+    private func updateNotifications() {
+        DoNotDisturb.shared.set(AppFeatures.shared.blockNotifications && !windows.isEmpty)
     }
 
     // Keeps the display from sleeping while a deck screen is shown, unless that is turned off in Settings.
