@@ -23,7 +23,6 @@ struct MixerView: View {
     private static let outputMenuGap: CGFloat = 6
     private static let menuArrowSize: CGFloat = 7
     private static let beatArrowSize: CGFloat = 8
-    // How long the lit FX button stays bright, then dim, in seconds, and how dim it goes.
     private static let beatLabelWidth: CGFloat = 22
     private static let crossfaderWidth: CGFloat = 150
     static let minimumFader: CGFloat = knobWidth

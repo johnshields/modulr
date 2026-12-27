@@ -34,7 +34,6 @@ struct TransportView: View {
                 .foregroundStyle(on && tintsIcon ? tint : .white.opacity(on ? 1 : 0.6))
         }
         .buttonStyle(.borderless)
-        .help(label)
         .transportPill(fill: on && !tintsIcon ? tint.opacity(0.85) : Theme.pillFill)
         .help(label)
     }
