@@ -1,6 +1,6 @@
 # Modulr
 
-Open-source DJ companion for macOS, built with Swift and SwiftUI, that detects BPM and key, tags and renames tracks in DJ format, and manages playlists and favorites.
+Open-source DJ companion for macOS, built with Swift and SwiftUI, that detects BPM and key, tags and renames tracks in DJ format, manages playlists and favorites, and plays two decks through a software mixer.
 Audio analysis runs through a Python toolkit invoked as a subprocess; playlists, favorites and recents are persisted to a local SQLite database.
 
 ![Modulr](assets/img/modulr_v_2.png)
