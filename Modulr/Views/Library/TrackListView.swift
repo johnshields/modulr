@@ -150,6 +150,7 @@ struct TrackListView: View {
                         .foregroundStyle(.secondary)
                         .font(.system(size: 10))
                 }
+                .disabled(DeckScreens.isShown(features))
             }
 
             if editingOrder {
