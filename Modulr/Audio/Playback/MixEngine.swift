@@ -88,10 +88,11 @@ final class MixEngine: ObservableObject {
         let bus = masterBus.nextAvailableInputBus
         busIndex[player.deck] = bus
         engine.connect(player.strip.output, to: [
-            AVAudioConnectionPoint(node: masterBus, bus: bus),
+            AVAudioConnectionPoint(node: player.strip.meter, bus: 0),
             AVAudioConnectionPoint(node: cueBus, bus: bus),
         ], fromBus: 0, format: nil)
-        player.monitor.meter(player.strip.eq)
+        engine.connect(player.strip.meter, to: masterBus, fromBus: 0, toBus: bus, format: nil)
+        player.monitor.meter(player.strip.meter)
     }
 
     /**
@@ -135,7 +136,7 @@ final class MixEngine: ObservableObject {
             let toMaster = channel.fader * mixer.crossfaderGain(player.deck)
             // On the main output a cued deck is topped up to the cue's level, so one both cued and faded up is not doubled.
             let cued: Float = cueOnMain ? max(0, 1 - mixer.headMix - toMaster) : 1
-            player.strip.output.destination(forMixer: masterBus, bus: bus)?.volume = toMaster
+            player.strip.meter.destination(forMixer: masterBus, bus: bus)?.volume = toMaster
             player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? cued : 0
         }
         applyBeatFX()
@@ -205,7 +206,6 @@ final class MixEngine: ObservableObject {
             return
         }
         monitor.meter(outputLevel)
-        players.forEach { $0.monitor.meter($0.strip.eq) }
         masterBus.removeTap(onBus: 0)
         masterBus.installTap(onBus: 0, bufferSize: Self.recordTapFrames, format: nil) { [recorder] buffer, _ in
             recorder.write(buffer)

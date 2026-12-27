@@ -13,7 +13,7 @@ struct WaveformView: View {
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
     // In mixer view both decks share one zoom.
     var sharedZoom: Binding<CGFloat>?
-    // On a deck screen the waveform takes the height left over and runs behind the artwork, sized as a share of that height.
+    // On a deck screen the waveform runs behind the artwork, sized as a share of its height.
     var fillsHeight = false
     private var zoom: CGFloat {
         get { sharedZoom?.wrappedValue ?? ownZoom }
@@ -35,6 +35,9 @@ struct WaveformView: View {
     static let meterWidth: CGFloat = 64
     // The artwork's size lying over a deck screen's waveform, as a share of the waveform's height.
     private static let overlaidArtworkShare: CGFloat = 0.5
+    // The least space between the BPM and the key on the artwork, and how far their text shrinks to stay on one line.
+    private static let readoutGap: CGFloat = 4
+    private static let readoutShrink: CGFloat = 0.5
     // How far right of the view's center its waveform's center sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
 
@@ -90,7 +93,7 @@ struct WaveformView: View {
                 .padding(.trailing, 6)
                 .background(Theme.playerBackground)
         }
-        .frame(minHeight: fillsHeight ? 0 : Self.height, maxHeight: fillsHeight ? .infinity : Self.height)
+        .frame(height: Self.height)
         .overlay(alignment: .bottom) {
             HStack(spacing: 14) {
                 Button { player.playPrevious(in: library) } label: { Image(systemName: "backward.end.fill") }
@@ -198,19 +201,13 @@ struct WaveformView: View {
         let bpm = track?.bpm.map { "\(Formatters.bpm($0 * Double(player.tempoRate))) BPM" }
         let key = track?.keyDisplay ?? ""
         return VStack(alignment: .leading, spacing: 2) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    if let bpm { Text(bpm) }
-                    Spacer()
-                    Text(key)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    if let bpm { Text(bpm) }
-                    Text(key)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                if let bpm { Text(bpm) }
+                Spacer(minLength: Self.readoutGap)
+                Text(key)
             }
             .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            .minimumScaleFactor(Self.readoutShrink)
             Text(String(format: "%+.1f%%", (Double(player.tempoRate) - 1) * 100))
                 .font(.system(.caption, design: .monospaced))
                 .opacity(0.85)
