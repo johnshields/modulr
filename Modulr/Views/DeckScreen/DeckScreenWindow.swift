@@ -68,10 +68,11 @@ final class DeckScreens: ObservableObject {
         return true
     }
 
-    // Puts the selected track, cued, on the first deck that is not playing.
+    // Puts the selected track, cued, on the first deck that is not playing; the single deck is replaced.
     private func loadSelection() {
-        let decks = Deck.allCases.map { MixEngine.shared.deck($0) }
-        guard let track = library?.selectedTrack, let player = decks.first(where: { !$0.isPlaying }) else { return }
+        let mix = MixEngine.shared
+        let free = MixEngine.twoDecks ? Deck.allCases.map(mix.deck).first { !$0.isPlaying } : mix.deck(.a)
+        guard let track = library?.selectedTrack, let player = free else { return }
         player.loadCued(track.url)
         trackLoaded()
     }
