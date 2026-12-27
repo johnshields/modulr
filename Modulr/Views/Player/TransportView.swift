@@ -170,7 +170,7 @@ struct TransportView: View {
             }
 
             Section("Options") {
-                Toggle(isOn: $analyzer.renameAfter) { MenuTitle("Rename file after analyze", systemImage: "pencil.line") }
+                MenuToggle("Rename file after analyze", systemImage: "pencil.line", isOn: $analyzer.renameAfter)
                 namingMenu
             }
 

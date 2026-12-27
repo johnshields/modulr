@@ -14,7 +14,7 @@ struct MenuTitle: View {
     }
 
     var body: some View {
-        Text("\(title)  \(Image(systemName: systemImage))")
+        Label(title, systemImage: systemImage)
     }
 }
 
@@ -37,5 +37,31 @@ struct MenuButton: View {
 
     var body: some View {
         Button(role: role, action: action) { MenuTitle(title, systemImage: systemImage) }
+    }
+}
+
+/**
+ * MenuToggle
+ * A menu item that switches a setting, with a tick after its title while on.
+ */
+struct MenuToggle: View {
+    let title: String
+    let systemImage: String
+    @Binding var isOn: Bool
+
+    init(_ title: String, systemImage: String, isOn: Binding<Bool>) {
+        self.title = title
+        self.systemImage = systemImage
+        _isOn = isOn
+    }
+
+    var body: some View {
+        Button { isOn.toggle() } label: {
+            Label {
+                if isOn { Text("\(title)  \(Image(systemName: "checkmark"))") } else { Text(title) }
+            } icon: {
+                Image(systemName: systemImage)
+            }
+        }
     }
 }
