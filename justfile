@@ -50,6 +50,10 @@ reset:
 build:
     SDKROOT="{{sdk}}" swift build
 
+# Package and publish a release from main after a yes, then open the cask pull request
+release:
+    SDKROOT="{{sdk}}" bash scripts/release.sh
+
 # Run the Python unit tests
 test:
     python3 -m unittest discover -s scripts/tests
