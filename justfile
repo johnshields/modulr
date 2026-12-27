@@ -13,8 +13,7 @@ reboot:
     set -eo pipefail
     export SDKROOT="{{sdk}}" MODULR_SIGN_IDENTITY="{{sign}}"
     trap 'print "\nReboot canceled"; exit 0' INT
-    # Without the step counts that name nothing, and linker warnings without the package path in front of them.
-    swift build -c release 2>&1 | sed -l -E -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' -e 's|^.*/Package\.swift: Modulr-product: ||'
+    just _build-release
     if pgrep -f "{{busy}}" >/dev/null; then
         print "Sockseek or analysis is running, waiting for it to finish..."
         while pgrep -f "{{busy}}" >/dev/null; do sleep 2; done
@@ -51,8 +50,15 @@ build:
     SDKROOT="{{sdk}}" swift build
 
 # Package and publish a release from main after a yes, then open the cask pull request
-release:
-    SDKROOT="{{sdk}}" bash scripts/release.sh
+release: _build-release
+    SDKROOT="{{sdk}}" MODULR_BUILT=1 bash scripts/release.sh
+
+# Release build, without the step counts that name nothing, and linker warnings without the package path in front of them
+_build-release:
+    #!/usr/bin/env zsh
+    set -eo pipefail
+    export SDKROOT="{{sdk}}"
+    swift build -c release 2>&1 | sed -l -E -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' -e 's|^.*/Package\.swift: Modulr-product: ||'
 
 # Run the Python unit tests
 test:
