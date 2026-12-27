@@ -18,14 +18,15 @@ struct MixerView: View {
     private static let knobWidth: CGFloat = 44
     static let knobSize: CGFloat = 26
     private static let cueSize: CGFloat = 34
-    private static let cueCorner: CGFloat = 4
     private static let outputMenuHeight: CGFloat = 18
     private static let outputMenuGap: CGFloat = 6
     private static let menuArrowSize: CGFloat = 7
     private static let beatArrowSize: CGFloat = 8
     private static let beatLabelWidth: CGFloat = 22
     private static let crossfaderWidth: CGFloat = 150
-    private static let volumeFaderWidth = crossfaderWidth / 2
+    // Millimetres of travel on a CDJ tempo slider and a DJM channel fader.
+    private static let faderTravel: [CGFloat] = [100, 45]
+    private static let channelSpacing: CGFloat = 8
     static let minimumFader: CGFloat = knobWidth
     // How close to its center, as a share of its length, a fader with a center snaps onto it.
     static let centerSnap: Float = 0.015
@@ -55,10 +56,11 @@ struct MixerView: View {
     }
 
     private func channel(_ deck: Deck, knobWidth: CGFloat) -> some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            TempoFader(player: MixEngine.shared.deck(deck))
-                .frame(maxWidth: .infinity)
-            fader("VOL \(deck.label)", value: binding(deck, \.fader), width: Self.volumeFaderWidth, showsLevel: true)
+        HStack(alignment: .bottom, spacing: Self.channelSpacing) {
+            WeightedRow(weights: Self.faderTravel, spacing: Self.channelSpacing) {
+                TempoFader(player: MixEngine.shared.deck(deck))
+                fader("VOL \(deck.label)", value: binding(deck, \.fader), width: .infinity, showsLevel: true)
+            }
             cueButton(deck)
             color(deck)
             ForEach(EQBand.allCases.reversed(), id: \.self) { band in
@@ -204,10 +206,9 @@ struct MixerView: View {
         return Button {
             mixer.update(deck) { $0.cue.toggle() }
         } label: {
-            Image(systemName: "headphones")
+            Text("FX").hidden().overlay { Image(systemName: "headphones") }
                 .foregroundStyle(on ? .black : .white.opacity(0.7))
-                .frame(width: Self.cueSize, height: Self.cueSize)
-                .background(on ? Theme.meter[1] : Theme.pillFill, in: RoundedRectangle(cornerRadius: Self.cueCorner))
+                .pillBacked(on ? Theme.meter[1] : Theme.pillFill)
         }
         .buttonStyle(.borderless)
         .help(engine.headphonesRouted || !features.headphoneCue ? "Send deck \(deck.label) to the headphones" : "Hear deck \(deck.label) whatever its fader")
@@ -220,8 +221,7 @@ struct MixerView: View {
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(on ? .white : .white.opacity(0.7))
-                .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(on ? tint.opacity(0.85) : Theme.pillFill, in: RoundedRectangle(cornerRadius: 5))
+                .pillBacked(on ? tint.opacity(0.85) : Theme.pillFill)
         }
         .buttonStyle(.borderless)
     }
@@ -239,6 +239,59 @@ struct MixerView: View {
             get: { mixer.channel(deck)[keyPath: keyPath] },
             set: { value in mixer.update(deck) { $0[keyPath: keyPath] = value } }
         )
+    }
+}
+
+private extension View {
+    // The padding and filled shape of a small switch in the row.
+    func pillBacked(_ fill: Color) -> some View {
+        padding(.horizontal, 7).padding(.vertical, 3)
+            .background(fill, in: RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+/**
+ * WeightedRow
+ * Lays views in a row, bottoms level, sharing the width between them by
+ * weight. A view is never narrower than its smallest width; the others give
+ * up the difference.
+ */
+private struct WeightedRow: Layout {
+    let weights: [CGFloat]
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let widths = widths(in: proposal.width, subviews: subviews)
+        let height = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: proposal.height)).height }.max() ?? 0
+        return CGSize(width: widths.reduce(gaps(subviews), +), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (view, width) in zip(subviews, widths(in: bounds.width, subviews: subviews)) {
+            view.place(at: CGPoint(x: x, y: bounds.maxY), anchor: .bottomLeading,
+                       proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
+        }
+    }
+
+    private func gaps(_ subviews: Subviews) -> CGFloat {
+        spacing * CGFloat(max(subviews.count - 1, 0))
+    }
+
+    // Each view's width within the given total; the smallest widths when none is given.
+    private func widths(in total: CGFloat?, subviews: Subviews) -> [CGFloat] {
+        let smallest = subviews.map { $0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }
+        guard let total else { return smallest }
+        let free = total - gaps(subviews)
+        let weight = weights.prefix(subviews.count).reduce(0, +)
+        guard weight > 0, free.isFinite else { return smallest.map { _ in free } }
+        let shares = zip(weights, smallest).map { max(free * $0 / weight, $1) }
+        let over = shares.reduce(0, +) - free
+        let slack = zip(shares, smallest).map { $0 - $1 }
+        let give = slack.reduce(0, +)
+        guard over > 0, give > 0 else { return shares }
+        return zip(shares, slack).map { $0 - $1 * min(over / give, 1) }
     }
 }
 
