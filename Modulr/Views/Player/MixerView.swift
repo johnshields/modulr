@@ -7,9 +7,11 @@ import SwiftUI
  * mix between them. The master level, output device and the Beat FX section
  * sit with the crossfader. No label in the row is ever cut short.
  * With `single` the row holds deck A's side and the center, without the crossfader.
+ * With `decks` it holds those decks' sides only; the center goes with deck A.
  */
 struct MixerView: View {
     var single = false
+    var decks = Deck.allCases
     @ObservedObject private var mixer = Mixer.shared
     @ObservedObject private var engine = MixEngine.shared
     @ObservedObject private var features = AppFeatures.shared
@@ -45,15 +47,17 @@ struct MixerView: View {
     // The row with its EQ and trim knobs in columns of the given width.
     private func row(knobWidth: CGFloat) -> some View {
         HStack(alignment: .bottom, spacing: 10) {
-            channel(.a, knobWidth: knobWidth)
-            sectionLine
-            center
-            if !single {
+            if shown.contains(.a) {
+                channel(.a, knobWidth: knobWidth)
                 sectionLine
-                channel(.b, knobWidth: knobWidth)
+                center
             }
+            if shown == Deck.allCases { sectionLine }
+            if shown.contains(.b) { channel(.b, knobWidth: knobWidth) }
         }
     }
+
+    private var shown: [Deck] { single ? [.a] : decks }
 
     private func channel(_ deck: Deck, knobWidth: CGFloat) -> some View {
         HStack(alignment: .bottom, spacing: Self.channelSpacing) {
