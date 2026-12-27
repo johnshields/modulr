@@ -11,17 +11,6 @@ struct DeckScreenMetrics {
         unit = size.height / 100
     }
 
-    private init(unit: CGFloat) {
-        self.unit = unit
-    }
-
-    // Two decks stacked are each drawn at this share of the full size.
-    static let stackedScale: CGFloat = 0.6
-
-    func scaled(_ factor: CGFloat) -> DeckScreenMetrics {
-        DeckScreenMetrics(unit: unit * factor)
-    }
-
     static let gap: CGFloat = 8
 
     func font(_ units: CGFloat, weight: Font.Weight = .semibold, mono: Bool = false) -> Font {
@@ -62,23 +51,14 @@ struct DeckScreenView: View {
     private func decks(_ metrics: DeckScreenMetrics) -> some View {
         let gap = DeckScreenMetrics.gap
         switch role {
-        case .both(compact: false):
-            // The bar screen is the main window's mixer view filling the screen: decks, mixer row and
+        case .both:
+            // The screen is the main window's mixer view filling the screen: decks, mixer row and
             // pad row.
             VStack(spacing: 0) {
                 MixerDecks(library: library, fillsHeight: true)
                 TransportView(showAnalyze: .constant(false), onDeckScreen: true)
                     .environmentObject(library)
                     .environmentObject(MixEngine.shared.deck(.a))
-            }
-        case .both(compact: true):
-            HStack(spacing: gap) {
-                let stacked = metrics.scaled(DeckScreenMetrics.stackedScale)
-                VStack(spacing: gap) {
-                    DeckPanel(deck: .a, library: library, metrics: stacked)
-                    DeckPanel(deck: .b, library: library, metrics: stacked)
-                }
-                DeckScreenMixer(decks: Deck.allCases, metrics: metrics)
             }
         case .deck(.a):
             HStack(spacing: gap) {

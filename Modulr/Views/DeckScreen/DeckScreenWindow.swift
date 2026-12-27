@@ -4,8 +4,8 @@ import Combine
 import Carbon.HIToolbox
 
 enum DeckScreenRole: Equatable {
-    // Both decks and the mixer, side by side (bar) or stacked (compact).
-    case both(compact: Bool)
+    // Both decks and the mixer.
+    case both
     // One deck, with its mixer channel.
     case deck(Deck)
 
@@ -168,10 +168,8 @@ final class DeckScreens: ObservableObject {
         }
         var placements: [(NSScreen, DeckScreenRole)] = []
         switch features.deckScreenLayout {
-        case .bar, .compact:
-            if let s = screen(named: features.deckScreenDisplay) {
-                placements.append((s, .both(compact: features.deckScreenLayout == .compact)))
-            }
+        case .oneScreen:
+            if let s = screen(named: features.deckScreenDisplay) { placements.append((s, .both)) }
         case .twoScreens:
             if let s = screen(named: features.deckScreenDisplay) { placements.append((s, .deck(.a))) }
             if let s = screen(named: features.deckScreenSecondDisplay) { placements.append((s, .deck(.b))) }

@@ -10,18 +10,15 @@ final class AppFeatures: ObservableObject {
     static let shared = AppFeatures()
 
     enum DeckScreenLayout: String, CaseIterable, Identifiable {
-        // One wide screen.
-        case bar
+        // One screen holding both decks.
+        case oneScreen = "bar"
         // Two screens, one deck each.
         case twoScreens
-        // One small screen such as 1024x600.
-        case compact
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .bar: return "One bar screen"
-            case .twoScreens: return "Two screens"
-            case .compact: return "One small screen"
+            case .oneScreen: return "1 screen"
+            case .twoScreens: return "2 screens"
             }
         }
     }
@@ -189,7 +186,7 @@ final class AppFeatures: ObservableObject {
         memoryCuesWhilePlaying = d.bool(forKey: Keys.memoryCuesWhilePlaying)
         headphoneCue = d.object(forKey: Keys.headphoneCue) as? Bool ?? true
         mixerMode = d.bool(forKey: Keys.mixerMode)
-        deckScreenLayout = d.string(forKey: Keys.deckScreenLayout).flatMap(DeckScreenLayout.init) ?? .bar
+        deckScreenLayout = d.string(forKey: Keys.deckScreenLayout).flatMap(DeckScreenLayout.init) ?? .oneScreen
         deckScreenDisplay = d.string(forKey: Keys.deckScreenDisplay) ?? ""
         recordingsFolder = d.string(forKey: Keys.recordingsFolder) ?? ""
         deckScreenSecondDisplay = d.string(forKey: Keys.deckScreenSecondDisplay) ?? ""

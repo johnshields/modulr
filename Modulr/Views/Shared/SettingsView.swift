@@ -50,7 +50,7 @@ struct SettingsView: View {
             }
 
             tab("Deck Screen", systemImage: "display.2") {
-                DeckScreenPickers(titleCase: false)
+                DeckScreenPickers(inMenu: false)
                 Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
                 Toggle("Keep the display awake", isOn: $features.deckScreenKeepsAwake)
                 note("Shift-Command-L or the browse knob press switches to the track list.")
