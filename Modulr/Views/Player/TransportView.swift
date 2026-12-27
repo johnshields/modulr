@@ -123,20 +123,18 @@ struct TransportView: View {
                 if mixerLayout { padsLine } else { SectionLine(height: DeckPadStrip.padHeight) }
             }
 
-            chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent, titled: titled) { features.mixerMode.toggle() }
-
             wordChip("QNTZ", on: features.quantize, tint: Theme.favorites, tintsText: true) { features.quantize.toggle() }
                 .help("Quantize: new cues and loop ends land on the nearest beat")
             recordChip
+            chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent, titled: titled) { features.mixerMode.toggle() }
 
             if !(mixerLayout && showsPads) { Spacer() }
 
             if !mixerLayout {
-                chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor, titled: titled) { player.autoPlay.toggle() }
-                chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor, titled: titled) { player.isShuffled.toggle() }
-                analyzeMenu(titled: titled)
-                loudnessMenu(titled: titled)
-                PitchPanel(player: player)
+                chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor, titled: false) { player.autoPlay.toggle() }
+                chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor, titled: false) { player.isShuffled.toggle() }
+                analyzeMenu
+                loudnessMenu
             }
 
             if mixerLayout && showsPads {
@@ -158,7 +156,7 @@ struct TransportView: View {
             .overlay { SectionLine(height: DeckPadStrip.padHeight) }
     }
 
-    private func analyzeMenu(titled: Bool) -> some View {
+    private var analyzeMenu: some View {
         Menu {
             Section("Analyze") {
                 currentButton("Current Track", systemImage: "music.note") {
@@ -192,7 +190,7 @@ struct TransportView: View {
                 }
             }
         } label: {
-            compactLabel("Analyze", systemImage: "waveform.badge.magnifyingglass", titled: titled)
+            Image(systemName: "waveform.badge.magnifyingglass")
                 .foregroundStyle(.white)
         }
         .menuStyle(.borderlessButton)
@@ -202,7 +200,7 @@ struct TransportView: View {
         .help("Analyze")
     }
 
-    private func loudnessMenu(titled: Bool) -> some View {
+    private var loudnessMenu: some View {
         Menu {
             Section("Current Track") {
                 currentButton("Preview Gain", systemImage: "eye") {
@@ -221,7 +219,7 @@ struct TransportView: View {
                 }
             }
         } label: {
-            compactLabel("Loudness", systemImage: "speaker.wave.2.fill", titled: titled)
+            Image(systemName: "speaker.wave.2.fill")
                 .foregroundStyle(.white)
         }
         .menuStyle(.borderlessButton)

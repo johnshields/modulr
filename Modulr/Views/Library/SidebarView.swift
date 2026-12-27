@@ -22,7 +22,6 @@ struct SidebarView: View {
     // Playlist a drag is hovering over.
     @State private var dropTarget: String?
     @State private var renamingName = ""
-    private static let renameSheetWidth: CGFloat = 300
     @State private var consolidating = false
     @State private var consolidateSummary: String?
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
@@ -150,32 +149,14 @@ struct SidebarView: View {
     }
 
     private var renameSheet: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Rename Playlist").font(.headline)
-            HStack(spacing: 6) {
-                TextField("Name", text: $renamingName)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(saveRename)
-                Button {
-                    library.suggestPlaylistName { name in
-                        if let name { renamingName = name }
-                    }
-                } label: {
-                    Image(systemName: "dice")
-                }
-                .help("Generate a name")
-            }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { renamingPlaylist = nil }
-                    .keyboardShortcut(.cancelAction)
-                Button("Save", action: saveRename)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(renamingName.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(16)
-        .frame(width: Self.renameSheetWidth)
+        NameSheet(title: "Rename Playlist", confirm: "Save", name: $renamingName,
+                  onGenerate: {
+                      library.suggestPlaylistName { name in
+                          if let name { renamingName = name }
+                      }
+                  },
+                  onCancel: { renamingPlaylist = nil },
+                  onConfirm: saveRename)
     }
 
     private func saveRename() {
