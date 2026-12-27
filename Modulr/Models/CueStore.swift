@@ -112,8 +112,12 @@ final class CueStore: ObservableObject {
         }
     }
 
-    // CUE/LOOP CALL: moves to the memory cue after or before the playhead and waits there, as a CDJ does.
+    /**
+     * CUE/LOOP CALL: moves to the memory cue after or before the playhead and waits there, as a CDJ does.
+     * A playing deck is left alone unless that is turned on in Settings.
+     */
     func callMemoryCue(forward: Bool, on player: AudioPlayer) {
+        guard !player.isPlaying || AppFeatures.shared.memoryCuesWhilePlaying else { return }
         let now = Self.ms(player.currentTime)
         // A playhead sitting on a memory cue steps to the one beyond it.
         let near = Self.ms(AudioPlayer.cueTolerance)

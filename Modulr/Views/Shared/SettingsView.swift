@@ -33,6 +33,8 @@ struct SettingsView: View {
                 note("Off, every track loads with its CUE point back at the start.")
                 Toggle("Hot cues start the deck playing", isOn: $features.hotCuesPlay)
                 note("Off, a hot cue on a stopped deck jumps to it and waits.")
+                Toggle("Memory cue arrows work on a playing deck", isOn: $features.memoryCuesWhilePlaying)
+                note("Off, the arrows only move a stopped deck.")
                 Picker("Tempo fader range", selection: $features.tempoRange) {
                     ForEach(AppFeatures.TempoRange.allCases) { Text($0.label).tag($0) }
                 }
