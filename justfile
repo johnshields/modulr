@@ -2,6 +2,8 @@ sdk := "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
 sign := "Modulr Local Signing"
 busy := "/sockseek( |$)|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
+built := ".build/local-builds"
+build_status := "local-build"
 
 # Install dependencies, then set up rekordbox sync and Sockseek
 install:
@@ -58,7 +60,37 @@ _build-release:
     #!/usr/bin/env zsh
     set -eo pipefail
     export SDKROOT="{{sdk}}"
+    key=$(just _build-key)
     swift build -c release 2>&1 | sed -l -E -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' -e 's|^.*/Package\.swift: Modulr-product: ||'
+    print "$key" >> "{{built}}"
+
+# Push the branch; when the Swift sources of this commit were built here, tell CI so it skips its macOS build
+push:
+    #!/usr/bin/env zsh
+    set -eo pipefail
+    git push -u origin HEAD
+    if ! grep -qx "$(just _build-key HEAD)" "{{built}}" 2>/dev/null; then
+        print "No local build of this commit: CI builds it on the macOS runner"
+        exit 0
+    fi
+    gh api "repos/{owner}/{repo}/statuses/$(git rev-parse HEAD)" \
+        -f state=success -f context="{{build_status}}" -f description="Built locally" >/dev/null
+    print "Local build confirmed for CI"
+
+# What the Swift build reads, as one hash: of a commit, or of the working tree when none is named
+_build-key ref="":
+    #!/usr/bin/env zsh
+    set -eo pipefail
+    tree="{{ref}}"
+    if [[ -z "$tree" ]]; then
+        index=$(mktemp)
+        trap 'rm -f "$index"' EXIT
+        cp "$(git rev-parse --git-dir)/index" "$index"
+        GIT_INDEX_FILE="$index" git add -A
+        tree=$(GIT_INDEX_FILE="$index" git write-tree)
+    fi
+    objects=$(git rev-parse "${tree}:Modulr" "${tree}:Package.swift")
+    print -r -- "$objects" | shasum -a 256 | cut -d' ' -f1
 
 # Run the Python unit tests
 test:

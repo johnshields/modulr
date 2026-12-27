@@ -64,9 +64,41 @@ jobs:
         working-directory: scripts
         run: python -m pytest tests -q
 
+  # A commit whose Swift sources were built on the owner's machine carries a "local-build" status, set by `just push`.
+  local-build-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: read
+    outputs:
+      confirmed: ${{ steps.check.outputs.confirmed }}
+
+    steps:
+      - name: Look for a local build of this commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          STATUS: local-build
+          ATTEMPTS: 6
+          WAIT_SECONDS: 10
+        run: |
+          confirmed=false
+          for _ in $(seq "$ATTEMPTS"); do
+            state=$(gh api "repos/$REPO/commits/$SHA/statuses" \
+              --jq "[.[] | select(.context == \"$STATUS\" and .creator.login == \"$OWNER\")][0].state // \"\"")
+            if [ "$state" = "success" ]; then confirmed=true; break; fi
+            sleep "$WAIT_SECONDS"
+          done
+          echo "confirmed=$confirmed" >> "$GITHUB_OUTPUT"
+
   swift-build:
     runs-on: macos-15
     timeout-minutes: 20
+    needs: [local-build-check]
+    if: needs.local-build-check.outputs.confirmed != 'true'
 
     steps:
       - uses: actions/checkout@v7
