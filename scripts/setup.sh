@@ -17,9 +17,7 @@ brew install python ffmpeg
 # Newest Homebrew python@3.x that essentia has wheels for. Matches the
 # interpreter PythonRunner.swift discovers at launch.
 PY=""
-for v in $(ls -d "$(brew --prefix)"/opt/python@3.* 2>/dev/null | sed 's/.*python@//' | sort -t. -k1,1nr -k2,2nr); do
-  cand="$(brew --prefix)/opt/python@$v/bin/python$v"
-  [ -x "$cand" ] || continue
+for cand in $("$(dirname "$0")/brew-pythons.sh"); do
   if "$cand" -m pip install --break-system-packages essentia >/dev/null 2>&1; then
     PY="$cand"
     break

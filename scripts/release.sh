@@ -16,9 +16,9 @@ BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 
 # The newest Homebrew python@3.x with the analysis engine, as setup.sh and PythonRunner.swift pick it.
 PY_FORMULA=""
-for v in $(ls -d "$(brew --prefix)"/opt/python@3.* 2>/dev/null | sed 's/.*python@//' | sort -t. -k1,1nr -k2,2nr); do
-  if "$(brew --prefix)/opt/python@$v/bin/python$v" -c 'import essentia' >/dev/null 2>&1; then
-    PY_FORMULA="python@$v"
+for cand in $(./scripts/brew-pythons.sh); do
+  if "$cand" -c 'import essentia' >/dev/null 2>&1; then
+    PY_FORMULA="python@${cand##*/python}"
     break
   fi
 done
