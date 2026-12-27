@@ -96,9 +96,10 @@ struct TransportView: View {
             recordChip
             mixerChip
 
-            if !(mixerLayout && showsPads) { Spacer() }
+            if mixerLayout && !showsPads { Spacer() }
 
             if !mixerLayout {
+                padsLine
                 chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
                 chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
                 analyzeMenu
@@ -117,7 +118,7 @@ struct TransportView: View {
         .background(Theme.playerBackground)
     }
 
-    // The room between a deck's pads and the row's own controls.
+    // The room between two groups of the row.
     // Drawn over the spacer, which then takes only the room the pads leave.
     private var padsLine: some View {
         Spacer(minLength: 0)
