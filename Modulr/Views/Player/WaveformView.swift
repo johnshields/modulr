@@ -53,7 +53,7 @@ struct WaveformView: View {
 
     // CUE held and let go; with Shift, back to the start of the track.
     private var cueButton: some View {
-        Image(systemName: "flag.fill")
+        Image(systemName: "smallcircle.filled.circle")
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
