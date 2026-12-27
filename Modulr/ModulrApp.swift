@@ -5,8 +5,15 @@ import AppKit
 struct ModulrApp: App {
     private static let helpURL = URL(string: "https://github.com/johnshields/modulr")!
 
+    // Milliseconds the pointer rests on a control before its tooltip shows.
+    private static let tooltipDelay = 300
+
     // Deck A is the app's player: the track list, keys and previews play on it.
     @StateObject private var player = MixEngine.shared.deck(.a)
+
+    init() {
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": Self.tooltipDelay])
+    }
 
     var body: some Scene {
         Window("Modulr", id: "main") {
