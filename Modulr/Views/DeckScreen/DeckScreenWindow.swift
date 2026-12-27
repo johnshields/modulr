@@ -109,7 +109,7 @@ final class DeckScreens: ObservableObject {
         if features.deckScreenSecondDisplay == screen.localizedName { features.deckScreenSecondDisplay = "" }
     }
 
-    // The list goes in place of the one deck that is not playing, so the playing deck stays in view; otherwise deck A.
+    // The list goes in place of the one deck that is not playing; otherwise deck A.
     func toggle() {
         if mode == .decks {
             let idle = Deck.allCases.filter { !MixEngine.shared.deck($0).isPlaying }

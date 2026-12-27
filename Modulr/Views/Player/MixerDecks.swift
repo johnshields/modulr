@@ -6,7 +6,7 @@ import SwiftUI
  * two decks side by side, each a drop target for a dragged track, over the
  * stacked beat align waveforms and the mixer row. Both decks share one zoom.
  * With `decks` it shows those decks only, as one half of the view.
- * A deck screen has no title bar, so each deck's track is named above it.
+ * On a deck screen each deck's track is named above it.
  */
 struct MixerDecks: View {
     @ObservedObject var library: Library
