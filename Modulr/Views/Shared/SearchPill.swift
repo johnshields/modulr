@@ -30,7 +30,7 @@ struct SearchPill<Leading: View>: View {
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(Color.white.opacity(0.06))
+        .background(Theme.fieldFill)
         .cornerRadius(5)
     }
 

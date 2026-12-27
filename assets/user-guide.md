@@ -13,8 +13,10 @@ spectrograms.
   active source: blue for folders, green for playlists, red for favorites.
 - **Waveform** (top): an RGB render where bass reads red, mids green, and treble
   blue. The red line is the playhead. A green-amber-red meter sits on the right.
-- **Transport**: AutoPlay, Shuffle, Analyze, Loudness, the live BPM and key, and
-  the **Mixer** switch.
+  The artwork beside it shows the live BPM and key.
+- **Mixer row**: deck A's side of the mixer.
+- **Transport**: the pads, Quantize, Record, the **Mixer** switch, AutoPlay,
+  Shuffle, Analyze, and Loudness.
 - **Track table**: name, artist, BPM, key, duration, type, and date added.
   Folders sort newest-added first; playlists sort by track number.
 

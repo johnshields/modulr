@@ -98,10 +98,10 @@ struct SidebarView: View {
         .sheet(isPresented: $showImport) {
             ImportPlaylistsSheet().environmentObject(library)
         }
+        .sheet(isPresented: Binding(isPresent: $renamingPlaylist)) { renameSheet }
         // Each alert sits on its own anchor: multiple .alert modifiers on one
         // view collapse to a single presentation, silently dropping the rest.
         .background(newPlaylistAlertAnchor)
-        .background(renameAlertAnchor)
         .background(moveCompleteAlertAnchor)
         .background(rekordboxQuitAlertAnchor)
         .background(rekordboxResultAlertAnchor)
@@ -148,20 +148,23 @@ struct SidebarView: View {
             }
     }
 
-    private var renameAlertAnchor: some View {
-        Color.clear
-            .alert("Rename Playlist",
-                   isPresented: Binding(isPresent: $renamingPlaylist)) {
-                TextField("Name", text: $renamingName)
-                Button("Save") {
-                    if let p = renamingPlaylist {
-                        library.renamePlaylist(id: p.id, to: renamingName)
-                    }
-                    renamingPlaylist = nil
-                }
-                .disabled(renamingName.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("Cancel", role: .cancel) { renamingPlaylist = nil }
-            }
+    private var renameSheet: some View {
+        NameSheet(title: "Rename Playlist", confirm: "Save", name: $renamingName,
+                  onGenerate: {
+                      library.suggestPlaylistName { name in
+                          if let name { renamingName = name }
+                      }
+                  },
+                  onCancel: { renamingPlaylist = nil },
+                  onConfirm: saveRename)
+    }
+
+    private func saveRename() {
+        guard !renamingName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        if let p = renamingPlaylist {
+            library.renamePlaylist(id: p.id, to: renamingName)
+        }
+        renamingPlaylist = nil
     }
 
     private var moveCompleteAlertAnchor: some View {

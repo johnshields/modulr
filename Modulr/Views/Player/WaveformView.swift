@@ -32,9 +32,9 @@ struct WaveformView: View {
     // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
     static let meterWidth: CGFloat = 64
-    // Lying over a deck screen's waveform the artwork is drawn at this share of its size.
-    private static let overlaidArtwork: CGFloat = 0.65
-    private var artworkSize: CGFloat { Self.height * (fillsHeight ? Self.overlaidArtwork : 1) }
+    // The artwork's size lying over a deck screen's waveform.
+    private static let overlaidArtwork: CGFloat = 130
+    private var artworkSize: CGFloat { fillsHeight ? Self.overlaidArtwork : Self.height }
     // How far right of the view's center its waveform's center sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
 
@@ -150,15 +150,14 @@ struct WaveformView: View {
         }
         .frame(width: artworkSize, height: artworkSize)
         .overlay(alignment: .bottom) {
-            if MixEngine.twoDecks || midi.isConnected, player.currentURL != nil { deckReadout }
+            if player.currentURL != nil { deckReadout }
         }
         .clipped()
     }
 
     /**
      * Deck readout
-     * Live BPM, key and tempo offset, shown in mixer mode or while a
-     * controller is connected.
+     * Live BPM, key and tempo offset of the loaded track.
      */
     private var deckReadout: some View {
         let track = library.track(at: player.currentURL)
