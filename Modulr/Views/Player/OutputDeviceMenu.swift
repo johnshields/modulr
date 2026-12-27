@@ -55,8 +55,12 @@ struct OutputDeviceMenu: View {
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 8, weight: .bold))
                     .opacity(0.6)
-                Image(systemName: muted ? "speaker.slash.fill" : currentDevice?.iconName ?? "airplayaudio")
-                    .font(.system(size: 13, weight: .medium))
+                // Both icons are laid out, so the label keeps one width muted or not.
+                ZStack {
+                    Image(systemName: "speaker.slash.fill").opacity(muted ? 1 : 0)
+                    Image(systemName: currentDevice?.iconName ?? "airplayaudio").opacity(muted ? 0 : 1)
+                }
+                .font(.system(size: 13, weight: .medium))
             }
             .foregroundStyle(iconColor)
         }

@@ -13,8 +13,10 @@ struct WaveformView: View {
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
     // In mixer view both decks share one zoom.
     var sharedZoom: Binding<CGFloat>?
-    // On a deck screen the waveform takes the height left over and runs behind the artwork, which keeps its size.
+    // Set on a deck screen.
     var fillsHeight = false
+    // In mixer view the waveform runs behind the artwork, sized as a share of its height.
+    private var overlaysArtwork: Bool { sharedZoom != nil }
     private var zoom: CGFloat {
         get { sharedZoom?.wrappedValue ?? ownZoom }
         nonmutating set {
@@ -33,11 +35,13 @@ struct WaveformView: View {
     // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
     static let meterWidth: CGFloat = 64
-    // The artwork's size lying over a deck screen's waveform.
-    private static let overlaidArtwork: CGFloat = 130
-    private var artworkSize: CGFloat { fillsHeight ? Self.overlaidArtwork : Self.height }
-    // How far right of the view's center its waveform's center sits, where a zoomed playhead holds.
-    static let playheadOffset = (height - meterWidth) / 2
+    // The artwork's size lying over a mixer view deck's waveform, as a share of the waveform's height.
+    private static let overlaidArtworkShare: CGFloat = 0.5
+    // The least space between the BPM and the key on the artwork, and how far their text shrinks to stay on one line.
+    private static let readoutGap: CGFloat = 4
+    private static let readoutShrink: CGFloat = 0.5
+    // How far right of a mixer view deck's center its waveform's center sits, where a zoomed playhead holds.
+    static let playheadOffset = -meterWidth / 2
 
     // Zoomed in, a drag jogs the track; this far before a press counts as a drag, in points.
     private static let jogSlop: CGFloat = 2
@@ -91,7 +95,7 @@ struct WaveformView: View {
                 .padding(.trailing, 6)
                 .background(Theme.playerBackground)
         }
-        .frame(minHeight: fillsHeight ? 0 : Self.height, maxHeight: fillsHeight ? .infinity : Self.height)
+        .frame(height: Self.height)
         .overlay(alignment: .bottom) {
             HStack(spacing: 14) {
                 Button { player.playPrevious(in: library) } label: { Image(systemName: "backward.end.fill") }
@@ -145,13 +149,15 @@ struct WaveformView: View {
 
     @ViewBuilder
     private var artworkAndWaveform: some View {
-        if fillsHeight {
-            ZStack(alignment: .bottomLeading) {
-                waveformArea
-                artworkTile
+        if overlaysArtwork {
+            GeometryReader { geo in
+                ZStack(alignment: .bottomLeading) {
+                    waveformArea
+                    artworkTile(size: geo.size.height * Self.overlaidArtworkShare)
+                }
             }
         } else {
-            artworkTile
+            artworkTile(size: Self.height)
             waveformArea
         }
     }
@@ -168,7 +174,7 @@ struct WaveformView: View {
         .background(Theme.playerBackground)
     }
 
-    private var artworkTile: some View {
+    private func artworkTile(size: CGFloat) -> some View {
         ZStack {
             Theme.playerBackground
             if let art = artwork {
@@ -181,7 +187,7 @@ struct WaveformView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: artworkSize, height: artworkSize)
+        .frame(width: size, height: size)
         .overlay(alignment: .bottom) {
             if player.currentURL != nil { deckReadout }
         }
@@ -194,22 +200,16 @@ struct WaveformView: View {
      */
     private var deckReadout: some View {
         let track = library.track(at: player.currentURL)
-        let bpm = track?.bpm.map { "\(Formatters.bpm($0 * Double(player.tempoRate))) BPM" }
+        let bpm = track?.bpm.map { Formatters.bpm($0 * Double(player.tempoRate)) }
         let key = track?.keyDisplay ?? ""
         return VStack(alignment: .leading, spacing: 2) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    if let bpm { Text(bpm) }
-                    Spacer()
-                    Text(key)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    if let bpm { Text(bpm) }
-                    Text(key)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                if let bpm { Text(bpm) }
+                Spacer(minLength: Self.readoutGap)
+                Text(key)
             }
             .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            .minimumScaleFactor(Self.readoutShrink)
             Text(String(format: "%+.1f%%", (Double(player.tempoRate) - 1) * 100))
                 .font(.system(.caption, design: .monospaced))
                 .opacity(0.85)
@@ -357,7 +357,7 @@ struct WaveformView: View {
         .font(.system(.caption, design: .monospaced))
         .foregroundStyle(.white.opacity(0.85))
         .padding(8)
-        .padding(.leading, fillsHeight ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
+        .padding(.leading, overlaysArtwork ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
         .allowsHitTesting(false)
     }
 

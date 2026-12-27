@@ -40,6 +40,8 @@ final class MixEngine: ObservableObject {
     // Each deck's input bus on the master and cue buses.
     private var busIndex: [Deck: AVAudioNodeBus] = [:]
     private var matrix: AVAudioUnit?
+    // The sound goes out through a controller, whose own master knob sets its level.
+    private var outputIsController = false
     private var subscriptions: Set<AnyCancellable> = []
 
     // Channels in a stereo pair, and the first output channel of the headphone pair (outputs 3-4).
@@ -86,10 +88,11 @@ final class MixEngine: ObservableObject {
         let bus = masterBus.nextAvailableInputBus
         busIndex[player.deck] = bus
         engine.connect(player.strip.output, to: [
-            AVAudioConnectionPoint(node: masterBus, bus: bus),
+            AVAudioConnectionPoint(node: player.strip.meter, bus: 0),
             AVAudioConnectionPoint(node: cueBus, bus: bus),
         ], fromBus: 0, format: nil)
-        player.monitor.meter(player.strip.eq)
+        engine.connect(player.strip.meter, to: masterBus, fromBus: 0, toBus: bus, format: nil)
+        player.monitor.meter(player.strip.meter)
     }
 
     /**
@@ -133,7 +136,7 @@ final class MixEngine: ObservableObject {
             let toMaster = channel.fader * mixer.crossfaderGain(player.deck)
             // On the main output a cued deck is topped up to the cue's level, so one both cued and faded up is not doubled.
             let cued: Float = cueOnMain ? max(0, 1 - mixer.headMix - toMaster) : 1
-            player.strip.output.destination(forMixer: masterBus, bus: bus)?.volume = toMaster
+            player.strip.meter.destination(forMixer: masterBus, bus: bus)?.volume = toMaster
             player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? cued : 0
         }
         applyBeatFX()
@@ -142,8 +145,10 @@ final class MixEngine: ObservableObject {
 
     // The master level is a matrix crosspoint with headphones routed, the output level's volume without.
     private func applyMasterLevel() {
-        if headphonesRouted { setCrosspoints() } else { outputLevel.outputVolume = Mixer.shared.master }
+        if headphonesRouted { setCrosspoints() } else { outputLevel.outputVolume = masterGain }
     }
+
+    private var masterGain: Float { outputIsController ? 1 : Mixer.shared.master }
 
     private var wantsHeadphones: Bool {
         AppFeatures.shared.headphoneCue && matrix != nil && outputChannels >= Self.headphoneChannel + Self.pair
@@ -205,6 +210,7 @@ final class MixEngine: ObservableObject {
         masterBus.installTap(onBus: 0, bufferSize: Self.recordTapFrames, format: nil) { [recorder] buffer, _ in
             recorder.write(buffer)
         }
+        outputIsController = OutputDeviceList.currentName.map(DDJMap.Model.names) ?? false
         applyMasterLevel()
     }
 
@@ -222,7 +228,7 @@ final class MixEngine: ObservableObject {
         for channel in 0..<(Self.cueInput + Self.pair) { volume(kAudioUnitScope_Input, channel, 1) }
         for channel in 0..<outputChannels { volume(kAudioUnitScope_Output, channel, 1) }
         for side in 0..<Self.pair {
-            crosspoint(from: Self.masterInput + side, to: side, mixer.master)
+            crosspoint(from: Self.masterInput + side, to: side, masterGain)
             crosspoint(from: Self.masterInput + side, to: Self.headphoneChannel + side, mixer.headMix)
             crosspoint(from: Self.cueInput + side, to: Self.headphoneChannel + side, 1 - mixer.headMix)
         }

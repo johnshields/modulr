@@ -15,15 +15,18 @@ import AVFoundation
  * the signal after the color effects is sent through it and comes back
  * into the output, so switching it off stops what goes in and lets what
  * is ringing die away. The channel fader, crossfader and headphone cue
- * are gains on the output's connections to the master and cue buses, set
- * by MixEngine; only mixer nodes carry gains per connection.
+ * are gains on the connections into the master and cue buses, set by
+ * MixEngine; only mixer nodes carry gains per connection. The output
+ * reaches the master bus through the meter node.
  */
 final class ChannelStrip {
     // Where the deck's signal comes in, to be split into the bands.
     let input = AVAudioMixerNode()
-    // Trim and the color filter, after the bands are summed; the channel's meter reads here.
+    // Trim and the color filter, after the bands are summed.
     let eq = AVAudioUnitEQ(numberOfBands: 1)
     let output = AVAudioMixerNode()
+    // The output on its way to the master bus, ahead of the channel fader; the channel's meter reads here.
+    let meter = AVAudioMixerNode()
     private let bands: [EQBand: AVAudioUnitEQ]
     private let sum = AVAudioMixerNode()
     private let echo = AVAudioUnitDelay()
@@ -37,7 +40,10 @@ final class ChannelStrip {
     private let fxReturn = AVAudioMixerNode()
 
     // Every node of the strip, for the engine to attach.
-    var nodes: [AVAudioNode] { [input] + EQBand.allCases.compactMap { bands[$0] } + [sum] + afterSum + fxLine }
+    var nodes: [AVAudioNode] {
+        let split: [AVAudioNode] = [input] + EQBand.allCases.compactMap { bands[$0] } + [sum]
+        return split + afterSum + fxLine + [meter]
+    }
     private var fxLine: [AVAudioNode] { [fxSend, fxFilter, fxEcho, fxReverb, fxReturn] }
     // The output's inputs: the line, and the beat effect coming back beside it.
     private static let lineInput: AVAudioNodeBus = 0

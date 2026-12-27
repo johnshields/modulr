@@ -28,7 +28,7 @@ struct DeckScreenView: View {
     @ObservedObject var library: Library
     @ObservedObject private var screens = DeckScreens.shared
 
-    private var showingTracks: Bool { screens.mode == .tracks && role.showsTrackList }
+    private var showingTracks: Bool { screens.mode == .tracks && role.showsTrackList(inPlaceOf: screens.listDeck) }
 
     var body: some View {
         GeometryReader { geo in

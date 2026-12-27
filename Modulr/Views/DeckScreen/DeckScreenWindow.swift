@@ -9,8 +9,8 @@ enum DeckScreenRole: Equatable {
     // One deck, with its mixer channel.
     case deck(Deck)
 
-    // The track list replaces the decks here; deck B's own screen keeps its deck.
-    var showsTrackList: Bool { self != .deck(.b) }
+    // The track list replaces the decks here; of two deck screens, only the one for `deck`.
+    func showsTrackList(inPlaceOf deck: Deck) -> Bool { self == .both || self == .deck(deck) }
 }
 
 /**
@@ -25,6 +25,8 @@ final class DeckScreens: ObservableObject {
 
     enum Mode { case decks, tracks }
     @Published private(set) var mode: Mode = .decks
+    // The deck whose own screen the track list takes.
+    @Published private(set) var listDeck = Deck.a
 
     private var windows: [DeckScreenWindow] = []
     // What the windows were last built for.
@@ -107,7 +109,12 @@ final class DeckScreens: ObservableObject {
         if features.deckScreenSecondDisplay == screen.localizedName { features.deckScreenSecondDisplay = "" }
     }
 
+    // The list goes in place of the one deck that is not playing; otherwise deck A.
     func toggle() {
+        if mode == .decks {
+            let idle = Deck.allCases.filter { !MixEngine.shared.deck($0).isPlaying }
+            listDeck = MixEngine.twoDecks && idle.count == 1 ? idle[0] : .a
+        }
         mode = mode == .decks ? .tracks : .decks
     }
 
