@@ -166,16 +166,27 @@ final class DeckScreens: ObservableObject {
         func screen(named name: String) -> NSScreen? {
             name.isEmpty ? nil : NSScreen.screens.first { $0.localizedName == name }
         }
-        var placements: [(NSScreen, DeckScreenRole)] = []
+        // Each display with what it shows; two decks given the same display share it, half each.
+        var placements: [(screen: NSScreen, roles: [DeckScreenRole])] = []
+        func place(_ role: DeckScreenRole, on name: String) {
+            guard let s = screen(named: name) else { return }
+            if let i = placements.firstIndex(where: { $0.screen == s }) {
+                placements[i].roles.append(role)
+            } else {
+                placements.append((s, [role]))
+            }
+        }
         switch features.deckScreenLayout {
         case .oneScreen:
-            if let s = screen(named: features.deckScreenDisplay) { placements.append((s, .both)) }
+            place(.both, on: features.deckScreenDisplay)
         case .twoScreens:
-            if let s = screen(named: features.deckScreenDisplay) { placements.append((s, .deck(.a))) }
-            if let s = screen(named: features.deckScreenSecondDisplay) { placements.append((s, .deck(.b))) }
+            place(.deck(.a), on: features.deckScreenDisplay)
+            place(.deck(.b), on: features.deckScreenSecondDisplay)
         }
-        windows = placements.map { screen, role in
-            DeckScreenWindow(screen: screen, content: DeckScreenView(role: role, library: library))
+        windows = placements.map { screen, roles in
+            DeckScreenWindow(screen: screen, content: HStack(spacing: 0) {
+                ForEach(Array(roles.enumerated()), id: \.offset) { DeckScreenView(role: $0.element, library: library) }
+            })
         }
         updateAwake()
     }
