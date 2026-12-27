@@ -109,7 +109,8 @@ A Pioneer DDJ-FLX4 or DDJ-800 plays Modulr as two CDJ-style decks.
 An external display can show the decks, the mixer and a track list. Set it up
 in Settings > Deck Screen. Shift-Command-L switches between the decks and the
 track list. In full screen, the arrow keys browse the track list and Return loads
-the selected track on the first stopped deck.
+the selected track on the first stopped deck. The display stays awake while a deck
+screen is shown, unless that is turned off in Settings.
 
 ## rekordbox
 

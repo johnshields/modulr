@@ -29,6 +29,8 @@ final class DeckScreens: ObservableObject {
     private var windows: [DeckScreenWindow] = []
     private var library: Library?
     private var subscriptions: Set<AnyCancellable> = []
+    // Held while the display is kept awake.
+    private var awake: NSObjectProtocol?
 
     private init() {}
 
@@ -43,6 +45,9 @@ final class DeckScreens: ObservableObject {
                    NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.rebuild() }
+            .store(in: &subscriptions)
+        features.$deckScreenKeepsAwake.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateAwake() }
             .store(in: &subscriptions)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.handle(event) else { return event }
@@ -173,6 +178,19 @@ final class DeckScreens: ObservableObject {
         }
         windows = placements.map { screen, role in
             DeckScreenWindow(screen: screen, content: DeckScreenView(role: role, library: library))
+        }
+        updateAwake()
+    }
+
+    // Keeps the display from sleeping while a deck screen is shown, unless that is turned off in Settings.
+    private func updateAwake() {
+        let wanted = AppFeatures.shared.deckScreenKeepsAwake && !windows.isEmpty
+        if wanted, awake == nil {
+            awake = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated],
+                                                          reason: "Deck screen shown")
+        } else if !wanted, let token = awake {
+            ProcessInfo.processInfo.endActivity(token)
+            awake = nil
         }
     }
 }
