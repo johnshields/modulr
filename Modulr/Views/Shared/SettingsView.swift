@@ -24,6 +24,7 @@ struct SettingsView: View {
                     note("Tracks rekordbox has analyzed use its BPM and key; the rest use Modulr's.")
                 }
                 Toggle("Rename file after analyze", isOn: $renameAfter)
+                NamingPickers()
             }
 
             tab("Decks", systemImage: "opticaldisc") {
@@ -82,10 +83,6 @@ struct SettingsView: View {
                 note("Record saves the master mix here.")
                 Toggle("Headphone cue", isOn: $features.headphoneCue)
                 note("Plays cued decks on outputs 3-4, a controller's headphone socket.")
-            }
-
-            tab("Naming", systemImage: "textformat") {
-                NamingPickers()
             }
 
             tab("rekordbox", systemImage: "arrow.triangle.2.circlepath") {
