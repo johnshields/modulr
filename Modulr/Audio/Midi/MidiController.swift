@@ -144,6 +144,7 @@ final class MidiController: ObservableObject {
             self?.sendKeepAlive()
         }
         sendKeepAlive()
+        if let query = map.model.positionQuery { send(words: Self.sysExWords(query)) }
         for deck in Deck.allCases {
             let player = mix?.deck(deck)
             lightLEDs(deck, playing: player?.isPlaying ?? false, loaded: player?.currentURL != nil)

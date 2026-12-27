@@ -98,6 +98,11 @@ struct DDJMap {
             allCases.contains { name.localizedCaseInsensitiveContains($0.deviceName) }
         }
 
+        // SysEx body (without the F0/F7 frame) that makes the controller report where its faders, knobs
+        // and switches sit; MASTER LEVEL and the headphone mix are not among them. Confirmed on the DDJ-FLX4 only.
+        var positionQuery: [UInt8]? {
+            self == .flx4 ? [0x00, 0x40, 0x05, 0x00, 0x00, 0x04, 0x05, 0x00, 0x03, 0x01] : nil
+        }
         // QUANTIZE and MASTER TEMPO buttons with lights of their own on each deck.
         var hasDeckSwitches: Bool { self == .ddj800 }
         // SMART FADER, whose note another button sends on a controller without one.
@@ -110,8 +115,7 @@ struct DDJMap {
         self.model = model
     }
 
-    // SysEx body (without the F0/F7 frame) the controller expects every 200 ms;
-    // it also makes the controller report where its faders and knobs sit.
+    // SysEx body (without the F0/F7 frame) the controller expects every 200 ms.
     static let keepAlive: [UInt8] = [0x00, 0x40, 0x05, 0x00, 0x00, 0x04, 0x05, 0x00, 0x50, 0x02]
     static let keepAliveInterval: TimeInterval = 0.2
 
