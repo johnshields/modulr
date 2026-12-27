@@ -22,7 +22,6 @@ struct NameSheet: View {
     private static let fieldInsetX: CGFloat = 8
     private static let fieldInsetY: CGFloat = 5
     private static let fieldCorner: CGFloat = 5
-    private static let fieldFill = Color.white.opacity(0.06)
 
     private var isEmpty: Bool {
         name.trimmingCharacters(in: .whitespaces).isEmpty
@@ -65,7 +64,7 @@ struct NameSheet: View {
         }
         .padding(.horizontal, Self.fieldInsetX)
         .padding(.vertical, Self.fieldInsetY)
-        .background(Self.fieldFill)
+        .background(Theme.fieldFill)
         .cornerRadius(Self.fieldCorner)
     }
 

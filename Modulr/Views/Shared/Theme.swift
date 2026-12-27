@@ -24,6 +24,8 @@ enum Theme {
     static let playhead = Color(red: 1.0, green: 0.25, blue: 0.32)
     // The fill behind a transport row pill that is off.
     static let pillFill = Color.white.opacity(0.08)
+    // The fill behind a text field.
+    static let fieldFill = Color.white.opacity(0.06)
 
     // Sockseek's logo (github.com/fiso64/sockseek, AGPL-3.0), copied into
     // the app bundle by run.sh. Nil when running outside the bundle.
