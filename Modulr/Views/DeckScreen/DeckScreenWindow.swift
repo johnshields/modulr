@@ -90,15 +90,21 @@ final class DeckScreens: ObservableObject {
                 windows.forEach { $0.bringForward() }
                 return
             }
-            remember(features)
-            features.deckScreenDisplay = ""
-            features.deckScreenSecondDisplay = ""
+            hide()
         } else {
             let remembered = features.deckScreenHiddenDisplays
             let first = remembered.first { !$0.isEmpty } ?? NSScreen.main?.localizedName ?? ""
             features.deckScreenDisplay = first
             features.deckScreenSecondDisplay = remembered.last.flatMap { $0 == first ? nil : $0 } ?? ""
         }
+    }
+
+    // Turns the deck screen off on every display, remembering where it was.
+    func hide() {
+        let features = AppFeatures.shared
+        remember(features)
+        features.deckScreenDisplay = ""
+        features.deckScreenSecondDisplay = ""
     }
 
     // True while every deck screen window is on screen with none of the app's other windows over it.
@@ -148,8 +154,8 @@ final class DeckScreens: ObservableObject {
  * DeckScreenWindow
  * A borderless window filling one display. On the display holding the menu
  * bar it is an ordinary window instead, with a title bar and the close,
- * minimize and full screen buttons, sized to the space between the menu bar
- * and the Dock; its close button turns the deck screen off. It never takes keyboard focus, so
+ * minimize and full screen buttons, opened in full screen; its close button
+ * turns the deck screen off. It never takes keyboard focus, so
  * the main window keeps Space and the hot cue keys, and it takes the first
  * click or tap straight away instead of spending it on activating the window.
  */
@@ -175,10 +181,16 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
         isReleasedWhenClosed = false
         contentView = FirstClickHostingView(rootView: AnyView(content))
         orderFrontRegardless()
+        if primary { DispatchQueue.main.async { [weak self] in self?.enterFullScreen() } }
     }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    private func enterFullScreen() {
+        guard isVisible, !styleMask.contains(.fullScreen) else { return }
+        toggleFullScreen(nil)
+    }
 
     func bringForward() {
         if isMiniaturized { deminiaturize(nil) }

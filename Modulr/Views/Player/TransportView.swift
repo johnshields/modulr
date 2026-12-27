@@ -34,8 +34,9 @@ struct TransportView: View {
                 .foregroundStyle(on && tintsIcon ? tint : .white.opacity(on ? 1 : 0.6))
         }
         .buttonStyle(.borderless)
+        .help(label)
         .transportPill(fill: on && !tintsIcon ? tint.opacity(0.85) : Theme.pillFill)
-        .hoverTitle(label)
+        .help(label)
     }
 
     // The Mixer switch; on a deck screen it hides the deck screen.
@@ -43,7 +44,7 @@ struct TransportView: View {
     private var mixerChip: some View {
         if onDeckScreen {
             chip("Hide Deck Screen", system: "slider.vertical.3", on: true, tint: Theme.accent) {
-                DeckScreens.shared.toggleShown()
+                DeckScreens.shared.hide()
             }
         } else {
             chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) {
@@ -165,7 +166,7 @@ struct TransportView: View {
         .menuIndicator(.visible)
         .fixedSize()
         .transportPill(fill: Theme.accent.opacity(0.25), stroke: Theme.accent.opacity(0.5))
-        .hoverTitle("Analyze")
+        .help("Analyze")
     }
 
     private var loudnessMenu: some View {
@@ -194,7 +195,7 @@ struct TransportView: View {
         .menuIndicator(.visible)
         .fixedSize()
         .transportPill()
-        .hoverTitle("Loudness")
+        .help("Loudness")
     }
 
     /**
