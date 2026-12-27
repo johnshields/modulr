@@ -2,7 +2,8 @@
 # Build + wrap as .app + launch
 set -e
 cd "$(dirname "$0")/.."
-swift build -c release
+# MODULR_BUILT=1 wraps a build that is already there.
+[ -n "${MODULR_BUILT:-}" ] || swift build -c release
 APP=".build/Modulr.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

@@ -10,11 +10,11 @@ install:
 # Rebuild, install and relaunch the dock app, waiting for downloads and analysis to finish first
 reboot:
     #!/usr/bin/env zsh
-    set -e
+    set -eo pipefail
     export SDKROOT="{{sdk}}" MODULR_SIGN_IDENTITY="{{sign}}"
     trap 'print "\nReboot canceled"; exit 0' INT
-    # Linker warnings without the package path in front of them.
-    swift build -c release 2> >(sed -E 's|^.*/Package\.swift: Modulr-product: ||' >&2)
+    # Without the step counts that name nothing, and linker warnings without the package path in front of them.
+    swift build -c release 2>&1 | sed -l -E -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' -e 's|^.*/Package\.swift: Modulr-product: ||'
     if pgrep -f "{{busy}}" >/dev/null; then
         print "Sockseek or analysis is running, waiting for it to finish..."
         while pgrep -f "{{busy}}" >/dev/null; do sleep 2; done
@@ -26,7 +26,7 @@ reboot:
     fi
     for i in {1..40}; do pgrep -f "{{running}}" >/dev/null || break; sleep 0.5; done
     if pgrep -f "{{running}}" >/dev/null; then print "Modulr did not quit"; exit 1; fi
-    bash scripts/run.sh --install
+    MODULR_BUILT=1 bash scripts/run.sh --install
     print "Modulr rebooted"
 
 # Delete Modulr's local database after a yes: playlists, recents, favorites, settings and Sockseek history

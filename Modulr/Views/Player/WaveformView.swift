@@ -8,6 +8,7 @@ struct WaveformView: View {
     @State private var slices: [WaveSlice] = []
     @State private var artwork: NSImage?
     @State private var hoverX: CGFloat?
+    @State private var cueHeld = false
     @State private var platterDrag = PlatterDrag()
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
     // In mixer view both decks share one zoom.
@@ -50,6 +51,25 @@ struct WaveformView: View {
     // Zooms in until the closest zoom's span of the track fills the view.
     private var maxZoom: CGFloat { max(minZoom, CGFloat(player.duration / DeckZoom.minimumSeconds)) }
 
+    // CUE held and let go; with Shift, back to the start of the track.
+    private var cueButton: some View {
+        Image(systemName: "flag.fill")
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !cueHeld else { return }
+                        cueHeld = true
+                        if NSEvent.modifierFlags.contains(.shift) { player.stop() } else { player.cueHeld() }
+                    }
+                    .onEnded { _ in
+                        cueHeld = false
+                        player.cueReleased()
+                    }
+            )
+            .help("CUE: plays from the CUE point while held and jumps back to it when let go; on a stopped deck it sets the CUE point first. Shift-click for the start of the track")
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             artworkAndWaveform
@@ -66,7 +86,7 @@ struct WaveformView: View {
                     .help("Previous track")
                 Button { skip(-10) } label: { Image(systemName: "backward.fill") }
                     .help("Back 10s")
-                Button(action: player.stop) { Image(systemName: "stop.fill") }
+                cueButton
                 Button(action: player.toggle) {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.title2)

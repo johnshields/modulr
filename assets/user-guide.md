@@ -95,6 +95,7 @@ cutoff frequency.
 - Pads **A** to **H**: click to set a hot cue or play from it, Shift-click to clear it.
 - **MEMORY** sets a memory cue; the arrows go to the one before or after on a stopped deck, or on a playing one when that is turned on in Settings.
 - **4**, **8** and **16** loop that many beats; **RELOOP** leaves or returns to the loop.
+- **CUE** (the flag button beside play): plays from the CUE point while held and jumps back to it when let go. On a stopped deck away from the CUE point, it sets the CUE point there first. Shift-click goes back to the start of the track.
 - **Quantize** (the metronome button) lands new cues and loop ends on the nearest beat.
 
 ## Controller
