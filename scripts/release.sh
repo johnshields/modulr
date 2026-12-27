@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 
 APP=".build/Modulr.app"
 CASK="Casks/modulr.rb"
+README="README.md"
 
 command -v gh >/dev/null || { echo "gh CLI required." >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "Run: gh auth login" >&2; exit 1; }
@@ -13,6 +14,7 @@ gh auth status >/dev/null 2>&1 || { echo "Run: gh auth login" >&2; exit 1; }
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 [ "$BRANCH" = "main" ] || { echo "Release from main only (on $BRANCH)." >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "Working tree not clean; commit or stash first." >&2; exit 1; }
+grep -q '^Latest release: ' "$README" || { echo "No 'Latest release:' line in $README." >&2; exit 1; }
 
 # The newest Homebrew python@3.x with the analysis engine, as setup.sh and PythonRunner.swift pick it.
 PY_FORMULA=""
@@ -64,16 +66,20 @@ sed -i '' -E "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
 sed -i '' -E "s/^  depends_on formula: \"python@.*\"/  depends_on formula: \"$PY_FORMULA\"/" "$CASK"
 sed -i '' -E "s/^  depends_on macos: .*/  depends_on macos: :$MACOS_NAME/" "$CASK"
 
-# Tag, publish the DMG, then merge the cask bump through a PR.
+# Point the README at the new release.
+REPO_URL="$(gh repo view --json url -q .url)"
+sed -i '' -E "s|^Latest release: .*|Latest release: [Modulr $VERSION]($REPO_URL/releases/tag/$TAG)|" "$README"
+
+# Tag, publish the DMG, then merge the cask and README bump through a PR.
 git tag "$TAG"
 git push origin "$TAG"
 gh release create "$TAG" "$DMG" --title "Modulr $VERSION" --notes "Modulr $VERSION"
 RELEASE_BRANCH="release/$TAG"
 git switch -c "$RELEASE_BRANCH"
-git add "$CASK"
+git add "$CASK" "$README"
 git commit -m "release: $TAG"
 git push -u origin "$RELEASE_BRANCH"
-gh pr create --base main --head "$RELEASE_BRANCH" --title "release: $TAG" --body "Bump the cask to $VERSION."
+gh pr create --base main --head "$RELEASE_BRANCH" --title "release: $TAG" --body "Bump the cask and README to $VERSION."
 git switch main
 gh pr merge "$RELEASE_BRANCH" --squash --delete-branch
 git pull --ff-only
