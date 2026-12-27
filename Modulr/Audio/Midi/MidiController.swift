@@ -307,10 +307,7 @@ final class MidiController: ObservableObject {
         case .cue(let deck): mixer.update(deck) { $0.cue.toggle() }
         case .crossfader(let value): mixer.crossfader = value
         case .headMix(let value): mixer.headMix = value
-        case .master(let value):
-            // Playing out through the controller, its knob already turns the sound down itself; following it here would turn it down twice.
-            let throughController = OutputDeviceList.currentName?.localizedCaseInsensitiveContains(map.model.deviceName) ?? false
-            if !throughController { mixer.master = value }
+        case .master(let value): mixer.master = value
         case .beatFXAssign(let deck, let on):
             if on { mixer.beatFX.decks.insert(deck) } else { mixer.beatFX.decks.remove(deck) }
         case .beatFXSelect(let steps): mixer.beatFX.stepEffect(by: steps)

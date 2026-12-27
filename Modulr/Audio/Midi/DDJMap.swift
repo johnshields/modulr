@@ -91,6 +91,11 @@ struct DDJMap {
             }
         }
 
+        // True when `name`, a MIDI endpoint's or an audio device's, is a controller's.
+        static func names(_ name: String) -> Bool {
+            allCases.contains { name.localizedCaseInsensitiveContains($0.deviceName) }
+        }
+
         // QUANTIZE and MASTER TEMPO buttons with lights of their own on each deck.
         var hasDeckSwitches: Bool { self == .ddj800 }
         // SMART FADER, whose note another button sends on a controller without one.
