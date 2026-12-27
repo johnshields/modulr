@@ -206,10 +206,11 @@ struct MixerView: View {
         return Button {
             mixer.update(deck) { $0.cue.toggle() }
         } label: {
-            Text("FX").hidden()
-                .pillBacked(on ? Theme.meter[1] : Theme.pillFill, square: true)
-                .overlay { Image(systemName: "headphones") }
+            Text("CUE")
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(on ? .black : .white.opacity(0.7))
+                .pillBacked(on ? Theme.meter[1] : Theme.pillFill)
         }
         .buttonStyle(.borderless)
         .help(engine.headphonesRouted || !features.headphoneCue ? "Send deck \(deck.label) to the headphones" : "Hear deck \(deck.label) whatever its fader")
@@ -244,30 +245,10 @@ struct MixerView: View {
 }
 
 private extension View {
-    // The padding and filled shape of a small switch in the row, as wide as it is tall when square.
-    func pillBacked(_ fill: Color, square: Bool = false) -> some View {
-        let tall = padding(.vertical, 3)
-        return Group {
-            if square { HeightSquare { tall } } else { tall.padding(.horizontal, 7) }
-        }
-        .background(fill, in: RoundedRectangle(cornerRadius: 5))
-    }
-}
-
-/**
- * HeightSquare
- * A square as tall as its view, with the view in its middle.
- */
-private struct HeightSquare: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let side = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-        return CGSize(width: side, height: side)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for view in subviews {
-            view.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .unspecified)
-        }
+    // The padding and filled shape of a small switch in the row.
+    func pillBacked(_ fill: Color) -> some View {
+        padding(.horizontal, 7).padding(.vertical, 3)
+            .background(fill, in: RoundedRectangle(cornerRadius: 5))
     }
 }
 
