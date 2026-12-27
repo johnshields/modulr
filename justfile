@@ -4,6 +4,7 @@ busy := "/sockseek( |$)|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 built := ".build/local-builds"
 build_status := "local-build"
+ci := "modulr CI"
 
 # Install dependencies, then set up rekordbox sync and Sockseek
 install:
@@ -68,14 +69,24 @@ _build-release:
 push:
     #!/usr/bin/env zsh
     set -eo pipefail
+    head=$(git rev-parse HEAD)
+    upstream=$(git rev-parse -q --verify "@{u}" 2>/dev/null || true)
     git push -u origin HEAD
     if ! grep -qx "$(just _build-key HEAD)" "{{built}}" 2>/dev/null; then
         print "No local build of this commit: CI builds it on the macOS runner"
         exit 0
     fi
-    gh api "repos/{owner}/{repo}/statuses/$(git rev-parse HEAD)" \
+    gh api "repos/{owner}/{repo}/statuses/$head" \
         -f state=success -f context="{{build_status}}" -f description="Built locally" >/dev/null
     print "Local build confirmed for CI"
+    # A commit pushed before it was built has a CI run that looked for the status too early; that run starts again.
+    [[ "$upstream" == "$head" ]] || exit 0
+    run=$(gh run list --commit "$head" --workflow "{{ci}}" --limit 1 --json databaseId -q '.[0].databaseId')
+    [[ -n "$run" ]] || exit 0
+    gh run cancel "$run" >/dev/null 2>&1 || true
+    gh run watch "$run" >/dev/null 2>&1 || true
+    gh run rerun "$run"
+    print "CI run restarted"
 
 # What the Swift build reads, as one hash: of a commit, or of the working tree when none is named
 _build-key ref="":
