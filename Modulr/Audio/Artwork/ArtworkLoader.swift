@@ -7,7 +7,23 @@ import AppKit
  * Extract embedded artwork from audio file via AVAsset metadata
  */
 enum ArtworkLoader {
+    // Loaded artwork by file path and modification date.
+    private static let stored = NSCache<NSString, NSImage>()
+
     static func load(_ url: URL) async -> NSImage? {
+        let key = key(url)
+        if let hit = stored.object(forKey: key) { return hit }
+        guard let img = await read(url) else { return nil }
+        stored.setObject(img, forKey: key)
+        return img
+    }
+
+    private static func key(_ url: URL) -> NSString {
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        return "\(url.path)|\(modified?.timeIntervalSince1970 ?? 0)" as NSString
+    }
+
+    private static func read(_ url: URL) async -> NSImage? {
         let asset = AVURLAsset(url: url)
         do {
             let metadata = try await asset.load(.commonMetadata)

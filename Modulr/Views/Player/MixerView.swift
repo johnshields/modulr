@@ -6,8 +6,10 @@ import SwiftUI
  * and 3-band EQ knobs, channel fader and color effect per deck, with the crossfader and headphone
  * mix between them. The master level, output device and the Beat FX section
  * sit with the crossfader. No label in the row is ever cut short.
+ * With `single` the row holds deck A's side and the center, without the crossfader.
  */
 struct MixerView: View {
+    var single = false
     @ObservedObject private var mixer = Mixer.shared
     @ObservedObject private var engine = MixEngine.shared
     @ObservedObject private var features = AppFeatures.shared
@@ -47,8 +49,10 @@ struct MixerView: View {
             channel(.a, knobWidth: knobWidth)
             sectionLine
             center
-            sectionLine
-            channel(.b, knobWidth: knobWidth)
+            if !single {
+                sectionLine
+                channel(.b, knobWidth: knobWidth)
+            }
         }
     }
 
@@ -68,7 +72,7 @@ struct MixerView: View {
 
     private var center: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            if features.crossfaderCurve != .off {
+            if !single, features.crossfaderCurve != .off {
                 fader("A  X-FADER  B", value: Self.snappingToCenter($mixer.crossfader), width: Self.crossfaderWidth)
             }
             beatFX
@@ -116,7 +120,7 @@ struct MixerView: View {
                 }
                 .help("Beat FX length in beats of the deck it is on")
                 HStack(spacing: 2) {
-                    ForEach(Deck.allCases) { deck in
+                    ForEach(single ? [Deck.a] : Deck.allCases) { deck in
                         pill(deck.label, on: mixer.beatFX.decks.contains(deck), tint: Theme.accent) {
                             mixer.beatFX.decks.formSymmetricDifference([deck])
                         }

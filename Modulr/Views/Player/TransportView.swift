@@ -19,19 +19,19 @@ struct TransportView: View {
     }
 
     @State private var isCompact = false
-    private static let volumeWidth: CGFloat = 170
     private static let spacing: CGFloat = 12
     private static let compactSpacing: CGFloat = 6
     private static let inset: CGFloat = 14
     private static let compactInset: CGFloat = 8
-    private var showsPads: Bool { mixerLayout && features.showPads }
+    private var showsPads: Bool { features.showPads }
 
     private static let autoPlayColor = Theme.favorites
     private static let shuffleColor  = Theme.playlist
 
-    private func chip(_ label: String, system: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
+    private func chip(_ label: String, system: String, on: Bool, tint: Color, titled: Bool,
+                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            compactLabel(label, systemImage: system)
+            compactLabel(label, systemImage: system, titled: titled)
                 .labelStyle(.titleAndIcon)
                 .foregroundStyle(on ? .white : .white.opacity(0.6))
         }
@@ -74,10 +74,9 @@ struct TransportView: View {
         }
     }
 
-    // Icon only when the row is narrow or shares its width with the decks' pads, otherwise icon and title on one line.
     @ViewBuilder
-    private func compactLabel(_ title: String, systemImage: String) -> some View {
-        if isCompact || showsPads {
+    private func compactLabel(_ title: String, systemImage: String, titled: Bool) -> some View {
+        if !titled {
             Image(systemName: systemImage)
         } else {
             Label(title, systemImage: systemImage)
@@ -91,10 +90,10 @@ struct TransportView: View {
             Group {
                 if showsPads {
                     ViewThatFits(in: .horizontal) {
-                        ForEach(DeckPadStrip.Size.allCases, id: \.self) { content(pads: $0) }
+                        ForEach(rowFits, id: \.self) { content(pads: $0.pads, titled: $0.titled) }
                     }
                 } else {
-                    content(pads: .regular)
+                    content(pads: .regular, titled: !isCompact)
                 }
             }
             .onAppear { isCompact = geo.size.width < 760 }
@@ -103,43 +102,44 @@ struct TransportView: View {
         .frame(height: Self.height)
     }
 
-    // The row, with its pads at the given size.
-    private func content(pads: DeckPadStrip.Size) -> some View {
+    // The row's layouts, widest first.
+    private struct RowFit: Hashable {
+        let pads: DeckPadStrip.Size
+        let titled: Bool
+    }
+
+    private var rowFits: [RowFit] {
+        let sizes = DeckPadStrip.Size.allCases
+        let titled = mixerLayout ? [] : sizes.map { RowFit(pads: $0, titled: true) }
+        return titled + sizes.map { RowFit(pads: $0, titled: false) }
+    }
+
+    // The row in one of its layouts.
+    private func content(pads: DeckPadStrip.Size, titled: Bool) -> some View {
         let compact = pads == .compact
         return HStack(spacing: compact ? Self.compactSpacing : Self.spacing) {
             if showsPads {
                 DeckPadStrip(player: player, size: pads)
-                padsLine
+                if mixerLayout { padsLine } else { SectionLine(height: DeckPadStrip.padHeight) }
             }
 
+            chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent, titled: titled) { features.mixerMode.toggle() }
+
+            wordChip("QNTZ", on: features.quantize, tint: Theme.favorites, tintsText: true) { features.quantize.toggle() }
+                .help("Quantize: new cues and loop ends land on the nearest beat")
+            recordChip
+
+            if !(mixerLayout && showsPads) { Spacer() }
+
             if !mixerLayout {
-                chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
-                chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
-                analyzeMenu
-                loudnessMenu
+                chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor, titled: titled) { player.autoPlay.toggle() }
+                chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor, titled: titled) { player.isShuffled.toggle() }
+                analyzeMenu(titled: titled)
+                loudnessMenu(titled: titled)
                 PitchPanel(player: player)
             }
 
-            chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) { features.mixerMode.toggle() }
-
-            if features.rekordboxEnabled && !mixerLayout {
-                chip("Cues", system: "flag", on: features.showCues, tint: Theme.accent) { features.showCues.toggle() }
-                chip("Grid", system: "ruler", on: features.showGrid, tint: Theme.accent) { features.showGrid.toggle() }
-            }
-
-            if mixerLayout {
-                wordChip("QNTZ", on: features.quantize, tint: Theme.favorites, tintsText: true) { features.quantize.toggle() }
-                    .help("Quantize: new cues and loop ends land on the nearest beat")
-                recordChip
-            }
-
-            if !showsPads { Spacer() }
-
-            if !mixerLayout {
-                MasterVolume(width: Self.volumeWidth)
-            }
-
-            if showsPads {
+            if mixerLayout && showsPads {
                 padsLine
                 DeckPadStrip(player: MixEngine.shared.deck(.b), size: pads)
             }
@@ -158,7 +158,7 @@ struct TransportView: View {
             .overlay { SectionLine(height: DeckPadStrip.padHeight) }
     }
 
-    private var analyzeMenu: some View {
+    private func analyzeMenu(titled: Bool) -> some View {
         Menu {
             Section("Analyze") {
                 currentButton("Current Track", systemImage: "music.note") {
@@ -170,9 +170,7 @@ struct TransportView: View {
             }
 
             Section("Options") {
-                Toggle(isOn: $analyzer.renameAfter) {
-                    Label("Rename file after analyze", systemImage: "pencil.line")
-                }
+                Toggle(isOn: $analyzer.renameAfter) { MenuTitle("Rename file after analyze", systemImage: "pencil.line") }
                 namingMenu
             }
 
@@ -194,7 +192,7 @@ struct TransportView: View {
                 }
             }
         } label: {
-            compactLabel("Analyze", systemImage: "waveform.badge.magnifyingglass")
+            compactLabel("Analyze", systemImage: "waveform.badge.magnifyingglass", titled: titled)
                 .foregroundStyle(.white)
         }
         .menuStyle(.borderlessButton)
@@ -204,7 +202,7 @@ struct TransportView: View {
         .help("Analyze")
     }
 
-    private var loudnessMenu: some View {
+    private func loudnessMenu(titled: Bool) -> some View {
         Menu {
             Section("Current Track") {
                 currentButton("Preview Gain", systemImage: "eye") {
@@ -223,7 +221,7 @@ struct TransportView: View {
                 }
             }
         } label: {
-            compactLabel("Loudness", systemImage: "speaker.wave.2.fill")
+            compactLabel("Loudness", systemImage: "speaker.wave.2.fill", titled: titled)
                 .foregroundStyle(.white)
         }
         .menuStyle(.borderlessButton)
@@ -239,20 +237,12 @@ struct TransportView: View {
      * opens the analyze sheet. Disabled while there is nothing to run on.
      */
     private func folderButton(_ title: String, systemImage: String, job: @escaping (URL) -> Void) -> some View {
-        Button {
-            runOnFolder(job)
-        } label: {
-            Label(title, systemImage: systemImage)
-        }
+        MenuButton(title, systemImage: systemImage) { runOnFolder(job) }
         .disabled(library.currentFolder == nil)
     }
 
     private func currentButton(_ title: String, systemImage: String, job: @escaping (URL) -> Void) -> some View {
-        Button {
-            runOnCurrent(job)
-        } label: {
-            Label(title, systemImage: systemImage)
-        }
+        MenuButton(title, systemImage: systemImage) { runOnCurrent(job) }
         .disabled(currentTaggable == nil)
     }
 
@@ -276,22 +266,7 @@ struct TransportView: View {
         Menu {
             NamingPickers()
         } label: {
-            Label("Naming: \(naming.format.label(case: naming.nameCase, brackets: naming.brackets))", systemImage: "textformat")
-        }
-    }
-}
-
-// The single deck's output menu and master level. Its own view, so a mixer control that moves redraws this and not the whole row.
-private struct MasterVolume: View {
-    let width: CGFloat
-    @ObservedObject private var mixer = Mixer.shared
-
-    var body: some View {
-        HStack(spacing: 8) {
-            OutputDeviceMenu(muted: mixer.master == 0)
-                .frame(height: 22)
-            Fader(value: $mixer.master, showsLevel: true)
-                .frame(width: width)
+            MenuTitle("Naming: \(naming.format.label(case: naming.nameCase, brackets: naming.brackets))", systemImage: "textformat")
         }
     }
 }

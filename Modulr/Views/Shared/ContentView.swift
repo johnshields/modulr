@@ -85,6 +85,7 @@ struct ContentView: View {
                     } else {
                         WaveformView(monitor: player.monitor)
                             .environmentObject(library)
+                        MixerView(single: true)
                     }
                     TransportView(showAnalyze: $showAnalyze)
                         .environmentObject(library)

@@ -30,20 +30,24 @@ echo "About to publish:"
 echo "  tag     $TAG"
 echo "  dmg     $DMG"
 echo "  sha256  $SHA"
-read -r -p "Publish and push? [y/N] " reply
+read -r -p "Publish and open the cask PR? [y/N] " reply
 [ "$reply" = "y" ] || { echo "Aborted."; exit 0; }
 
 # Bump the in-repo cask to the new version + sha.
 sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/" "$CASK"
 sed -i '' -E "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
 
-# Tag, publish the DMG, then land the cask bump.
+# Tag, publish the DMG, then open a PR for the cask bump.
 git tag "$TAG"
 git push origin "$TAG"
 gh release create "$TAG" "$DMG" --title "Modulr $VERSION" --notes "Modulr $VERSION"
+RELEASE_BRANCH="release/$TAG"
+git switch -c "$RELEASE_BRANCH"
 git add "$CASK"
 git commit -m "release: $TAG"
-git push origin main
+git push -u origin "$RELEASE_BRANCH"
+gh pr create --base main --head "$RELEASE_BRANCH" --title "release: $TAG" --body "Bump the cask to $VERSION."
+git switch main
 
 echo
 echo "Released $TAG."

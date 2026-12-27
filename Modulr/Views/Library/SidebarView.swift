@@ -22,6 +22,7 @@ struct SidebarView: View {
     // Playlist a drag is hovering over.
     @State private var dropTarget: String?
     @State private var renamingName = ""
+    private static let renameSheetWidth: CGFloat = 300
     @State private var consolidating = false
     @State private var consolidateSummary: String?
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
@@ -98,10 +99,10 @@ struct SidebarView: View {
         .sheet(isPresented: $showImport) {
             ImportPlaylistsSheet().environmentObject(library)
         }
+        .sheet(isPresented: Binding(isPresent: $renamingPlaylist)) { renameSheet }
         // Each alert sits on its own anchor: multiple .alert modifiers on one
         // view collapse to a single presentation, silently dropping the rest.
         .background(newPlaylistAlertAnchor)
-        .background(renameAlertAnchor)
         .background(moveCompleteAlertAnchor)
         .background(rekordboxQuitAlertAnchor)
         .background(rekordboxResultAlertAnchor)
@@ -148,20 +149,41 @@ struct SidebarView: View {
             }
     }
 
-    private var renameAlertAnchor: some View {
-        Color.clear
-            .alert("Rename Playlist",
-                   isPresented: Binding(isPresent: $renamingPlaylist)) {
+    private var renameSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Rename Playlist").font(.headline)
+            HStack(spacing: 6) {
                 TextField("Name", text: $renamingName)
-                Button("Save") {
-                    if let p = renamingPlaylist {
-                        library.renamePlaylist(id: p.id, to: renamingName)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(saveRename)
+                Button {
+                    library.suggestPlaylistName { name in
+                        if let name { renamingName = name }
                     }
-                    renamingPlaylist = nil
+                } label: {
+                    Image(systemName: "dice")
                 }
-                .disabled(renamingName.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("Cancel", role: .cancel) { renamingPlaylist = nil }
+                .help("Generate a name")
             }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { renamingPlaylist = nil }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save", action: saveRename)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(renamingName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(16)
+        .frame(width: Self.renameSheetWidth)
+    }
+
+    private func saveRename() {
+        guard !renamingName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        if let p = renamingPlaylist {
+            library.renamePlaylist(id: p.id, to: renamingName)
+        }
+        renamingPlaylist = nil
     }
 
     private var moveCompleteAlertAnchor: some View {
