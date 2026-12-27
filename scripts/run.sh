@@ -24,6 +24,9 @@ MUTAGEN_DIR="$(python3 -c 'import mutagen, os; print(os.path.dirname(mutagen.__f
 if [ -n "$MUTAGEN_DIR" ] && [ -d "$MUTAGEN_DIR" ]; then
   rsync -a --exclude '__pycache__' "$MUTAGEN_DIR" "$APP/Contents/Resources/scripts/"
 fi
+# MODULR_VERSION names the version; without it, the latest release's.
+VERSION="${MODULR_VERSION:-$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//')}"
+VERSION="${VERSION:-1.0}"
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -34,8 +37,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleDisplayName</key><string>Modulr</string>
   <key>CFBundleIconFile</key><string>Modulr</string>
   <key>CFBundleIdentifier</key><string>com.fromlost.modulr</string>
-  <key>CFBundleVersion</key><string>1.0</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>

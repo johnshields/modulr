@@ -49,9 +49,9 @@ reset:
 build:
     SDKROOT="{{sdk}}" swift build
 
-# Package and publish a release from main after a yes, then open the cask pull request
-release: _build-release
-    SDKROOT="{{sdk}}" MODULR_BUILT=1 bash scripts/release.sh
+# Package and publish the next release from main after a yes, then merge the cask bump; `just release 1.1` names the version
+release version="": _build-release
+    @SDKROOT="{{sdk}}" MODULR_BUILT=1 bash scripts/release.sh {{version}}
 
 # Release build, without the step counts that name nothing, and linker warnings without the package path in front of them
 _build-release:

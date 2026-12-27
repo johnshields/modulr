@@ -19,7 +19,7 @@ fi
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/Modulr.app"
 ln -s /Applications "$STAGE/Applications"
-diskutil image create from --format UDZO --volumeName "Modulr" "$STAGE" "$DMG" >/dev/null
+OUT="$(diskutil image create from --format UDZO --volumeName "Modulr" "$STAGE" "$DMG" 2>&1)" || { echo "$OUT" >&2; exit 1; }
 rm -rf "$STAGE"
 
 if [ -n "${NOTARY_PROFILE:-}" ]; then
