@@ -17,8 +17,8 @@ final class AppFeatures: ObservableObject {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .oneScreen: return "1 screen"
-            case .twoScreens: return "2 screens"
+            case .oneScreen: return "Single screen"
+            case .twoScreens: return "Double screen"
             }
         }
     }
