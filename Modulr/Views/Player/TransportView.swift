@@ -27,7 +27,6 @@ struct TransportView: View {
     private static let autoPlayColor = Theme.favorites
     private static let shuffleColor  = Theme.playlist
 
-    // With `tintsIcon` the pill keeps its plain fill and the icon takes the tint when on.
     private func chip(_ label: String, system: String, on: Bool, tint: Color, tintsIcon: Bool = false,
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -39,8 +38,7 @@ struct TransportView: View {
         .hoverTitle(label)
     }
 
-    // Record flashes while it runs and names the time recorded so far on hover.
-    // A right-click opens the folder the mixes are kept in.
+    // Record names the time recorded so far on hover; a right-click opens the folder the mixes are kept in.
     private var recordChip: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let elapsed = recorder.startedAt.map { Formatters.mmss(context.date.timeIntervalSince($0)) }
@@ -59,7 +57,7 @@ struct TransportView: View {
     }
 
     var body: some View {
-        Group {
+        GeometryReader { _ in
             if showsPads {
                 ViewThatFits(in: .horizontal) {
                     ForEach(DeckPadStrip.Size.allCases, id: \.self) { content(pads: $0) }
@@ -68,16 +66,15 @@ struct TransportView: View {
                 content(pads: .regular)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .frame(height: Self.height)
     }
 
     // The row, with its pads at the given size.
     private func content(pads: DeckPadStrip.Size) -> some View {
-        let compact = pads == .compact
+        let compact = pads.isCompact
         return HStack(spacing: compact ? Self.compactSpacing : Self.spacing) {
             if showsPads {
-                DeckPadStrip(player: player, size: pads).layoutPriority(1)
+                DeckPadStrip(player: player, size: pads)
                 if mixerLayout { padsLine } else { SectionLine(height: DeckPadStrip.padHeight) }
             }
 
@@ -96,7 +93,7 @@ struct TransportView: View {
 
             if mixerLayout && showsPads {
                 padsLine
-                DeckPadStrip(player: MixEngine.shared.deck(.b), size: pads).layoutPriority(1)
+                DeckPadStrip(player: MixEngine.shared.deck(.b), size: pads)
             }
         }
         .foregroundStyle(.white)

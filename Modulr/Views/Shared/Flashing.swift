@@ -2,8 +2,7 @@ import SwiftUI
 
 /**
  * Flashing
- * Dims a control on and off while `on` holds, as the Beat FX and Record
- * buttons do while they run.
+ * Dims a control on and off while `on` holds.
  */
 struct Flashing: ViewModifier {
     let on: Bool

@@ -2,8 +2,7 @@ import SwiftUI
 
 /**
  * HoverTitle
- * Names a control that shows only an icon: its title appears above it
- * while the pointer is over it.
+ * Shows a control's title while the pointer is over it.
  */
 struct HoverTitle: ViewModifier {
     let title: String
