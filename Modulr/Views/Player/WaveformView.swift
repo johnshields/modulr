@@ -91,7 +91,7 @@ struct WaveformView: View {
                 .padding(.trailing, 6)
                 .background(Theme.playerBackground)
         }
-        .frame(minHeight: Self.height, maxHeight: fillsHeight ? .infinity : Self.height)
+        .frame(minHeight: fillsHeight ? 0 : Self.height, maxHeight: fillsHeight ? .infinity : Self.height)
         .overlay(alignment: .bottom) {
             HStack(spacing: 14) {
                 Button { player.playPrevious(in: library) } label: { Image(systemName: "backward.end.fill") }

@@ -9,7 +9,7 @@ import SwiftUI
  */
 struct MixerDecks: View {
     @ObservedObject var library: Library
-    // On a deck screen the decks take the height left over, the stacked waveforms a larger fixed share.
+    // On a deck screen the decks and the stacked waveforms share the height left over.
     var fillsHeight = false
     var decks = Deck.allCases
     @ObservedObject private var features = AppFeatures.shared
@@ -22,13 +22,30 @@ struct MixerDecks: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 1) {
-                ForEach(decks) { deckView($0) }
+            if fillsHeight {
+                GeometryReader { geo in
+                    VStack(spacing: 0) {
+                        deckRow
+                        BeatAlignView(fillsHeight: true)
+                            .frame(height: geo.size.height * Self.alignShare)
+                    }
+                }
+            } else {
+                deckRow
+                BeatAlignView()
             }
-            BeatAlignView(fillsHeight: fillsHeight)
             MixerView(decks: decks)
         }
         .onChange(of: features.mixerZoom) { _, value in zoom = CGFloat(value) }
+    }
+
+    // The stacked waveforms' share of the height above the mixer row, as in the main window.
+    private static let alignShare = BeatAlignView.height / (WaveformView.height + BeatAlignView.height)
+
+    private var deckRow: some View {
+        HStack(spacing: 1) {
+            ForEach(decks) { deckView($0) }
+        }
     }
 
     // One deck: its waveform, badge, and a drop target that loads a dragged track onto it.
