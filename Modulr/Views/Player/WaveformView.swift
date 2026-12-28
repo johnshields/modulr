@@ -29,6 +29,7 @@ struct WaveformView: View {
     @ObservedObject private var cues = RekordboxCues.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var midi = MidiController.shared
+    @ObservedObject private var screens = DeckScreens.shared
 
     // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
@@ -197,7 +198,7 @@ struct WaveformView: View {
      * Live BPM, key and tempo offset of the loaded track.
      */
     private var deckReadout: some View {
-        let track = library.track(at: player.currentURL)
+        let track = screens.track(on: player)
         let bpm = track?.bpm.map { Formatters.bpm($0 * Double(player.tempoRate)) + (fillsHeight ? "" : " BPM") }
         let key = track?.keyDisplay ?? ""
         return VStack(alignment: .leading, spacing: 2) {

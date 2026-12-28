@@ -145,7 +145,10 @@ struct ContentView: View {
             Deck.allCases.forEach { deck in
                 let deckPlayer = MixEngine.shared.deck(deck)
                 CueStore.shared.attach(to: deckPlayer)
-                deckPlayer.trackBPM = { library.track(at: $0)?.bpm }
+                deckPlayer.trackBPM = { [weak deckPlayer] url in
+                    guard let deckPlayer, deckPlayer.currentURL == url else { return nil }
+                    return DeckScreens.shared.track(on: deckPlayer)?.bpm
+                }
             }
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
