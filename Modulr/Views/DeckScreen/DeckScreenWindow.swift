@@ -18,11 +18,13 @@ enum DeckScreenSource: Hashable {
     case favoriteCrate(URL)
     case crate(URL)
     case playlist(Playlist)
+    case usbPlaylist(UsbPlaylist)
 
     enum Section: String, CaseIterable, Identifiable {
         case favorites = "Favorites"
         case crates = "Crates"
         case playlists = "Playlists"
+        case usb = "USB"
 
         var id: String { rawValue }
     }
@@ -32,6 +34,7 @@ enum DeckScreenSource: Hashable {
         case .favoriteTracks, .favoriteCrate: return .favorites
         case .crate: return .crates
         case .playlist: return .playlists
+        case .usbPlaylist: return .usb
         }
     }
 
@@ -40,6 +43,7 @@ enum DeckScreenSource: Hashable {
         case .favoriteTracks: return "Tracks"
         case .favoriteCrate(let url), .crate(let url): return url.lastPathComponent
         case .playlist(let playlist): return playlist.name
+        case .usbPlaylist(let playlist): return playlist.name
         }
     }
 }
@@ -220,7 +224,8 @@ final class DeckScreens: ObservableObject {
         guard let library else { return [] }
         let crates = [library.currentFolder].compactMap { $0 } + library.recents.filter { $0 != library.currentFolder }
         let all: [DeckScreenSource] = [.favoriteTracks] + library.favoriteFolders.map(DeckScreenSource.favoriteCrate)
-            + crates.map(DeckScreenSource.crate) + library.playlists.map(DeckScreenSource.playlist)
+            + crates.map(DeckScreenSource.crate) + library.playlistsInTree().map(DeckScreenSource.playlist)
+            + UsbDrives.shared.drives.flatMap(\.allPlaylists).map(DeckScreenSource.usbPlaylist)
         let first = AppFeatures.shared.deckScreenFirstSection
         return all.filter { $0.section == first } + all.filter { $0.section != first }
     }
@@ -231,6 +236,7 @@ final class DeckScreens: ObservableObject {
         case .favorites: return .favoriteTracks
         case .folder: return library.currentFolder.map(DeckScreenSource.crate)
         case .playlist: return library.currentPlaylist.map(DeckScreenSource.playlist)
+        case .usb: return library.currentUsbPlaylist.map(DeckScreenSource.usbPlaylist)
         }
     }
 
@@ -247,6 +253,7 @@ final class DeckScreens: ObservableObject {
         case .favoriteTracks: library.openFavorites()
         case .favoriteCrate(let url), .crate(let url): library.openFolder(url)
         case .playlist(let playlist): library.openPlaylist(playlist)
+        case .usbPlaylist(let playlist): library.openUsbPlaylist(playlist)
         }
         mode = .tracks
     }

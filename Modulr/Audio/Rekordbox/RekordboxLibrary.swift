@@ -45,6 +45,7 @@ struct RekordboxLibrary {
     private let entries: [String: Entry]
     // Every track's cues, by folded path.
     var marksByKey: [String: [Mark]] { entries.mapValues(\.marks) }
+    var gridsByKey: [String: [GridRun]] { entries.mapValues(\.grid) }
     // Per-pad colors (0xRRGGBB) of the scheme selected in rekordbox, for cues with no color set.
     var padColors: [String: UInt32] = [:]
     // Why the collection could not be read, when it could not.

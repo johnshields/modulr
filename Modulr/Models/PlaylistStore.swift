@@ -33,4 +33,37 @@ final class PlaylistStore {
     func delete(id: String) {
         db.exec(PlaylistQueries.softDelete, [.text(id)])
     }
+
+    func loadFolders() -> [PlaylistFolder] {
+        db.fetchAll(PlaylistQueries.foldersAll).compactMap { row in
+            guard let uid = row["uid"] as? String, let name = row["name"] as? String else { return nil }
+            return PlaylistFolder(id: uid, name: name, parentID: row["parent_uid"] as? String)
+        }
+    }
+
+    func saveFolder(_ folder: PlaylistFolder) {
+        db.exec(PlaylistQueries.upsertFolder,
+                [.text(folder.id), .text(folder.name), folder.parentID.map { .text($0) } ?? .null])
+    }
+
+    func deleteFolder(id: String) {
+        db.exec(PlaylistQueries.softDeleteFolder, [.text(id)])
+    }
+
+    func loadFolderItems() -> [String: String] {
+        var items: [String: String] = [:]
+        for row in db.fetchAll(PlaylistQueries.folderItemsAll) {
+            guard let playlist = row["playlist_uid"] as? String, let folder = row["folder_uid"] as? String else { continue }
+            items[playlist] = folder
+        }
+        return items
+    }
+
+    func setFolder(_ folder: String?, forPlaylist playlist: String) {
+        if let folder {
+            db.exec(PlaylistQueries.upsertFolderItem, [.text(UID.gen("PFI")), .text(playlist), .text(folder)])
+        } else {
+            db.exec(PlaylistQueries.deleteFolderItem, [.text(playlist)])
+        }
+    }
 }

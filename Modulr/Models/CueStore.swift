@@ -220,10 +220,14 @@ final class CueStore: ObservableObject {
 
     private func reconcile(with library: RekordboxLibrary) {
         guard library.error == nil, AppFeatures.shared.rekordboxEnabled else { return }
+        mirror(library.marksByKey)
+    }
+
+    func mirror(_ marksByKey: [String: [Mark]]) {
         var all = cues
         var changed = false
         db.transaction {
-            for (key, theirs) in library.marksByKey {
+            for (key, theirs) in marksByKey {
                 let held = all[key] ?? []
                 let mirrored = held.filter { !$0.pending && $0.mark.kind != Self.cuePointKind }
                 if theirs.isEmpty && mirrored.isEmpty { continue }

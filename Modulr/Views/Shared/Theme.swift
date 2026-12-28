@@ -7,6 +7,7 @@ enum Theme {
     static let folder     = Color(red: 0x3b/255, green: 0x8b/255, blue: 0xff/255)
     static let playlist   = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
     static let favorites = Color(red: 0xff/255, green: 0x3b/255, blue: 0x3b/255)
+    static let usb        = Color(red: 0xff/255, green: 0x9f/255, blue: 0x0a/255)
     static let keyMatch   = Color(red: 0x2b/255, green: 0xd4/255, blue: 0x6a/255)
     // Taken from Sockseek's icon: the logo and the icon's own background.
     static let soulseek     = Color(red: 0x7c/255, green: 0x88/255, blue: 0xf7/255)
@@ -38,6 +39,7 @@ enum Theme {
         case .folder:     return folder
         case .playlist:   return playlist
         case .favorites: return favorites
+        case .usb:        return usb
         }
     }
 }

@@ -13,6 +13,8 @@ enum AnalyzeOutput {
     static let rekordbox = "REKORDBOX: "
     static let rekordboxSync = "REKORDBOX_SYNC: "
     static let rekordboxPlaylists = "REKORDBOX_PLAYLISTS: "
+    static let rekordboxUsb = "REKORDBOX_USB: "
+    static let rekordboxUsbCues = "REKORDBOX_USB_CUES: "
     static let playlistName = "PLAYLIST_NAME: "
 
     // Tab-separated fields after `marker`, or nil when the line is not one.

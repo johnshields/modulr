@@ -186,6 +186,7 @@ struct DeckScreenSourceList: View {
     let metrics: DeckScreenMetrics
     @ObservedObject private var screens = DeckScreens.shared
     @ObservedObject private var features = AppFeatures.shared
+    @ObservedObject private var usb = UsbDrives.shared
 
     var body: some View {
         let sources = screens.sources
@@ -199,6 +200,11 @@ struct DeckScreenSourceList: View {
                                     .font(metrics.font(3.8))
                                     .foregroundStyle(.white.opacity(0.6))
                                     .padding(.top, metrics.unit)
+                            }
+                            if let folder = folderHeading(at: index, in: sources) {
+                                Label(folder, systemImage: "folder")
+                                    .font(metrics.font(3.4))
+                                    .foregroundStyle(.white.opacity(0.6))
                             }
                             row(source)
                                 .id(source)
@@ -228,8 +234,8 @@ struct DeckScreenSourceList: View {
                 .frame(width: metrics.unit * 6)
             Text(source.name).lineLimit(1)
             Spacer(minLength: 0)
-            if case .playlist(let playlist) = source {
-                Text("\(playlist.trackURLs.count)")
+            if let count = trackCount(of: source) {
+                Text("\(count)")
                     .font(metrics.font(4.5, mono: true))
                     .foregroundStyle(.white.opacity(picked ? 1 : 0.6))
             }
@@ -238,12 +244,32 @@ struct DeckScreenSourceList: View {
         .deckScreenRow(lit: picked, metrics: metrics)
     }
 
+    private func folderPath(of source: DeckScreenSource) -> String {
+        guard case .playlist(let playlist) = source else { return "" }
+        return library.playlistFolderPath(library.folderOfPlaylist[playlist.id])
+    }
+
+    private func folderHeading(at index: Int, in sources: [DeckScreenSource]) -> String? {
+        let path = folderPath(of: sources[index])
+        guard !path.isEmpty, index == 0 || folderPath(of: sources[index - 1]) != path else { return nil }
+        return path
+    }
+
+    private func trackCount(of source: DeckScreenSource) -> Int? {
+        switch source {
+        case .playlist(let playlist): return playlist.trackURLs.count
+        case .usbPlaylist(let playlist): return playlist.urls.count
+        default: return nil
+        }
+    }
+
     private func icon(for source: DeckScreenSource) -> String {
         switch source {
         case .favoriteTracks: return "star.square.on.square"
         case .favoriteCrate: return "star.fill"
         case .crate: return "folder.fill"
         case .playlist: return "music.note.list"
+        case .usbPlaylist: return "externaldrive.fill"
         }
     }
 
@@ -252,6 +278,7 @@ struct DeckScreenSourceList: View {
         case .favorites: return Theme.favorites
         case .crates: return Theme.folder
         case .playlists: return Theme.playlist
+        case .usb: return Theme.usb
         }
     }
 }

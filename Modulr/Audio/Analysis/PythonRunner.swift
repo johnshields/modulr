@@ -165,7 +165,7 @@ final class PythonRunner {
         if task == nil && scriptURL() == nil { completion(nil) }
     }
 
-    private static func decodeObject(_ payload: String?) -> [String: Any]? {
+    static func decodeObject(_ payload: String?) -> [String: Any]? {
         guard let payload else { return nil }
         return (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any]
     }

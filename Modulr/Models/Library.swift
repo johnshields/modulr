@@ -6,7 +6,7 @@ extension Notification.Name {
     static let libraryFolderReloaded = Notification.Name("modulr.libraryFolderReloaded")
 }
 
-enum LibrarySource: Equatable { case folder, playlist, favorites }
+enum LibrarySource: Equatable { case folder, playlist, favorites, usb }
 
 /**
  * Library
@@ -22,7 +22,10 @@ final class Library: ObservableObject {
     @Published var currentFolder: URL?
 
     @Published var playlists: [Playlist] = []
+    @Published var playlistFolders: [PlaylistFolder] = []
+    @Published var folderOfPlaylist: [String: String] = [:]
     @Published var currentPlaylist: Playlist?
+    @Published var currentUsbPlaylist: UsbPlaylist?
     @Published var source: LibrarySource = .folder
     // Main pane shows the Soulseek screen instead of the track list. Any
     // folder, playlist or favorites open switches back.
@@ -35,13 +38,21 @@ final class Library: ObservableObject {
 
     private let store = RecentsStore()
     private let playlistStore = PlaylistStore()
+    private var subscriptions: Set<AnyCancellable> = []
 
     init() {
         recents = store.loadRecents()
         favoriteFolders = store.loadFavoriteFolders()
         favoriteTracks = Set(store.loadFavoriteTracks())
         playlists = playlistStore.loadAll()
+        playlistFolders = playlistStore.loadFolders()
+        let known = Set(playlistFolders.map(\.id))
+        folderOfPlaylist = playlistStore.loadFolderItems().filter { known.contains($0.value) }
         if let url = store.lastFolder { openFolder(url) }
+        UsbDrives.shared.$drives
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.usbDrivesChanged($0) }
+            .store(in: &subscriptions)
     }
 
     /**
@@ -126,6 +137,7 @@ final class Library: ObservableObject {
     func deletePlaylist(id: String) {
         playlists.removeAll { $0.id == id }
         playlistStore.delete(id: id)
+        movePlaylist(id: id, toFolder: nil)
         if currentPlaylist?.id == id {
             currentPlaylist = nil
             if source == .playlist, let folder = currentFolder { openFolder(folder) }
@@ -213,6 +225,74 @@ final class Library: ObservableObject {
            let refreshed = playlists.first(where: { $0.id == cur.id }) {
             currentPlaylist = refreshed
         }
+    }
+
+    func childFolders(of parent: String?) -> [PlaylistFolder] {
+        playlistFolders.filter { $0.parentID == parent }
+    }
+
+    func playlists(inFolder folder: String?) -> [Playlist] {
+        playlists.filter { folderOfPlaylist[$0.id] == folder }
+    }
+
+    func playlistsInTree(under folder: String? = nil) -> [Playlist] {
+        playlists(inFolder: folder) + childFolders(of: folder).flatMap { playlistsInTree(under: $0.id) }
+    }
+
+    func playlistFolderPath(_ folder: String?) -> String {
+        var names: [String] = []
+        var current = folder
+        while let id = current, names.count < playlistFolders.count,
+              let found = playlistFolders.first(where: { $0.id == id }) {
+            names.insert(found.name, at: 0)
+            current = found.parentID
+        }
+        return names.joined(separator: " / ")
+    }
+
+    @discardableResult
+    func createPlaylistFolder(name: String, in parent: String? = nil) -> PlaylistFolder {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let folder = PlaylistFolder(name: trimmed.isEmpty ? "New Folder" : trimmed, parentID: parent)
+        playlistFolders.append(folder)
+        sortPlaylistFolders()
+        playlistStore.saveFolder(folder)
+        return folder
+    }
+
+    func topLevelPlaylistFolder(named name: String) -> PlaylistFolder {
+        childFolders(of: nil).first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+            ?? createPlaylistFolder(name: name)
+    }
+
+    func renamePlaylistFolder(id: String, to newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, let index = playlistFolders.firstIndex(where: { $0.id == id }) else { return }
+        playlistFolders[index].name = trimmed
+        playlistStore.saveFolder(playlistFolders[index])
+        sortPlaylistFolders()
+    }
+
+    func deletePlaylistFolder(id: String) {
+        for index in playlistFolders.indices where playlistFolders[index].parentID == id {
+            playlistFolders[index].parentID = nil
+            playlistStore.saveFolder(playlistFolders[index])
+        }
+        for playlist in folderOfPlaylist.filter({ $0.value == id }).keys {
+            movePlaylist(id: playlist, toFolder: nil)
+        }
+        playlistFolders.removeAll { $0.id == id }
+        playlistStore.deleteFolder(id: id)
+    }
+
+    func movePlaylist(id: String, toFolder folder: String?) {
+        guard folderOfPlaylist[id] != folder else { return }
+        folderOfPlaylist[id] = folder
+        playlistStore.setFolder(folder, forPlaylist: id)
+    }
+
+    private func sortPlaylistFolders() {
+        playlistFolders.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     private func playlistIndex(_ id: String) -> Int? {
@@ -354,6 +434,8 @@ final class Library: ObservableObject {
             if let p = currentPlaylist { openPlaylist(p) }
         case .favorites:
             openFavorites()
+        case .usb:
+            if let p = currentUsbPlaylist { openUsbPlaylist(p) }
         }
     }
 
@@ -388,12 +470,40 @@ final class Library: ObservableObject {
         showingSoulseek = false
         currentPlaylist = playlist
         source = .playlist
+        loadTracks { await Self.scanInOrder(playlist.trackURLs) }
+    }
+
+    private static func scanInOrder(_ urls: [URL]) async -> [Track] {
+        let scanned = await LibraryScanner.scanURLs(urls)
+        return urls.enumerated().compactMap { (idx, url) -> Track? in
+            guard let t = scanned.first(where: { $0.url == url }) else { return nil }
+            return t.with(trackNumber: .some(idx + 1))
+        }
+    }
+
+    func openUsbPlaylist(_ playlist: UsbPlaylist) {
+        showingSoulseek = false
+        currentPlaylist = nil
+        currentUsbPlaylist = playlist
+        source = .usb
+        let known = UsbDrives.shared.trackInfo(on: playlist.drive)
         loadTracks {
-            let scanned = await LibraryScanner.scanURLs(playlist.trackURLs)
-            return playlist.trackURLs.enumerated().compactMap { (idx, url) -> Track? in
-                guard let t = scanned.first(where: { $0.url == url }) else { return nil }
-                return t.with(trackNumber: .some(idx + 1))
+            await Self.scanInOrder(playlist.urls).map { track in
+                guard let info = known[RekordboxLibrary.key(track.url.path)] else { return track }
+                return track.with(bpm: info.bpm.map(Optional.some), key: info.key.map(Optional.some))
             }
+        }
+    }
+
+    private func usbDrivesChanged(_ drives: [UsbDrive]) {
+        guard source == .usb, let open = currentUsbPlaylist,
+              !drives.contains(where: { $0.url == open.drive }) else { return }
+        currentUsbPlaylist = nil
+        if let folder = currentFolder {
+            openFolder(folder)
+        } else {
+            source = .folder
+            tracks = []
         }
     }
 

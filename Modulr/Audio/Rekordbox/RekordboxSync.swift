@@ -268,6 +268,9 @@ final class RekordboxSync: ObservableObject {
         for item in picked {
             let playlist = library.importPlaylist(name: item.name, urls: item.paths.map { URL(fileURLWithPath: $0) })
             save(Linked(id: item.id, name: playlist.name, paths: item.paths), for: playlist.id)
+            if !item.folder.isEmpty {
+                library.movePlaylist(id: playlist.id, toFolder: library.topLevelPlaylistFolder(named: item.folder).id)
+            }
         }
     }
 
