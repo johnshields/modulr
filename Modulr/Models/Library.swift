@@ -292,7 +292,7 @@ final class Library: ObservableObject {
     }
 
     private func sortPlaylistFolders() {
-        playlistFolders.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        playlistFolders.sort { $0.name.sortsBefore($1.name) }
     }
 
     private func playlistIndex(_ id: String) -> Int? {

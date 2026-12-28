@@ -8,7 +8,12 @@ struct UsbPlaylist: Identifiable, Hashable {
     let name: String
     let isFolder: Bool
     let urls: [URL]
+    var folders: [String] = []
     var children: [UsbPlaylist] = []
+
+    var location: String {
+        ([drive.lastPathComponent] + folders).joined(separator: " / ")
+    }
 
     var playlists: [UsbPlaylist] {
         isFolder ? children.flatMap(\.playlists) : [self]
@@ -99,16 +104,16 @@ final class UsbDrives: ObservableObject {
 
     private func add(_ volume: URL) {
         drives.append(UsbDrive(url: volume))
-        drives.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        drives.sort { $0.name.sortsBefore($1.name) }
         var answered = false
         let task = PythonRunner.shared.runStreaming(
             ["--rekordbox-usb", volume.path],
             onLine: { line in
-                if line.hasPrefix(AnalyzeOutput.rekordboxUsb) {
+                if let obj = AnalyzeOutput.object(line, AnalyzeOutput.rekordboxUsb) {
                     answered = true
-                    self.takePlaylists(Self.payload(line, AnalyzeOutput.rekordboxUsb), on: volume)
-                } else if line.hasPrefix(AnalyzeOutput.rekordboxUsbCues) {
-                    self.takeCues(Self.payload(line, AnalyzeOutput.rekordboxUsbCues), on: volume)
+                    self.takePlaylists(obj, on: volume)
+                } else if let obj = AnalyzeOutput.object(line, AnalyzeOutput.rekordboxUsbCues) {
+                    self.takeCues(obj, on: volume)
                 }
             },
             onExit: {
@@ -138,12 +143,8 @@ final class UsbDrives: ObservableObject {
         change(&drives[index])
     }
 
-    private static func payload(_ line: String, _ marker: String) -> [String: Any]? {
-        PythonRunner.decodeObject(String(line.dropFirst(marker.count)))
-    }
-
-    private func takePlaylists(_ obj: [String: Any]?, on volume: URL) {
-        guard let obj, drives.contains(where: { $0.url == volume }) else { return }
+    private func takePlaylists(_ obj: [String: Any], on volume: URL) {
+        guard drives.contains(where: { $0.url == volume }) else { return }
         var info: [String: UsbTrackInfo] = [:]
         for row in obj["tracks"] as? [[String: Any]] ?? [] {
             guard let path = row["path"] as? String else { continue }
@@ -158,8 +159,8 @@ final class UsbDrives: ObservableObject {
         }
     }
 
-    private func takeCues(_ obj: [String: Any]?, on volume: URL) {
-        guard obj != nil, drives.contains(where: { $0.url == volume }) else { return }
+    private func takeCues(_ obj: [String: Any], on volume: URL) {
+        guard drives.contains(where: { $0.url == volume }) else { return }
         let library = RekordboxLibrary.parse(obj)
         CueStore.shared.mirror(library.marksByKey)
         grids[volume] = library.gridsByKey.filter { !$0.value.isEmpty }
@@ -177,15 +178,15 @@ final class UsbDrives: ObservableObject {
         for row in rows {
             byParent[row["parent"] as? String ?? "", default: []].append(row)
         }
-        func build(_ parent: String) -> [UsbPlaylist] {
+        func build(_ parent: String, _ folders: [String]) -> [UsbPlaylist] {
             (byParent[parent] ?? []).compactMap { row -> UsbPlaylist? in
                 guard let id = row["id"] as? String, let name = row["name"] as? String else { return nil }
                 return UsbPlaylist(id: "\(drive.path)#\(id)", drive: drive, name: name,
                                    isFolder: row["folder"] as? Bool ?? false,
                                    urls: (row["paths"] as? [String] ?? []).map { URL(fileURLWithPath: $0) },
-                                   children: build(id))
+                                   folders: folders, children: build(id, folders + [name]))
             }
         }
-        return build("")
+        return build("", [])
     }
 }

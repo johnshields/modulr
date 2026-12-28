@@ -250,14 +250,7 @@ struct SidebarView: View {
     }
 
     private func playlistFolderLabel(_ folder: PlaylistFolder) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "folder")
-            Text(folder.name)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+        SidebarRowLabel(icon: "folder", name: folder.name)
         .contextMenu {
             Button("Rename…") {
                 folderName = folder.name
@@ -538,11 +531,7 @@ private struct UsbPlaylistRows: View {
                 DisclosureGroup {
                     UsbPlaylistRows(playlists: playlist.children)
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "folder")
-                        Text(playlist.name)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    SidebarRowLabel(icon: "folder", name: playlist.name)
                 }
             } else {
                 row(playlist)
@@ -555,15 +544,8 @@ private struct UsbPlaylistRows: View {
         return Button {
             library.openUsbPlaylist(playlist)
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "music.note.list")
-                Text(playlist.name)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(active ? Theme.usb : .primary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            SidebarRowLabel(icon: "music.note.list", name: playlist.name)
+                .foregroundStyle(active ? Theme.usb : .primary)
         }
         .buttonStyle(.plain)
         .help("\(playlist.urls.count) tracks")
@@ -573,4 +555,20 @@ private struct UsbPlaylistRows: View {
 private struct FolderPrompt {
     var renaming: PlaylistFolder?
     var parent: String?
+}
+
+private struct SidebarRowLabel: View {
+    let icon: String
+    let name: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+            Text(name)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
 }

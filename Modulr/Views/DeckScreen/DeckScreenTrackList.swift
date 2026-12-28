@@ -234,7 +234,7 @@ struct DeckScreenSourceList: View {
                 .frame(width: metrics.unit * 6)
             Text(source.name).lineLimit(1)
             Spacer(minLength: 0)
-            if let count = trackCount(of: source) {
+            if let count = source.trackCount {
                 Text("\(count)")
                     .font(metrics.font(4.5, mono: true))
                     .foregroundStyle(.white.opacity(picked ? 1 : 0.6))
@@ -245,22 +245,17 @@ struct DeckScreenSourceList: View {
     }
 
     private func folderPath(of source: DeckScreenSource) -> String {
-        guard case .playlist(let playlist) = source else { return "" }
-        return library.playlistFolderPath(library.folderOfPlaylist[playlist.id])
+        switch source {
+        case .playlist(let playlist): return library.playlistFolderPath(library.folderOfPlaylist[playlist.id])
+        case .usbPlaylist(let playlist): return playlist.location
+        default: return ""
+        }
     }
 
     private func folderHeading(at index: Int, in sources: [DeckScreenSource]) -> String? {
         let path = folderPath(of: sources[index])
         guard !path.isEmpty, index == 0 || folderPath(of: sources[index - 1]) != path else { return nil }
         return path
-    }
-
-    private func trackCount(of source: DeckScreenSource) -> Int? {
-        switch source {
-        case .playlist(let playlist): return playlist.trackURLs.count
-        case .usbPlaylist(let playlist): return playlist.urls.count
-        default: return nil
-        }
     }
 
     private func icon(for source: DeckScreenSource) -> String {

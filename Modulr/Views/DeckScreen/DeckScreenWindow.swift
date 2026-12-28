@@ -46,6 +46,14 @@ enum DeckScreenSource: Hashable {
         case .usbPlaylist(let playlist): return playlist.name
         }
     }
+
+    var trackCount: Int? {
+        switch self {
+        case .playlist(let playlist): return playlist.trackURLs.count
+        case .usbPlaylist(let playlist): return playlist.urls.count
+        default: return nil
+        }
+    }
 }
 
 /**

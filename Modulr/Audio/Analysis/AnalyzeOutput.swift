@@ -22,4 +22,9 @@ enum AnalyzeOutput {
         guard line.hasPrefix(marker) else { return nil }
         return line.dropFirst(marker.count).components(separatedBy: "\t")
     }
+
+    static func object(_ line: String, _ marker: String) -> [String: Any]? {
+        guard line.hasPrefix(marker) else { return nil }
+        return PythonRunner.decodeObject(String(line.dropFirst(marker.count)))
+    }
 }
