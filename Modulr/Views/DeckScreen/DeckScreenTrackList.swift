@@ -26,6 +26,13 @@ struct DeckScreenTrackList: View {
         let matching = matchingKeys
         return VStack(spacing: DeckScreenMetrics.gap) {
             header
+            if deckA.isPlaying || deckB.isPlaying {
+                VStack(spacing: metrics.unit * 0.4) {
+                    ForEach([deckA, deckB].filter(\.isPlaying), id: \.deck) { player in
+                        DeckScreenPlaying(player: player, monitor: player.monitor, library: library, metrics: metrics)
+                    }
+                }
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: metrics.unit * 0.4) {
@@ -88,6 +95,31 @@ struct DeckScreenTrackList: View {
             Spacer()
         }
         .font(metrics.font(3.8, weight: .semibold))
+    }
+}
+
+private struct DeckScreenPlaying: View {
+    @ObservedObject var player: AudioPlayer
+    @ObservedObject var monitor: PlaybackMonitor
+    @ObservedObject var library: Library
+    let metrics: DeckScreenMetrics
+
+    private static let nameShrink: CGFloat = 0.5
+
+    var body: some View {
+        HStack(spacing: metrics.unit * 1.5) {
+            Text(player.deck.label)
+                .font(metrics.font(3.8, weight: .heavy))
+                .padding(.horizontal, metrics.unit * 1.2)
+                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 4))
+            Text(DeckName.name(of: player, in: library) ?? "")
+                .lineLimit(1)
+                .minimumScaleFactor(Self.nameShrink)
+            Spacer(minLength: 0)
+            Text("-" + Formatters.mmss(max(0, player.duration - monitor.currentTime)))
+                .font(metrics.font(3.8, weight: .bold, mono: true))
+        }
+        .font(metrics.font(3.8, weight: .bold))
     }
 }
 

@@ -82,15 +82,17 @@ struct MixerDecks: View {
  * A deck's track as "Artist - Title", the filename for a track the library
  * does not hold, on one line above the deck.
  */
-private struct DeckName: View {
+struct DeckName: View {
     @ObservedObject var player: AudioPlayer
     @ObservedObject var library: Library
 
-    private var name: String? {
+    static func name(of player: AudioPlayer, in library: Library) -> String? {
         guard let url = player.currentURL else { return nil }
         guard let track = library.track(at: url) else { return url.deletingPathExtension().lastPathComponent }
         return track.artistDisplay.isEmpty ? track.title : "\(track.artistDisplay) - \(track.title)"
     }
+
+    private var name: String? { Self.name(of: player, in: library) }
 
     var body: some View {
         Text(name ?? "Deck \(player.deck.label)")
