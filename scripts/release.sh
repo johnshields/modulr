@@ -38,6 +38,10 @@ else
 fi
 gh release view "v$VERSION" >/dev/null 2>&1 && { echo "Release v$VERSION already exists." >&2; exit 1; }
 
+# Notes from the pull requests merged since the latest release; the title alone when they say nothing.
+NOTES="$(git log --first-parent --format=%s ${LATEST:+"$LATEST..HEAD"} | python3 scripts/release_notes.py)"
+[ -n "$NOTES" ] || NOTES="Modulr $VERSION"
+
 # Build + sign + notarise + DMG. package.sh prints the version and sha256.
 MODULR_VERSION="$VERSION" ./scripts/package.sh
 
@@ -57,6 +61,13 @@ echo "  dmg     $DMG"
 echo "  sha256  $SHA"
 echo "  python  $PY_FORMULA"
 echo "  macos   $MACOS_NAME"
+echo "  notes"
+echo "$NOTES" | sed 's/^/    /'
+LONG="$(echo "$NOTES" | python3 scripts/release_notes.py --long)"
+if [ -n "$LONG" ]; then
+  echo "  notes lines to shorten in their pull requests"
+  echo "$LONG" | sed 's/^/    /'
+fi
 read -r -p "Publish and merge the cask bump? [y/N] " reply
 [ "$reply" = "y" ] || { echo "Aborted."; exit 0; }
 
@@ -73,7 +84,7 @@ sed -i '' -E "s|^Latest release: .*|Latest release: [Modulr $VERSION]($REPO_URL/
 # Tag, publish the DMG, then merge the cask and README bump through a PR.
 git tag "$TAG"
 git push origin "$TAG"
-gh release create "$TAG" "$DMG" --title "Modulr $VERSION" --notes "Modulr $VERSION"
+gh release create "$TAG" "$DMG" --title "Modulr $VERSION" --notes "$NOTES"
 RELEASE_BRANCH="release/$TAG"
 git switch -c "$RELEASE_BRANCH"
 git add "$CASK" "$README"

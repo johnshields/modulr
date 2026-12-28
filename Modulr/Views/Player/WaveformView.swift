@@ -13,10 +13,8 @@ struct WaveformView: View {
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
     // In mixer view both decks share one zoom.
     var sharedZoom: Binding<CGFloat>?
-    // Set on a deck screen.
+    // On a deck screen the waveform runs behind the artwork, sized as a share of its height.
     var fillsHeight = false
-    // In mixer view the waveform runs behind the artwork, sized as a share of its height.
-    private var overlaysArtwork: Bool { sharedZoom != nil }
     private var zoom: CGFloat {
         get { sharedZoom?.wrappedValue ?? ownZoom }
         nonmutating set {
@@ -35,13 +33,13 @@ struct WaveformView: View {
     // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
     static let meterWidth: CGFloat = 64
-    // The artwork's size lying over a mixer view deck's waveform, as a share of the waveform's height.
+    // The artwork's size lying over a deck screen's waveform, as a share of the waveform's height.
     private static let overlaidArtworkShare: CGFloat = 0.5
     // The least space between the BPM and the key on the artwork, and how far their text shrinks to stay on one line.
     private static let readoutGap: CGFloat = 4
     private static let readoutShrink: CGFloat = 0.5
-    // How far right of a mixer view deck's center its waveform's center sits, where a zoomed playhead holds.
-    static let playheadOffset = -meterWidth / 2
+    // How far right of the view's center its waveform's center sits, where a zoomed playhead holds.
+    static let playheadOffset = (height - meterWidth) / 2
 
     // Zoomed in, a drag jogs the track; this far before a press counts as a drag, in points.
     private static let jogSlop: CGFloat = 2
@@ -149,7 +147,7 @@ struct WaveformView: View {
 
     @ViewBuilder
     private var artworkAndWaveform: some View {
-        if overlaysArtwork {
+        if fillsHeight {
             GeometryReader { geo in
                 ZStack(alignment: .bottomLeading) {
                     waveformArea
@@ -200,7 +198,7 @@ struct WaveformView: View {
      */
     private var deckReadout: some View {
         let track = library.track(at: player.currentURL)
-        let bpm = track?.bpm.map { Formatters.bpm($0 * Double(player.tempoRate)) }
+        let bpm = track?.bpm.map { Formatters.bpm($0 * Double(player.tempoRate)) + (fillsHeight ? "" : " BPM") }
         let key = track?.keyDisplay ?? ""
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
@@ -357,7 +355,7 @@ struct WaveformView: View {
         .font(.system(.caption, design: .monospaced))
         .foregroundStyle(.white.opacity(0.85))
         .padding(8)
-        .padding(.leading, overlaysArtwork ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
+        .padding(.leading, fillsHeight ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
         .allowsHitTesting(false)
     }
 
