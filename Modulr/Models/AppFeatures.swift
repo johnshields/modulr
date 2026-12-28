@@ -117,10 +117,10 @@ final class AppFeatures: ObservableObject {
     @Published var deckScreenKeepsAwake: Bool {
         didSet { defaults.set(deckScreenKeepsAwake, forKey: Keys.deckScreenKeepsAwake) }
     }
-    // Do Not Disturb is on while a deck screen is shown.
     @Published var deckScreenFirstSection: DeckScreenSource.Section {
         didSet { defaults.set(deckScreenFirstSection.rawValue, forKey: Keys.deckScreenFirstSection) }
     }
+    // Do Not Disturb is on while a deck screen is shown.
     @Published var blockNotifications: Bool {
         didSet { defaults.set(blockNotifications, forKey: Keys.blockNotifications) }
     }

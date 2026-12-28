@@ -120,8 +120,7 @@ struct DeckScreenTrackList: View {
             }
             .opacity(opacity)
         }
-        .padding(.horizontal, metrics.unit * 2).padding(.vertical, metrics.unit * 1.2)
-        .background(selected ? Theme.accent : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+        .deckScreenRow(lit: selected, metrics: metrics)
     }
 
     private var header: some View {
@@ -236,8 +235,7 @@ struct DeckScreenSourceList: View {
             }
         }
         .font(metrics.font(5, weight: .bold))
-        .padding(.horizontal, metrics.unit * 2).padding(.vertical, metrics.unit * 1.2)
-        .background(picked ? Theme.accent : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+        .deckScreenRow(lit: picked, metrics: metrics)
     }
 
     private func icon(for source: DeckScreenSource) -> String {
@@ -255,5 +253,12 @@ struct DeckScreenSourceList: View {
         case .crates: return Theme.folder
         case .playlists: return Theme.playlist
         }
+    }
+}
+
+private extension View {
+    func deckScreenRow(lit: Bool, metrics: DeckScreenMetrics) -> some View {
+        padding(.horizontal, metrics.unit * 2).padding(.vertical, metrics.unit * 1.2)
+            .background(lit ? Theme.accent : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
     }
 }
