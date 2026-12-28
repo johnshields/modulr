@@ -19,10 +19,12 @@ enum DeckScreenSource: Hashable {
     case crate(URL)
     case playlist(Playlist)
 
-    enum Section: String {
+    enum Section: String, CaseIterable, Identifiable {
         case favorites = "Favorites"
         case crates = "Crates"
         case playlists = "Playlists"
+
+        var id: String { rawValue }
     }
 
     var section: Section {
@@ -55,6 +57,7 @@ final class DeckScreens: ObservableObject {
     enum Mode { case decks, tracks, sources }
     @Published private(set) var mode: Mode = .decks
     @Published private(set) var pickedSource: DeckScreenSource?
+    @Published private(set) var played: Set<URL> = []
     // The deck whose own screen the track list takes.
     @Published private(set) var listDeck = Deck.a
 
@@ -94,6 +97,14 @@ final class DeckScreens: ObservableObject {
         features.$blockNotifications.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateNotifications() }
             .store(in: &subscriptions)
+        for player in Deck.allCases.map(MixEngine.shared.deck) {
+            player.$isPlaying.filter { $0 }.receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard !player.cuePreviewing, let url = player.currentURL else { return }
+                    self?.played.insert(url)
+                }
+                .store(in: &subscriptions)
+        }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.handle(event) else { return event }
             return nil
@@ -175,8 +186,10 @@ final class DeckScreens: ObservableObject {
     var sources: [DeckScreenSource] {
         guard let library else { return [] }
         let crates = [library.currentFolder].compactMap { $0 } + library.recents.filter { $0 != library.currentFolder }
-        return [.favoriteTracks] + library.favoriteFolders.map(DeckScreenSource.favoriteCrate)
+        let all: [DeckScreenSource] = [.favoriteTracks] + library.favoriteFolders.map(DeckScreenSource.favoriteCrate)
             + crates.map(DeckScreenSource.crate) + library.playlists.map(DeckScreenSource.playlist)
+        let first = AppFeatures.shared.deckScreenFirstSection
+        return all.filter { $0.section == first } + all.filter { $0.section != first }
     }
 
     var openSource: DeckScreenSource? {

@@ -118,6 +118,9 @@ final class AppFeatures: ObservableObject {
         didSet { defaults.set(deckScreenKeepsAwake, forKey: Keys.deckScreenKeepsAwake) }
     }
     // Do Not Disturb is on while a deck screen is shown.
+    @Published var deckScreenFirstSection: DeckScreenSource.Section {
+        didSet { defaults.set(deckScreenFirstSection.rawValue, forKey: Keys.deckScreenFirstSection) }
+    }
     @Published var blockNotifications: Bool {
         didSet { defaults.set(blockNotifications, forKey: Keys.blockNotifications) }
     }
@@ -168,6 +171,7 @@ final class AppFeatures: ObservableObject {
         static let decksAfterLoad = "modulr.decksAfterLoad"
         static let deckScreenKeepsAwake = "modulr.deckScreenKeepsAwake"
         static let blockNotifications = "modulr.blockNotifications"
+        static let deckScreenFirstSection = "modulr.deckScreenFirstSection"
         static let crossfaderCurve = "modulr.crossfaderCurve"
         static let tempoRange = "modulr.tempoRange"
         static let masterTempo = "modulr.masterTempo"
@@ -198,6 +202,7 @@ final class AppFeatures: ObservableObject {
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
         deckScreenKeepsAwake = d.object(forKey: Keys.deckScreenKeepsAwake) as? Bool ?? true
         blockNotifications = d.bool(forKey: Keys.blockNotifications)
+        deckScreenFirstSection = d.string(forKey: Keys.deckScreenFirstSection).flatMap(DeckScreenSource.Section.init) ?? .favorites
         crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .off
         tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
         masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true

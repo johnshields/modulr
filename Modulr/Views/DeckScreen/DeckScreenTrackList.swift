@@ -13,6 +13,7 @@ struct DeckScreenTrackList: View {
     @ObservedObject private var screens = DeckScreens.shared
     @ObservedObject private var deckA = MixEngine.shared.deck(.a)
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
+    @ObservedObject private var features = AppFeatures.shared
     @State private var artCache: [URL: NSImage] = [:]
 
     // The keys that mix with the decks playing now, or with none playing, with the tracks loaded.
@@ -24,8 +25,22 @@ struct DeckScreenTrackList: View {
             .reduce(into: Set<String>()) { $0.formUnion(KeyNormalizer.compatibleMusicals(of: $1)) }
     }
 
+    private var mixTempos: [Double] {
+        let decks = [deckA, deckB]
+        let playing = decks.filter(\.isPlaying)
+        return (playing.isEmpty ? decks : playing).compactMap { player in
+            library.track(at: player.currentURL)?.bpm.map { $0 * Double(player.tempoRate) }
+        }
+    }
+
+    private func tempoMixes(_ track: Track, with tempos: [Double]) -> Bool {
+        guard let bpm = track.bpm, bpm > 0 else { return false }
+        return tempos.contains { abs($0 - bpm) / bpm <= features.tempoRange.amount }
+    }
+
     var body: some View {
         let matching = matchingKeys
+        let tempos = mixTempos
         return VStack(spacing: DeckScreenMetrics.gap) {
             header
             if deckA.isPlaying || deckB.isPlaying {
@@ -39,7 +54,7 @@ struct DeckScreenTrackList: View {
                 ScrollView {
                     LazyVStack(spacing: metrics.unit * 0.4) {
                         ForEach(library.browseOrder) { track in
-                            row(track, matching: matching)
+                            row(track, matching: matching, tempos: tempos)
                                 .id(track.id)
                                 .contentShape(Rectangle())
                                 .onTapGesture { library.selection = [track.id] }
@@ -55,11 +70,20 @@ struct DeckScreenTrackList: View {
         }
     }
 
-    private func row(_ track: Track, matching: Set<String>) -> some View {
+    private func row(_ track: Track, matching: Set<String>, tempos: [Double]) -> some View {
         let selected = library.selection.contains(track.id)
         let mixes = !track.keyDisplay.isEmpty && matching.contains(track.keyDisplay)
+        let loaded = [deckA, deckB].filter { $0.currentURL == track.url }
+        let played = loaded.isEmpty && !selected && screens.played.contains(track.url)
         return HStack(spacing: metrics.unit * 3) {
             ArtworkThumb(url: track.url, cache: $artCache, size: metrics.unit * 9, placeholderSize: metrics.unit * 4)
+            ForEach(loaded, id: \.deck) { player in
+                Text(player.deck.label)
+                    .font(metrics.font(3.8, weight: .heavy))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, metrics.unit * 1.2)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 4))
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(track.title).font(metrics.font(5, weight: .bold)).lineLimit(1)
                 Text(track.artistDisplay).font(metrics.font(3.8)).lineLimit(1)
@@ -70,10 +94,15 @@ struct DeckScreenTrackList: View {
                 .foregroundStyle(mixes && !selected ? Theme.keyMatch : .white)
             Text(track.bpmDisplay)
                 .font(metrics.font(4.5, weight: .bold, mono: true))
+                .foregroundStyle(tempoMixes(track, with: tempos) && !selected ? Theme.keyMatch : .white)
                 .frame(minWidth: metrics.unit * 14, alignment: .trailing)
+            Text(Formatters.mmss(track.duration))
+                .font(metrics.font(4.5, mono: true))
+                .frame(minWidth: metrics.unit * 12, alignment: .trailing)
         }
         .padding(.horizontal, metrics.unit * 2).padding(.vertical, metrics.unit * 1.2)
         .background(selected ? Theme.accent : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+        .opacity(played ? Self.playedOpacity : 1)
     }
 
     private var header: some View {
@@ -89,6 +118,8 @@ struct DeckScreenTrackList: View {
         .buttonStyle(.plain)
         .help("Back to crates, playlists and favorites")
     }
+
+    private static let playedOpacity: CGFloat = 0.4
 
     // Count and how to load.
     private var footer: some View {
@@ -130,6 +161,7 @@ struct DeckScreenSourceList: View {
     @ObservedObject var library: Library
     let metrics: DeckScreenMetrics
     @ObservedObject private var screens = DeckScreens.shared
+    @ObservedObject private var features = AppFeatures.shared
 
     var body: some View {
         let sources = screens.sources
@@ -172,6 +204,11 @@ struct DeckScreenSourceList: View {
                 .frame(width: metrics.unit * 6)
             Text(source.name).lineLimit(1)
             Spacer(minLength: 0)
+            if case .playlist(let playlist) = source {
+                Text("\(playlist.trackURLs.count)")
+                    .font(metrics.font(4.5, mono: true))
+                    .foregroundStyle(.white.opacity(picked ? 1 : 0.6))
+            }
         }
         .font(metrics.font(5, weight: .bold))
         .padding(.horizontal, metrics.unit * 2).padding(.vertical, metrics.unit * 1.2)
