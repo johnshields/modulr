@@ -10,7 +10,7 @@ import SwiftUI
  */
 struct MixerDecks: View {
     @ObservedObject var library: Library
-    // On a deck screen the decks and the stacked waveforms share the height, the decks never below the main window's height.
+    // On a deck screen each stacked waveform takes a fixed share of the height and the decks take the rest.
     var fillsHeight = false
     var decks = Deck.allCases
     @ObservedObject private var features = AppFeatures.shared
@@ -23,8 +23,17 @@ struct MixerDecks: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            deckRow
-            BeatAlignView(fillsHeight: fillsHeight)
+            if fillsHeight {
+                GeometryReader { geo in
+                    VStack(spacing: 0) {
+                        deckRow
+                        BeatAlignView(rowHeight: geo.size.height * BeatAlignView.deckScreenRowShare)
+                    }
+                }
+            } else {
+                deckRow
+                BeatAlignView()
+            }
             MixerView(decks: decks)
         }
         .onChange(of: features.mixerZoom) { _, value in zoom = CGFloat(value) }

@@ -59,13 +59,12 @@ struct PlatterDrag {
  */
 struct BeatAlignView: View {
     @State private var visibleSeconds = DeckZoom.defaultSeconds
-    // On a deck screen the two waveforms share the height the view is given.
-    var fillsHeight = false
+    var rowHeight = BeatAlignView.waveHeight
 
-    private static let waveHeight: CGFloat = 40
+    static let waveHeight: CGFloat = 40
+    static let deckScreenRowShare: CGFloat = 0.2
     private static let meterHeight: CGFloat = 16
     private static let spacing: CGFloat = 2
-    private var rowHeight: CGFloat? { fillsHeight ? nil : Self.waveHeight }
 
     var body: some View {
         VStack(spacing: Self.spacing) {
