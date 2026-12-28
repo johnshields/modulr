@@ -2,7 +2,7 @@ import SwiftUI
 
 /**
  * SheetControls
- * Reusable title header and button styles shared across the modals.
+ * Reusable title header and panels shared across the modals.
  */
 
 // Title over a one-line caption. `subtitleLines` raises the caption's line
@@ -45,6 +45,20 @@ extension View {
             .foregroundStyle(.secondary)
     }
 
+    func sheetFrame(width: CGFloat, height: CGFloat? = nil, onClose: @escaping () -> Void) -> some View {
+        self.padding(20)
+            .frame(width: width, height: height)
+            .sheetCloseButton(onClose)
+    }
+
+    func messageAlert(_ title: String, message: Binding<String?>) -> some View {
+        alert(title, isPresented: Binding(isPresent: message)) {
+            Button("OK", role: .cancel) { message.wrappedValue = nil }
+        } message: {
+            Text(message.wrappedValue ?? "")
+        }
+    }
+
     func insetPanel() -> some View {
         self.padding(.horizontal, 10).padding(.vertical, 8)
             .background(Color.white.opacity(0.05))
@@ -75,65 +89,96 @@ struct FolderChooserRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer()
-                Button(folder == nil ? "Choose…" : "Change") { choose() }
-                    .controlSize(.small)
+                AppButton(title: folder == nil ? "Choose…" : "Change", systemImage: "folder", size: .small,
+                          action: choose)
             }
             .insetPanel()
         }
     }
 }
 
-/**
- * SheetActionButton
- * The prominent footer action of a selection sheet, bound to Return.
- */
-struct SheetActionButton: View {
-    let title: String
-    let systemImage: String
+struct SheetErrorText: View {
+    let message: String
+
+    init(_ message: String) {
+        self.message = message
+    }
+
+    var body: some View {
+        Text(message).font(.caption).foregroundStyle(.red)
+    }
+}
+
+struct SheetFooter<Trailing: View>: View {
+    var note = ""
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack {
+            Text(note).font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            trailing
+        }
+    }
+}
+
+struct SelectableRow<Content: View>: View {
+    let isOn: Bool
     let tint: Color
-    var disabled: Bool = false
-    let action: () -> Void
+    let toggle: () -> Void
+    @ViewBuilder let content: Content
 
     var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .padding(.horizontal, 6).padding(.vertical, 2)
+        HStack(spacing: 10) {
+            Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(isOn ? tint : .secondary)
+                .frame(width: 18)
+            content
         }
-        .buttonStyle(.borderedProminent)
-        .tint(tint)
-        .disabled(disabled)
-        .keyboardShortcut(.defaultAction)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(isOn ? tint.opacity(0.08) : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
     }
 }
 
-struct PrimaryButton: View {
+struct AppTextField<Trailing: View>: View {
     let title: String
-    let systemImage: String
-    let action: () -> Void
-    var disabled: Bool = false
+    @Binding var text: String
+    var secure = false
+    var monospaced = false
+    let trailing: Trailing
+
+    init(_ title: String, text: Binding<String>, secure: Bool = false, monospaced: Bool = false,
+         @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        _text = text
+        self.secure = secure
+        self.monospaced = monospaced
+        self.trailing = trailing()
+    }
 
     var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
+        field
+            .textFieldStyle(.roundedBorder)
+            .font(monospaced ? .system(.body, design: .monospaced) : nil)
+            .overlay(alignment: .trailing) { trailing.padding(.trailing, 6) }
+    }
+
+    @ViewBuilder
+    private var field: some View {
+        if secure {
+            SecureField(title, text: $text)
+        } else {
+            TextField(title, text: $text)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Theme.accent)
-        .disabled(disabled)
     }
 }
 
-struct SecondaryButton: View {
-    let title: String
-    let systemImage: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-        .buttonStyle(.bordered)
+extension AppTextField where Trailing == EmptyView {
+    init(_ title: String, text: Binding<String>, secure: Bool = false, monospaced: Bool = false) {
+        self.init(title, text: text, secure: secure, monospaced: monospaced) { EmptyView() }
     }
 }
 
@@ -141,22 +186,7 @@ struct KeepBothButton: View {
     let action: () -> Void
 
     var body: some View {
-        PrimaryButton(title: "Keep Both", systemImage: "doc.on.doc", action: action)
-    }
-}
-
-struct DestructiveButton: View {
-    let title: String
-    let systemImage: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(role: .destructive, action: action) {
-            Label(title, systemImage: systemImage)
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-        .buttonStyle(.bordered)
-        .tint(.red)
+        AppButton(title: "Keep Both", systemImage: "doc.on.doc", kind: .primary, fullWidth: true, action: action)
     }
 }
 
@@ -164,6 +194,6 @@ struct RetryButton: View {
     let action: () -> Void
 
     var body: some View {
-        PrimaryButton(title: "Retry", systemImage: "arrow.clockwise", action: action)
+        AppButton(title: "Retry", systemImage: "arrow.clockwise", kind: .primary, fullWidth: true, action: action)
     }
 }

@@ -16,12 +16,13 @@ struct ArtworkFinderSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Find Artwork").font(.headline)
+            sheetHeader(icon: "photo", tint: Theme.accent, title: "Find Artwork",
+                        subtitle: track.url.lastPathComponent)
             HStack {
-                TextField("Title", text: $query)
-                TextField("Artist", text: $artistQuery)
-                Button("Search") { Task { await runSearch() } }
-                    .keyboardShortcut(.defaultAction)
+                AppTextField("Title", text: $query)
+                AppTextField("Artist", text: $artistQuery)
+                AppButton(title: "Search", systemImage: "magnifyingglass", kind: .primary, size: .small,
+                          shortcut: .defaultAction) { Task { await runSearch() } }
                     .disabled(query.isEmpty)
             }
 
@@ -44,10 +45,8 @@ struct ArtworkFinderSheet: View {
             }
 
         }
-        .padding(20)
-        .frame(width: 560, height: 540)
+        .sheetFrame(width: 560, height: 540) { dismiss() }
         .tint(Theme.accent)
-        .sheetCloseButton { dismiss() }
         .onAppear {
             query = sanitize(track.title)
             artistQuery = track.artist ?? ""

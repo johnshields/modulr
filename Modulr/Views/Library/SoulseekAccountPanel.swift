@@ -54,10 +54,8 @@ struct SoulseekAccountPanel: View {
 
     private var signInFields: some View {
         VStack(spacing: 8) {
-            TextField("Username", text: $client.username)
-                .textFieldStyle(.roundedBorder)
-            SecureField("Password", text: $password)
-                .textFieldStyle(.roundedBorder)
+            AppTextField("Username", text: $client.username)
+            AppTextField("Password", text: $password, secure: true)
                 .onSubmit(saveAccount)
             HStack {
                 if client.editingAccount {

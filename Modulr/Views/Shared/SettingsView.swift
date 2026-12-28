@@ -80,9 +80,11 @@ struct SettingsView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .foregroundStyle(.secondary)
-                        Button("Choose…") { chooseRecordingsFolder() }
+                        AppButton(title: "Choose…", systemImage: "folder", size: .small) { chooseRecordingsFolder() }
                         if !features.recordingsFolder.isEmpty {
-                            Button("Use Default") { features.recordingsFolder = "" }
+                            AppButton(title: "Use Default", systemImage: "arrow.uturn.backward", size: .small) {
+                                features.recordingsFolder = ""
+                            }
                         }
                     }
                 }
@@ -110,13 +112,13 @@ struct SettingsView: View {
                     HStack {
                         note(sync.status.label.isEmpty ? "Syncs by itself while rekordbox is closed." : sync.status.label)
                         Spacer()
-                        Button("Sync Now") { sync.sync() }
+                        AppButton(title: "Sync Now", systemImage: "arrow.triangle.2.circlepath", size: .small) { sync.sync() }
                     }
                 }
                 HStack {
                     note("rekordbox's library is backed up before every change.")
                     Spacer()
-                    Button("Show Backups") { showBackups() }
+                    AppButton(title: "Show Backups", systemImage: "clock.arrow.circlepath", size: .small) { showBackups() }
                 }
             }
 

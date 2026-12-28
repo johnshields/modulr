@@ -42,6 +42,11 @@ struct TrackActionsMenu: View {
     var removeFromPlaylist: (() -> Void)?
 
     var body: some View {
+        items.labelStyle(.titleAndIcon)
+    }
+
+    @ViewBuilder
+    private var items: some View {
         if tracks.count == 1, let t = tracks.first {
             single(t)
         } else if let first = tracks.first {
@@ -206,13 +211,10 @@ struct DeleteSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: "trash.fill")
-                    .font(.title2).foregroundStyle(.red)
-                sheetTitle(tracks.count == 1 ? "Move to Trash?" : "Move \(tracks.count) tracks to Trash?",
-                           tracks.map(\.url.lastPathComponent).joined(separator: "\n"),
-                           subtitleLines: 6)
-            }
+            sheetHeader(icon: "trash.fill", tint: .red,
+                        title: tracks.count == 1 ? "Move to Trash?" : "Move \(tracks.count) tracks to Trash?",
+                        subtitle: tracks.map(\.url.lastPathComponent).joined(separator: "\n"),
+                        subtitleLines: 6)
 
             RekordboxUsageNote(urls: tracks.map(\.url),
                                consequence: "Trashing leaves them missing in rekordbox, cues and all.")
@@ -220,19 +222,10 @@ struct DeleteSheet: View {
             Divider()
 
             VStack(spacing: 8) {
-                Button(role: .destructive, action: onTrash) {
-                    Label("Move to Trash", systemImage: "trash")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                AppButton(title: "Move to Trash", systemImage: "trash", kind: .primary, tint: .red,
+                          fullWidth: true, action: onTrash)
             }
         }
-        .padding(20)
-        .frame(width: 380)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton(action: onCancel)
-        }
+        .sheetFrame(width: 380, onClose: onCancel)
     }
 }

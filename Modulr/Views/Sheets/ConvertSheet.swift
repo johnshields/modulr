@@ -59,21 +59,20 @@ struct ConvertSheet: View {
     }
 
     private var previewButtons: some View {
-        PrimaryButton(title: "Convert to MP3",
-                      systemImage: "waveform.path.badge.plus",
-                      action: startConvert, disabled: targetExists)
+        AppButton(title: "Convert to MP3", systemImage: "waveform.path.badge.plus", kind: .primary,
+                  fullWidth: true, action: startConvert)
+            .disabled(targetExists)
     }
 
     private var doneButtons: some View {
         Group {
             KeepBothButton(action: keepBothAndClose)
-            DestructiveButton(title: "Move Original to Trash",
-                              systemImage: "trash",
-                              action: trashOriginalAndClose)
-            SecondaryButton(title: "Preview MP3", systemImage: "play.circle") {
+            AppButton(title: "Move Original to Trash", systemImage: "trash", kind: .destructive,
+                      fullWidth: true, action: trashOriginalAndClose)
+            AppButton(title: "Preview MP3", systemImage: "play.circle", fullWidth: true) {
                 lifecycle.preview(in: player)
             }
-            SecondaryButton(title: "Show Spectrum", systemImage: "waveform.path") {
+            AppButton(title: "Show Spectrum", systemImage: "waveform.path", fullWidth: true) {
                 showSpectrum = true
             }
         }

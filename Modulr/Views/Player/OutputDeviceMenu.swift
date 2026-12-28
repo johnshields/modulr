@@ -41,6 +41,7 @@ struct OutputDeviceMenu: View {
                         } icon: {
                             Image(systemName: device.iconName)
                         }
+                        .labelStyle(.titleAndIcon)
                     }
                 }
             }
@@ -48,7 +49,7 @@ struct OutputDeviceMenu: View {
             Button {
                 openSoundSettings()
             } label: {
-                Label("Add AirPlay device…", systemImage: "plus")
+                MenuTitle("Add AirPlay device…", systemImage: "plus")
             }
         } label: {
             HStack(spacing: 3) {

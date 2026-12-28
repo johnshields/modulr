@@ -133,29 +133,32 @@ struct SoulseekView: View {
      */
     private var optionsMenu: some View {
         Menu {
-            Button("Download Folder: \(client.downloadFolder?.lastPathComponent ?? "None")…") { chooseFolder() }
-            Toggle("Prefer Extended Mixes", isOn: $client.preferExtended)
+            MenuButton("Download Folder: \(client.downloadFolder?.lastPathComponent ?? "None")…",
+                       systemImage: "folder") { chooseFolder() }
+            MenuToggle("Prefer Extended Mixes", systemImage: "arrow.left.and.right", isOn: $client.preferExtended)
             Section("After Download") {
-                Toggle("Analyze BPM + Key", isOn: $processor.analyze)
-                Toggle("Rename to DJ Format", isOn: $processor.rename)
+                MenuToggle("Analyze BPM + Key", systemImage: "waveform.badge.magnifyingglass", isOn: $processor.analyze)
+                MenuToggle("Rename to DJ Format", systemImage: "textformat.abc", isOn: $processor.rename)
                     .disabled(!processor.analyze)
-                Toggle("Find Artwork", isOn: $processor.artwork)
+                MenuToggle("Find Artwork", systemImage: "photo", isOn: $processor.artwork)
             }
             if !client.ignoredUsers.isEmpty {
-                Menu("Ignored Peers (\(client.ignoredUsers.count))") {
+                Menu {
                     Section("Stop ignoring") {
                         ForEach(client.ignoredUsers, id: \.self) { user in
-                            Button(user) { client.stopIgnoring(user) }
+                            MenuButton(user, systemImage: "person") { client.stopIgnoring(user) }
                         }
                     }
                     Divider()
-                    Button("Stop Ignoring All") { client.stopIgnoringAll() }
+                    MenuButton("Stop Ignoring All", systemImage: "person.2") { client.stopIgnoringAll() }
+                } label: {
+                    MenuTitle("Ignored Peers (\(client.ignoredUsers.count))", systemImage: "person.slash")
                 }
             }
             Divider()
-            Button("Clear Finished") { client.clearFinished() }
+            MenuButton("Clear Finished", systemImage: "checkmark.circle") { client.clearFinished() }
                 .disabled(!client.downloads.contains(where: \.isFinished))
-            Button("Show Log") {
+            MenuButton("Show Log", systemImage: "doc.text") {
                 NSWorkspace.shared.activateFileViewerSelecting([SockseekRunner.log.url])
             }
         } label: {
@@ -432,7 +435,7 @@ struct SoulseekView: View {
                     onChanged: { client.reloadHistory() }
                 )
                 Button { onOpenFolder(history.entry.url.deletingLastPathComponent()) } label: {
-                    Label("Open Folder in Library", systemImage: "folder.badge.gearshape")
+                    MenuTitle("Open Folder in Library", systemImage: "folder.badge.gearshape")
                 }
                 Divider()
                 Button("Remove from History") { client.removeFromHistory([history.id]) }

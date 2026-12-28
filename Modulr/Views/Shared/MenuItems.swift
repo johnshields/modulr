@@ -14,7 +14,7 @@ struct MenuTitle: View {
     }
 
     var body: some View {
-        Label(title, systemImage: systemImage)
+        Label(title, systemImage: systemImage).labelStyle(.titleAndIcon)
     }
 }
 
@@ -62,6 +62,7 @@ struct MenuToggle: View {
             } icon: {
                 Image(systemName: systemImage)
             }
+            .labelStyle(.titleAndIcon)
         }
     }
 }

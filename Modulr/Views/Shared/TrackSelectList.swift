@@ -57,11 +57,9 @@ struct TrackSelectList: View {
             .controlSize(.small)
             .fixedSize()
             .disabled(tracks.isEmpty)
-            Button("All") { selected = Set(tracks.map(\.id)) }
-                .controlSize(.small)
+            AppButton(title: "All", systemImage: "checkmark.circle", size: .small) { selected = Set(tracks.map(\.id)) }
                 .disabled(tracks.isEmpty || selected.count == tracks.count)
-            Button("None") { selected.removeAll() }
-                .controlSize(.small)
+            AppButton(title: "None", systemImage: "circle", size: .small) { selected.removeAll() }
                 .disabled(selected.isEmpty)
         }
     }
@@ -88,13 +86,8 @@ struct TrackSelectList: View {
         .frame(maxHeight: .infinity)
     }
 
-    @ViewBuilder
     private func row(_ t: Track) -> some View {
-        let isOn = selected.contains(t.id)
-        HStack(spacing: 10) {
-            Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(isOn ? tint : .secondary)
-                .frame(width: 18)
+        SelectableRow(isOn: selected.contains(t.id), tint: tint, toggle: { toggle(t.id) }) {
             ArtworkThumb(url: t.url, cache: $artCache, size: 32, placeholderSize: 12)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.title).lineLimit(1)
@@ -105,11 +98,6 @@ struct TrackSelectList: View {
             if let bpm = t.bpm { Text(Formatters.bpm(bpm)).font(.caption).foregroundStyle(.secondary) }
             if let k = t.key { Text(KeyNormalizer.toMusical(k)).font(.caption).foregroundStyle(.secondary) }
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(isOn ? tint.opacity(0.08) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .contentShape(Rectangle())
-        .onTapGesture { toggle(t.id) }
     }
 
     private func toggle(_ id: Track.ID) {

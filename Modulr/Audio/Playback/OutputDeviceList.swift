@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import CoreAudio
 
 /**
@@ -15,7 +15,7 @@ struct OutputDevice: Identifiable, Hashable {
     var isBluetooth: Bool { transportType == kAudioDeviceTransportTypeBluetooth }
 
     private var isBuiltIn: Bool { transportType == kAudioDeviceTransportTypeBuiltIn }
-    private var isDisplay: Bool {
+    fileprivate var isDisplay: Bool {
         transportType == kAudioDeviceTransportTypeHDMI
             || transportType == kAudioDeviceTransportTypeDisplayPort
     }
@@ -154,8 +154,14 @@ final class OutputDeviceList: ObservableObject {
 
     private static func describeIfOutput(_ id: AudioDeviceID) -> OutputDevice? {
         guard hasOutputStreams(id), !isHidden(id), !isSoftwareTransport(id) else { return nil }
-        let name = deviceName(id) ?? "Unknown"
-        return OutputDevice(id: id, name: name, transportType: transportType(id))
+        let device = OutputDevice(id: id, name: deviceName(id) ?? "Unknown", transportType: transportType(id))
+        guard device.isDisplay, let screen = screenName(holding: device.name) else { return device }
+        return OutputDevice(id: id, name: screen, transportType: device.transportType)
+    }
+
+    // A display's speakers carry only its model name; its screen has the full one.
+    private static func screenName(holding model: String) -> String? {
+        NSScreen.screens.map(\.localizedName).first { $0.localizedCaseInsensitiveContains(model) }
     }
 
     // Skip devices CoreAudio marks as hidden (HAL plugins, helper aggregates).

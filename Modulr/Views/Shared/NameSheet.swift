@@ -9,6 +9,7 @@ import SwiftUI
 struct NameSheet: View {
     let title: String
     let confirm: String
+    var confirmImage = "sdcard"
     @Binding var name: String
     var onGenerate: (() -> Void)? = nil
     let onCancel: () -> Void
@@ -18,10 +19,6 @@ struct NameSheet: View {
     private static let inset: CGFloat = 20
     private static let spacing: CGFloat = 14
     private static let buttonGap: CGFloat = 8
-    private static let fieldGap: CGFloat = 6
-    private static let fieldInsetX: CGFloat = 8
-    private static let fieldInsetY: CGFloat = 5
-    private static let fieldCorner: CGFloat = 5
 
     private var isEmpty: Bool {
         name.trimmingCharacters(in: .whitespaces).isEmpty
@@ -32,28 +29,18 @@ struct NameSheet: View {
             Text(title).font(.headline)
             field
             HStack(spacing: Self.buttonGap) {
-                Button(role: .cancel, action: onCancel) {
-                    Text("Cancel").frame(maxWidth: .infinity)
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(action: confirmIfNamed) {
-                    Text(confirm).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isEmpty)
+                AppButton(title: "Cancel", fullWidth: true, shortcut: .cancelAction, action: onCancel)
+                AppButton(title: confirm, systemImage: confirmImage, kind: .primary, fullWidth: true, shortcut: .defaultAction,
+                          action: confirmIfNamed)
+                    .disabled(isEmpty)
             }
-            .controlSize(.large)
         }
         .padding(Self.inset)
         .frame(width: Self.width)
     }
 
     private var field: some View {
-        HStack(spacing: Self.fieldGap) {
-            TextField("Name", text: $name)
-                .textFieldStyle(.plain)
-                .onSubmit(confirmIfNamed)
+        AppTextField("Name", text: $name) {
             if let onGenerate {
                 Button(action: onGenerate) {
                     Image(systemName: "dice").foregroundStyle(.secondary)
@@ -62,10 +49,7 @@ struct NameSheet: View {
                 .help("Generate a name")
             }
         }
-        .padding(.horizontal, Self.fieldInsetX)
-        .padding(.vertical, Self.fieldInsetY)
-        .background(Theme.fieldFill)
-        .cornerRadius(Self.fieldCorner)
+        .onSubmit(confirmIfNamed)
     }
 
     private func confirmIfNamed() {

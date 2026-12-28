@@ -32,17 +32,15 @@ struct SelectionSheetShell<Content: View>: View {
             sheetHeader(icon: icon, tint: iconTint ?? tint, title: title, subtitle: subtitle)
             content
             if let action {
-                HStack {
-                    Spacer()
-                    SheetActionButton(title: action.title, systemImage: action.systemImage,
-                                      tint: tint, disabled: action.disabled, action: action.action)
+                SheetFooter {
+                    AppButton(title: action.title, systemImage: action.systemImage, kind: .primary,
+                              tint: tint, shortcut: .defaultAction, action: action.action)
+                        .disabled(action.disabled)
                 }
             }
         }
-        .padding(20)
-        .frame(width: 600, height: 540)
+        .sheetFrame(width: 600, height: 540, onClose: onClose)
         .tint(tint)
-        .sheetCloseButton(onClose)
     }
 }
 

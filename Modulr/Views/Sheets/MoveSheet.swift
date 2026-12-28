@@ -62,12 +62,8 @@ struct MoveSheet: View {
             statRow("Renamed to avoid conflict", r.renamed, Theme.accent)
             statRow("Failed", r.failed, .red)
             Spacer()
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accent)
-                    .keyboardShortcut(.defaultAction)
+            SheetFooter {
+                AppButton(title: "Done", systemImage: "checkmark", kind: .primary, shortcut: .defaultAction) { dismiss() }
             }
         }
     }
