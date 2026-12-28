@@ -28,13 +28,15 @@ struct DeckScreenView: View {
     @ObservedObject var library: Library
     @ObservedObject private var screens = DeckScreens.shared
 
-    private var showingTracks: Bool { screens.mode == .tracks && role.showsTrackList(inPlaceOf: screens.listDeck) }
+    private var showingList: Bool { screens.mode != .decks && role.showsTrackList(inPlaceOf: screens.listDeck) }
 
     var body: some View {
         GeometryReader { geo in
             let metrics = DeckScreenMetrics(size: geo.size)
             Group {
-                if showingTracks {
+                if showingList && screens.mode == .sources {
+                    DeckScreenSourceList(library: library, metrics: metrics)
+                } else if showingList {
                     DeckScreenTrackList(library: library, metrics: metrics)
                 } else {
                     decks

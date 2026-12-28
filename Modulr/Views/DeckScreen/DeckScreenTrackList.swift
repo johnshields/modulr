@@ -9,6 +9,7 @@ import SwiftUI
 struct DeckScreenTrackList: View {
     @ObservedObject var library: Library
     let metrics: DeckScreenMetrics
+    @ObservedObject private var screens = DeckScreens.shared
     @ObservedObject private var deckA = MixEngine.shared.deck(.a)
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
 
@@ -24,6 +25,7 @@ struct DeckScreenTrackList: View {
     var body: some View {
         let matching = matchingKeys
         return VStack(spacing: DeckScreenMetrics.gap) {
+            header
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: metrics.unit * 0.4) {
@@ -64,6 +66,20 @@ struct DeckScreenTrackList: View {
         .background(selected ? Theme.accent : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
     }
 
+    private var header: some View {
+        Button(action: screens.showSources) {
+            HStack(spacing: metrics.unit) {
+                Image(systemName: "chevron.left")
+                Text(screens.openSource?.name ?? "Crates and Playlists").lineLimit(1)
+                Spacer()
+            }
+            .font(metrics.font(4.5, weight: .bold))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Back to crates, playlists and favorites")
+    }
+
     // Count and how to load.
     private var footer: some View {
         HStack {
@@ -72,5 +88,75 @@ struct DeckScreenTrackList: View {
             Spacer()
         }
         .font(metrics.font(3.8, weight: .semibold))
+    }
+}
+
+struct DeckScreenSourceList: View {
+    @ObservedObject var library: Library
+    let metrics: DeckScreenMetrics
+    @ObservedObject private var screens = DeckScreens.shared
+
+    var body: some View {
+        let sources = screens.sources
+        return VStack(spacing: DeckScreenMetrics.gap) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: metrics.unit * 0.4) {
+                        ForEach(Array(sources.enumerated()), id: \.element) { index, source in
+                            if index == 0 || sources[index - 1].section != source.section {
+                                Text(source.section.rawValue)
+                                    .font(metrics.font(3.8))
+                                    .foregroundStyle(.white.opacity(0.6))
+                                    .padding(.top, metrics.unit)
+                            }
+                            row(source)
+                                .id(source)
+                                .contentShape(Rectangle())
+                                .onTapGesture { screens.open(source) }
+                        }
+                    }
+                }
+                .onChange(of: screens.pickedSource, initial: true) { _, picked in
+                    guard let picked else { return }
+                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(picked, anchor: .center) }
+                }
+            }
+            HStack {
+                Text("Browse to pick, press to open")
+                Spacer()
+            }
+            .font(metrics.font(3.8, weight: .semibold))
+        }
+    }
+
+    private func row(_ source: DeckScreenSource) -> some View {
+        let picked = screens.pickedSource == source
+        return HStack(spacing: metrics.unit * 2) {
+            Image(systemName: icon(for: source))
+                .foregroundStyle(picked ? .white : tint(for: source))
+                .frame(width: metrics.unit * 6)
+            Text(source.name).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .font(metrics.font(5, weight: .bold))
+        .padding(.horizontal, metrics.unit * 2).padding(.vertical, metrics.unit * 1.2)
+        .background(picked ? Theme.accent : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func icon(for source: DeckScreenSource) -> String {
+        switch source {
+        case .favoriteTracks: return "star.square.on.square"
+        case .favoriteCrate: return "star.fill"
+        case .crate: return "folder.fill"
+        case .playlist: return "music.note.list"
+        }
+    }
+
+    private func tint(for source: DeckScreenSource) -> Color {
+        switch source.section {
+        case .favorites: return Theme.favorites
+        case .crates: return Theme.folder
+        case .playlists: return Theme.playlist
+        }
     }
 }

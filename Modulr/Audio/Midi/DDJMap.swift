@@ -62,8 +62,10 @@ enum ControllerEvent: Equatable {
     case toggleDeckScreen
     // SHIFT and SMART FADER: the deck screen shown or hidden.
     case toggleDeckScreenShown
-    // The browse knob pressed with SHIFT held: recording the mix starts or stops.
+    // SHIFT and SMART CFX: recording the mix starts or stops.
     case toggleRecording
+    // The browse knob pressed with SHIFT held: the deck screen back to its crates and playlists.
+    case browseBack
     // SHIFT and a headphone CUE button.
     case toggleQuantize
     // A deck's MASTER TEMPO button, on a controller that has one.
@@ -177,6 +179,7 @@ struct DDJMap {
         static let browsePress: UInt8 = 0x41
         static let browsePressShifted: UInt8 = 0x42
         static let smartFaderShifted: UInt8 = 0x09
+        static let smartCFXShifted: UInt8 = 0x08
         // On the Beat FX section: the channel switch's note for deck A, then deck B, held down while the deck is chosen.
         static let beatFXAssign: [UInt8] = [0x10, 0x11]
         static let beatFXSelect: UInt8 = 0x63
@@ -232,8 +235,9 @@ struct DDJMap {
             guard message.data2 == Self.pressed else { return nil }
             if message.data1 == Note.browsePress { return .toggleDeckScreen }
             // Confirmed on the DDJ-FLX4 only.
-            if message.data1 == Note.browsePressShifted && model == .flx4 { return .toggleRecording }
+            if message.data1 == Note.browsePressShifted && model == .flx4 { return .browseBack }
             if message.data1 == Note.smartFaderShifted && model.hasSmartFader { return .toggleDeckScreenShown }
+            if message.data1 == Note.smartCFXShifted && model.hasSmartFader { return .toggleRecording }
             guard let index = Note.load.firstIndex(of: message.data1),
                   let deck = Deck(rawValue: index) else { return nil }
             return .deck(deck, .load)
