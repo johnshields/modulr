@@ -71,17 +71,9 @@ push:
     set -eo pipefail
     head=$(git rev-parse HEAD)
     upstream=$(git rev-parse -q --verify "@{u}" 2>/dev/null || true)
-    key=$(just _build-key HEAD)
-    if ! grep -qx "$key" "{{built}}" 2>/dev/null; then
-        if [[ "$(just _build-key)" != "$key" ]]; then
-            print "Swift sources have changes that are not committed: commit or stash them, then push again"
-            exit 1
-        fi
-        just _build-release
-    fi
-    git push -u origin HEAD
-    gh api "repos/{owner}/{repo}/statuses/$head" \
-        -f state=success -f context="{{build_status}}" -f description="Built locally" >/dev/null
+    just _ensure-built
+    MODULR_PUSH=1 git push -u origin HEAD
+    just _confirm-build "$head"
     print "Local build confirmed for CI"
     # Restarts the CI run of a commit that was pushed before.
     [[ "$upstream" == "$head" ]] || exit 0
@@ -91,6 +83,27 @@ push:
     gh run watch "$run" >/dev/null 2>&1 || true
     gh run rerun "$run"
     print "CI run restarted"
+
+# Make a plain git push from this checkout build and confirm as just push does
+hooks:
+    git config core.hooksPath scripts/hooks
+
+# Build the checked-out commit unless its Swift sources were built here already
+_ensure-built:
+    #!/usr/bin/env zsh
+    set -eo pipefail
+    key=$(just _build-key HEAD)
+    grep -qx "$key" "{{built}}" 2>/dev/null && exit 0
+    if [[ "$(just _build-key)" != "$key" ]]; then
+        print "Swift sources have changes that are not committed: commit or stash them, then push again"
+        exit 1
+    fi
+    just _build-release
+
+# Tell CI that a commit on GitHub was built here
+_confirm-build sha:
+    @gh api "repos/{owner}/{repo}/statuses/{{sha}}" \
+        -f state=success -f context="{{build_status}}" -f description="Built locally" >/dev/null
 
 # What the Swift build reads, as one hash: of a commit, or of the working tree when none is named
 _build-key ref="":
