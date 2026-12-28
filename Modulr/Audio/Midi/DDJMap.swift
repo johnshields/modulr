@@ -16,8 +16,16 @@ enum DeckAction: Equatable {
     // Pads count 0 to 7 for hot cues A to H.
     case hotCue(pad: Int)
     case clearHotCue(pad: Int)
-    // CUE/LOOP CALL: to the memory cue after or before the playhead.
+    // CUE/LOOP CALL: a loop going round is doubled or halved; otherwise to the memory cue after or before the playhead.
     case callCue(forward: Bool)
+    case quickJump(forward: Bool)
+    case reverseRoll(pressed: Bool)
+    case jogSearch(ticks: Int)
+    case reloopAndStop
+    case loopAdjust(AudioPlayer.LoopEnd)
+    case beatJumpScale(up: Bool)
+    case keyShift(semitones: Int)
+    case keyShiftBy(semitones: Int)
     case loopIn
     case loopOut
     case reloopExit
@@ -68,6 +76,7 @@ enum ControllerEvent: Equatable {
     case browseBack
     // SHIFT and a headphone CUE button.
     case toggleQuantize
+    case cycleTempoRange
     // A deck's MASTER TEMPO button, on a controller that has one.
     case toggleMasterTempo
     // A pad mode button pressed; the message is sent back to the controller, which then lights the button.
@@ -132,7 +141,16 @@ struct DDJMap {
     static let nudgeRateLimit: Float = 0.10
     static let nudgeHold: TimeInterval = 0.1
 
-    enum LED { case play, cue, headphoneCue }
+    private static let searchSpeed = 20.0
+    static let secondsPerSearchTick = secondsPerJogTick * searchSpeed
+    static let secondsPerLoopAdjustTick: TimeInterval = 0.0005
+    static let loopBlinkInterval: TimeInterval = 0.5
+    static let beatJumpScaleStep = 16.0
+    static let beatJumpScales = (1 / beatJumpScaleStep)...beatJumpScaleStep
+    static let loopScaleStep = 2.0
+    private static let beatJumpScalePadCount = 2
+
+    enum LED { case play, cue, headphoneCue, loopIn, loopOut, reloop }
 
     // Deck B sends on the MIDI channel after deck A's, and its pads two channels after.
     private enum Status {
@@ -154,17 +172,27 @@ struct DDJMap {
 
     private enum Note {
         static let play: UInt8 = 0x0B
+        static let playShifted: UInt8 = 0x0E
+        // PLAY's LED while SHIFT is held.
+        static let playShiftedLED: UInt8 = 0x47
         static let cue: UInt8 = 0x0C
         static let cueShifted: UInt8 = 0x48
         static let jogTouch: UInt8 = 0x36
+        static let jogTouchShifted: UInt8 = 0x67
         static let sync: UInt8 = 0x58
+        static let syncShifted: UInt8 = 0x60
         static let cueCallBack: UInt8 = 0x51
         static let cueCallForward: UInt8 = 0x53
+        static let cueCallBackShifted: UInt8 = 0x3E
+        static let cueCallForwardShifted: UInt8 = 0x3D
         static let headphoneCue: UInt8 = 0x54
         static let headphoneCueShifted: UInt8 = 0x68
         static let loopIn: UInt8 = 0x10
         static let loopOut: UInt8 = 0x11
         static let reloopExit: UInt8 = 0x4D
+        static let loopInShifted: UInt8 = 0x4C
+        static let loopOutShifted: UInt8 = 0x4E
+        static let reloopExitShifted: UInt8 = 0x50
         // Sent only by a controller with these buttons.
         static let masterTempo: UInt8 = 0x1A
         static let quantize: UInt8 = 0x35
@@ -173,6 +201,7 @@ struct DDJMap {
         // The eight pads' first note in beat jump and beat loop modes; hot cue mode starts at 0.
         static let beatJumpPad: UInt8 = 0x20
         static let beatLoopPad: UInt8 = 0x60
+        static let keyShiftPad: UInt8 = 0x70
         // Load to deck A, then deck B, on the browse section.
         static let load: [UInt8] = [0x46, 0x47]
         // On the browse section; SMART FADER's note is the one sent with SHIFT held.
@@ -202,6 +231,9 @@ struct DDJMap {
         static let jogSide: UInt8 = 0x21
         static let jogPlatterVinyl: UInt8 = 0x22
         static let jogPlatter: UInt8 = 0x23
+        static let jogSearch: UInt8 = 0x29
+        // The channel level meter, sent to the controller.
+        static let level: UInt8 = 0x02
         // On the browse section.
         static let headMix: UInt8 = 0x0C
         static let masterLevel: UInt8 = 0x08
@@ -268,14 +300,22 @@ struct DDJMap {
         }
     }
 
-    static func message(for led: LED, deck: Deck, on: Bool) -> MidiMessage {
-        let note: UInt8
+    static func messages(for led: LED, deck: Deck, on: Bool) -> [MidiMessage] {
+        let notes: [UInt8]
         switch led {
-        case .play: note = Note.play
-        case .cue: note = Note.cue
-        case .headphoneCue: note = Note.headphoneCue
+        case .play: notes = [Note.play, Note.playShiftedLED]
+        case .cue: notes = [Note.cue]
+        case .headphoneCue: notes = [Note.headphoneCue]
+        case .loopIn: notes = [Note.loopIn, Note.loopInShifted]
+        case .loopOut: notes = [Note.loopOut, Note.loopOutShifted]
+        case .reloop: notes = [Note.reloopExit, Note.reloopExitShifted]
         }
-        return MidiMessage(status: Status.deckNote + UInt8(deck.rawValue), data1: note, data2: on ? pressed : 0)
+        return notes.map { MidiMessage(status: Status.deckNote + UInt8(deck.rawValue), data1: $0, data2: on ? pressed : 0) }
+    }
+
+    static func message(forLevel level: Float, deck: Deck) -> MidiMessage {
+        let value = UInt8(max(0, min(1, level)) * Float(pressed))
+        return MidiMessage(status: Status.deckControl + UInt8(deck.rawValue), data1: Control.level, data2: value)
     }
 
     // A deck's QUANTIZE and MASTER TEMPO LEDs.
@@ -313,10 +353,7 @@ struct DDJMap {
 
     // A pad's LED, on both its plain and SHIFT layers.
     static func messages(forPad pad: Int, deck: Deck, on: Bool) -> [MidiMessage] {
-        let step = Status.padDeckStep * UInt8(deck.rawValue)
-        return [Status.pad + step, Status.padShifted + step].map {
-            MidiMessage(status: $0, data1: UInt8(pad), data2: on ? pressed : 0)
-        }
+        padMessages(note: UInt8(pad), deck: deck, on: on)
     }
 
     // The deck a hot cue pad message belongs to, and whether SHIFT was held.
@@ -338,16 +375,35 @@ struct DDJMap {
     }
 
     // A pad's LED in beat loop mode, then in beat jump mode.
-    static func message(forBeatLoopPad pad: Int, deck: Deck, on: Bool) -> MidiMessage {
-        padMessage(note: Note.beatLoopPad + UInt8(pad), deck: deck, on: on)
+    static func messages(forBeatLoopPad pad: Int, deck: Deck, on: Bool) -> [MidiMessage] {
+        padMessages(note: Note.beatLoopPad + UInt8(pad), deck: deck, on: on)
     }
 
-    static func message(forBeatJumpPad pad: Int, deck: Deck, on: Bool) -> MidiMessage {
-        padMessage(note: Note.beatJumpPad + UInt8(pad), deck: deck, on: on)
+    static func messages(forBeatJumpPad pad: Int, deck: Deck, on: Bool) -> [MidiMessage] {
+        let layers = beatJumpScalePads.contains(pad) ? [Status.pad, Status.padShifted] : [Status.pad]
+        return padMessages(note: Note.beatJumpPad + UInt8(pad), deck: deck, on: on, layers: layers)
     }
 
-    private static func padMessage(note: UInt8, deck: Deck, on: Bool) -> MidiMessage {
-        MidiMessage(status: Status.pad + Status.padDeckStep * UInt8(deck.rawValue), data1: note, data2: on ? pressed : 0)
+    static func messages(forKeyShiftPad pad: Int, deck: Deck, on: Bool) -> [MidiMessage] {
+        padMessages(note: Note.keyShiftPad + UInt8(pad), deck: deck, on: on)
+    }
+
+    private static func padMessages(note: UInt8, deck: Deck, on: Bool,
+                                    layers: [UInt8] = [Status.pad, Status.padShifted]) -> [MidiMessage] {
+        let step = Status.padDeckStep * UInt8(deck.rawValue)
+        return layers.map { MidiMessage(status: $0 + step, data1: note, data2: on ? pressed : 0) }
+    }
+
+    // In beat jump mode with SHIFT held, the last two pads make every jump shorter, then longer.
+    private static let beatJumpScalePads = (padCount - beatJumpScalePadCount)..<padCount
+    // The key each pad in key shift mode sets, in semitones, and how far it moves the key with SHIFT held.
+    private static let keyShifts = [0, 1, 2, 3, -3, -2, -1, 0]
+    private static let keyShiftSteps = [1, 2, 3, 4, -4, -3, -2, -1]
+
+    static func keyShiftPads(litFor semitones: Int) -> Set<Int> {
+        let exact = keyShifts.indices.filter { keyShifts[$0] == semitones }
+        guard exact.isEmpty else { return Set(exact) }
+        return Set(keyShifts.indices.filter { keyShifts[$0] != 0 && (keyShifts[$0] > 0) == (semitones > 0) })
     }
 
     // What a pressed pad asks for in its mode; the notes of the modes not handled are passed over.
@@ -358,6 +414,11 @@ struct DDJMap {
             return shifted ? .clearHotCue(pad: Int(note)) : .hotCue(pad: Int(note))
         case Note.beatLoopPad..<(Note.beatLoopPad + pads) where !shifted:
             return .beatLoop(beats: beatLoopBeats(pad: Int(note - Note.beatLoopPad)))
+        case (Note.beatJumpPad + UInt8(beatJumpScalePads.lowerBound))..<(Note.beatJumpPad + pads) where shifted:
+            return .beatJumpScale(up: Int(note - Note.beatJumpPad) == beatJumpScalePads.upperBound - 1)
+        case Note.keyShiftPad..<(Note.keyShiftPad + pads):
+            let pad = Int(note - Note.keyShiftPad)
+            return shifted ? .keyShiftBy(semitones: keyShiftSteps[pad]) : .keyShift(semitones: keyShifts[pad])
         case Note.beatJumpPad..<(Note.beatJumpPad + pads) where !shifted:
             // The pads go in pairs, back then forward: 1, 2, 4 and 8 beats.
             let pad = Int(note - Note.beatJumpPad)
@@ -372,12 +433,18 @@ struct DDJMap {
         let action: DeckAction
         switch note {
         case Note.play where down: action = .playPause
+        case Note.playShifted: action = .reverseRoll(pressed: down)
         case Note.cue: action = .cue(pressed: down)
         case Note.cueShifted where down: action = .trackStart
         case Note.sync where down: action = .sync
+        case Note.syncShifted where down: return .cycleTempoRange
         case Note.cueCallBack where down: action = .callCue(forward: false)
         case Note.cueCallForward where down: action = .callCue(forward: true)
+        case Note.cueCallBackShifted where down: action = .quickJump(forward: false)
+        case Note.cueCallForwardShifted where down: action = .quickJump(forward: true)
         case Note.jogTouch: action = .jogTouch(down)
+        // SHIFT pressed after the platter was touched: letting go then sends this note.
+        case Note.jogTouchShifted where !down: action = .jogTouch(false)
         case Note.headphoneCue where down: return .mixer(.cue(deck))
         case Note.headphoneCueShifted where down: return .toggleQuantize
         case Note.quantize where down: return .toggleQuantize
@@ -385,6 +452,9 @@ struct DDJMap {
         case Note.loopIn where down: action = .loopIn
         case Note.loopOut where down: action = .loopOut
         case Note.reloopExit where down: action = .reloopExit
+        case Note.reloopExitShifted where down: action = .reloopAndStop
+        case Note.loopInShifted where down: action = .loopAdjust(.start)
+        case Note.loopOutShifted where down: action = .loopAdjust(.end)
         // The controller changes its pads to a mode once the mode button's own message comes back to it.
         case _ where down && Note.padModes.contains(note):
             return .padMode(MidiMessage(status: Status.deckNote + UInt8(deck.rawValue), data1: note, data2: Self.pressed))
@@ -399,6 +469,8 @@ struct DDJMap {
             return .deck(deck, .jogSide(ticks: Int(message.data2) - Self.jogCenter))
         case Control.jogPlatterVinyl, Control.jogPlatter:
             return .deck(deck, .jogPlatter(ticks: Int(message.data2) - Self.jogCenter))
+        case Control.jogSearch:
+            return .deck(deck, .jogSearch(ticks: Int(message.data2) - Self.jogCenter))
         default:
             break
         }

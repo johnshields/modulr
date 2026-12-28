@@ -13,7 +13,7 @@ final class PlaybackMonitor: ObservableObject {
     @Published var levelR: Float = -60
 
     // Floor of the meters in dBFS.
-    private static let floor: Float = -60
+    static let floor: Float = -60
     private static let tapFrames: AVAudioFrameCount = 1024
 
     // Meters `node`'s output: per-buffer RMS in dBFS, left and right.
@@ -121,6 +121,7 @@ final class AudioPlayer: ObservableObject {
     // The loop last set, which RELOOP brings back, and where LOOP IN was pressed.
     private var lastLoop: Loop?
     private var loopInPoint: TimeInterval?
+    private var rollStart: (time: TimeInterval, date: Date)?
     // How close to the cue point a paused playhead counts as sitting on it, in seconds.
     static let cueTolerance: TimeInterval = 0.05
 
@@ -163,12 +164,13 @@ final class AudioPlayer: ObservableObject {
     private static let slowestKeyLock: Float = 0.25
     // A shift smaller than this many cents is not worth the pitch stage.
     private static let smallestShift: Float = 0.5
+    private static let centsPerSemitone: Float = 100
 
     // How much of the tempo the stretch stage is doing; the source does the rest.
     private var stretch: Float = 1
 
     private func applyRateAndPitch() {
-        let keepsKey = AppFeatures.shared.masterTempo && scratchSpeed == nil
+        let keepsKey = AppFeatures.shared.masterTempo && scratchSpeed == nil && rollStart == nil
         stretch = keepsKey ? min(Self.speedRange.upperBound, max(Self.slowestKeyLock, tempoRate)) : 1
         let shift = min(Self.pitchRange.upperBound, max(Self.pitchRange.lowerBound, pitchCents))
         timePitch.rate = stretch
@@ -182,7 +184,8 @@ final class AudioPlayer: ObservableObject {
         if let scratchSpeed {
             source.targetSpeed = scratchSpeed
         } else if isPlaying {
-            source.targetSpeed = Double(min(Self.speedRange.upperBound, max(Self.speedRange.lowerBound, tempoRate / stretch + nudgeRate)))
+            let forward = Double(min(Self.speedRange.upperBound, max(Self.speedRange.lowerBound, tempoRate / stretch + nudgeRate)))
+            source.targetSpeed = rollStart == nil ? forward : -forward
         } else {
             source.targetSpeed = 0
         }
@@ -191,6 +194,26 @@ final class AudioPlayer: ObservableObject {
     func resetTempoAndPitch() {
         tempoRate = 1.0
         pitchCents = 0
+    }
+
+    var keyShift: Int {
+        get { Int((pitchCents / Self.centsPerSemitone).rounded()) }
+        set {
+            let cents = Float(newValue) * Self.centsPerSemitone
+            pitchCents = min(Self.pitchRange.upperBound, max(Self.pitchRange.lowerBound, cents))
+        }
+    }
+
+    func reverseRoll(held: Bool) {
+        if held {
+            guard audioFile != nil, isPlaying, rollStart == nil else { return }
+            rollStart = (liveTime, Date())
+        } else {
+            guard let roll = rollStart else { return }
+            rollStart = nil
+            seek(to: roll.time + Date().timeIntervalSince(roll.date) * Double(tempoRate))
+        }
+        applyRateAndPitch()
     }
 
     func load(_ url: URL) {
@@ -408,6 +431,40 @@ final class AudioPlayer: ObservableObject {
             setLoop(lastLoop)
             seek(to: lastLoop.start)
         }
+    }
+
+    func reloopAndStop() {
+        guard let lastLoop else { return }
+        pause()
+        setLoop(lastLoop)
+        seek(to: lastLoop.start)
+    }
+
+    enum LoopEnd { case start, end }
+
+    func scaleLoop(by factor: Double) {
+        guard var scaled = loop else { return }
+        scaled.end = scaled.start + (scaled.end - scaled.start) * factor
+        scaled.beats = scaled.beats.map { $0 * factor }
+        replaceLoop(with: scaled)
+    }
+
+    func moveLoop(_ end: LoopEnd, by seconds: TimeInterval) {
+        guard var moved = loop else { return }
+        switch end {
+        case .start: moved.start += seconds
+        case .end: moved.end += seconds
+        }
+        moved.beats = nil
+        replaceLoop(with: moved)
+    }
+
+    private func replaceLoop(with new: Loop) {
+        guard let loop, new.start >= 0, new.end <= duration, new.end - new.start >= Self.shortestLoop else { return }
+        let now = liveTime
+        let wasInside = loop.range.contains(now)
+        setLoop(new)
+        if wasInside, !new.range.contains(now) { seek(to: now < new.start ? new.start : Self.wrapped(now, into: new)) }
     }
 
     func exitLoop() {

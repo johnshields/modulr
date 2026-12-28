@@ -33,6 +33,9 @@ final class MidiController: ObservableObject {
     private weak var library: Library?
     private var subscriptions: Set<AnyCancellable> = []
     private var keepAlive: Timer?
+    private var loopBlink: Timer?
+    private var loopBlinkLit = true
+    private var beatJumpScale = 1.0
 
     // What the controller tracks for each deck between messages.
     private struct DeckState {
@@ -48,6 +51,7 @@ final class MidiController: ObservableObject {
         var nudgeReset: DispatchWorkItem?
         // The track Load put on the deck, for its BPM when it is not in the shown list.
         var loaded: Track?
+        var loopAdjust: AudioPlayer.LoopEnd?
     }
     private var decks: [Deck: DeckState] = [:]
 
@@ -98,7 +102,21 @@ final class MidiController: ObservableObject {
                 .store(in: &subscriptions)
             player.$loop.combineLatest(player.$currentURL)
                 .receive(on: DispatchQueue.main)
-                .sink { [weak self] loop, url in self?.lightLoopPads(deck, loop: loop, loaded: url != nil) }
+                .sink { [weak self] loop, url in
+                    self?.lightLoopPads(deck, loop: loop, loaded: url != nil)
+                    if loop == nil { self?.decks[deck]?.loopAdjust = nil }
+                    self?.lightLoopButtons(deck)
+                }
+                .store(in: &subscriptions)
+            player.$pitchCents
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.lightKeyShiftPads(deck) }
+                .store(in: &subscriptions)
+            player.monitor.$levelL.combineLatest(player.monitor.$levelR)
+                .map { DDJMap.message(forLevel: 1 - max($0, $1) / PlaybackMonitor.floor, deck: deck) }
+                .removeDuplicates()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in self?.send($0) }
                 .store(in: &subscriptions)
         }
         // Only the cue buttons light, so a moving fader or knob sends nothing.
@@ -136,6 +154,8 @@ final class MidiController: ObservableObject {
         isConnected = connected
         keepAlive?.invalidate()
         keepAlive = nil
+        loopBlink?.invalidate()
+        loopBlink = nil
         guard connected else { return }
         AppFeatures.shared.mixerMode = true
         map = DDJMap(model: source.flatMap(Self.model) ?? map.model)
@@ -144,11 +164,19 @@ final class MidiController: ObservableObject {
             self?.sendKeepAlive()
         }
         sendKeepAlive()
+        loopBlink = Timer.scheduledTimer(withTimeInterval: DDJMap.loopBlinkInterval, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.loopBlinkLit.toggle()
+            Deck.allCases.filter { self.mix?.deck($0).loop != nil }.forEach(self.lightLoopButtons)
+        }
         if let query = map.model.positionQuery { send(words: Self.sysExWords(query)) }
         for deck in Deck.allCases {
             let player = mix?.deck(deck)
             lightLEDs(deck, playing: player?.isPlaying ?? false, loaded: player?.currentURL != nil)
             lightPads(deck, for: player?.currentURL)
+            lightLoopPads(deck, loop: player?.loop, loaded: player?.currentURL != nil)
+            lightLoopButtons(deck)
+            lightKeyShiftPads(deck)
         }
         lightHeadphoneCues()
         lightBeatFX(Mixer.shared.beatFX.on)
@@ -224,6 +252,8 @@ final class MidiController: ObservableObject {
             AppFeatures.shared.quantize.toggle()
         case .toggleMasterTempo:
             AppFeatures.shared.masterTempo.toggle()
+        case .cycleTempoRange:
+            cycleTempoRange()
         case .padMode(let message):
             send(message)
         }
@@ -274,7 +304,30 @@ final class MidiController: ObservableObject {
         case .clearHotCue(let pad):
             if let url = player.currentURL { CueStore.shared.clearHotCue(pad, for: url) }
         case .callCue(let forward):
-            CueStore.shared.callMemoryCue(forward: forward, on: player)
+            if player.loop != nil {
+                player.scaleLoop(by: forward ? DDJMap.loopScaleStep : 1 / DDJMap.loopScaleStep)
+            } else {
+                CueStore.shared.callMemoryCue(forward: forward, on: player)
+            }
+        case .quickJump(let forward):
+            player.beatJump(forward ? AppFeatures.shared.beatJumpSize : -AppFeatures.shared.beatJumpSize)
+        case .reverseRoll(let pressed):
+            player.reverseRoll(held: pressed)
+        case .jogSearch(let ticks):
+            player.seek(to: player.currentTime + Double(ticks) * DDJMap.secondsPerSearchTick)
+        case .reloopAndStop:
+            player.reloopAndStop()
+        case .loopAdjust(let end):
+            guard player.loop != nil else { return }
+            decks[deck, default: DeckState()].loopAdjust = decks[deck]?.loopAdjust == end ? nil : end
+            lightLoopButtons(deck)
+        case .beatJumpScale(let up):
+            let scale = up ? beatJumpScale * DDJMap.beatJumpScaleStep : beatJumpScale / DDJMap.beatJumpScaleStep
+            if DDJMap.beatJumpScales.contains(scale) { beatJumpScale = scale }
+        case .keyShift(let semitones):
+            player.keyShift = semitones
+        case .keyShiftBy(let semitones):
+            player.keyShift += semitones
         case .loopIn:
             player.loopIn()
         case .loopOut:
@@ -284,13 +337,16 @@ final class MidiController: ObservableObject {
         case .beatLoop(let beats):
             player.beatLoop(beats)
         case .beatJump(let beats):
-            player.beatJump(beats)
+            player.beatJump(beats * beatJumpScale)
         case .jogTouch(let touched):
+            if touched, adjustsLoop(deck, by: 0) { return }
             decks[deck, default: DeckState()].platterTouched = touched
             decks[deck]?.platterIdle?.cancel()
             if touched { player.platterHold() } else { player.platterRelease() }
         case .jogPlatter(let ticks):
-            if decks[deck]?.platterTouched == true {
+            if adjustsLoop(deck, by: ticks) {
+                return
+            } else if decks[deck]?.platterTouched == true {
                 player.platterMove(by: Double(ticks) * DDJMap.secondsPerJogTick)
             } else if player.isPlaying {
                 nudge(deck, ticks)
@@ -298,7 +354,25 @@ final class MidiController: ObservableObject {
                 turnPaused(deck, ticks)
             }
         case .jogSide(let ticks):
+            guard !adjustsLoop(deck, by: ticks) else { return }
             if player.isPlaying { nudge(deck, ticks) } else { turnPaused(deck, ticks) }
+        }
+    }
+
+    // True while SHIFT and LOOP IN or LOOP OUT has given the jog wheel an end of the loop to move.
+    private func adjustsLoop(_ deck: Deck, by ticks: Int) -> Bool {
+        guard let end = decks[deck]?.loopAdjust, let player = mix?.deck(deck), player.loop != nil else { return false }
+        if ticks != 0 { player.moveLoop(end, by: Double(ticks) * DDJMap.secondsPerLoopAdjustTick) }
+        return true
+    }
+
+    private func cycleTempoRange() {
+        let ranges = AppFeatures.TempoRange.allCases
+        let features = AppFeatures.shared
+        guard let index = ranges.firstIndex(of: features.tempoRange) else { return }
+        features.tempoRange = ranges[(index + 1) % ranges.count]
+        for deck in Deck.allCases where decks[deck]?.awaitingPickup != true {
+            applyFaderTempo(deck, moved: false)
         }
     }
 
@@ -407,8 +481,24 @@ final class MidiController: ObservableObject {
      * LED states and the keep-alive go out as Universal MIDI Packets.
      */
     private func lightLEDs(_ deck: Deck, playing: Bool, loaded: Bool) {
-        send(DDJMap.message(for: .play, deck: deck, on: playing))
-        send(DDJMap.message(for: .cue, deck: deck, on: loaded))
+        DDJMap.messages(for: .play, deck: deck, on: playing).forEach(send)
+        DDJMap.messages(for: .cue, deck: deck, on: loaded).forEach(send)
+    }
+
+    private func lightLoopButtons(_ deck: Deck) {
+        let looping = mix?.deck(deck).loop != nil
+        let adjust = decks[deck]?.loopAdjust
+        let lit = !looping || loopBlinkLit
+        DDJMap.messages(for: .loopIn, deck: deck, on: lit && adjust != .end).forEach(send)
+        DDJMap.messages(for: .loopOut, deck: deck, on: lit && adjust != .start).forEach(send)
+        DDJMap.messages(for: .reloop, deck: deck, on: looping).forEach(send)
+    }
+
+    private func lightKeyShiftPads(_ deck: Deck) {
+        let lit = DDJMap.keyShiftPads(litFor: mix?.deck(deck).keyShift ?? 0)
+        for pad in 0..<DDJMap.padCount {
+            DDJMap.messages(forKeyShiftPad: pad, deck: deck, on: lit.contains(pad)).forEach(send)
+        }
     }
 
     // Each pad is lit while the deck's loaded track has a hot cue on it.
@@ -421,15 +511,15 @@ final class MidiController: ObservableObject {
     // In beat loop mode the pad of the loop going round is lit; in beat jump mode every pad is lit while a track is loaded.
     private func lightLoopPads(_ deck: Deck, loop: AudioPlayer.Loop?, loaded: Bool) {
         for pad in 0..<DDJMap.padCount {
-            send(DDJMap.message(forBeatLoopPad: pad, deck: deck, on: loop?.beats == DDJMap.beatLoopBeats(pad: pad)))
-            send(DDJMap.message(forBeatJumpPad: pad, deck: deck, on: loaded))
+            DDJMap.messages(forBeatLoopPad: pad, deck: deck, on: loop?.beats == DDJMap.beatLoopBeats(pad: pad)).forEach(send)
+            DDJMap.messages(forBeatJumpPad: pad, deck: deck, on: loaded).forEach(send)
         }
     }
 
     // Read a turn later, once the published channels have landed.
     private func lightHeadphoneCues() {
         for deck in Deck.allCases {
-            send(DDJMap.message(for: .headphoneCue, deck: deck, on: Mixer.shared.channel(deck).cue))
+            DDJMap.messages(for: .headphoneCue, deck: deck, on: Mixer.shared.channel(deck).cue).forEach(send)
         }
     }
 
