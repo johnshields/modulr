@@ -23,12 +23,14 @@ struct WaveformView: View {
     }
     // Where the waveform's left edge sat when a seek drag began.
     @State private var dragOrigin: CGFloat?
+    @State private var transportLeading = CGFloat.infinity
     // Where the pointer last was over the waveform; a right-click menu acts on this point.
     @State private var menuX: CGFloat?
     @ObservedObject private var cueStore = CueStore.shared
     @ObservedObject private var cues = RekordboxCues.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var midi = MidiController.shared
+    @ObservedObject private var screens = DeckScreens.shared
 
     // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
@@ -38,6 +40,7 @@ struct WaveformView: View {
     // The least space between the BPM and the key on the artwork, and how far their text shrinks to stay on one line.
     private static let readoutGap: CGFloat = 4
     private static let readoutShrink: CGFloat = 0.5
+    private static let deckSpace = "deck"
     // How far right of the view's center its waveform's center sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
 
@@ -116,8 +119,10 @@ struct WaveformView: View {
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(Theme.playerOverlay)
             .cornerRadius(8)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.deckSpace)).minX } action: { transportLeading = $0 }
             .padding(.bottom, 8)
         }
+        .coordinateSpace(name: Self.deckSpace)
         // Each step from the controller's zoom control doubles or halves the zoom.
         // A shared zoom is stepped once, by deck A's view.
         .onReceive(midi.zoomSteps) { steps in
@@ -151,7 +156,7 @@ struct WaveformView: View {
             GeometryReader { geo in
                 ZStack(alignment: .bottomLeading) {
                     waveformArea
-                    artworkTile(size: geo.size.height * Self.overlaidArtworkShare)
+                    artworkTile(size: min(geo.size.height * Self.overlaidArtworkShare, transportLeading))
                 }
             }
         } else {
@@ -197,7 +202,7 @@ struct WaveformView: View {
      * Live BPM, key and tempo offset of the loaded track.
      */
     private var deckReadout: some View {
-        let track = library.track(at: player.currentURL)
+        let track = screens.track(on: player)
         let bpm = track?.bpm.map { Formatters.bpm($0 * Double(player.tempoRate)) + (fillsHeight ? "" : " BPM") }
         let key = track?.keyDisplay ?? ""
         return VStack(alignment: .leading, spacing: 2) {

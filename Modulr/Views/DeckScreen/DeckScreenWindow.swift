@@ -61,6 +61,7 @@ final class DeckScreens: ObservableObject {
     @Published private var loadedTracks: [Deck: Track] = [:]
     // The deck whose own screen the track list takes.
     @Published private(set) var listDeck = Deck.a
+    @Published private(set) var displayNames = NSScreen.screens.map(\.localizedName)
 
     private var windows: [DeckScreenWindow] = []
     // What the windows were last built for.
@@ -91,6 +92,10 @@ final class DeckScreens: ObservableObject {
                    NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.rebuild() }
+            .store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.displayNames = NSScreen.screens.map(\.localizedName) }
             .store(in: &subscriptions)
         features.$deckScreenKeepsAwake.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateAwake() }
