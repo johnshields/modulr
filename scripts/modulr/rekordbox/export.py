@@ -227,8 +227,33 @@ def put_playlist(db, models, name, parent, content_ids):
         db.add_playlist_content(playlist.playlist_id, content_id, seq=number)
 
 
+def free_space(drive):
+    return shutil.disk_usage(drive).free
+
+
+def copy_plan(drive, tracks, tags_io):
+    plan, missing, needed = {}, [], 0
+    for key, track in tracks.items():
+        path = track["path"]
+        if not os.path.exists(path):
+            missing.append(path)
+            continue
+        artist, album = tags_io.read_artist(path), tags_io.read_frame(path, "album")
+        target = device_path(os.path.basename(path), artist, album)
+        on_drive = os.path.join(drive, target.lstrip("/"))
+        size = os.path.getsize(path)
+        copy = not os.path.exists(on_drive) or os.path.getsize(on_drive) != size
+        needed += size if copy else 0
+        plan[key] = {"artist": artist, "album": album, "target": target, "on_drive": on_drive, "copy": copy}
+    return plan, missing, needed
+
+
+def megabytes(size):
+    return f"{size / 1_000_000:,.0f} MB"
+
+
 def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, total, name: None,
-           analysis_of=rekordbox_analysis, unlock=True):
+           analysis_of=rekordbox_analysis, unlock=True, free=free_space):
     drive = request.get("drive") or ""
     library = library_path(drive)
     if library is None:
@@ -247,6 +272,11 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
     for playlist in playlists:
         for track in playlist.get("tracks") or []:
             tracks.setdefault(fold(track["path"]), track)
+    plan, missing, needed = copy_plan(drive, tracks, tags_io)
+    room = free(drive)
+    if needed > room:
+        return {"error": f"Not enough space on {os.path.basename(drive.rstrip(os.sep))}: "
+                         f"{megabytes(needed)} needed, {megabytes(room)} free."}
     source = analysis_of([t["path"] for t in tracks.values()]) if request.get("rekordbox") else {}
 
     saved = backup(library, backup_dir)
@@ -257,18 +287,14 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         taken = {row[0] for row in db.query(models.Content.analysisDataFilePath)}
         today = datetime.datetime.now()
         day = today.strftime("%Y-%m-%d")
-        ids, copied, missing = {}, 0, []
+        ids, copied = {}, 0
         for done, (key, track) in enumerate(tracks.items(), 1):
             path = track["path"]
             progress(done, len(tracks), os.path.basename(path))
-            if not os.path.exists(path):
-                missing.append(path)
+            if key not in plan:
                 continue
-            artist = tags_io.read_artist(path)
-            album = tags_io.read_frame(path, "album")
-            target = device_path(os.path.basename(path), artist, album)
-            on_drive = os.path.join(drive, target.lstrip("/"))
-            if not os.path.exists(on_drive) or os.path.getsize(on_drive) != os.path.getsize(path):
+            artist, album, target, on_drive = (plan[key][k] for k in ("artist", "album", "target", "on_drive"))
+            if plan[key]["copy"]:
                 os.makedirs(os.path.dirname(on_drive), exist_ok=True)
                 shutil.copyfile(path, on_drive)
                 copied += 1

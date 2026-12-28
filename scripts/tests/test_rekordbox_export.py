@@ -141,9 +141,9 @@ class ExportTests(unittest.TestCase):
             f.writeframes(b"\0" * 44100 * 4)
         return path
 
-    def run_export(self, playlists):
+    def run_export(self, playlists, **options):
         return export({"drive": self.drive, "playlists": playlists}, backup_dir=os.path.join(self.work.name, "backups"),
-                      tags_io=FakeTags(), unlock=False)
+                      tags_io=FakeTags(), unlock=False, **options)
 
     def playlist(self, name, paths, folder=()):
         return {"name": name, "folder": list(folder),
@@ -192,6 +192,12 @@ class ExportTests(unittest.TestCase):
     def test_a_missing_file_is_reported_and_left_out(self):
         out = self.run_export([self.playlist("Warm Up", self.tracks + ["/nowhere/gone.mp3"])])
         self.assertEqual((out["tracks"], out["missing"]), (2, ["/nowhere/gone.mp3"]))
+
+    def test_a_full_drive_is_refused_before_anything_is_written(self):
+        out = self.run_export([self.playlist("Warm Up", self.tracks)], free=lambda drive: 10)
+        self.assertIn("Not enough space", out["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.drive, "Contents")))
+        self.assertFalse(os.path.exists(os.path.join(self.work.name, "backups")))
 
     def test_a_drive_without_a_library_is_refused(self):
         os.remove(self.library)
