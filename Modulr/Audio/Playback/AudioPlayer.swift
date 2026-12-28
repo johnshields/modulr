@@ -235,6 +235,23 @@ final class AudioPlayer: ObservableObject {
         }
     }
 
+    func unload() {
+        loadCount += 1
+        jog.release()
+        isPlaying = false
+        applySpeed()
+        loop = nil
+        lastLoop = nil
+        loopInPoint = nil
+        source.setTrack(nil)
+        audioFile = nil
+        currentURL = nil
+        duration = 0
+        currentTime = 0
+        cuePoint = 0
+        pendingStart = 0
+    }
+
     // Reads the whole track into memory off the main thread; the deck is silent until it arrives.
     private func decode(_ file: AVAudioFile) {
         loadCount += 1

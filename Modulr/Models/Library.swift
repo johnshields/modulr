@@ -26,6 +26,7 @@ final class Library: ObservableObject {
     @Published var folderOfPlaylist: [String: String] = [:]
     @Published var currentPlaylist: Playlist?
     @Published var currentUsbPlaylist: UsbPlaylist?
+    @Published var currentRecordingsFolder: URL?
     @Published var source: LibrarySource = .folder
     // Main pane shows the Soulseek screen instead of the track list. Any
     // folder, playlist or favorites open switches back.
@@ -453,7 +454,7 @@ final class Library: ObservableObject {
         case .usb:
             if let p = currentUsbPlaylist { openUsbPlaylist(p) }
         case .recordings:
-            openRecordings()
+            openRecordings(in: currentRecordingsFolder)
         }
     }
 
@@ -562,11 +563,12 @@ final class Library: ObservableObject {
         store.saveFavoriteTracks(Array(favoriteTracks))
     }
 
-    func openRecordings() {
+    func openRecordings(in folder: URL? = nil) {
         showingSoulseek = false
         source = .recordings
         currentPlaylist = nil
-        loadTracks { await LibraryScanner.scanURLs(MixRecorder.recordings()) }
+        currentRecordingsFolder = folder
+        loadTracks { await LibraryScanner.scanURLs(MixRecorder.recordings(in: folder ?? MixRecorder.folder)) }
     }
 
     func openFavorites() {

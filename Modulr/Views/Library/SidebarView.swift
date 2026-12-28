@@ -26,6 +26,7 @@ struct SidebarView: View {
     @State private var renamingName = ""
     @State private var folderPrompt: FolderPrompt?
     @State private var folderName = ""
+    @State private var recordingsStamp = 0
     @State private var consolidating = false
     @State private var consolidateSummary: String?
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
@@ -107,6 +108,7 @@ struct SidebarView: View {
 
                 DisclosureGroup(isExpanded: $recordingsOpen) {
                     recordingsRow
+                    RecordingFolderRows(folders: MixRecorder.subfolders()).id(recordingsStamp)
                 } label: { sectionLabel("Recordings") }
 
                 if features.sockseekEnabled {
@@ -130,13 +132,16 @@ struct SidebarView: View {
         .background(rekordboxQuitAlertAnchor)
         .background(rekordboxResultAlertAnchor)
         .background(ejectErrorAlertAnchor)
+        .background(ejectPromptAlertAnchor)
         .onReceive(MixEngine.shared.recorder.$startedAt.dropFirst().filter { $0 == nil }) { _ in
+            recordingsStamp += 1
             if library.source == .recordings { library.reloadCurrent() }
         }
     }
 
     private var recordingsRow: some View {
-        let active = library.source == .recordings && !library.showingSoulseek
+        let active = library.source == .recordings && library.currentRecordingsFolder == nil
+            && !library.showingSoulseek
         return Button {
             library.openRecordings()
         } label: {
@@ -147,6 +152,18 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .help(MixRecorder.folder.path)
+    }
+
+    private var ejectPromptAlertAnchor: some View {
+        Color.clear
+            .alert("Unload tracks and eject?", isPresented: Binding(isPresent: $usb.ejectPrompt),
+                   presenting: usb.ejectPrompt) { drive in
+                Button("Unload and Eject") { usb.unloadAndEject(drive) }
+                Button("Cancel", role: .cancel) {}
+            } message: { drive in
+                let decks = usb.decksHolding(drive).map { "Deck \($0.label)" }.joined(separator: " and ")
+                Text("\(drive.name) has a track loaded on \(decks).")
+            }
     }
 
     private var ejectErrorAlertAnchor: some View {
@@ -164,6 +181,7 @@ struct SidebarView: View {
                 .foregroundStyle(Theme.usb)
             Text(drive.name)
                 .fontWeight(.semibold)
+                .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if drive.loading {
@@ -579,6 +597,39 @@ private struct UsbPlaylistRows: View {
     }
 }
 
+private struct RecordingFolderRows: View {
+    @EnvironmentObject var library: Library
+    let folders: [URL]
+
+    var body: some View {
+        ForEach(folders, id: \.self) { folder in
+            let inside = MixRecorder.subfolders(of: folder)
+            if inside.isEmpty {
+                row(folder)
+            } else {
+                DisclosureGroup {
+                    RecordingFolderRows(folders: inside)
+                } label: {
+                    row(folder)
+                }
+            }
+        }
+    }
+
+    private func row(_ folder: URL) -> some View {
+        let active = library.source == .recordings && library.currentRecordingsFolder == folder
+            && !library.showingSoulseek
+        return Button {
+            library.openRecordings(in: folder)
+        } label: {
+            SidebarRowLabel(icon: "folder", name: folder.lastPathComponent)
+                .foregroundStyle(active ? Theme.recordings : .primary)
+        }
+        .buttonStyle(.plain)
+        .help(folder.path)
+    }
+}
+
 private struct FolderPrompt {
     var renaming: PlaylistFolder?
     var parent: String?
@@ -592,6 +643,7 @@ private struct SidebarRowLabel: View {
         HStack(spacing: 6) {
             Image(systemName: icon)
             Text(name)
+                .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
