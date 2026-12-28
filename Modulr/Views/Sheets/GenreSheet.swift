@@ -21,8 +21,7 @@ struct GenreSheet: View {
                         subtitle: tracks.map(\.url.lastPathComponent).joined(separator: "\n"),
                         subtitleLines: 4)
             HStack {
-                TextField("Genre", text: $genre)
-                    .textFieldStyle(.roundedBorder)
+                AppTextField("Genre", text: $genre)
                     .onSubmit { if !trimmed.isEmpty { onSet(trimmed) } }
                 if !suggestions.isEmpty {
                     Menu {
@@ -39,9 +38,7 @@ struct GenreSheet: View {
                       shortcut: .defaultAction) { onSet(trimmed) }
                 .disabled(trimmed.isEmpty)
         }
-        .padding(20)
-        .frame(width: 380)
-        .sheetCloseButton(onCancel)
+        .sheetFrame(width: 380, onClose: onCancel)
         .onAppear { genre = tracks.compactMap(\.genre).first ?? "" }
     }
 }

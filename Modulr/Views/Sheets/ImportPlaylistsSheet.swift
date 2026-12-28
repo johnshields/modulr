@@ -66,10 +66,9 @@ struct ImportPlaylistsSheet: View {
 
     private func row(_ playlist: RekordboxPlaylist) -> some View {
         let isOn = selected.contains(playlist.id)
-        return HStack(spacing: 10) {
-            Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(isOn ? Theme.playlist : .secondary)
-                .frame(width: 18)
+        return SelectableRow(isOn: isOn, tint: Theme.playlist, toggle: {
+            if isOn { selected.remove(playlist.id) } else { selected.insert(playlist.id) }
+        }) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(playlist.name).lineLimit(1)
                 if !playlist.folder.isEmpty {
@@ -80,13 +79,6 @@ struct ImportPlaylistsSheet: View {
             Spacer()
             Text("\(playlist.paths.count) track\(playlist.paths.count == 1 ? "" : "s")")
                 .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(isOn ? Theme.playlist.opacity(0.08) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if isOn { selected.remove(playlist.id) } else { selected.insert(playlist.id) }
         }
     }
 

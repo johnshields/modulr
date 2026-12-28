@@ -181,7 +181,7 @@ struct EnhancementSheetShell<Details: View, PreviewButtons: View, DoneButtons: V
                               source: sourceURL, target: targetURL)
 
             if let err = errorMessage {
-                Text(err).font(.caption).foregroundStyle(.red)
+                SheetErrorText(err)
             } else if targetExists {
                 Text(targetExistsWarning)
                     .font(.caption).foregroundStyle(.yellow)
@@ -202,9 +202,7 @@ struct EnhancementSheetShell<Details: View, PreviewButtons: View, DoneButtons: V
                 }
             }
         }
-        .padding(20)
-        .frame(width: 380)
-        .sheetCloseButton { lifecycle.closeFromX(phase: phase) }
+        .sheetFrame(width: 380) { lifecycle.closeFromX(phase: phase) }
         .task { lifecycle.library.reloadCurrent() }
     }
 }

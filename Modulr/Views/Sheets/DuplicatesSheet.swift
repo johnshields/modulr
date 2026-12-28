@@ -37,10 +37,8 @@ struct DuplicatesSheet: View {
             groupList
             footer
         }
-        .padding(20)
-        .frame(width: 980, height: 640)
+        .sheetFrame(width: 980, height: 640) { dismiss() }
         .tint(Theme.folder)
-        .sheetCloseButton { dismiss() }
         .onAppear {
             RekordboxLibrary.load { lib in
                 rekordbox = lib
@@ -184,14 +182,7 @@ struct DuplicatesSheet: View {
     }
 
     private var footer: some View {
-        HStack {
-            if let result {
-                Text(result).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            } else {
-                Text("\(groups.count) duplicate \(groups.count == 1 ? "group" : "groups"). Extras move to \(Library.duplicatesFolderName) in this crate; nothing is deleted.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
+        SheetFooter(note: result ?? "\(groups.count) duplicate \(groups.count == 1 ? "group" : "groups"). Extras move to \(Library.duplicatesFolderName) in this crate; nothing is deleted.") {
             AppButton(title: "Move \(toMove.count) to \(Library.duplicatesFolderName)",
                       systemImage: "folder.badge.plus", kind: .primary, tint: Theme.folder,
                       shortcut: .defaultAction) { move() }

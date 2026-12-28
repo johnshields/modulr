@@ -51,23 +51,14 @@ struct BulkDownloadSheet: View {
             playlistSection
             footer
         }
-        .padding(20)
-        .frame(width: 620, height: 660)
+        .sheetFrame(width: 620, height: 660) { dismiss() }
         .tint(Theme.soulseek)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton { dismiss() }
-        }
         .onAppear { client.loadSpotifyApp() }
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "square.and.arrow.down.on.square")
-                .font(.title2)
-                .foregroundStyle(Theme.soulseek)
-            sheetTitle("Bulk Download", "Saves to \(folderName)")
-            Spacer()
-        }
+        sheetHeader(icon: "square.and.arrow.down.on.square", tint: Theme.soulseek,
+                    title: "Bulk Download", subtitle: "Saves to \(folderName)")
     }
 
     /**
@@ -82,8 +73,7 @@ struct BulkDownloadSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 if client.hasSpotifyApp && !editingSpotifyApp {
                     HStack(spacing: 8) {
-                        TextField("https://open.spotify.com/playlist/…", text: $spotifyLink)
-                            .textFieldStyle(.roundedBorder)
+                        AppTextField("https://open.spotify.com/playlist/…", text: $spotifyLink)
                             .onSubmit(addFromSpotify)
                         AppButton(title: "Add Tracks", systemImage: "plus", size: .small, action: addFromSpotify)
                             .disabled(!SoulseekClient.isSpotifyLink(spotifyLink) || client.importing)
@@ -170,10 +160,7 @@ struct BulkDownloadSheet: View {
     }
 
     private var footer: some View {
-        HStack {
-            Text(lines.count == 1 ? "1 track" : "\(lines.count) tracks")
-                .font(.caption).foregroundStyle(.secondary)
-            Spacer()
+        SheetFooter(note: lines.count == 1 ? "1 track" : "\(lines.count) tracks") {
             Toggle("Prefer extended mixes", isOn: $client.preferExtended)
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
@@ -188,16 +175,8 @@ struct BulkDownloadSheet: View {
     }
 
     // Dots until the eye is on, plain text after.
-    @ViewBuilder
     private func maskedField(_ title: String, text: Binding<String>) -> some View {
-        if revealSpotifyApp {
-            TextField(title, text: text)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(.body, design: .monospaced))
-        } else {
-            SecureField(title, text: text)
-                .textFieldStyle(.roundedBorder)
-        }
+        AppTextField(title, text: text, secure: !revealSpotifyApp, monospaced: revealSpotifyApp)
     }
 
     // Loads the saved values into the masked fields.
@@ -236,8 +215,7 @@ struct BulkDownloadSheet: View {
             .labelsHidden()
             .fixedSize()
             if destination == .new {
-                TextField("Playlist name", text: $newPlaylistName)
-                    .textFieldStyle(.roundedBorder)
+                AppTextField("Playlist name", text: $newPlaylistName)
                     .frame(maxWidth: 220)
             }
             if !alreadyIn.isEmpty {

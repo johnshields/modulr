@@ -211,13 +211,10 @@ struct DeleteSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: "trash.fill")
-                    .font(.title2).foregroundStyle(.red)
-                sheetTitle(tracks.count == 1 ? "Move to Trash?" : "Move \(tracks.count) tracks to Trash?",
-                           tracks.map(\.url.lastPathComponent).joined(separator: "\n"),
-                           subtitleLines: 6)
-            }
+            sheetHeader(icon: "trash.fill", tint: .red,
+                        title: tracks.count == 1 ? "Move to Trash?" : "Move \(tracks.count) tracks to Trash?",
+                        subtitle: tracks.map(\.url.lastPathComponent).joined(separator: "\n"),
+                        subtitleLines: 6)
 
             RekordboxUsageNote(urls: tracks.map(\.url),
                                consequence: "Trashing leaves them missing in rekordbox, cues and all.")
@@ -229,10 +226,6 @@ struct DeleteSheet: View {
                           fullWidth: true, action: onTrash)
             }
         }
-        .padding(20)
-        .frame(width: 380)
-        .overlay(alignment: .topTrailing) {
-            MacCloseButton(action: onCancel)
-        }
+        .sheetFrame(width: 380, onClose: onCancel)
     }
 }

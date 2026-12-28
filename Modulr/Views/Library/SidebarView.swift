@@ -156,11 +156,7 @@ struct SidebarView: View {
 
     private var exportResultAlertAnchor: some View {
         Color.clear
-            .alert("USB Export", isPresented: Binding(isPresent: $exporter.summary)) {
-                Button("OK", role: .cancel) { exporter.summary = nil }
-            } message: {
-                Text(exporter.summary ?? "")
-            }
+            .messageAlert("USB Export", message: $exporter.summary)
     }
 
     @ViewBuilder
@@ -196,11 +192,7 @@ struct SidebarView: View {
 
     private var ejectErrorAlertAnchor: some View {
         Color.clear
-            .alert("Eject Failed", isPresented: Binding(isPresent: $usb.ejectError)) {
-                Button("OK", role: .cancel) { usb.ejectError = nil }
-            } message: {
-                Text(usb.ejectError ?? "")
-            }
+            .messageAlert("Eject Failed", message: $usb.ejectError)
     }
 
     private func usbDriveRow(_ drive: UsbDrive) -> some View {
@@ -251,12 +243,7 @@ struct SidebarView: View {
 
     private var rekordboxResultAlertAnchor: some View {
         Color.clear
-            .alert("rekordbox Sync",
-                   isPresented: Binding(isPresent: $rekordbox.summary)) {
-                Button("OK", role: .cancel) { rekordbox.summary = nil }
-            } message: {
-                Text(rekordbox.summary ?? "")
-            }
+            .messageAlert("rekordbox Sync", message: $rekordbox.summary)
     }
 
     private var newPlaylistAlertAnchor: some View {
@@ -348,12 +335,7 @@ struct SidebarView: View {
 
     private var moveCompleteAlertAnchor: some View {
         Color.clear
-            .alert("Move Complete",
-                   isPresented: Binding(isPresent: $consolidateSummary)) {
-                Button("OK", role: .cancel) { consolidateSummary = nil }
-            } message: {
-                Text(consolidateSummary ?? "")
-            }
+            .messageAlert("Move Complete", message: $consolidateSummary)
     }
 
     private var soulseekRow: some View {

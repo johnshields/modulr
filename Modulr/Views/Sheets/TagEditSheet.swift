@@ -17,8 +17,8 @@ struct TagEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Track Info").font(.headline)
-            Text(track.url.lastPathComponent).font(.caption).foregroundStyle(.secondary)
+            sheetHeader(icon: "info.circle", tint: Theme.accent, title: "Track Info",
+                        subtitle: track.url.lastPathComponent)
 
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 8) {
@@ -54,18 +54,15 @@ struct TagEditSheet: View {
             }
 
             if let err = error {
-                Text(err).foregroundStyle(.red).font(.caption)
+                SheetErrorText(err)
             }
 
-            HStack {
-                Spacer()
+            SheetFooter {
                 AppButton(title: "Save", systemImage: "sdcard", kind: .primary, shortcut: .defaultAction) { save() }
             }
         }
-        .padding(20)
-        .frame(width: 540)
+        .sheetFrame(width: 540) { dismiss() }
         .tint(Theme.accent)
-        .sheetCloseButton { dismiss() }
         .sheet(isPresented: $showFinder) {
             ArtworkFinderSheet(track: track) { data, mime in
                 library.setArtwork(track.url, imageData: data, mime: mime)

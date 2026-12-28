@@ -32,12 +32,7 @@ struct ReanalyzeSheet: View {
             backupNotice
             TrackSelectList(tracks: tracks, selected: $selected, tint: Theme.accent)
         }
-        .alert("Backup failed",
-               isPresented: Binding(isPresent: $backupError)) {
-            Button("OK", role: .cancel) { backupError = nil }
-        } message: {
-            Text(backupError ?? "")
-        }
+        .messageAlert("Backup failed", message: $backupError)
     }
 
     private var backupNotice: some View {

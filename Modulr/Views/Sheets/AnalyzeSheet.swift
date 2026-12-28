@@ -33,13 +33,11 @@ struct AnalyzeSheet: View {
             consoleView
             footer
         }
-        .padding(20)
-        .frame(width: 600, height: 540)
-        .tint(Theme.accent)
-        .sheetCloseButton {
+        .sheetFrame(width: 600, height: 540) {
             if analyzer.running { analyzer.cancel() }
             onDone(); dismiss()
         }
+        .tint(Theme.accent)
     }
 
     private var headerIcon: String {

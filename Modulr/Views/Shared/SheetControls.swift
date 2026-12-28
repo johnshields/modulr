@@ -45,6 +45,20 @@ extension View {
             .foregroundStyle(.secondary)
     }
 
+    func sheetFrame(width: CGFloat, height: CGFloat? = nil, onClose: @escaping () -> Void) -> some View {
+        self.padding(20)
+            .frame(width: width, height: height)
+            .sheetCloseButton(onClose)
+    }
+
+    func messageAlert(_ title: String, message: Binding<String?>) -> some View {
+        alert(title, isPresented: Binding(isPresent: message)) {
+            Button("OK", role: .cancel) { message.wrappedValue = nil }
+        } message: {
+            Text(message.wrappedValue ?? "")
+        }
+    }
+
     func insetPanel() -> some View {
         self.padding(.horizontal, 10).padding(.vertical, 8)
             .background(Color.white.opacity(0.05))
@@ -80,6 +94,91 @@ struct FolderChooserRow: View {
             }
             .insetPanel()
         }
+    }
+}
+
+struct SheetErrorText: View {
+    let message: String
+
+    init(_ message: String) {
+        self.message = message
+    }
+
+    var body: some View {
+        Text(message).font(.caption).foregroundStyle(.red)
+    }
+}
+
+struct SheetFooter<Trailing: View>: View {
+    var note = ""
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack {
+            Text(note).font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            trailing
+        }
+    }
+}
+
+struct SelectableRow<Content: View>: View {
+    let isOn: Bool
+    let tint: Color
+    let toggle: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(isOn ? tint : .secondary)
+                .frame(width: 18)
+            content
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(isOn ? tint.opacity(0.08) : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
+    }
+}
+
+struct AppTextField<Trailing: View>: View {
+    let title: String
+    @Binding var text: String
+    var secure = false
+    var monospaced = false
+    let trailing: Trailing
+
+    init(_ title: String, text: Binding<String>, secure: Bool = false, monospaced: Bool = false,
+         @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        _text = text
+        self.secure = secure
+        self.monospaced = monospaced
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        field
+            .textFieldStyle(.roundedBorder)
+            .font(monospaced ? .system(.body, design: .monospaced) : nil)
+            .overlay(alignment: .trailing) { trailing.padding(.trailing, 6) }
+    }
+
+    @ViewBuilder
+    private var field: some View {
+        if secure {
+            SecureField(title, text: $text)
+        } else {
+            TextField(title, text: $text)
+        }
+    }
+}
+
+extension AppTextField where Trailing == EmptyView {
+    init(_ title: String, text: Binding<String>, secure: Bool = false, monospaced: Bool = false) {
+        self.init(title, text: text, secure: secure, monospaced: monospaced) { EmptyView() }
     }
 }
 

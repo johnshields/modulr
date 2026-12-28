@@ -182,7 +182,7 @@ struct SpectrumSheet: View {
     private var footer: some View {
         HStack(spacing: 10) {
             if let err = error {
-                Text(err).font(.caption).foregroundStyle(.red)
+                SheetErrorText(err)
             }
             Spacer()
             if let v = verdict {
