@@ -58,6 +58,7 @@ final class DeckScreens: ObservableObject {
     @Published private(set) var mode: Mode = .decks
     @Published private(set) var pickedSource: DeckScreenSource?
     @Published private(set) var played: Set<URL> = []
+    @Published private var loadedTracks: [Deck: Track] = [:]
     // The deck whose own screen the track list takes.
     @Published private(set) var listDeck = Deck.a
 
@@ -104,11 +105,38 @@ final class DeckScreens: ObservableObject {
                     self?.played.insert(url)
                 }
                 .store(in: &subscriptions)
+            player.$currentURL.receive(on: DispatchQueue.main)
+                .sink { [weak self] url in self?.remember(url, on: player.deck) }
+                .store(in: &subscriptions)
         }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.handle(event) else { return event }
             return nil
         }
+    }
+
+    private func remember(_ url: URL?, on deck: Deck) {
+        guard let url else {
+            loadedTracks[deck] = nil
+            return
+        }
+        if let track = library?.track(at: url) {
+            loadedTracks[deck] = track
+            return
+        }
+        Task { [weak self] in
+            let scanned = await LibraryScanner.scanURLs([url]).first
+            await MainActor.run {
+                guard MixEngine.shared.deck(deck).currentURL == url else { return }
+                self?.loadedTracks[deck] = scanned
+            }
+        }
+    }
+
+    func track(on player: AudioPlayer) -> Track? {
+        guard let url = player.currentURL else { return nil }
+        if let track = library?.track(at: url) { return track }
+        return loadedTracks[player.deck].flatMap { $0.url == url ? $0 : nil }
     }
 
     // Escape leaves a deck screen; on its track list the arrows browse and Return loads. False for a key left alone.

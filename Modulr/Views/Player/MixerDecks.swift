@@ -67,11 +67,7 @@ struct MixerDecks: View {
     }
 
     private func badge(_ deck: Deck) -> some View {
-        Text(deck.label)
-            .font(.system(size: 13, weight: .heavy, design: .rounded))
-            .foregroundStyle(.white)
-            .frame(width: Self.badgeSize, height: Self.badgeSize)
-            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 5))
+        DeckBadge(deck: deck, size: Self.badgeSize)
             .padding(Self.badgeInset)
             .allowsHitTesting(false)
     }
@@ -85,14 +81,14 @@ struct MixerDecks: View {
 struct DeckName: View {
     @ObservedObject var player: AudioPlayer
     @ObservedObject var library: Library
+    @ObservedObject private var screens = DeckScreens.shared
 
-    static func name(of player: AudioPlayer, in library: Library) -> String? {
-        guard let url = player.currentURL else { return nil }
-        guard let track = library.track(at: url) else { return url.deletingPathExtension().lastPathComponent }
+    static func name(of track: Track?, at url: URL?) -> String? {
+        guard let track else { return url?.deletingPathExtension().lastPathComponent }
         return track.artistDisplay.isEmpty ? track.title : "\(track.artistDisplay) - \(track.title)"
     }
 
-    private var name: String? { Self.name(of: player, in: library) }
+    private var name: String? { Self.name(of: screens.track(on: player), at: player.currentURL) }
 
     var body: some View {
         Text(name ?? "Deck \(player.deck.label)")

@@ -16,37 +16,54 @@ struct DeckScreenTrackList: View {
     @ObservedObject private var features = AppFeatures.shared
     @State private var artCache: [URL: NSImage] = [:]
 
-    // The keys that mix with the decks playing now, or with none playing, with the tracks loaded.
-    private var matchingKeys: Set<String> {
-        let decks = [deckA, deckB]
-        let playing = decks.filter(\.isPlaying)
-        return (playing.isEmpty ? decks : playing)
-            .compactMap { library.track(at: $0.currentURL)?.key }
-            .reduce(into: Set<String>()) { $0.formUnion(KeyNormalizer.compatibleMusicals(of: $1)) }
+    private struct Reference {
+        let deck: Deck
+        let keys: Set<String>
+        let tempo: Double?
     }
 
-    private var mixTempos: [Double] {
-        let decks = [deckA, deckB]
-        let playing = decks.filter(\.isPlaying)
-        return (playing.isEmpty ? decks : playing).compactMap { player in
-            library.track(at: player.currentURL)?.bpm.map { $0 * Double(player.tempoRate) }
+    // The decks playing now, or with none playing, the decks with a track loaded.
+    private var referencePlayers: [AudioPlayer] {
+        let loaded = [deckA, deckB].filter { $0.currentURL != nil }
+        let playing = loaded.filter(\.isPlaying)
+        return playing.isEmpty ? loaded : playing
+    }
+
+    private var references: [Reference] {
+        referencePlayers.compactMap { player in
+            guard let track = screens.track(on: player) else { return nil }
+            return Reference(deck: player.deck,
+                             keys: track.key.map(KeyNormalizer.compatibleMusicals) ?? [],
+                             tempo: track.bpm.map { $0 * Double(player.tempoRate) })
         }
     }
 
-    private func tempoMixes(_ track: Track, with tempos: [Double]) -> Bool {
-        guard let bpm = track.bpm, bpm > 0 else { return false }
-        return tempos.contains { abs($0 - bpm) / bpm <= features.tempoRange.amount }
+    private func keyDecks(_ track: Track, in references: [Reference]) -> [Deck] {
+        guard !track.keyDisplay.isEmpty else { return [] }
+        return references.filter { $0.keys.contains(track.keyDisplay) }.map(\.deck)
+    }
+
+    private func tempoDecks(_ track: Track, in references: [Reference]) -> [Deck] {
+        guard let bpm = track.bpm, bpm > 0 else { return [] }
+        return references.filter { reference in
+            reference.tempo.map { abs($0 - bpm) / bpm <= features.tempoRange.amount } ?? false
+        }.map(\.deck)
+    }
+
+    private func mixColor(_ decks: [Deck], selected: Bool) -> Color {
+        guard !selected, let deck = decks.first else { return .white }
+        return decks.count > 1 ? Theme.keyMatch : deck.color
     }
 
     var body: some View {
-        let matching = matchingKeys
-        let tempos = mixTempos
+        let references = references
+        let players = referencePlayers
         return VStack(spacing: DeckScreenMetrics.gap) {
             header
-            if deckA.isPlaying || deckB.isPlaying {
+            if !players.isEmpty {
                 VStack(spacing: metrics.unit * 0.4) {
-                    ForEach([deckA, deckB].filter(\.isPlaying), id: \.deck) { player in
-                        DeckScreenPlaying(player: player, monitor: player.monitor, library: library, metrics: metrics)
+                    ForEach(players, id: \.deck) { player in
+                        DeckScreenPlaying(player: player, monitor: player.monitor, track: screens.track(on: player), metrics: metrics)
                     }
                 }
             }
@@ -54,7 +71,7 @@ struct DeckScreenTrackList: View {
                 ScrollView {
                     LazyVStack(spacing: metrics.unit * 0.4) {
                         ForEach(library.browseOrder) { track in
-                            row(track, matching: matching, tempos: tempos)
+                            row(track, references: references)
                                 .id(track.id)
                                 .contentShape(Rectangle())
                                 .onTapGesture { library.selection = [track.id] }
@@ -70,20 +87,19 @@ struct DeckScreenTrackList: View {
         }
     }
 
-    private func row(_ track: Track, matching: Set<String>, tempos: [Double]) -> some View {
+    private func row(_ track: Track, references: [Reference]) -> some View {
         let selected = library.selection.contains(track.id)
-        let mixes = !track.keyDisplay.isEmpty && matching.contains(track.keyDisplay)
         let loaded = [deckA, deckB].filter { $0.currentURL == track.url }
         let played = loaded.isEmpty && !selected && screens.played.contains(track.url)
         return HStack(spacing: metrics.unit * 3) {
             ArtworkThumb(url: track.url, cache: $artCache, size: metrics.unit * 9, placeholderSize: metrics.unit * 4)
-            ForEach(loaded, id: \.deck) { player in
-                Text(player.deck.label)
-                    .font(metrics.font(3.8, weight: .heavy))
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, metrics.unit * 1.2)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 4))
-            }
+                .overlay {
+                    HStack(spacing: metrics.unit * 0.4) {
+                        ForEach(loaded, id: \.deck) { player in
+                            DeckBadge(deck: player.deck, size: metrics.unit * Self.badgeUnits)
+                        }
+                    }
+                }
             VStack(alignment: .leading, spacing: 0) {
                 Text(track.title).font(metrics.font(5, weight: .bold)).lineLimit(1)
                 Text(track.artistDisplay).font(metrics.font(3.8)).lineLimit(1)
@@ -91,10 +107,10 @@ struct DeckScreenTrackList: View {
             Spacer(minLength: 0)
             Text(track.keyDisplay)
                 .font(metrics.font(4.5, weight: .bold))
-                .foregroundStyle(mixes && !selected ? Theme.keyMatch : .white)
+                .foregroundStyle(mixColor(keyDecks(track, in: references), selected: selected))
             Text(track.bpmDisplay)
                 .font(metrics.font(4.5, weight: .bold, mono: true))
-                .foregroundStyle(tempoMixes(track, with: tempos) && !selected ? Theme.keyMatch : .white)
+                .foregroundStyle(mixColor(tempoDecks(track, in: references), selected: selected))
                 .frame(minWidth: metrics.unit * 14, alignment: .trailing)
             Text(Formatters.mmss(track.duration))
                 .font(metrics.font(4.5, mono: true))
@@ -120,6 +136,7 @@ struct DeckScreenTrackList: View {
     }
 
     private static let playedOpacity: CGFloat = 0.4
+    static let badgeUnits: CGFloat = 4.5
 
     // Count and how to load.
     private var footer: some View {
@@ -135,21 +152,25 @@ struct DeckScreenTrackList: View {
 private struct DeckScreenPlaying: View {
     @ObservedObject var player: AudioPlayer
     @ObservedObject var monitor: PlaybackMonitor
-    @ObservedObject var library: Library
+    let track: Track?
     let metrics: DeckScreenMetrics
 
     private static let nameShrink: CGFloat = 0.5
 
     var body: some View {
         HStack(spacing: metrics.unit * 1.5) {
-            Text(player.deck.label)
-                .font(metrics.font(3.8, weight: .heavy))
-                .padding(.horizontal, metrics.unit * 1.2)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 4))
-            Text(DeckName.name(of: player, in: library) ?? "")
+            DeckBadge(deck: player.deck, size: metrics.unit * DeckScreenTrackList.badgeUnits)
+            Text(DeckName.name(of: track, at: player.currentURL) ?? "")
                 .lineLimit(1)
                 .minimumScaleFactor(Self.nameShrink)
             Spacer(minLength: 0)
+            if let track {
+                Text(track.keyDisplay)
+                if let bpm = track.bpm {
+                    Text(Formatters.bpm(bpm * Double(player.tempoRate)))
+                        .font(metrics.font(3.8, weight: .bold, mono: true))
+                }
+            }
             Text("-" + Formatters.mmss(max(0, player.duration - monitor.currentTime)))
                 .font(metrics.font(3.8, weight: .bold, mono: true))
         }

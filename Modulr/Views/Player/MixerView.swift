@@ -125,7 +125,7 @@ struct MixerView: View {
                 .help("Beat FX length in beats of the deck it is on")
                 HStack(spacing: 2) {
                     ForEach(single ? [Deck.a] : Deck.allCases) { deck in
-                        pill(deck.label, on: mixer.beatFX.decks.contains(deck), tint: Theme.accent) {
+                        pill(deck.label, on: mixer.beatFX.decks.contains(deck), tint: deck.color) {
                             mixer.beatFX.decks.formSymmetricDifference([deck])
                         }
                         .help("Beat FX on deck \(deck.label)")
