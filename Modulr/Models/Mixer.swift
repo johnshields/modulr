@@ -49,7 +49,7 @@ enum BeatEffect: CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .echo: return "ECHO"
-        case .lowCutEcho: return "LOW CUT ECHO"
+        case .lowCutEcho: return "LC ECHO"
         case .reverb: return "REVERB"
         }
     }

@@ -133,7 +133,7 @@ struct MixerView: View {
                 }
             }
             VStack(spacing: 2) {
-                nameMenu(mixer.beatFX.effect.label) {
+                nameMenu(mixer.beatFX.effect.label, among: BeatEffect.allCases.map(\.label)) {
                     ForEach(BeatEffect.allCases) { effect in
                         Button(effect.label) { mixer.beatFX.effect = effect }
                     }
@@ -161,7 +161,7 @@ struct MixerView: View {
     // The channel's color effect: its name is a menu of the effects, its knob is off at the center.
     private func color(_ deck: Deck) -> some View {
         VStack(spacing: 2) {
-            nameMenu(mixer.channel(deck).colorEffect.label) {
+            nameMenu(mixer.channel(deck).colorEffect.label, among: ColorEffect.allCases.map(\.label)) {
                 ForEach(ColorEffect.allCases) { effect in
                     Button(effect.label) { mixer.update(deck) { $0.colorEffect = effect } }
                 }
@@ -172,10 +172,13 @@ struct MixerView: View {
     }
 
     // An effect's name as a menu of the choices.
-    private func nameMenu<Items: View>(_ title: String, @ViewBuilder items: () -> Items) -> some View {
+    private func nameMenu<Items: View>(_ title: String, among titles: [String], @ViewBuilder items: () -> Items) -> some View {
         Menu(content: items) {
             HStack(spacing: 2) {
-                Text(title).lineLimit(1)
+                ZStack {
+                    ForEach(titles, id: \.self) { Text($0).lineLimit(1).hidden() }
+                    Text(title).lineLimit(1)
+                }
                 Image(systemName: "chevron.down").font(.system(size: Self.menuArrowSize, weight: .bold))
             }
             .contentShape(Rectangle())
