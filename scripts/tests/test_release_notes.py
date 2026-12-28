@@ -26,8 +26,23 @@ class NotesTests(unittest.TestCase):
     def test_title_is_used_without_a_section(self):
         self.assertEqual(
             release_notes.notes([{"title": "fix: keep the note to one line", "body": "## Changes\n- x"}]),
-            "## Changed\n- Keep the note to one line",
+            "## Fixed\n- Keep the note to one line",
         )
+
+    def test_a_plain_title_takes_its_heading_from_the_branch(self):
+        pulls = [
+            {"title": "Keep stacked waveforms narrow", "body": "", "headRefName": "fix/stacked-height"},
+            {"title": "Record the mix", "body": "", "headRefName": "feat/record"},
+            {"title": "Shorter waveforms", "body": "", "headRefName": "refactor/waves"},
+        ]
+        self.assertEqual(
+            release_notes.notes(pulls),
+            "## New\n- Record the mix\n\n## Fixed\n- Keep stacked waveforms narrow\n\n## Changed\n- Shorter waveforms",
+        )
+
+    def test_a_plain_title_on_a_housekeeping_branch_is_left_out(self):
+        pulls = [{"title": "Tidy the release script", "body": "", "headRefName": "chore/release-tidy"}]
+        self.assertEqual(release_notes.notes(pulls), "")
 
     def test_housekeeping_titles_are_left_out(self):
         pulls = [{"title": "release: v1.0.3", "body": ""}, {"title": "ci: skip a build", "body": None}]
