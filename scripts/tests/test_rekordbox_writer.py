@@ -5,13 +5,16 @@ import os
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace as NS
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.rekordbox.backup import backup, stale_backups
+from modulr.rekordbox.reader import folder_names
 from modulr.rekordbox.relocate import (analysis_has_cues, common_bit_depths, plan_relocations, relocate, remap,
                                        save_analysis, shift_cue, shift_grid)
-from modulr.rekordbox.writer import Details, dedupe, fold, is_filename_title, merge, merge_name, sync
+from modulr.rekordbox.writer import (Details, dedupe, drop_emptied, fold, folder_at, is_filename_title, merge,
+                                     merge_name, move_to, sync)
 
 A, B, C, D = "/m/a.mp3", "/m/b.mp3", "/m/c.mp3", "/m/d.mp3"
 
@@ -305,3 +308,67 @@ class SyncTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeRows(list):
+    def count(self):
+        return len(self)
+
+
+class FolderDb:
+    def __init__(self, *rows):
+        self.rows = list(rows)
+
+    def get_playlist(self, ID=None, ParentID=None):
+        if ID is not None:
+            return next((r for r in self.rows if str(r.ID) == str(ID)), None)
+        return FakeRows(r for r in self.rows if ParentID is None or r.ParentID == ParentID)
+
+    def create_playlist_folder(self, name, parent=None):
+        row = NS(ID=str(len(self.rows) + 100), Name=name, Attribute=1,
+                 ParentID=parent.ID if parent else "root", Seq=1)
+        self.rows.append(row)
+        return row
+
+    def move_playlist(self, playlist, parent=None):
+        playlist.ParentID = parent.ID
+
+    def delete_playlist(self, playlist):
+        self.rows.remove(playlist)
+
+
+def row(ident, name, parent="root", folder=False, seq=1):
+    return NS(ID=ident, Name=name, Attribute=1 if folder else 0, ParentID=parent, Seq=seq)
+
+
+class FolderTests(unittest.TestCase):
+    def test_folder_names_run_from_the_outermost(self):
+        rows = [row("1", "Sets", folder=True), row("2", "2026", "1", folder=True), row("3", "Warm Up", "2")]
+        by_id = {r.ID: r for r in rows}
+        self.assertEqual(folder_names(rows[2], by_id), ["Sets", "2026"])
+        self.assertEqual(folder_names(rows[0], by_id), [])
+
+    def test_folder_merges_like_a_name(self):
+        self.assertEqual(merge_name(None, ["Mine"], []), ["Mine"])
+        self.assertEqual(merge_name(None, ["Mine"], ["Theirs"]), ["Theirs"])
+        self.assertEqual(merge_name(["Sets"], [], ["Sets"]), [])
+        self.assertEqual(merge_name(["Sets"], ["Sets"], ["Sets", "2026"]), ["Sets", "2026"])
+
+    def test_folder_at_reuses_and_makes_folders(self):
+        db = FolderDb(row("1", "Sets", folder=True), row("9", "sets"))
+        found = folder_at(db, ["sets", "2026"])
+        self.assertEqual((found.Name, found.ParentID), ("2026", "1"))
+        self.assertIsNone(folder_at(db, []))
+        self.assertEqual(len(db.rows), 3)
+
+    def test_move_to_top_level_closes_the_gap_left_behind(self):
+        moved, stays = row("3", "Warm Up", "1", seq=1), row("4", "Peak", "1", seq=2)
+        db = FolderDb(row("1", "Sets", folder=True), row("2", "Mix", seq=2), moved, stays)
+        move_to(db, moved, None)
+        self.assertEqual((moved.ParentID, moved.Seq, stays.Seq), ("root", 3, 1))
+
+    def test_only_emptied_folders_are_dropped(self):
+        db = FolderDb(row("1", "Sets", folder=True), row("2", "2026", "1", folder=True),
+                      row("5", "Kept", folder=True), row("6", "Mix", "5"))
+        drop_emptied(db, ["2", "5", "6"])
+        self.assertEqual([r.ID for r in db.rows], ["5", "6"])

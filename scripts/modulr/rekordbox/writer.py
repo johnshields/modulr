@@ -13,10 +13,12 @@ import unicodedata
 from ..metadata.naming import EDITION_WORDS, drop_trailing, strip_decorations
 from . import cues
 from .backup import BACKUP_DIR, backup
-from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, database_class, fold
+from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, database_class, fold, folder_names
 from .relocate import common_bit_depths, is_file_path, plan_relocations, relocate, remap, save_analysis
 
 MARKER = "REKORDBOX_SYNC: "
+FOLDER_ATTRIBUTE = 1
+TOP_LEVEL = "root"
 
 
 def merge(base, mine, theirs):
@@ -187,6 +189,39 @@ class Details:
         return bool(found)
 
 
+def folder_at(db, names):
+    parent = None
+    for name in names:
+        found = next((p for p in db.get_playlist(ParentID=parent.ID if parent else TOP_LEVEL)
+                      if p.Attribute == FOLDER_ATTRIBUTE and (p.Name or "").strip().lower() == name.lower()), None)
+        parent = found or db.create_playlist_folder(name, parent=parent)
+    return parent
+
+
+def move_to(db, playlist, folder):
+    # pyrekordbox's move_playlist cannot move a playlist to the top level.
+    if folder is not None:
+        db.move_playlist(playlist, parent=folder)
+        return
+    left, old_seq = playlist.ParentID, playlist.Seq
+    last = db.get_playlist(ParentID=TOP_LEVEL).count()
+    playlist.ParentID = TOP_LEVEL
+    playlist.Seq = last + 1
+    for other in db.get_playlist(ParentID=left):
+        if other.Seq > old_seq:
+            other.Seq -= 1
+
+
+def drop_emptied(db, folder_ids):
+    waiting = list(folder_ids)
+    while waiting:
+        folder = db.get_playlist(ID=waiting.pop())
+        if folder is None or folder.Attribute != FOLDER_ATTRIBUTE or db.get_playlist(ParentID=folder.ID).count():
+            continue
+        waiting.append(folder.ParentID)
+        db.delete_playlist(folder)
+
+
 def rekordbox_running():
     """pyrekordbox's own check, the one its commit refuses on."""
     try:
@@ -239,6 +274,7 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
             content.GenreID = details.genre(name).ID
         results, plans = [], []
         claimed = {str(i["rekordbox_id"]) for i in wanted if i.get("rekordbox_id")}
+        by_id = {str(p.ID): p for p in db.get_playlist()} if wanted else {}
         for item in wanted:
             name = (item.get("name") or "").strip()
             mine_all = dedupe(item.get("paths") or [])
@@ -247,6 +283,7 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
             missing = [p for p in mine_all if p not in mine]
             base = item.get("base") or {}
             base_paths = remap(base.get("paths"), relocated)
+            folder = item.get("folder") or []
 
             playlist = db.get_playlist(ID=item["rekordbox_id"]) if item.get("rekordbox_id") else None
             if playlist is None:
@@ -254,8 +291,8 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
             if playlist is not None:
                 claimed.add(str(playlist.ID))
             if playlist is None:
-                theirs, their_name, other = [], None, []
-                final_paths, final_name = mine, name
+                theirs, their_name, their_folder, other = [], None, None, []
+                final_paths, final_name, final_folder = mine, name, folder
             else:
                 songs = sorted(playlist.Songs, key=lambda s: s.TrackNo)
                 theirs = [s.Content.FolderPath for s in songs if is_file_path(s.Content.FolderPath)]
@@ -264,30 +301,39 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
                 their_name = playlist.Name
                 final_paths = merge(base_paths, mine, theirs)
                 final_name = merge_name(base.get("name"), name, their_name)
+                their_folder = folder_names(playlist, by_id)
+                final_folder = merge_name(base.get("folder"), folder, their_folder)
 
             push = playlist is None or [fold(p) for p in final_paths] != [fold(p) for p in theirs] \
-                or final_name != their_name
-            pull = [fold(p) for p in final_paths] != [fold(p) for p in mine] or final_name != name
+                or final_name != their_name or final_folder != their_folder
+            pull = [fold(p) for p in final_paths] != [fold(p) for p in mine] or final_name != name \
+                or final_folder != folder
             # An empty playlist is not created in rekordbox until it has a track.
             if playlist is None and not final_paths:
                 push = False
             # On a first link rekordbox's list replaces Modulr's, dead entries included.
             if playlist is not None and base_paths is None and theirs:
                 missing = []
-            results.append({"uid": item.get("uid"), "name": final_name, "paths": final_paths + missing,
+            results.append({"uid": item.get("uid"), "name": final_name, "folder": final_folder,
+                            "paths": final_paths + missing,
                             "pushed": push, "pulled": pull, "missing": missing,
                             "rekordbox_id": str(playlist.ID) if playlist is not None else None})
-            plans.append((push, playlist, final_name, final_paths, other))
+            plans.append((push, playlist, final_name, final_paths, other, final_folder, their_folder))
 
         if any(p[0] for p in plans) and not saved:
             saved = backup(db_path, backup_dir)
         if any(p[0] for p in plans):
-            for result, (push, playlist, final_name, final_paths, other) in zip(results, plans):
+            emptied = []
+            for result, (push, playlist, final_name, final_paths, other, final_folder, their_folder) \
+                    in zip(results, plans):
                 if not push:
                     continue
                 if playlist is None:
-                    playlist = db.create_playlist(final_name)
+                    playlist = db.create_playlist(final_name, parent=folder_at(db, final_folder))
                 else:
+                    if final_folder != their_folder:
+                        emptied.append(playlist.ParentID)
+                        move_to(db, playlist, folder_at(db, final_folder))
                     if playlist.Name != final_name:
                         db.rename_playlist(playlist, final_name)
                     for song in list(playlist.Songs):
@@ -302,6 +348,7 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
                 for content in other:
                     db.add_to_playlist(playlist, content)
                 result["rekordbox_id"] = str(playlist.ID)
+            drop_emptied(db, emptied)
         cue_jobs, cues_waiting = cues.plan(request.get("cues"), known, fold)
         if any(to_set or to_clear for _, _, to_set, to_clear in cue_jobs) and not saved:
             saved = backup(db_path, backup_dir)

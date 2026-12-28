@@ -14,6 +14,7 @@ struct SidebarView: View {
     @AppStorage("modulr.sidebar.folder.open")      private var folderOpen      = true
     @AppStorage("modulr.sidebar.playlists.open")   private var playlistsOpen   = true
     @AppStorage("modulr.sidebar.usb.open")         private var usbOpen         = true
+    @AppStorage("modulr.sidebar.recordings.open")  private var recordingsOpen  = true
     @AppStorage("modulr.sidebar.soulseek.open")    private var soulseekOpen    = true
 
     @State private var newPlaylistName = ""
@@ -72,10 +73,10 @@ struct SidebarView: View {
                 } label: {
                     sectionHeader("Playlists") {
                         Menu {
-                            Button("New Playlist", action: startNewPlaylist)
-                            Button("New Folder") { startNewFolder(in: nil) }
+                            MenuButton("New Playlist", systemImage: "music.note.list", action: startNewPlaylist)
+                            MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: nil) }
                             if features.rekordboxEnabled {
-                                Button("Import from rekordbox…") { showImport = true }
+                                MenuButton("Import from rekordbox…", systemImage: "square.and.arrow.down") { showImport = true }
                             }
                         } label: { plusIcon }
                         // A plain button menu keeps the icon's own color.
@@ -104,6 +105,10 @@ struct SidebarView: View {
                     }
                 } label: { sectionLabel("USB") }
 
+                DisclosureGroup(isExpanded: $recordingsOpen) {
+                    recordingsRow
+                } label: { sectionLabel("Recordings") }
+
                 if features.sockseekEnabled {
                     DisclosureGroup(isExpanded: $soulseekOpen) {
                         soulseekRow
@@ -125,6 +130,23 @@ struct SidebarView: View {
         .background(rekordboxQuitAlertAnchor)
         .background(rekordboxResultAlertAnchor)
         .background(ejectErrorAlertAnchor)
+        .onReceive(MixEngine.shared.recorder.$startedAt.dropFirst().filter { $0 == nil }) { _ in
+            if library.source == .recordings { library.reloadCurrent() }
+        }
+    }
+
+    private var recordingsRow: some View {
+        let active = library.source == .recordings && !library.showingSoulseek
+        return Button {
+            library.openRecordings()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "record.circle").foregroundStyle(Theme.recordings)
+                Text("All Recordings").fontWeight(active ? .semibold : .regular)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(MixRecorder.folder.path)
     }
 
     private var ejectErrorAlertAnchor: some View {
@@ -252,13 +274,13 @@ struct SidebarView: View {
     private func playlistFolderLabel(_ folder: PlaylistFolder) -> some View {
         SidebarRowLabel(icon: "folder", name: folder.name)
         .contextMenu {
-            Button("Rename…") {
+            MenuButton("Rename…", systemImage: "pencil") {
                 folderName = folder.name
                 folderPrompt = FolderPrompt(renaming: folder)
             }
-            Button("New Folder") { startNewFolder(in: folder.id) }
+            MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: folder.id) }
             Divider()
-            Button("Delete", role: .destructive) {
+            MenuButton("Delete", systemImage: "trash", role: .destructive) {
                 library.deletePlaylistFolder(id: folder.id)
             }
         }
@@ -414,39 +436,44 @@ struct SidebarView: View {
             if over { dropTarget = playlist.id } else if dropTarget == playlist.id { dropTarget = nil }
         }
         .contextMenu {
-            Button("Rename…") {
+            MenuButton("Rename…", systemImage: "pencil") {
                 renamingPlaylist = playlist
                 renamingName = playlist.name
             }
-            Button("Duplicate") {
+            MenuButton("Duplicate", systemImage: "plus.square.on.square") {
                 library.duplicatePlaylist(id: playlist.id)
             }
             if !library.playlistFolders.isEmpty {
-                Menu("Move to Folder") {
+                Menu {
                     if library.folderOfPlaylist[playlist.id] != nil {
-                        Button("Top Level") { library.movePlaylist(id: playlist.id, toFolder: nil) }
+                        MenuButton("Top Level", systemImage: "arrow.up.to.line") {
+                            library.movePlaylist(id: playlist.id, toFolder: nil)
+                        }
                         Divider()
                     }
                     ForEach(library.playlistFolders) { folder in
-                        Button(library.playlistFolderPath(folder.id)) {
+                        MenuButton(library.playlistFolderPath(folder.id), systemImage: "folder") {
                             library.movePlaylist(id: playlist.id, toFolder: folder.id)
                         }
                         .disabled(library.folderOfPlaylist[playlist.id] == folder.id)
                     }
+                } label: {
+                    MenuTitle("Move to Folder", systemImage: "folder")
                 }
             }
-            Button("Move tracks to folder…") {
+            MenuButton("Move tracks to folder…", systemImage: "tray.and.arrow.down") {
                 consolidatePlaylist(id: playlist.id)
             }
             .disabled(playlist.trackURLs.isEmpty || consolidating)
             if features.rekordboxEnabled {
-                Button(rekordbox.sending ? "Syncing with rekordbox…" : "Sync with rekordbox Now") {
+                MenuButton(rekordbox.sending ? "Syncing with rekordbox…" : "Sync with rekordbox Now",
+                           systemImage: "arrow.triangle.2.circlepath") {
                     rekordbox.request(playlist)
                 }
                 .disabled(playlist.trackURLs.isEmpty || rekordbox.sending)
             }
             Divider()
-            Button("Delete", role: .destructive) {
+            MenuButton("Delete", systemImage: "trash", role: .destructive) {
                 library.deletePlaylist(id: playlist.id)
             }
         }

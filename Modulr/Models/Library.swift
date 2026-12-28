@@ -6,7 +6,7 @@ extension Notification.Name {
     static let libraryFolderReloaded = Notification.Name("modulr.libraryFolderReloaded")
 }
 
-enum LibrarySource: Equatable { case folder, playlist, favorites, usb }
+enum LibrarySource: Equatable { case folder, playlist, favorites, usb, recordings }
 
 /**
  * Library
@@ -239,7 +239,7 @@ final class Library: ObservableObject {
         playlists(inFolder: folder) + childFolders(of: folder).flatMap { playlistsInTree(under: $0.id) }
     }
 
-    func playlistFolderPath(_ folder: String?) -> String {
+    func playlistFolderNames(_ folder: String?) -> [String] {
         var names: [String] = []
         var current = folder
         while let id = current, names.count < playlistFolders.count,
@@ -247,7 +247,11 @@ final class Library: ObservableObject {
             names.insert(found.name, at: 0)
             current = found.parentID
         }
-        return names.joined(separator: " / ")
+        return names
+    }
+
+    func playlistFolderPath(_ folder: String?) -> String {
+        playlistFolderNames(folder).joined(separator: " / ")
     }
 
     @discardableResult
@@ -260,9 +264,21 @@ final class Library: ObservableObject {
         return folder
     }
 
-    func topLevelPlaylistFolder(named name: String) -> PlaylistFolder {
-        childFolders(of: nil).first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
-            ?? createPlaylistFolder(name: name)
+    func playlistFolder(at names: [String]) -> String? {
+        names.reduce(nil) { parent, name in
+            (childFolders(of: parent).first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+                ?? createPlaylistFolder(name: name, in: parent)).id
+        }
+    }
+
+    func applySyncedFolder(_ names: [String], forPlaylist id: String) {
+        guard playlistFolderNames(folderOfPlaylist[id]) != names else { return }
+        var left = folderOfPlaylist[id]
+        movePlaylist(id: id, toFolder: playlistFolder(at: names))
+        while let folder = left, childFolders(of: folder).isEmpty, playlists(inFolder: folder).isEmpty {
+            left = playlistFolders.first { $0.id == folder }?.parentID
+            deletePlaylistFolder(id: folder)
+        }
     }
 
     func renamePlaylistFolder(id: String, to newName: String) {
@@ -436,6 +452,8 @@ final class Library: ObservableObject {
             openFavorites()
         case .usb:
             if let p = currentUsbPlaylist { openUsbPlaylist(p) }
+        case .recordings:
+            openRecordings()
         }
     }
 
@@ -542,6 +560,13 @@ final class Library: ObservableObject {
             favoriteTracks.insert(url)
         }
         store.saveFavoriteTracks(Array(favoriteTracks))
+    }
+
+    func openRecordings() {
+        showingSoulseek = false
+        source = .recordings
+        currentPlaylist = nil
+        loadTracks { await LibraryScanner.scanURLs(MixRecorder.recordings()) }
     }
 
     func openFavorites() {
