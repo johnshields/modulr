@@ -2,57 +2,46 @@ import AVFoundation
 
 /**
  * ChannelStrip
- * One mixer channel after a deck's tempo stage: a 3-band isolator, trim,
- * the color effect and the channel's output. The isolator works as
- * Mixxx's does: the signal is split into low, mid and high bands at two
- * crossovers, each band has its own gain, and the bands are summed again,
- * so a knob at its center leaves the track untouched and at its lowest
- * removes its band altogether. Each crossover is a fourth-order
- * Linkwitz-Riley pair, two second-order filters in a row, whose two sides
- * sum flat. Trim and the color filter sit on one EQ unit after the sum;
- * echo, reverb and crush are units of their own, bypassed unless chosen
- * and turned off center. The beat effect runs beside the line as a send:
- * the signal after the color effects is sent through it and comes back
- * into the output, so switching it off stops what goes in and lets what
- * is ringing die away. The channel fader, crossfader and headphone cue
- * are gains on the connections into the master and cue buses, set by
- * MixEngine; only mixer nodes carry gains per connection. The output
- * reaches the master bus through the meter node.
+ * One mixer channel after a deck's tempo stage. The isolator works as
+ * Mixxx's does: three bands split at two fourth-order Linkwitz-Riley
+ * crossovers, whose sides sum flat, so a knob at its center leaves the
+ * track untouched and at its lowest removes its band. The beat effect
+ * runs beside the line as a send, so switching it off lets what is
+ * ringing die away. Fader, crossfader and cue are gains on the
+ * connections into the buses, set by MixEngine; only mixer nodes carry
+ * gains per connection.
  */
 final class ChannelStrip {
-    // Where the deck's signal comes in, to be split into the bands.
     let input = AVAudioMixerNode()
-    // Trim and the color filter, after the bands are summed.
+    // Trim and the color filter.
     let eq = AVAudioUnitEQ(numberOfBands: 1)
     let output = AVAudioMixerNode()
-    // The output on its way to the master bus, ahead of the channel fader; the channel's meter reads here.
+    // Ahead of the channel fader; the channel's meter reads here.
     let meter = AVAudioMixerNode()
     private let bands: [EQBand: AVAudioUnitEQ]
     private let sum = AVAudioMixerNode()
     private let echo = AVAudioUnitDelay()
     private let reverb = AVAudioUnitReverb()
     private let crush = AVAudioUnitDistortion()
-    // The beat effect's send, in signal order: its switch, the low cut, the echo, the reverb and its level coming back.
+    // The beat effect's send, in signal order.
     private let fxSend = AVAudioMixerNode()
     private let fxFilter = AVAudioUnitEQ(numberOfBands: 1)
     private let fxEcho = AVAudioUnitDelay()
     private let fxReverb = AVAudioUnitReverb()
     private let fxReturn = AVAudioMixerNode()
 
-    // Every node of the strip, for the engine to attach.
     var nodes: [AVAudioNode] {
         let split: [AVAudioNode] = [input] + EQBand.allCases.compactMap { bands[$0] } + [sum]
         return split + afterSum + fxLine + [meter]
     }
     private var fxLine: [AVAudioNode] { [fxSend, fxFilter, fxEcho, fxReverb, fxReturn] }
-    // The output's inputs: the line, and the beat effect coming back beside it.
     private static let lineInput: AVAudioNodeBus = 0
     private static let fxInput: AVAudioNodeBus = 1
-    // From the summed bands to the output, in signal order.
+    // In signal order.
     private var afterSum: [AVAudioNode] { [eq, echo, reverb, crush, output] }
     private var filter: AVAudioUnitEQFilterParameters { eq.bands[0] }
 
-    // Wires the strip inside `engine`, once its nodes are attached: the input to every band, the bands to their sum, then on in a line.
+    // Call once the nodes are attached.
     func connect(in engine: AVAudioEngine) {
         let units = EQBand.allCases.compactMap { bands[$0] }
         engine.connect(input, to: units.map { AVAudioConnectionPoint(node: $0, bus: 0) }, fromBus: 0, format: nil)
@@ -115,7 +104,6 @@ final class ChannelStrip {
         setUpBeatFX()
     }
 
-    // The filters that keep one band of the track: everything under the low crossover, between the two, or over the high one.
     private static func bandUnit(_ band: EQBand) -> AVAudioUnitEQ {
         let edges: [(AVAudioUnitEQFilterType, Float)]
         switch band {
@@ -142,7 +130,6 @@ final class ChannelStrip {
         [echo, reverb, crush].forEach { $0.bypass = true }
     }
 
-    // The color knob drives the chosen effect by how far it is turned; the filter also by which way.
     private func applyColor(_ state: ChannelState) {
         let offset = (state.color - ChannelState.center) / ChannelState.center
         let amount = abs(offset)
@@ -175,7 +162,6 @@ final class ChannelStrip {
         fxReverb.wetDryMix = Tuning.allWet
     }
 
-    // The beat effect on this channel: sent to while `sending`, its echoes `fx.beats` of `beatLength` seconds apart.
     func applyBeatFX(_ fx: BeatFXState, sending: Bool, beatLength: TimeInterval) {
         fxSend.outputVolume = sending ? 1 : 0
         fxReturn.outputVolume = fx.depth
@@ -186,7 +172,7 @@ final class ChannelStrip {
         fxReverb.bypass = echoes
     }
 
-    // A frequency `amount` of the way from one to another, in equal musical steps.
+    // Geometric, so the sweep moves in equal musical steps.
     private static func sweep(_ amount: Float, from: Float, to: Float) -> Float {
         from * pow(to / from, amount)
     }
@@ -199,8 +185,7 @@ final class ChannelStrip {
         }
     }
 
-    // An EQ knob's position as its band's gain: silent at its lowest, 0 dB at its center, the boost at its highest.
-    // Below the center the level falls as the square of the knob's travel, gently at first and all the way to nothing.
+    // Below the center the level falls as the square of the knob's travel, all the way to nothing.
     static func bandDecibels(_ position: Float) -> Float {
         guard position < ChannelState.center else {
             return decibels(position, cut: 0, boost: Tuning.eqBoost)
@@ -209,7 +194,6 @@ final class ChannelStrip {
         return level > 0 ? max(Tuning.silence, 20 * log10(level)) : Tuning.silence
     }
 
-    // A knob's position as a gain: 0 dB at its center, reaching `cut` and `boost` at its ends.
     static func decibels(_ position: Float, cut: Float, boost: Float) -> Float {
         let offset = (position - ChannelState.center) / ChannelState.center
         return offset < 0 ? -offset * cut : offset * boost

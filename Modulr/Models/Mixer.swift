@@ -21,7 +21,7 @@ enum EQBand: CaseIterable {
     }
 }
 
-// A channel's color effect, as on a DJM's Sound Color FX: one knob, off at its center.
+// As a DJM's Sound Color FX: one knob, off at its center.
 enum ColorEffect: CaseIterable, Identifiable {
     // Low-pass turning left, high-pass turning right.
     case filter
@@ -38,10 +38,9 @@ enum ColorEffect: CaseIterable, Identifiable {
     }
 }
 
-// A beat effect, as on a controller's Beat FX section: one effect for the mixer, timed in beats of the deck it is on.
+// As a controller's Beat FX: one effect for the mixer, timed in beats of its deck.
 enum BeatEffect: CaseIterable, Identifiable {
     case echo
-    // An echo of the track without its bass.
     case lowCutEcho
     case reverb
 
@@ -49,7 +48,7 @@ enum BeatEffect: CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .echo: return "ECHO"
-        case .lowCutEcho: return "LOW CUT ECHO"
+        case .lowCutEcho: return "LC ECHO"
         case .reverb: return "REVERB"
         }
     }
@@ -57,11 +56,9 @@ enum BeatEffect: CaseIterable, Identifiable {
 
 /**
  * BeatFXState
- * The Beat FX section: the effect, the decks it is on, its length in beats,
- * how much of it is heard, and whether it is on.
+ * The Beat FX section as the mixer holds it.
  */
 struct BeatFXState: Equatable {
-    // The lengths the BEAT buttons step through, in beats, with their labels.
     static let lengths: [(beats: Double, label: String)] = [
         (0.125, "1/8"), (0.25, "1/4"), (0.5, "1/2"), (0.75, "3/4"), (1, "1"), (2, "2"), (4, "4"),
     ]
@@ -77,14 +74,12 @@ struct BeatFXState: Equatable {
     var beats: Double { Self.lengths[length].beats }
     var beatsLabel: String { Self.lengths[length].label }
 
-    // The next effect round, or with a negative step the one before.
     mutating func stepEffect(by steps: Int) {
         let all = BeatEffect.allCases
         guard let index = all.firstIndex(of: effect) else { return }
         effect = all[((index + steps) % all.count + all.count) % all.count]
     }
 
-    // A longer or shorter length, stopping at the ends.
     mutating func stepLength(by steps: Int) {
         length = max(0, min(Self.lengths.count - 1, length + steps))
     }
@@ -92,8 +87,7 @@ struct BeatFXState: Equatable {
 
 /**
  * ChannelState
- * One mixer channel. Knobs read 0 to 1 with their center detent at 0.5;
- * the channel fader reads 0 (closed) to 1 (open).
+ * Knobs read 0 to 1 with their center at 0.5; the fader 0 (closed) to 1 (open).
  */
 struct ChannelState: Equatable {
     static let center: Float = 0.5
@@ -128,8 +122,7 @@ struct ChannelState: Equatable {
 
 /**
  * Mixer
- * State of the software mixer both decks play through: what the controller's
- * mixer section and the on-screen mixer set. MixEngine turns it into gains.
+ * What the controller's mixer section and the on-screen mixer set; MixEngine turns it into gains.
  */
 final class Mixer: ObservableObject {
     static let shared = Mixer()
@@ -156,7 +149,6 @@ final class Mixer: ObservableObject {
         channels[deck] = state
     }
 
-    // What the crossfader lets through of `deck`, 0 to 1, on the curve chosen in Settings.
     func crossfaderGain(_ deck: Deck) -> Float {
         // How far the crossfader sits towards the other deck, 0 to 1.
         let away = deck == .a ? crossfader : 1 - crossfader
