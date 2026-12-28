@@ -10,7 +10,7 @@ import SwiftUI
  */
 struct MixerDecks: View {
     @ObservedObject var library: Library
-    // On a deck screen the decks keep the main window's height and the stacked waveforms take the height left over.
+    // On a deck screen the decks and the stacked waveforms share the height, the decks never below the main window's height.
     var fillsHeight = false
     var decks = Deck.allCases
     @ObservedObject private var features = AppFeatures.shared
