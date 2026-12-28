@@ -172,7 +172,7 @@ final class MixEngine: ObservableObject {
 
     /**
      * Output routing
-     * Without headphones, the master bus plays straight out and the cue bus
+     * Without headphones or a second output, the master bus plays straight out and the cue bus
      * joins it at the output level, past the recorder's tap on the master bus.
      */
     private func connectOutput() {

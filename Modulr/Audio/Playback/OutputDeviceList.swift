@@ -184,22 +184,7 @@ final class OutputDeviceList: ObservableObject {
     }
 
     private static func hasOutputStreams(_ id: AudioDeviceID) -> Bool {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyStreamConfiguration,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr,
-              size > 0 else { return false }
-        let buffer = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 1)
-        defer { buffer.deallocate() }
-        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, buffer) == noErr else {
-            return false
-        }
-        let list = buffer.assumingMemoryBound(to: AudioBufferList.self)
-        let bufferList = UnsafeMutableAudioBufferListPointer(list)
-        return bufferList.contains(where: { $0.mNumberChannels > 0 })
+        SecondOutput.outputChannels(of: id) > 0
     }
 
     private static func deviceName(_ id: AudioDeviceID) -> String? {
