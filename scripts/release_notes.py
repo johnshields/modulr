@@ -7,6 +7,7 @@ import sys
 SECTION = "## Release notes"
 HEADINGS = ("New", "Fixed", "Changed")
 HOUSEKEEPING = ("release", "chore", "ci", "docs", "test", "build")
+TYPE_HEADINGS = {"fix": "Fixed", "feat": "New", "add": "New"}
 LINE_LIMIT = 90
 
 _NUMBER = re.compile(r"\(#(\d+)\)\s*$")
@@ -38,12 +39,16 @@ def section_bullets(body):
     return bullets
 
 
-def title_bullet(title):
-    kind = _TYPE.match(title)
-    if kind and kind.group(1).lower() in HOUSEKEEPING:
+def title_bullet(title, branch=""):
+    prefix = _TYPE.match(title)
+    kind = (prefix.group(1) if prefix else branch.partition("/")[0]).lower()
+    if kind in HOUSEKEEPING:
         return None
     text = _TYPE.sub("", title).strip()
-    return _capitalised(text) if text else None
+    if not text:
+        return None
+    heading = TYPE_HEADINGS.get(kind)
+    return f"{heading}: {text}" if heading else text
 
 
 def notes(pulls):
@@ -51,7 +56,7 @@ def notes(pulls):
     for pull in pulls:
         bullets = section_bullets(pull.get("body"))
         if bullets is None:
-            line = title_bullet(pull.get("title", ""))
+            line = title_bullet(pull.get("title", ""), pull.get("headRefName") or "")
             bullets = [line] if line else []
         for bullet in bullets:
             match = _HEADING.match(bullet)
@@ -73,7 +78,7 @@ def long_lines(markdown):
 
 
 def fetch(number):
-    out = subprocess.run(["gh", "pr", "view", str(number), "--json", "title,body"],
+    out = subprocess.run(["gh", "pr", "view", str(number), "--json", "title,body,headRefName"],
                          check=True, capture_output=True, text=True).stdout
     return json.loads(out)
 
