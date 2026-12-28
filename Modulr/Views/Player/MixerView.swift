@@ -109,9 +109,7 @@ struct MixerView: View {
 
     /**
      * Beat FX
-     * The decks the effect is on, its
-     * length in beats, the effect's name as a menu over its LEVEL/DEPTH
-     * knob, and ON.
+     * The effect's decks, length in beats, name over its LEVEL/DEPTH knob, and ON.
      */
     private var beatFX: some View {
         HStack(alignment: .bottom, spacing: 6) {
@@ -158,7 +156,7 @@ struct MixerView: View {
         .buttonStyle(.plain)
     }
 
-    // The channel's color effect: its name is a menu of the effects, its knob is off at the center.
+    // The channel's color effect: off at the knob's center.
     private func color(_ deck: Deck) -> some View {
         VStack(spacing: 2) {
             nameMenu(mixer.channel(deck).colorEffect.label, among: ColorEffect.allCases.map(\.label)) {
@@ -171,7 +169,7 @@ struct MixerView: View {
         .help("Color effect on deck \(deck.label): off at the center; drag up or down, double-click to center")
     }
 
-    // An effect's name as a menu of the choices.
+    // An effect's name, as a menu.
     private func nameMenu<Items: View>(_ title: String, among titles: [String], @ViewBuilder items: () -> Items) -> some View {
         Menu(content: items) {
             HStack(spacing: 2) {
