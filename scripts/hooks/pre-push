@@ -1,0 +1,28 @@
+#!/usr/bin/env zsh
+set -eo pipefail
+
+[[ -z "$MODULR_PUSH" ]] || exit 0
+
+# An app's push button runs git without the shell's PATH.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+confirm_attempts=30
+confirm_wait=2
+
+head=$(git rev-parse HEAD)
+pushes_head=false
+while read -r ref sha _ _; do
+    [[ "$ref" == refs/heads/* && "$sha" == "$head" ]] && pushes_head=true
+done
+$pushes_head || exit 0
+
+just _ensure-built
+print "Confirming the local build for CI once the push lands"
+
+# GitHub takes the status only for a commit it has, and git runs no hook after a push.
+(
+    for _ in {1..$confirm_attempts}; do
+        just _confirm-build "$head" && break
+        sleep $confirm_wait
+    done
+) >/dev/null 2>&1 &!
