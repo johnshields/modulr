@@ -31,6 +31,7 @@ struct SidebarView: View {
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var usb = UsbDrives.shared
+    @ObservedObject private var exporter = RekordboxExport.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -132,6 +133,7 @@ struct SidebarView: View {
         .background(rekordboxResultAlertAnchor)
         .background(ejectErrorAlertAnchor)
         .background(ejectPromptAlertAnchor)
+        .background(exportResultAlertAnchor)
         .onReceive(MixEngine.shared.recorder.$startedAt.dropFirst().filter { $0 == nil }) { _ in
             library.recordingsChanged()
         }
@@ -150,6 +152,34 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .help(MixRecorder.folder.path)
+    }
+
+    private var exportResultAlertAnchor: some View {
+        Color.clear
+            .alert("USB Export", isPresented: Binding(isPresent: $exporter.summary)) {
+                Button("OK", role: .cancel) { exporter.summary = nil }
+            } message: {
+                Text(exporter.summary ?? "")
+            }
+    }
+
+    @ViewBuilder
+    private func exportMenu(_ playlists: [Playlist]) -> some View {
+        if !usb.drives.isEmpty {
+            Menu {
+                ForEach(usb.drives) { drive in
+                    MenuButton(drive.name, systemImage: "externaldrive") {
+                        exporter.export(playlists.map { playlist in
+                            RekordboxExport.Item(playlist: playlist, folder: library.playlistFolderNames(
+                                library.folderOfPlaylist[playlist.id]))
+                        }, to: drive)
+                    }
+                }
+            } label: {
+                MenuTitle("Export to USB", systemImage: "square.and.arrow.up")
+            }
+            .disabled(exporter.exporting != nil || playlists.allSatisfy { $0.trackURLs.isEmpty })
+        }
     }
 
     private var ejectPromptAlertAnchor: some View {
@@ -182,8 +212,12 @@ struct SidebarView: View {
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if drive.loading {
+            if drive.loading || exporter.exporting == drive.url {
                 ProgressView().controlSize(.mini)
+            }
+            if exporter.exporting == drive.url, let progress = exporter.progress {
+                Text("\(progress.done)/\(progress.total)")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Button {
                 usb.eject(drive)
@@ -295,6 +329,7 @@ struct SidebarView: View {
                 folderPrompt = FolderPrompt(renaming: folder)
             }
             MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: folder.id) }
+            exportMenu(library.playlistsInTree(under: folder.id))
             Divider()
             MenuButton("Delete", systemImage: "trash", role: .destructive) {
                 library.deletePlaylistFolder(id: folder.id)
@@ -477,6 +512,7 @@ struct SidebarView: View {
                     MenuTitle("Move to Folder", systemImage: "folder")
                 }
             }
+            exportMenu([playlist])
             MenuButton("Move tracks to folder…", systemImage: "tray.and.arrow.down") {
                 consolidatePlaylist(id: playlist.id)
             }

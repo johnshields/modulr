@@ -76,6 +76,8 @@ def _build_parser():
                    help="Print rekordbox's playlists and their files as JSON (read-only)")
     p.add_argument("--rekordbox-usb", metavar="DRIVE",
                    help="Print the playlists, cues and beat grids of the rekordbox export on DRIVE as JSON (read-only)")
+    p.add_argument("--rekordbox-export", metavar="REQUEST",
+                   help="Export the playlists in the JSON file REQUEST onto a rekordbox USB drive")
     return p
 
 
@@ -134,6 +136,11 @@ def _rekordbox_usb(args):
     print_drive(args.rekordbox_usb)
 
 
+def _rekordbox_export(args):
+    from modulr.rekordbox.export import export_from_file
+    export_from_file(args.rekordbox_export)
+
+
 # Flag and action, checked in order: the first flag given runs, else analyze.
 ACTIONS = (
     ("rekordbox_sync", _rekordbox_sync),
@@ -141,6 +148,7 @@ ACTIONS = (
     ("rekordbox_tracks", _rekordbox_tracks),
     ("rekordbox_playlists", _rekordbox_playlists),
     ("rekordbox_usb", _rekordbox_usb),
+    ("rekordbox_export", _rekordbox_export),
     ("playlist_name", _playlist_name),
     # --prepare-files keeps existing tags; --reanalyze-files forces detection.
     ("prepare_files", lambda a: _analyze_files(a.prepare_files, allow_skip=True)),

@@ -1,0 +1,335 @@
+"""Modulr's export onto a rekordbox USB: playlists and folders with their
+tracks, written into the drive's exportLibrary.db (rekordbox's newer device
+library) so rekordbox and the players that read it see them.
+
+Reads a JSON request file and prints REKORDBOX_EXPORT_PROGRESS lines, then
+one REKORDBOX_EXPORT line, for RekordboxExport.swift. Each track's audio is
+copied under /Contents and gets analysis files holding Modulr's cues and beat
+grid; waveforms are carried over from rekordbox's own analysis when it has
+the track. The drive's library is backed up first and nothing on it is
+removed.
+"""
+import datetime
+import json
+import os
+import re
+import shutil
+import struct
+import zlib
+
+from .backup import backup
+from .cues import HOT_KINDS, MEMORY
+from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, fold, open_copy
+from .relocate import file_type
+from .usb import ANLZ_MAGIC, LOOP, NO_TIME, TAG_HEADER, contents, tags
+from .writer import FOLDER_ATTRIBUTE
+
+MARKER = "REKORDBOX_EXPORT: "
+PROGRESS_MARKER = "REKORDBOX_EXPORT_PROGRESS: "
+# FAT32 and exFAT drives, then HFS+ ones.
+LIBRARY_PATHS = ("PIONEER/rekordbox/exportLibrary.db", ".PIONEER/rekordbox/exportLibrary.db")
+BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/usb-backups")
+CONTENTS_DIR = "Contents"
+ANLZ_DIR = "USBANLZ"
+UNKNOWN_ARTIST, UNKNOWN_ALBUM = "UnknownArtist", "UnknownAlbum"
+# Characters a FAT32 or exFAT name cannot hold.
+UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+TOP_LEVEL = 0
+ANLZ_HEADER = struct.pack(">IIII", 1, 0x10000, 0x10000, 0)
+ANLZ_HEADER_SIZE = 28
+PATH_TAG, GRID_TAG, CUES_TAG, CUES2_TAG = b"PPTH", b"PQTZ", b"PCOB", b"PCO2"
+CUE_ENTRY, CUE2_ENTRY = b"PCPT", b"PCP2"
+GRID_FLAGS = 0x80000
+HOT_LIST, MEMORY_LIST = 1, 0
+PLAIN_CUE = 1
+NO_NEIGHBOUR = 0xFFFF
+CUE_ENTRY_HEADER, CUE_ENTRY_SIZE = 28, 56
+CUE2_ENTRY_HEADER, CUE2_ENTRY_SIZE = 16, 88
+TIME_SCALE = 1000
+BEATS_PER_BAR = 4
+# The tags of rekordbox's own analysis that hold waveforms and phrases, carried over as they are.
+CARRIED = {"DAT": (b"PVBR", b"PWAV", b"PWV2"), "EXT": (b"PWV3", b"PWV4", b"PWV5", b"PQT2", b"PSSI"),
+           "2EX": (b"PWV6", b"PWV7", b"PWVC")}
+# analysedBits as rekordbox writes it for a track with and without the three-band waveform file.
+ANALYSED_PLAIN, ANALYSED_FULL = 41, 105
+DEFAULT_BIT_DEPTH = 16
+
+
+def library_path(drive):
+    return next((p for p in (os.path.join(drive, rel) for rel in LIBRARY_PATHS) if os.path.exists(p)), None)
+
+
+def safe_name(name, fallback):
+    cleaned = UNSAFE_NAME.sub("_", (name or "").strip()).strip(". ")
+    return cleaned or fallback
+
+
+def device_path(file_name, artist, album):
+    return "/" + "/".join((CONTENTS_DIR, safe_name(artist, UNKNOWN_ARTIST), safe_name(album, UNKNOWN_ALBUM),
+                           safe_name(file_name, "track")))
+
+
+def analysis_path(pioneer, path, taken):
+    number = zlib.crc32(path.encode("utf-8"))
+    while True:
+        found = f"/{pioneer}/{ANLZ_DIR}/P{number >> 20 & 0xFFF:03X}/{number & 0xFFFFF:08X}/ANLZ0000.DAT"
+        if found not in taken:
+            return found
+        number += 1
+
+
+def tag(kind, header, body=b""):
+    size = TAG_HEADER + len(header)
+    return kind + struct.pack(">II", size, size + len(body)) + header + body
+
+
+def path_tag(path):
+    text = path.encode("utf-16-be") + b"\0\0"
+    return tag(PATH_TAG, struct.pack(">I", len(text)), text)
+
+
+def beats(runs):
+    """(place in the bar, tempo x100, milliseconds) of every beat in a grid of single-tempo runs."""
+    for start, bpm, count, bar_beat in runs:
+        for i in range(int(count)):
+            yield ((int(bar_beat) - 1 + i) % BEATS_PER_BAR + 1, round(bpm * 100), round((start + i * 60 / bpm) * 1000))
+
+
+def grid_tag(runs):
+    rows = list(beats(runs))
+    return tag(GRID_TAG, struct.pack(">III", 0, GRID_FLAGS, len(rows)),
+               b"".join(struct.pack(">HHI", *row) for row in rows))
+
+
+def pad_of(mark):
+    return HOT_KINDS.index(mark["kind"]) + 1 if mark["kind"] in HOT_KINDS else 0
+
+
+def cue_tag(marks, hot):
+    rows = []
+    last = len(marks) - 1
+    for i, mark in enumerate(marks):
+        end = mark.get("end")
+        # Memory cues are chained in time order by the index before and after; hot cues are not.
+        before = NO_NEIGHBOUR if hot or i == 0 else i - 1
+        after = NO_NEIGHBOUR if hot or i == last else i + 1
+        rows.append(CUE_ENTRY + struct.pack(
+            ">IIIIIHHBBHII16x", CUE_ENTRY_HEADER, CUE_ENTRY_SIZE, pad_of(mark), 0, 0x10000,
+            before, after, LOOP if end else PLAIN_CUE, 0, TIME_SCALE, mark["ms"], end or NO_TIME))
+    first = -1 if hot or not rows else 0
+    return tag(CUES_TAG, struct.pack(">IHHi", HOT_LIST if hot else MEMORY_LIST, 0, len(rows), first), b"".join(rows))
+
+
+def cue2_tag(marks, hot):
+    rows = []
+    for mark in marks:
+        end = mark.get("end")
+        rgb = mark.get("rgb") or 0
+        rows.append(CUE2_ENTRY + struct.pack(
+            ">IIIBxHIIBB6xHHIBBBB40x", CUE2_ENTRY_HEADER, CUE2_ENTRY_SIZE, pad_of(mark),
+            LOOP if end else PLAIN_CUE, TIME_SCALE, mark["ms"], end or NO_TIME, 0, 1, 0, 0, 0,
+            mark.get("color") or 0, rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF))
+    return tag(CUES2_TAG, struct.pack(">IHH", HOT_LIST if hot else MEMORY_LIST, len(rows), 0), b"".join(rows))
+
+
+def compose(parts):
+    body = b"".join(parts)
+    return ANLZ_MAGIC + struct.pack(">II", ANLZ_HEADER_SIZE, ANLZ_HEADER_SIZE + len(body)) + ANLZ_HEADER + body
+
+
+def carried(data, kinds):
+    return [data[start:end] for kind, start, _, end in tags(data) if kind in kinds]
+
+
+def analysis_files(path, marks, runs, source=None):
+    """{extension: bytes} of a track's analysis files. `source` holds rekordbox's
+    own files for the track by extension; their waveforms are kept, and their
+    beat grid when Modulr has none."""
+    source = source or {}
+    marks = sorted(marks, key=lambda m: (m["ms"], m["kind"]))
+    hot = [m for m in marks if m["kind"] in HOT_KINDS]
+    memory = [m for m in marks if m["kind"] == MEMORY]
+    grid = [grid_tag(runs)] if runs else carried(source.get("DAT", b""), (GRID_TAG,))
+    old = [cue_tag(hot, True), cue_tag(memory, False)]
+    out = {
+        "DAT": compose([path_tag(path)] + grid + carried(source.get("DAT", b""), CARRIED["DAT"]) + old),
+        "EXT": compose([path_tag(path)] + carried(source.get("EXT", b""), CARRIED["EXT"]) + old
+                       + [cue2_tag(hot, True), cue2_tag(memory, False)]),
+    }
+    waves = carried(source.get("2EX", b""), CARRIED["2EX"])
+    if waves:
+        out["2EX"] = compose([path_tag(path)] + waves)
+    return out
+
+
+def rekordbox_analysis(paths):
+    try:
+        with open_copy() as db:
+            wanted = {fold(p) for p in paths}
+            found = {fold(c.FolderPath): c.AnalysisDataPath for c in db.get_content()
+                     if c.FolderPath and fold(c.FolderPath) in wanted and c.AnalysisDataPath}
+    except Exception:  # no rekordbox on this Mac only costs the export its waveforms
+        return {}
+    share = os.path.join(os.path.dirname(DEFAULT_DB), SHARE_DIR)
+    out = {}
+    for key, relative in found.items():
+        base = os.path.join(share, relative.lstrip("/"))[:-3]
+        files = {ext: contents(base + ext) for ext in CARRIED}
+        if files["DAT"]:
+            out[key] = files
+    return out
+
+
+class Tables:
+    def __init__(self, db):
+        from pyrekordbox.onelibrary import models
+        self.db = db
+        self.kinds = {"artist": (models.Artist, db.add_artist), "album": (models.Album, db.add_album),
+                      "genre": (models.Genre, db.add_genre), "key": (models.Key, db.add_key)}
+        self.found = {}
+
+    def row_id(self, kind, name):
+        name = (name or "").strip()
+        if not name:
+            return None
+        if (kind, name) not in self.found:
+            model, add = self.kinds[kind]
+            row = self.db.query(model).filter_by(name=name).first() or add(name)
+            self.db.flush()
+            self.found[(kind, name)] = getattr(row, f"{kind}_id")
+        return self.found[(kind, name)]
+
+
+def audio_details(path):
+    from mutagen import File
+    info = File(path).info
+    return {"length": int(info.length), "bitrate": int(getattr(info, "bitrate", 0) // 1000),
+            "samplingRate": int(info.sample_rate),
+            "bitDepth": int(getattr(info, "bits_per_sample", 0) or DEFAULT_BIT_DEPTH)}
+
+
+def folder_id(db, models, names):
+    parent = TOP_LEVEL
+    for name in names:
+        found = db.query(models.Playlist).filter_by(playlist_id_parent=parent, attribute=FOLDER_ATTRIBUTE, name=name).first()
+        parent = (found or db.add_playlist_folder(name, parent_id=parent)).playlist_id
+    return parent
+
+
+def put_playlist(db, models, name, parent, content_ids):
+    playlist = db.query(models.Playlist).filter_by(playlist_id_parent=parent, attribute=PLAYLIST_ATTRIBUTE, name=name).first()
+    if playlist is None:
+        playlist = db.add_playlist(name, parent_id=parent)
+    else:
+        db.query(models.PlaylistContent).filter_by(playlist_id=playlist.playlist_id).delete()
+    for number, content_id in enumerate(content_ids, 1):
+        db.add_playlist_content(playlist.playlist_id, content_id, seq=number)
+
+
+def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, total, name: None,
+           analysis_of=rekordbox_analysis, unlock=True):
+    drive = request.get("drive") or ""
+    library = library_path(drive)
+    if library is None:
+        return {"error": "This drive has no rekordbox library. Export to it once from rekordbox first."}
+    try:
+        from pyrekordbox.onelibrary import OneLibrary, models
+        from sqlalchemy import text
+    except ImportError:
+        return {"error": "pyrekordbox is not installed; run scripts/setup.sh"}
+    if tags_io is None:
+        from ..metadata.tags import TagIO
+        tags_io = TagIO()
+    pioneer = os.path.relpath(library, drive).split(os.sep)[0]
+    playlists = request.get("playlists") or []
+    tracks = {}
+    for playlist in playlists:
+        for track in playlist.get("tracks") or []:
+            tracks.setdefault(fold(track["path"]), track)
+    source = analysis_of([t["path"] for t in tracks.values()]) if request.get("rekordbox") else {}
+
+    saved = backup(library, backup_dir)
+    db = OneLibrary(library, unlock=unlock)
+    try:
+        tables = Tables(db)
+        sample = db.query(models.Content).first()
+        taken = {row[0] for row in db.query(models.Content.analysisDataFilePath)}
+        today = datetime.datetime.now()
+        day = today.strftime("%Y-%m-%d")
+        ids, copied, missing = {}, 0, []
+        for done, (key, track) in enumerate(tracks.items(), 1):
+            path = track["path"]
+            progress(done, len(tracks), os.path.basename(path))
+            if not os.path.exists(path):
+                missing.append(path)
+                continue
+            artist = tags_io.read_artist(path)
+            album = tags_io.read_frame(path, "album")
+            target = device_path(os.path.basename(path), artist, album)
+            on_drive = os.path.join(drive, target.lstrip("/"))
+            if not os.path.exists(on_drive) or os.path.getsize(on_drive) != os.path.getsize(path):
+                os.makedirs(os.path.dirname(on_drive), exist_ok=True)
+                shutil.copyfile(path, on_drive)
+                copied += 1
+            content = db.query(models.Content).filter_by(path=target).first()
+            added = content is None
+            if added:
+                content = models.Content(
+                    path=target, fileName=os.path.basename(target), fileSize=os.path.getsize(path),
+                    fileType=file_type(path), subtitle="", trackNo=0, discNo=0, artist_id_lyricist=0, color_id=0,
+                    djComment="", rating=0, releaseYear=0, releaseDate=today, dateCreated=today, dateAdded=today, isrc="",
+                    djPlayCount=0, isHotCueAutoLoadOn=1, isKuvoDeliverStatusOn=1, kuvoDeliveryComment="",
+                    masterDbId=sample.masterDbId if sample else 0, masterContentId=zlib.crc32(key.encode("utf-8")),
+                    contentLink=sample.contentLink if sample else 0, hasModified=0, cueUpdateCount=0,
+                    analysisDataUpdateCount=0, informationUpdateCount=0,
+                    analysisDataFilePath=analysis_path(pioneer, target, taken), **audio_details(path))
+                taken.add(content.analysisDataFilePath)
+            content.title = tags_io.read_title(path) or os.path.splitext(os.path.basename(path))[0]
+            content.artist_id_artist = tables.row_id("artist", artist)
+            content.album_id = tables.row_id("album", album)
+            content.genre_id = tables.row_id("genre", tags_io.read_frame(path, "genre"))
+            tag_key, tag_bpm = tags_io.read_pair(path)
+            content.key_id = tables.row_id("key", track.get("key") or tag_key)
+            content.bpmx100 = round(float(track.get("bpm") or tag_bpm or 0) * 100)
+            files = analysis_files(target, track.get("marks") or [], track.get("grid") or [], source.get(key))
+            content.analysedBits = ANALYSED_FULL if "2EX" in files else ANALYSED_PLAIN
+            base = os.path.join(drive, content.analysisDataFilePath.lstrip("/"))[:-3]
+            os.makedirs(os.path.dirname(base), exist_ok=True)
+            for ext, data in files.items():
+                with open(base + ext, "wb") as f:
+                    f.write(data)
+            if added:
+                db.add(content)
+            db.flush()
+            if added:
+                # rekordbox stores a plain day and an empty release date, which pyrekordbox's date column cannot write.
+                db.session.execute(text("UPDATE content SET dateCreated = :day, dateAdded = :day, releaseDate = '' "
+                                        "WHERE content_id = :id"), {"day": day, "id": content.content_id})
+            ids[key] = content.content_id
+        for playlist in playlists:
+            wanted = [ids[k] for k in dict.fromkeys(fold(t["path"]) for t in playlist.get("tracks") or []) if k in ids]
+            put_playlist(db, models, playlist["name"], folder_id(db, models, playlist.get("folder") or []), wanted)
+        db.update_content_count()
+        db.commit()
+        return {"playlists": len(playlists), "tracks": len(ids), "copied": copied, "missing": missing,
+                "backup": saved}
+    except Exception as exc:  # reported to the UI; the backup stays in place
+        db.rollback()
+        return {"error": str(exc), "backup": saved}
+    finally:
+        db.close()
+
+
+def export_from_file(request_path):
+    try:
+        with open(request_path, encoding="utf-8") as f:
+            request = json.load(f)
+    except (OSError, ValueError) as exc:
+        print(MARKER + json.dumps({"error": f"bad request file: {exc}"}), flush=True)
+        return
+
+    def progress(done, total, name):
+        print(PROGRESS_MARKER + json.dumps({"done": done, "total": total, "name": name}), flush=True)
+
+    print(MARKER + json.dumps(export(request, progress=progress)), flush=True)
