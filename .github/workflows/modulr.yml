@@ -64,57 +64,33 @@ jobs:
         working-directory: scripts
         run: python -m pytest tests -q
 
-  # Looks for the "local-build" status `just push` sets on a commit built on the owner's machine.
+  # Fails a pull request whose head commit lacks the "local-build" status `just push` sets after building it on the owner's machine.
   local-build-check:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       statuses: read
-    outputs:
-      confirmed: ${{ steps.check.outputs.confirmed }}
 
     steps:
       - name: Look for a local build of this commit
-        id: check
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SHA: ${{ github.event.pull_request.head.sha }}
           STATUS: local-build
           ATTEMPTS: 6
           WAIT_SECONDS: 10
         run: |
-          confirmed=false
           for _ in $(seq "$ATTEMPTS"); do
             state=$(gh api "repos/$REPO/commits/$SHA/statuses" \
               --jq "[.[] | select(.context == \"$STATUS\" and .creator.login == \"$OWNER\")][0].state // \"\"")
-            if [ "$state" = "success" ]; then confirmed=true; break; fi
+            if [ "$state" = "success" ]; then exit 0; fi
             sleep "$WAIT_SECONDS"
           done
-          echo "confirmed=$confirmed" >> "$GITHUB_OUTPUT"
-
-  swift-build:
-    runs-on: macos-15
-    timeout-minutes: 20
-    needs: [local-build-check]
-    if: needs.local-build-check.outputs.confirmed != 'true'
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Show Swift version
-        run: swift --version
-
-      - name: Cache SwiftPM
-        uses: actions/cache@v6
-        with:
-          path: .build
-          key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}
-          restore-keys: ${{ runner.os }}-spm-
-
-      - name: Build
-        run: swift build -v
+          echo "No local build of $SHA: push it with just push." >&2
+          exit 1
 
   cask-lint:
     runs-on: ubuntu-latest
