@@ -126,7 +126,7 @@ final class DeckScreens: ObservableObject {
         }
         Task { [weak self] in
             let scanned = await LibraryScanner.scanURLs([url]).first
-            await MainActor.run {
+            await MainActor.run { [weak self] in
                 guard MixEngine.shared.deck(deck).currentURL == url else { return }
                 self?.loadedTracks[deck] = scanned
             }

@@ -13,7 +13,6 @@ struct DeckScreenTrackList: View {
     @ObservedObject private var screens = DeckScreens.shared
     @ObservedObject private var deckA = MixEngine.shared.deck(.a)
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
-    @ObservedObject private var features = AppFeatures.shared
     @State private var artCache: [URL: NSImage] = [:]
 
     private struct Reference {
@@ -46,7 +45,7 @@ struct DeckScreenTrackList: View {
     private func tempoDecks(_ track: Track, in references: [Reference]) -> [Deck] {
         guard let bpm = track.bpm, bpm > 0 else { return [] }
         return references.filter { reference in
-            reference.tempo.map { abs($0 - bpm) / bpm <= features.tempoRange.amount } ?? false
+            reference.tempo.map { abs($0 - bpm) / bpm <= Self.mixTempoShare } ?? false
         }.map(\.deck)
     }
 
@@ -90,9 +89,11 @@ struct DeckScreenTrackList: View {
     private func row(_ track: Track, references: [Reference]) -> some View {
         let selected = library.selection.contains(track.id)
         let loaded = [deckA, deckB].filter { $0.currentURL == track.url }
-        let played = loaded.isEmpty && !selected && screens.played.contains(track.url)
+        let dimmed = !selected && (!loaded.isEmpty || screens.played.contains(track.url))
+        let opacity = dimmed ? Self.playedOpacity : 1
         return HStack(spacing: metrics.unit * 3) {
             ArtworkThumb(url: track.url, cache: $artCache, size: metrics.unit * 9, placeholderSize: metrics.unit * 4)
+                .opacity(opacity)
                 .overlay {
                     HStack(spacing: metrics.unit * 0.4) {
                         ForEach(loaded, id: \.deck) { player in
@@ -100,25 +101,27 @@ struct DeckScreenTrackList: View {
                         }
                     }
                 }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(track.title).font(metrics.font(5, weight: .bold)).lineLimit(1)
-                Text(track.artistDisplay).font(metrics.font(3.8)).lineLimit(1)
+            Group {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(track.title).font(metrics.font(5, weight: .bold)).lineLimit(1)
+                    Text(track.artistDisplay).font(metrics.font(3.8)).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Text(track.keyDisplay)
+                    .font(metrics.font(4.5, weight: .bold))
+                    .foregroundStyle(mixColor(keyDecks(track, in: references), selected: selected))
+                Text(track.bpmDisplay)
+                    .font(metrics.font(4.5, weight: .bold, mono: true))
+                    .foregroundStyle(mixColor(tempoDecks(track, in: references), selected: selected))
+                    .frame(minWidth: metrics.unit * 14, alignment: .trailing)
+                Text(Formatters.mmss(track.duration))
+                    .font(metrics.font(4.5, mono: true))
+                    .frame(minWidth: metrics.unit * 12, alignment: .trailing)
             }
-            Spacer(minLength: 0)
-            Text(track.keyDisplay)
-                .font(metrics.font(4.5, weight: .bold))
-                .foregroundStyle(mixColor(keyDecks(track, in: references), selected: selected))
-            Text(track.bpmDisplay)
-                .font(metrics.font(4.5, weight: .bold, mono: true))
-                .foregroundStyle(mixColor(tempoDecks(track, in: references), selected: selected))
-                .frame(minWidth: metrics.unit * 14, alignment: .trailing)
-            Text(Formatters.mmss(track.duration))
-                .font(metrics.font(4.5, mono: true))
-                .frame(minWidth: metrics.unit * 12, alignment: .trailing)
+            .opacity(opacity)
         }
         .padding(.horizontal, metrics.unit * 2).padding(.vertical, metrics.unit * 1.2)
         .background(selected ? Theme.accent : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
-        .opacity(played ? Self.playedOpacity : 1)
     }
 
     private var header: some View {
@@ -136,6 +139,7 @@ struct DeckScreenTrackList: View {
     }
 
     private static let playedOpacity: CGFloat = 0.4
+    private static let mixTempoShare = 0.03
     static let badgeUnits: CGFloat = 4.5
 
     // Count and how to load.
