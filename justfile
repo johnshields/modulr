@@ -1,3 +1,5 @@
+set lazy
+
 sdk := `bash scripts/sdk.sh`
 sign := "Modulr Local Signing"
 busy := "/sockseek( |$)|scripts/analyze.py"
