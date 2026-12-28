@@ -38,7 +38,6 @@ else
 fi
 gh release view "v$VERSION" >/dev/null 2>&1 && { echo "Release v$VERSION already exists." >&2; exit 1; }
 
-# Notes from the pull requests merged since the latest release; the title alone when they say nothing.
 NOTES="$(git log --first-parent --format=%s ${LATEST:+"$LATEST..HEAD"} | python3 scripts/release_notes.py)"
 [ -n "$NOTES" ] || NOTES="Modulr $VERSION"
 
