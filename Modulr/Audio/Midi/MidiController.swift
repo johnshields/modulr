@@ -213,7 +213,9 @@ final class MidiController: ObservableObject {
         case .zoom(let steps):
             zoomSteps.send(steps)
         case .toggleDeckScreen:
-            DeckScreens.shared.toggle()
+            DeckScreens.shared.browsePress()
+        case .browseBack:
+            DeckScreens.shared.showSources()
         case .toggleDeckScreenShown:
             DeckScreens.shared.toggleShown()
         case .toggleRecording:
@@ -243,7 +245,7 @@ final class MidiController: ObservableObject {
     private func applyBrowse() {
         browseHeld = browseSteps != 0
         guard browseHeld else { return }
-        library?.stepSelection(by: browseSteps)
+        DeckScreens.shared.step(by: browseSteps)
         browseSteps = 0
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.browseInterval) { [weak self] in self?.applyBrowse() }
     }

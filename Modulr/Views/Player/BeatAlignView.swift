@@ -92,6 +92,7 @@ private struct BeatAlignRow: View {
     @State private var slices: [WaveSlice] = []
     @State private var platterDrag = PlatterDrag()
 
+    private static let badgeSize: CGFloat = 16
     // Below this the tempo is treated as stopped, so the width stays finite.
     private static let minimumTempo = 0.01
 
@@ -123,11 +124,7 @@ private struct BeatAlignRow: View {
         }
         .background(Color.white.opacity(0.03))
         .overlay(alignment: .topLeading) {
-            Text(deck.label)
-                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 5).padding(.vertical, 1)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 3))
+            DeckBadge(deck: deck, size: Self.badgeSize)
                 .padding(3)
         }
         .task(id: player.currentURL) {

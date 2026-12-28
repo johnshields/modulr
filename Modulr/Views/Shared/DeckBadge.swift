@@ -1,0 +1,21 @@
+import SwiftUI
+
+extension Deck {
+    var color: Color { self == .a ? Theme.meter[1] : Theme.folder }
+}
+
+struct DeckBadge: View {
+    let deck: Deck
+    var size: CGFloat = 22
+
+    private static let fontShare: CGFloat = 0.6
+    private static let cornerShare: CGFloat = 0.23
+
+    var body: some View {
+        Text(deck.label)
+            .font(.system(size: size * Self.fontShare, weight: .heavy, design: .rounded))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(deck.color, in: RoundedRectangle(cornerRadius: size * Self.cornerShare))
+    }
+}

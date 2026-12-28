@@ -13,6 +13,37 @@ enum DeckScreenRole: Equatable {
     func showsTrackList(inPlaceOf deck: Deck) -> Bool { self == .both || self == .deck(deck) }
 }
 
+enum DeckScreenSource: Hashable {
+    case favoriteTracks
+    case favoriteCrate(URL)
+    case crate(URL)
+    case playlist(Playlist)
+
+    enum Section: String, CaseIterable, Identifiable {
+        case favorites = "Favorites"
+        case crates = "Crates"
+        case playlists = "Playlists"
+
+        var id: String { rawValue }
+    }
+
+    var section: Section {
+        switch self {
+        case .favoriteTracks, .favoriteCrate: return .favorites
+        case .crate: return .crates
+        case .playlist: return .playlists
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .favoriteTracks: return "Tracks"
+        case .favoriteCrate(let url), .crate(let url): return url.lastPathComponent
+        case .playlist(let playlist): return playlist.name
+        }
+    }
+}
+
 /**
  * DeckScreens
  * The deck screen windows on the displays chosen in Settings, and what they
@@ -23,8 +54,11 @@ enum DeckScreenRole: Equatable {
 final class DeckScreens: ObservableObject {
     static let shared = DeckScreens()
 
-    enum Mode { case decks, tracks }
+    enum Mode { case decks, tracks, sources }
     @Published private(set) var mode: Mode = .decks
+    @Published private(set) var pickedSource: DeckScreenSource?
+    @Published private(set) var played: Set<URL> = []
+    @Published private var loadedTracks: [Deck: Track] = [:]
     // The deck whose own screen the track list takes.
     @Published private(set) var listDeck = Deck.a
 
@@ -64,22 +98,61 @@ final class DeckScreens: ObservableObject {
         features.$blockNotifications.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateNotifications() }
             .store(in: &subscriptions)
+        for player in Deck.allCases.map(MixEngine.shared.deck) {
+            player.$isPlaying.filter { $0 }.receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard !player.cuePreviewing, let url = player.currentURL else { return }
+                    self?.played.insert(url)
+                }
+                .store(in: &subscriptions)
+            player.$currentURL.receive(on: DispatchQueue.main)
+                .sink { [weak self] url in self?.remember(url, on: player.deck) }
+                .store(in: &subscriptions)
+        }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.handle(event) else { return event }
             return nil
         }
     }
 
+    private func remember(_ url: URL?, on deck: Deck) {
+        guard let url else {
+            loadedTracks[deck] = nil
+            return
+        }
+        if let track = library?.track(at: url) {
+            loadedTracks[deck] = track
+            return
+        }
+        Task { [weak self] in
+            let scanned = await LibraryScanner.scanURLs([url]).first
+            await MainActor.run { [weak self] in
+                guard MixEngine.shared.deck(deck).currentURL == url else { return }
+                self?.loadedTracks[deck] = scanned
+            }
+        }
+    }
+
+    func track(on player: AudioPlayer) -> Track? {
+        guard let url = player.currentURL else { return nil }
+        if let track = library?.track(at: url) { return track }
+        return loadedTracks[player.deck].flatMap { $0.url == url ? $0 : nil }
+    }
+
     // Escape leaves a deck screen; on its track list the arrows browse and Return loads. False for a key left alone.
     private func handle(_ event: NSEvent) -> Bool {
-        let browsing = mode == .tracks && event.window is DeckScreenWindow
+        let browsing = mode != .decks && event.window is DeckScreenWindow
         switch Int(event.keyCode) {
         case kVK_Escape:
             return leaveScreen(of: event.window)
         case kVK_UpArrow where browsing:
-            library?.stepSelection(by: -1)
+            step(by: -1)
         case kVK_DownArrow where browsing:
-            library?.stepSelection(by: 1)
+            step(by: 1)
+        case kVK_LeftArrow where browsing && mode == .tracks:
+            showSources()
+        case kVK_Return where browsing && mode == .sources, kVK_RightArrow where browsing && mode == .sources:
+            openPickedSource()
         case kVK_Return where browsing:
             loadSelection()
         default:
@@ -112,13 +185,69 @@ final class DeckScreens: ObservableObject {
         if features.deckScreenSecondDisplay == screen.localizedName { features.deckScreenSecondDisplay = "" }
     }
 
-    // The list goes in place of the one deck that is not playing; otherwise deck A.
     func toggle() {
-        if mode == .decks {
-            let idle = Deck.allCases.filter { !MixEngine.shared.deck($0).isPlaying }
-            listDeck = MixEngine.twoDecks && idle.count == 1 ? idle[0] : .a
-        }
+        if mode == .decks { placeList() }
         mode = mode == .decks ? .tracks : .decks
+    }
+
+    // The list goes in place of the one deck that is not playing; otherwise deck A.
+    private func placeList() {
+        let idle = Deck.allCases.filter { !MixEngine.shared.deck($0).isPlaying }
+        listDeck = MixEngine.twoDecks && idle.count == 1 ? idle[0] : .a
+    }
+
+    func browsePress() {
+        if mode == .sources { openPickedSource() } else { toggle() }
+    }
+
+    func step(by steps: Int) {
+        guard mode == .sources else {
+            library?.stepSelection(by: steps)
+            return
+        }
+        let all = sources
+        guard !all.isEmpty else { return }
+        let current = pickedSource.flatMap { all.firstIndex(of: $0) }
+        pickedSource = all[current.map { max(0, min(all.count - 1, $0 + steps)) } ?? 0]
+    }
+
+    var sources: [DeckScreenSource] {
+        guard let library else { return [] }
+        let crates = [library.currentFolder].compactMap { $0 } + library.recents.filter { $0 != library.currentFolder }
+        let all: [DeckScreenSource] = [.favoriteTracks] + library.favoriteFolders.map(DeckScreenSource.favoriteCrate)
+            + crates.map(DeckScreenSource.crate) + library.playlists.map(DeckScreenSource.playlist)
+        let first = AppFeatures.shared.deckScreenFirstSection
+        return all.filter { $0.section == first } + all.filter { $0.section != first }
+    }
+
+    var openSource: DeckScreenSource? {
+        guard let library else { return nil }
+        switch library.source {
+        case .favorites: return .favoriteTracks
+        case .folder: return library.currentFolder.map(DeckScreenSource.crate)
+        case .playlist: return library.currentPlaylist.map(DeckScreenSource.playlist)
+        }
+    }
+
+    func showSources() {
+        guard mode != .sources else { return }
+        if mode == .decks { placeList() }
+        pickedSource = openSource
+        mode = .sources
+    }
+
+    func open(_ source: DeckScreenSource) {
+        guard let library else { return }
+        switch source {
+        case .favoriteTracks: library.openFavorites()
+        case .favoriteCrate(let url), .crate(let url): library.openFolder(url)
+        case .playlist(let playlist): library.openPlaylist(playlist)
+        }
+        mode = .tracks
+    }
+
+    private func openPickedSource() {
+        if let pickedSource { open(pickedSource) }
     }
 
     private func remember(_ features: AppFeatures) {
