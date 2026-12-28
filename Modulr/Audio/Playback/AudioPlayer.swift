@@ -377,6 +377,10 @@ final class AudioPlayer: ObservableObject {
         return beatLength / Double(tempoRate)
     }
 
+    var barFraction: Double? {
+        BeatPhase.position(at: liveTime, in: grid)?.barFraction
+    }
+
     func quantized(_ time: TimeInterval) -> TimeInterval {
         guard AppFeatures.shared.quantize else { return time }
         return BeatPhase.nearestBeat(to: time, in: grid) ?? time

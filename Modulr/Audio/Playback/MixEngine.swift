@@ -110,6 +110,13 @@ final class MixEngine: ObservableObject {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] in self?.applyBeatFX() }
                 .store(in: &subscriptions)
+            player.monitor.$currentTime.combineLatest(player.$isPlaying)
+                .sink { [weak player] _, playing in
+                    guard let player, Mixer.shared.beatFX.on else { return }
+                    player.strip.syncBeat(barFraction: player.barFraction,
+                                          barBeats: Double(WaveformRenderer.beatsPerBar), moving: playing)
+                }
+                .store(in: &subscriptions)
         }
         applyMixer()
     }
