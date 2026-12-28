@@ -71,9 +71,10 @@ private struct ListedInPlace: ViewModifier {
 private struct DeckScreenDisplayPicker: View {
     let title: String
     @Binding var selection: String
+    @ObservedObject private var screens = DeckScreens.shared
 
     var body: some View {
-        let names = NSScreen.screens.map(\.localizedName)
+        let names = screens.displayNames
         Picker(title, selection: $selection) {
             Text("Off").tag("")
             ForEach(names, id: \.self) { Text($0).tag($0) }
