@@ -6,41 +6,35 @@ import Combine
 
 /**
  * MixEngine
- * The one audio engine both decks play through, and the software mixer the
- * controller's faders and knobs drive. Each deck's channel strip feeds a
- * master bus and a cue bus. On an output with a second stereo pair (a DJ
- * controller's headphone socket), a matrix mixer sends the master to the
- * first pair and the headphone blend of cue and master to the second.
- * Otherwise there is one pair for everything: the master plays on it, and a
- * cued deck is heard on it too whatever its fader, as the headphones would
- * give it. The cue joins after the point the recorder listens at, so a
- * recording holds the master alone.
+ * The one audio engine both decks play through. Each deck's channel strip
+ * feeds a master bus and a cue bus. On an output with a second stereo pair
+ * (a controller's headphone socket), a matrix mixer sends the master to the
+ * first pair and the headphone blend to the second. Otherwise a cued deck
+ * is heard on the one pair whatever its fader. The cue joins after the
+ * recorder's tap, so a recording holds the master alone.
  */
 final class MixEngine: ObservableObject {
     static let shared = MixEngine()
 
-    // True while the cue mix is reaching the output's headphone pair.
     @Published private(set) var headphonesRouted = false
     let monitor = PlaybackMonitor()
-    // Records the master mix, taken before the master level.
+    // Taken before the master level.
     let recorder = MixRecorder()
 
     private let engine = AVAudioEngine()
     private let masterBus = AVAudioMixerNode()
     private let cueBus = AVAudioMixerNode()
-    // The master bus passes through here on its way out: the master level without headphones routed, and the point the master meter reads.
+    // The master level without headphones routed, and where the master meter reads.
     private let outputLevel = AVAudioMixerNode()
     private static let recordTapFrames: AVAudioFrameCount = 4096
-    // The beat a beat effect keeps on a track with no BPM, in seconds: 120 BPM.
+    // 120 BPM, for a beat effect on a track with no BPM.
     private static let fallbackBeat: TimeInterval = 0.5
-    // The output level's inputs: the master bus, and without headphones the cue bus beside it.
     private static let masterLevelInput: AVAudioNodeBus = 0
     private static let cueLevelInput: AVAudioNodeBus = 1
     private let players: [AudioPlayer]
-    // Each deck's input bus on the master and cue buses.
     private var busIndex: [Deck: AVAudioNodeBus] = [:]
     private var matrix: AVAudioUnit?
-    // The sound goes out through a controller, whose own master knob sets its level.
+    // A controller's own master knob sets the level.
     private var outputIsController = false
     private let secondOutput = SecondOutput()
     private var matrixRouted = false
@@ -54,12 +48,10 @@ final class MixEngine: ObservableObject {
     // Channels in a stereo pair, and the first output channel of the headphone pair (outputs 3-4).
     private static let pair: UInt32 = 2
     private static let headphoneChannel: UInt32 = pair
-    // Matrix mixer inputs: the master bus is its first stereo input, the cue bus its second.
     private static let masterInput: UInt32 = 0
     private static let cueInput: UInt32 = pair
     // The matrix mixer's element for its overall volume.
     private static let matrixGlobal: AudioUnitElement = 0xFFFF_FFFF
-    // The matrix mixer's buses: the master and cue buses in, the output device out.
     private static let matrixInputBuses: UInt32 = 2
     private static let matrixOutputBuses: UInt32 = 1
 
@@ -81,10 +73,9 @@ final class MixEngine: ObservableObject {
         players[deck.rawValue]
     }
 
-    // Both decks are in use: the Mixer switch is on. A controller turns it on as it connects.
+    // A controller turns the Mixer switch on as it connects.
     static var twoDecks: Bool { AppFeatures.shared.mixerMode }
 
-    // A deck's tempo stage into its channel strip, then out to both buses.
     private func add(_ player: AudioPlayer) {
         let chain = player.signalChain + [player.strip.input]
         (player.signalChain + player.strip.nodes).forEach(engine.attach)
@@ -205,7 +196,6 @@ final class MixEngine: ObservableObject {
         }
     }
 
-    // Rebuilds the output routing on the current device, carrying on with whatever was playing.
     private func reconnect() {
         engine.stop()
         bindOutputToDefaultDevice()

@@ -16,8 +16,7 @@ final class PlaybackMonitor: ObservableObject {
     static let floor: Float = -60
     private static let tapFrames: AVAudioFrameCount = 1024
 
-    // Meters `node`'s output: per-buffer RMS in dBFS, left and right.
-    // Replaces any meter already on the node.
+    // Per-buffer RMS in dBFS; replaces any meter already on the node.
     func meter(_ node: AVAudioNode) {
         node.removeTap(onBus: 0)
         node.installTap(onBus: 0, bufferSize: Self.tapFrames, format: nil) { [weak self] buffer, _ in
@@ -58,7 +57,6 @@ final class AudioPlayer: ObservableObject {
     @Published var currentURL: URL?
     @Published var duration: TimeInterval = 0
     @Published var isShuffled = false
-    // Moves on to the next track when one ends.
     @Published var autoPlay = true
     // Published by the monitor.
     var tempoRate: Float {
@@ -71,9 +69,7 @@ final class AudioPlayer: ObservableObject {
     @Published var pitchCents: Float = 0.0 { didSet { applyRateAndPitch() } }
     @Published private(set) var loop: Loop?
 
-    // Fires on the main queue when the currently-scheduled file finishes playing
-    // naturally (not when stopped, seeked or replaced). Owner wires this to
-    // the next-track advancer.
+    // Fires on the main queue when the file finishes naturally, not when stopped, seeked or replaced.
     var onPlaybackFinished: (() -> Void)?
 
     let monitor = PlaybackMonitor()
@@ -103,8 +99,7 @@ final class AudioPlayer: ObservableObject {
     private var subscriptions: Set<AnyCancellable> = []
     // Where the playhead is to be once the track is decoded.
     private var pendingStart: TimeInterval = 0
-    // One-shot guard so `onPlaybackFinished` fires once per track even if the
-    // playhead clock briefly oscillates around the duration cutoff.
+    // So `onPlaybackFinished` fires once per track even if the clock wavers around the end.
     private var didFireFinish = false
 
     // Deck cue point of the loaded track: its saved point, else the track start, until CUE moves it.
@@ -145,7 +140,7 @@ final class AudioPlayer: ObservableObject {
         applyRateAndPitch()
     }
 
-    // The deck's nodes in signal order, up to its channel strip; MixEngine attaches and connects them.
+    // In signal order, up to the channel strip.
     var signalChain: [AVAudioNode] { [source.node, timePitch] }
 
     /**
@@ -179,7 +174,6 @@ final class AudioPlayer: ObservableObject {
         applySpeed()
     }
 
-    // The source follows the hand on the platter while held; otherwise it plays at what the stretch leaves of the tempo, or rests.
     private func applySpeed() {
         if let scratchSpeed {
             source.targetSpeed = scratchSpeed
@@ -261,7 +255,6 @@ final class AudioPlayer: ObservableObject {
     func seek(to time: TimeInterval) {
         guard audioFile != nil else { return }
         let target = max(0, min(time, duration))
-        // A jump to anywhere outside the loop leaves it.
         if let loop, !loop.range.contains(target) { exitLoop() }
         didFireFinish = false
         pendingStart = target
@@ -339,7 +332,6 @@ final class AudioPlayer: ObservableObject {
         jog.hold(at: source.targetSpeed)
     }
 
-    // Moves the held track by `seconds`, negative for backwards.
     func platterMove(by seconds: TimeInterval) {
         jog.move(by: seconds)
     }
@@ -385,7 +377,6 @@ final class AudioPlayer: ObservableObject {
         return beatLength / Double(tempoRate)
     }
 
-    // `time` moved to the nearest beat while quantize is on and the track has a grid.
     func quantized(_ time: TimeInterval) -> TimeInterval {
         guard AppFeatures.shared.quantize else { return time }
         return BeatPhase.nearestBeat(to: time, in: grid) ?? time
@@ -493,7 +484,6 @@ final class AudioPlayer: ObservableObject {
         source.setLoop(from: new.start, to: new.end)
     }
 
-    // Where a playhead past a loop's end falls once brought round into it.
     private static func wrapped(_ time: TimeInterval, into loop: Loop) -> TimeInterval {
         loop.start + (time - loop.start).truncatingRemainder(dividingBy: loop.end - loop.start)
     }

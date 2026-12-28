@@ -2,10 +2,7 @@ import SwiftUI
 
 /**
  * MixerView
- * The software mixer as one slim row under the decks: headphone CUE, trim
- * and 3-band EQ knobs, channel fader and color effect per deck, with the crossfader and headphone
- * mix between them. The master level, output device and the Beat FX section
- * sit with the crossfader. No label in the row is ever cut short.
+ * The software mixer as one slim row under the decks. No label in the row is ever cut short.
  * With `single` the row holds deck A's side and the center, without the crossfader.
  * With `decks` it holds those decks' sides only; the center goes with deck A.
  */
@@ -16,7 +13,6 @@ struct MixerView: View {
     @ObservedObject private var engine = MixEngine.shared
     @ObservedObject private var features = AppFeatures.shared
 
-    // A knob's column width and its size.
     private static let knobWidth: CGFloat = 44
     static let knobSize: CGFloat = 26
     private static let cueSize: CGFloat = 34
@@ -30,7 +26,7 @@ struct MixerView: View {
     private static let faderTravel: [CGFloat] = [100, 45]
     private static let channelSpacing: CGFloat = 8
     static let minimumFader: CGFloat = knobWidth
-    // How close to its center, as a share of its length, a fader with a center snaps onto it.
+    // As a share of the fader's length.
     static let centerSnap: Float = 0.015
 
     var body: some View {
@@ -44,7 +40,6 @@ struct MixerView: View {
         .background(Theme.playerBackground)
     }
 
-    // The row with its EQ and trim knobs in columns of the given width.
     private func row(knobWidth: CGFloat) -> some View {
         HStack(alignment: .bottom, spacing: 10) {
             if shown.contains(.a) {
@@ -96,7 +91,6 @@ struct MixerView: View {
         }
     }
 
-    // Splits the row into its sections: each deck, the Beat FX, and the headphones and master.
     private var sectionLine: some View {
         SectionLine(height: Self.cueSize)
     }
@@ -169,7 +163,6 @@ struct MixerView: View {
         .help("Color effect on deck \(deck.label): off at the center; drag up or down, double-click to center")
     }
 
-    // An effect's name, as a menu.
     private func nameMenu<Items: View>(_ title: String, among titles: [String], @ViewBuilder items: () -> Items) -> some View {
         Menu(content: items) {
             HStack(spacing: 2) {
@@ -187,7 +180,6 @@ struct MixerView: View {
         .fixedSize()
     }
 
-    // A labeled knob: by default one that rests at its center, such as trim or an EQ band.
     private func knob(_ title: String, value: Binding<Float>, arcFrom: Float = Knob.center, rest: Float = Knob.center,
                       width: CGFloat = knobWidth, help: String? = nil) -> some View {
         VStack(spacing: 2) {
@@ -221,7 +213,6 @@ struct MixerView: View {
         .help(engine.headphonesRouted || !features.headphoneCue ? "Send deck \(deck.label) to the headphones" : "Hear deck \(deck.label) whatever its fader")
     }
 
-    // A small switch in the row.
     private func pill(_ title: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
@@ -233,7 +224,6 @@ struct MixerView: View {
         .buttonStyle(.borderless)
     }
 
-    // A fader position that lands on the center when set close to it.
     static func snappingToCenter(_ position: Binding<Float>) -> Binding<Float> {
         Binding(
             get: { position.wrappedValue },
@@ -250,7 +240,6 @@ struct MixerView: View {
 }
 
 private extension View {
-    // The padding and filled shape of a small switch in the row.
     func pillBacked(_ fill: Color) -> some View {
         padding(.horizontal, 7).padding(.vertical, 3)
             .background(fill, in: RoundedRectangle(cornerRadius: 5))
@@ -322,7 +311,6 @@ private struct TempoFader: View {
 
     private static let center = ChannelState.center
 
-    // The fader's position for the deck's tempo, and the tempo for a position.
     private var position: Binding<Float> {
         Binding(
             get: {
