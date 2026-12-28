@@ -26,7 +26,6 @@ struct SidebarView: View {
     @State private var renamingName = ""
     @State private var folderPrompt: FolderPrompt?
     @State private var folderName = ""
-    @State private var recordingsStamp = 0
     @State private var consolidating = false
     @State private var consolidateSummary: String?
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
@@ -108,7 +107,7 @@ struct SidebarView: View {
 
                 DisclosureGroup(isExpanded: $recordingsOpen) {
                     recordingsRow
-                    RecordingFolderRows(folders: MixRecorder.subfolders()).id(recordingsStamp)
+                    RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
                 } label: { sectionLabel("Recordings") }
 
                 if features.sockseekEnabled {
@@ -134,8 +133,7 @@ struct SidebarView: View {
         .background(ejectErrorAlertAnchor)
         .background(ejectPromptAlertAnchor)
         .onReceive(MixEngine.shared.recorder.$startedAt.dropFirst().filter { $0 == nil }) { _ in
-            recordingsStamp += 1
-            if library.source == .recordings { library.reloadCurrent() }
+            library.recordingsChanged()
         }
     }
 
@@ -599,6 +597,7 @@ private struct UsbPlaylistRows: View {
 
 private struct RecordingFolderRows: View {
     @EnvironmentObject var library: Library
+    @ObservedObject private var recorder = MixEngine.shared.recorder
     let folders: [URL]
 
     var body: some View {
@@ -627,6 +626,12 @@ private struct RecordingFolderRows: View {
         }
         .buttonStyle(.plain)
         .help(folder.path)
+        .contextMenu {
+            MenuButton("Move to Trash", systemImage: "trash", role: .destructive) {
+                library.trashRecordingsFolder(folder)
+            }
+            .disabled(recorder.isRecording)
+        }
     }
 }
 
