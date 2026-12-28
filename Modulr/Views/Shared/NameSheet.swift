@@ -9,6 +9,7 @@ import SwiftUI
 struct NameSheet: View {
     let title: String
     let confirm: String
+    var confirmImage = "sdcard"
     @Binding var name: String
     var onGenerate: (() -> Void)? = nil
     let onCancel: () -> Void
@@ -32,18 +33,11 @@ struct NameSheet: View {
             Text(title).font(.headline)
             field
             HStack(spacing: Self.buttonGap) {
-                Button(role: .cancel, action: onCancel) {
-                    Text("Cancel").frame(maxWidth: .infinity)
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(action: confirmIfNamed) {
-                    Text(confirm).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isEmpty)
+                AppButton(title: "Cancel", fullWidth: true, shortcut: .cancelAction, action: onCancel)
+                AppButton(title: confirm, systemImage: confirmImage, kind: .primary, fullWidth: true, shortcut: .defaultAction,
+                          action: confirmIfNamed)
+                    .disabled(isEmpty)
             }
-            .controlSize(.large)
         }
         .padding(Self.inset)
         .frame(width: Self.width)

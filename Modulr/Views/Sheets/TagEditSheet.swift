@@ -36,11 +36,11 @@ struct TagEditSheet: View {
                     }
                     .frame(width: 120, height: 120)
                     HStack(spacing: 6) {
-                        Button("Replace…") { pickArtwork() }
-                        Button("Find") { showFinder = true }
-                        Button("Remove") { removeArt() }.disabled(artwork == nil)
+                        AppButton(title: "Replace…", systemImage: "photo", size: .small) { pickArtwork() }
+                        AppButton(title: "Find", systemImage: "magnifyingglass", size: .small) { showFinder = true }
+                        AppButton(title: "Remove", systemImage: "trash", size: .small) { removeArt() }
+                            .disabled(artwork == nil)
                     }
-                    .controlSize(.small)
                 }
 
                 Form {
@@ -59,7 +59,7 @@ struct TagEditSheet: View {
 
             HStack {
                 Spacer()
-                Button("Save") { save() }.keyboardShortcut(.defaultAction)
+                AppButton(title: "Save", systemImage: "sdcard", kind: .primary, shortcut: .defaultAction) { save() }
             }
         }
         .padding(20)

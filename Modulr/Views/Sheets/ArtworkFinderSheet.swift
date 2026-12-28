@@ -20,8 +20,8 @@ struct ArtworkFinderSheet: View {
             HStack {
                 TextField("Title", text: $query)
                 TextField("Artist", text: $artistQuery)
-                Button("Search") { Task { await runSearch() } }
-                    .keyboardShortcut(.defaultAction)
+                AppButton(title: "Search", systemImage: "magnifyingglass", kind: .primary, size: .small,
+                          shortcut: .defaultAction) { Task { await runSearch() } }
                     .disabled(query.isEmpty)
             }
 

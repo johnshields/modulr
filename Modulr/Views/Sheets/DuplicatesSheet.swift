@@ -192,9 +192,10 @@ struct DuplicatesSheet: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            SheetActionButton(title: "Move \(toMove.count) to \(Library.duplicatesFolderName)",
-                              systemImage: "folder.badge.plus", tint: Theme.folder,
-                              disabled: toMove.isEmpty || rekordbox == nil) { move() }
+            AppButton(title: "Move \(toMove.count) to \(Library.duplicatesFolderName)",
+                      systemImage: "folder.badge.plus", kind: .primary, tint: Theme.folder,
+                      shortcut: .defaultAction) { move() }
+                .disabled(toMove.isEmpty || rekordbox == nil)
         }
     }
 

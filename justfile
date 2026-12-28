@@ -1,4 +1,4 @@
-sdk := "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
+sdk := `bash scripts/sdk.sh`
 sign := "Modulr Local Signing"
 busy := "/sockseek( |$)|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"

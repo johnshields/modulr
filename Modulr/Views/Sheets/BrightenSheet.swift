@@ -66,22 +66,23 @@ struct BrightenSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 4)
             }
-            PrimaryButton(title: "Brighten Track", systemImage: "sparkles",
-                          action: startBrighten, disabled: targetExists)
+            AppButton(title: "Brighten Track", systemImage: "sparkles", kind: .primary,
+                      fullWidth: true, action: startBrighten)
+                .disabled(targetExists)
         }
     }
 
     private var doneButtons: some View {
         Group {
             KeepBothButton(action: { lifecycle.finish() })
-            DestructiveButton(title: "Replace Original with Brightened",
-                              systemImage: "arrow.triangle.2.circlepath") {
+            AppButton(title: "Replace Original with Brightened", systemImage: "arrow.triangle.2.circlepath",
+                      kind: .destructive, fullWidth: true) {
                 lifecycle.replaceOriginal(sourceURL, quality: quality, onError: showError)
             }
-            SecondaryButton(title: "Preview Brightened", systemImage: "play.circle") {
+            AppButton(title: "Preview Brightened", systemImage: "play.circle", fullWidth: true) {
                 lifecycle.preview(in: player)
             }
-            SecondaryButton(title: "Show Spectrum", systemImage: "waveform.path") {
+            AppButton(title: "Show Spectrum", systemImage: "waveform.path", fullWidth: true) {
                 showSpectrum = true
             }
         }

@@ -2,7 +2,7 @@ import SwiftUI
 
 /**
  * SheetControls
- * Reusable title header and button styles shared across the modals.
+ * Reusable title header and panels shared across the modals.
  */
 
 // Title over a one-line caption. `subtitleLines` raises the caption's line
@@ -75,65 +75,11 @@ struct FolderChooserRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer()
-                Button(folder == nil ? "Choose…" : "Change") { choose() }
-                    .controlSize(.small)
+                AppButton(title: folder == nil ? "Choose…" : "Change", systemImage: "folder", size: .small,
+                          action: choose)
             }
             .insetPanel()
         }
-    }
-}
-
-/**
- * SheetActionButton
- * The prominent footer action of a selection sheet, bound to Return.
- */
-struct SheetActionButton: View {
-    let title: String
-    let systemImage: String
-    let tint: Color
-    var disabled: Bool = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(tint)
-        .disabled(disabled)
-        .keyboardShortcut(.defaultAction)
-    }
-}
-
-struct PrimaryButton: View {
-    let title: String
-    let systemImage: String
-    let action: () -> Void
-    var disabled: Bool = false
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(Theme.accent)
-        .disabled(disabled)
-    }
-}
-
-struct SecondaryButton: View {
-    let title: String
-    let systemImage: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-        .buttonStyle(.bordered)
     }
 }
 
@@ -141,22 +87,7 @@ struct KeepBothButton: View {
     let action: () -> Void
 
     var body: some View {
-        PrimaryButton(title: "Keep Both", systemImage: "doc.on.doc", action: action)
-    }
-}
-
-struct DestructiveButton: View {
-    let title: String
-    let systemImage: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(role: .destructive, action: action) {
-            Label(title, systemImage: systemImage)
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-        .buttonStyle(.bordered)
-        .tint(.red)
+        AppButton(title: "Keep Both", systemImage: "doc.on.doc", kind: .primary, fullWidth: true, action: action)
     }
 }
 
@@ -164,6 +95,6 @@ struct RetryButton: View {
     let action: () -> Void
 
     var body: some View {
-        PrimaryButton(title: "Retry", systemImage: "arrow.clockwise", action: action)
+        AppButton(title: "Retry", systemImage: "arrow.clockwise", kind: .primary, fullWidth: true, action: action)
     }
 }

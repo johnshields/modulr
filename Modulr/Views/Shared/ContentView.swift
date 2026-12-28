@@ -131,7 +131,12 @@ struct ContentView: View {
         .toolbarTitleHidden(showsDeckB)
         .toolbar {
             if showsDeckB {
-                ToolbarItem(placement: .principal) { deckTitles }
+                if #available(macOS 26.0, *) {
+                    ToolbarItem(placement: .principal) { deckTitles }
+                        .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .principal) { deckTitles }
+                }
             }
         }
         .onAppear {

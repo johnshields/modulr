@@ -285,7 +285,8 @@ struct SidebarView: View {
 
     private var folderSheet: some View {
         NameSheet(title: folderPrompt?.renaming == nil ? "New Folder" : "Rename Folder",
-                  confirm: folderPrompt?.renaming == nil ? "Create" : "Save", name: $folderName,
+                  confirm: folderPrompt?.renaming == nil ? "Create" : "Save",
+                  confirmImage: folderPrompt?.renaming == nil ? "plus" : "sdcard", name: $folderName,
                   onCancel: { folderPrompt = nil },
                   onConfirm: saveFolder)
     }

@@ -35,8 +35,9 @@ struct GenreSheet: View {
                 }
             }
             Divider()
-            PrimaryButton(title: "Set Genre", systemImage: "tag", action: { onSet(trimmed) },
-                          disabled: trimmed.isEmpty)
+            AppButton(title: "Set Genre", systemImage: "tag", kind: .primary, fullWidth: true,
+                      shortcut: .defaultAction) { onSet(trimmed) }
+                .disabled(trimmed.isEmpty)
         }
         .padding(20)
         .frame(width: 380)

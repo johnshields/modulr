@@ -56,20 +56,20 @@ struct LoudnessSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 2)
 
-            PrimaryButton(title: "Boost to Safe Peak",
-                          systemImage: "speaker.wave.3.fill",
-                          action: startBoost, disabled: targetExists)
+            AppButton(title: "Boost to Safe Peak", systemImage: "speaker.wave.3.fill", kind: .primary,
+                      fullWidth: true, action: startBoost)
+                .disabled(targetExists)
         }
     }
 
     private var doneButtons: some View {
         Group {
             KeepBothButton(action: { lifecycle.finish() })
-            DestructiveButton(title: "Replace Original with Boosted",
-                              systemImage: "arrow.triangle.2.circlepath") {
+            AppButton(title: "Replace Original with Boosted", systemImage: "arrow.triangle.2.circlepath",
+                      kind: .destructive, fullWidth: true) {
                 lifecycle.replaceOriginal(sourceURL, quality: quality, onError: showError)
             }
-            SecondaryButton(title: "Preview Boosted", systemImage: "play.circle") {
+            AppButton(title: "Preview Boosted", systemImage: "play.circle", fullWidth: true) {
                 lifecycle.preview(in: player)
             }
         }

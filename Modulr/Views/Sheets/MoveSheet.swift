@@ -64,10 +64,7 @@ struct MoveSheet: View {
             Spacer()
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accent)
-                    .keyboardShortcut(.defaultAction)
+                AppButton(title: "Done", systemImage: "checkmark", kind: .primary, shortcut: .defaultAction) { dismiss() }
             }
         }
     }

@@ -34,8 +34,9 @@ struct SelectionSheetShell<Content: View>: View {
             if let action {
                 HStack {
                     Spacer()
-                    SheetActionButton(title: action.title, systemImage: action.systemImage,
-                                      tint: tint, disabled: action.disabled, action: action.action)
+                    AppButton(title: action.title, systemImage: action.systemImage, kind: .primary,
+                              tint: tint, shortcut: .defaultAction, action: action.action)
+                        .disabled(action.disabled)
                 }
             }
         }

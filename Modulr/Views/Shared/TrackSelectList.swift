@@ -57,11 +57,9 @@ struct TrackSelectList: View {
             .controlSize(.small)
             .fixedSize()
             .disabled(tracks.isEmpty)
-            Button("All") { selected = Set(tracks.map(\.id)) }
-                .controlSize(.small)
+            AppButton(title: "All", systemImage: "checkmark.circle", size: .small) { selected = Set(tracks.map(\.id)) }
                 .disabled(tracks.isEmpty || selected.count == tracks.count)
-            Button("None") { selected.removeAll() }
-                .controlSize(.small)
+            AppButton(title: "None", systemImage: "circle", size: .small) { selected.removeAll() }
                 .disabled(selected.isEmpty)
         }
     }

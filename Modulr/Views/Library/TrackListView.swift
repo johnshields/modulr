@@ -203,19 +203,14 @@ struct TrackListView: View {
 
     @ViewBuilder
     private var editControls: some View {
-        Button("Cancel") { editingOrder = false }.disabled(applying)
-        Button(applying ? "Applying…" : "Apply") { applyEdit() }
-            .keyboardShortcut(.defaultAction)
+        AppButton(title: "Cancel", size: .small) { editingOrder = false }.disabled(applying)
+        AppButton(title: applying ? "Applying…" : "Apply", systemImage: "checkmark", kind: .primary, size: .small,
+                  tint: Theme.color(for: library.source), shortcut: .defaultAction) { applyEdit() }
             .disabled(editItems.isEmpty || applying)
     }
 
     private var reanalyzeButton: some View {
-        Button {
-            showReanalyze = true
-        } label: {
-            Label("Re-analyze…", systemImage: "arrow.clockwise")
-        }
-        .toolbarButton()
+        AppButton(title: "Re-analyze…", systemImage: "arrow.clockwise", size: .small) { showReanalyze = true }
         .help("Pick tracks to force fresh BPM and key detection, ignoring existing tags")
         .sheet(isPresented: $showReanalyze) {
             ReanalyzeSheet(tracks: sorted) { picked in
@@ -233,13 +228,8 @@ struct TrackListView: View {
     @ViewBuilder
     private var playlistActions: some View {
         if let playlist = library.currentPlaylist {
-            Button {
-                showAddTracks = true
-            } label: {
-                Label("Add Tracks…", systemImage: "text.badge.plus")
-            }
-            .toolbarButton()
-            .tint(Theme.playlist)
+            AppButton(title: "Add Tracks…", systemImage: "text.badge.plus", size: .small,
+                      iconColor: Theme.playlist) { showAddTracks = true }
             .help("Choose a folder and add tracks to this playlist")
             .sheet(isPresented: $showAddTracks) {
                 AddToPlaylistSheet(
@@ -252,22 +242,14 @@ struct TrackListView: View {
         }
 
         if !library.tracks.isEmpty {
-            Button {
+            AppButton(title: "Edit Order", systemImage: "arrow.up.arrow.down", size: .small) {
                 editItems = sorted
                 editingOrder = true
-            } label: {
-                Label("Edit Order", systemImage: "arrow.up.arrow.down")
             }
-            .toolbarButton()
             .help("Drag to reorder. Apply writes track numbers.")
 
-            Button {
-                showMove = true
-            } label: {
-                Label("Move…", systemImage: "folder.badge.gearshape")
-            }
-            .toolbarButton()
-            .tint(Theme.folder)
+            AppButton(title: "Move…", systemImage: "folder.badge.gearshape", size: .small,
+                      iconColor: Theme.folder) { showMove = true }
             .help("Move selected playlist tracks into one folder")
             .sheet(isPresented: $showMove) {
                 if let p = library.currentPlaylist {
@@ -277,12 +259,8 @@ struct TrackListView: View {
             }
 
             if let playlist = library.currentPlaylist, features.rekordboxEnabled {
-                Button {
-                    rekordbox.request(playlist)
-                } label: {
-                    Label(rekordbox.sending ? "Syncing…" : "Sync rekordbox", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .toolbarButton()
+                AppButton(title: rekordbox.sending ? "Syncing…" : "Sync rekordbox",
+                          systemImage: "arrow.triangle.2.circlepath", size: .small) { rekordbox.request(playlist) }
                 .disabled(rekordbox.sending)
                 .help(rekordboxSync.status.label.isEmpty
                       ? "Playlists sync with rekordbox by themselves while it is closed. This syncs now, quitting rekordbox first if it is open."
@@ -299,12 +277,7 @@ struct TrackListView: View {
     @ViewBuilder
     private var folderActions: some View {
         if !library.tracks.isEmpty {
-            Button {
-                showDuplicates = true
-            } label: {
-                Label("Duplicates…", systemImage: "square.on.square")
-            }
-            .toolbarButton()
+            AppButton(title: "Duplicates…", systemImage: "square.on.square", size: .small) { showDuplicates = true }
             .help("Find duplicate tracks in this crate without touching files rekordbox uses")
             .sheet(isPresented: $showDuplicates) {
                 DuplicatesSheet()
@@ -341,7 +314,9 @@ struct TrackListView: View {
 
     // Fills empty genres for the whole open list from the iTunes lookup, no re-analysis needed.
     private var findGenresButton: some View {
-        Button {
+        AppButton(title: genreProgress.map { "Finding \($0.done)/\($0.total)" } ?? "Find Genres \(noGenreCount)",
+                  systemImage: "wand.and.stars", kind: .primary, size: .small,
+                  tint: Theme.color(for: library.source)) {
             let pending = library.tracks.filter(\.needsGenre)
             genreProgress = (0, pending.count)
             Task {
@@ -351,42 +326,26 @@ struct TrackListView: View {
                 genreProgress = nil
                 library.reloadCurrent()
             }
-        } label: {
-            Label(genreProgress.map { "Finding \($0.done)/\($0.total)" } ?? "Find Genres \(noGenreCount)",
-                  systemImage: "wand.and.stars")
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Theme.color(for: library.source))
-        .controlSize(.small)
         .disabled(genreProgress != nil)
         .help("Look up a genre online for each track without one. Existing genres are never changed.")
     }
 
     private func filterToggle(_ isOn: Binding<Bool>, title: String, systemImage: String,
                               count: Int, help: String) -> some View {
-        Toggle(isOn: isOn) {
-            HStack(spacing: 4) {
-                Image(systemName: systemImage)
-                Text("\(title)\(count > 0 ? " (\(count))" : "")")
-            }
-        }
-        .toggleStyle(.button)
-        .controlSize(.small)
-        .help(help)
+        AppToggle(title: "\(title)\(count > 0 ? " (\(count))" : "")", systemImage: systemImage,
+                  size: .small, isOn: isOn)
+            .help(help)
     }
 
     // Prepares every track in the open list that passes `matching`.
     private func filterAction(_ title: String, systemImage: String, help: String,
                               matching: @escaping (Track) -> Bool) -> some View {
-        Button {
+        AppButton(title: title, systemImage: systemImage, kind: .primary, size: .small,
+                  tint: Theme.color(for: library.source)) {
             analyzer.prepareFiles(library.tracks.filter(matching).map(\.url)) { library.reloadCurrent() }
             showAnalyze = true
-        } label: {
-            Label(title, systemImage: systemImage)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Theme.color(for: library.source))
-        .controlSize(.small)
         .help(help)
     }
 

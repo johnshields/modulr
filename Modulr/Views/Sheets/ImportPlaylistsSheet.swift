@@ -35,11 +35,9 @@ struct ImportPlaylistsSheet: View {
             Text("\(selected.count) of \(playlists.count) selected")
                 .font(.caption).foregroundStyle(.secondary)
             Spacer()
-            Button("All") { selected = Set(playlists.map(\.id)) }
-                .controlSize(.small)
+            AppButton(title: "All", systemImage: "checkmark.circle", size: .small) { selected = Set(playlists.map(\.id)) }
                 .disabled(playlists.isEmpty || selected.count == playlists.count)
-            Button("None") { selected.removeAll() }
-                .controlSize(.small)
+            AppButton(title: "None", systemImage: "circle", size: .small) { selected.removeAll() }
                 .disabled(selected.isEmpty)
         }
     }

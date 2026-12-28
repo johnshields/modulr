@@ -30,6 +30,10 @@ VERSION="${VERSION:-1.0}"
 # The oldest macOS the package builds for.
 MACOS_MIN="$(sed -nE 's/.*\.macOS\(\.v([0-9]+)\).*/\1/p' Package.swift)"
 [ -n "$MACOS_MIN" ] || { echo "No macOS platform found in Package.swift." >&2; exit 1; }
+# SwiftPM stamps the binary as built with the oldest macOS's SDK, and macOS then draws
+# every control in that era's style. Stamp the SDK it was really built with.
+BINARY="$APP/Contents/MacOS/Modulr"
+xcrun vtool -set-build-version macos "$MACOS_MIN.0" "$(xcrun --show-sdk-version)" -replace -output "$BINARY" "$BINARY"
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

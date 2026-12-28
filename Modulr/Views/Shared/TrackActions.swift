@@ -42,6 +42,11 @@ struct TrackActionsMenu: View {
     var removeFromPlaylist: (() -> Void)?
 
     var body: some View {
+        items.labelStyle(.titleAndIcon)
+    }
+
+    @ViewBuilder
+    private var items: some View {
         if tracks.count == 1, let t = tracks.first {
             single(t)
         } else if let first = tracks.first {
@@ -220,13 +225,8 @@ struct DeleteSheet: View {
             Divider()
 
             VStack(spacing: 8) {
-                Button(role: .destructive, action: onTrash) {
-                    Label("Move to Trash", systemImage: "trash")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                AppButton(title: "Move to Trash", systemImage: "trash", kind: .primary, tint: .red,
+                          fullWidth: true, action: onTrash)
             }
         }
         .padding(20)
