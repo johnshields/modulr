@@ -62,7 +62,7 @@ struct BeatAlignView: View {
     var rowHeight = BeatAlignView.waveHeight
 
     static let waveHeight: CGFloat = 40
-    static let deckScreenRowShare: CGFloat = 0.2
+    static let deckScreenRowShare: CGFloat = 0.11
     private static let meterHeight: CGFloat = 16
     private static let spacing: CGFloat = 2
 
