@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /**
  * DeckScreenTrackList
@@ -12,6 +13,7 @@ struct DeckScreenTrackList: View {
     @ObservedObject private var screens = DeckScreens.shared
     @ObservedObject private var deckA = MixEngine.shared.deck(.a)
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
+    @State private var artCache: [URL: NSImage] = [:]
 
     // The keys that mix with the decks playing now, or with none playing, with the tracks loaded.
     private var matchingKeys: Set<String> {
@@ -57,6 +59,7 @@ struct DeckScreenTrackList: View {
         let selected = library.selection.contains(track.id)
         let mixes = !track.keyDisplay.isEmpty && matching.contains(track.keyDisplay)
         return HStack(spacing: metrics.unit * 3) {
+            ArtworkThumb(url: track.url, cache: $artCache, size: metrics.unit * 9, placeholderSize: metrics.unit * 4)
             VStack(alignment: .leading, spacing: 0) {
                 Text(track.title).font(metrics.font(5, weight: .bold)).lineLimit(1)
                 Text(track.artistDisplay).font(metrics.font(3.8)).lineLimit(1)
