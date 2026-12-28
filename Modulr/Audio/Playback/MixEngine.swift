@@ -45,6 +45,8 @@ final class MixEngine: ObservableObject {
     private let secondOutput = SecondOutput()
     private var matrixRouted = false
     private var mainChannels: UInt32 = 0
+    // Read from the device: the engine reports an aggregate device as stereo.
+    private var outputChannels: UInt32 = 0
     private var secondChannel: UInt32?
     private var secondRequest = ""
     private var subscriptions: Set<AnyCancellable> = []
@@ -168,10 +170,6 @@ final class MixEngine: ObservableObject {
         return SecondOutput.device(withUID: uid) != nil && SecondOutput.uid(of: main) != uid ? uid : ""
     }
 
-    private var outputChannels: UInt32 {
-        engine.outputNode.outputFormat(forBus: 0).channelCount
-    }
-
     /**
      * Output routing
      * Without headphones, the master bus plays straight out and the cue bus
@@ -187,7 +185,7 @@ final class MixEngine: ObservableObject {
         let hardware = engine.outputNode.outputFormat(forBus: 0)
         if wantsMatrix, let matrix,
            let stereo = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channels: Self.pair),
-           let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | hardware.channelCount) {
+           let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | outputChannels) {
             let all = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channelLayout: layout)
             outputLevel.outputVolume = 1
             cueBus.outputVolume = headphones || AppFeatures.shared.headphoneCue ? 1 : 0
@@ -308,6 +306,7 @@ final class MixEngine: ObservableObject {
         secondRequest = wantedSecond
         let both = secondOutput.bind(main: main, second: secondRequest)
         secondChannel = both == nil ? nil : mainChannels
+        outputChannels = SecondOutput.outputChannels(of: both ?? main)
         do {
             try engine.outputNode.auAudioUnit.setDeviceID(both ?? main)
         } catch {
