@@ -124,6 +124,14 @@ def summarize(contents, cues, playlist_songs, track_grids=None):
     return tracks
 
 
+def folder_names(playlist, by_id):
+    names, parent = [], by_id.get(str(playlist.ParentID))
+    while parent is not None and len(names) < len(by_id):
+        names.insert(0, parent.Name or "")
+        parent = by_id.get(str(parent.ParentID))
+    return names
+
+
 def playlist_rows(playlists):
     """Ordinary playlists as [{"id", "name", "folder", "paths"}]: the tracks
     with a real file path, in playlist order, and the folder each sits in."""

@@ -134,7 +134,7 @@ struct TrackListView: View {
     // Changes whenever a different folder, playlist or favorites opens.
     private var viewKey: String {
         "\(library.source)|\(library.currentFolder?.path ?? "")|\(library.currentPlaylist?.id ?? "")"
-            + "|\(library.currentUsbPlaylist?.id ?? "")"
+            + "|\(library.currentUsbPlaylist?.id ?? "")|\(library.currentRecordingsFolder?.path ?? "")"
     }
 
     private var totalDurationDisplay: String {

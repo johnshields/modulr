@@ -61,6 +61,7 @@ final class RekordboxSync: ObservableObject {
         var id: String
         var name: String
         var paths: [String]
+        var folder: [String]?
     }
 
     func start(library: Library) {
@@ -71,6 +72,12 @@ final class RekordboxSync: ObservableObject {
             .dropFirst()
             .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
+            .store(in: &cancellables)
+        library.$folderOfPlaylist.map { _ in () }
+            .merge(with: library.$playlistFolders.map { _ in () })
+            .dropFirst(2)
+            .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
+            .sink { [weak self] in self?.sync() }
             .store(in: &cancellables)
         let moved = PassthroughSubject<Void, Never>()
         relocations.onChange = { moved.send() }
@@ -131,10 +138,13 @@ final class RekordboxSync: ObservableObject {
         var request: [String: Any] = ["playlists": library.playlists.map { playlist -> [String: Any] in
             var item: [String: Any] = [
                 "uid": playlist.id, "name": playlist.name, "paths": playlist.trackURLs.map(\.path),
+                "folder": library.playlistFolderNames(library.folderOfPlaylist[playlist.id]),
             ]
             if let linked = linked(playlist.id) {
                 item["rekordbox_id"] = linked.id
-                item["base"] = ["name": linked.name, "paths": linked.paths]
+                var base: [String: Any] = ["name": linked.name, "paths": linked.paths]
+                if let folder = linked.folder { base["folder"] = folder }
+                item["base"] = base
             }
             return item
         }]
@@ -241,11 +251,14 @@ final class RekordboxSync: ObservableObject {
                   let paths = row["paths"] as? [String] else { continue }
             let missing = Set(row["missing"] as? [String] ?? [])
             let pulled = row["pulled"] as? Bool ?? false
+            let folder = row["folder"] as? [String]
             if let id = row["rekordbox_id"] as? String {
-                save(Linked(id: id, name: name, paths: paths.filter { !missing.contains($0) }), for: uid)
+                save(Linked(id: id, name: name, paths: paths.filter { !missing.contains($0) }, folder: folder),
+                     for: uid)
             }
             if pulled {
                 library?.applySyncedPlaylist(id: uid, name: name, urls: paths.map { URL(fileURLWithPath: $0) })
+                if let folder { library?.applySyncedFolder(folder, forPlaylist: uid) }
             }
             results[uid] = Result(pushed: row["pushed"] as? Bool ?? false, pulled: pulled,
                                   missing: missing.count, trackCount: paths.count - missing.count)
@@ -269,7 +282,7 @@ final class RekordboxSync: ObservableObject {
             let playlist = library.importPlaylist(name: item.name, urls: item.paths.map { URL(fileURLWithPath: $0) })
             save(Linked(id: item.id, name: playlist.name, paths: item.paths), for: playlist.id)
             if !item.folder.isEmpty {
-                library.movePlaylist(id: playlist.id, toFolder: library.topLevelPlaylistFolder(named: item.folder).id)
+                library.movePlaylist(id: playlist.id, toFolder: library.playlistFolder(at: [item.folder]))
             }
         }
     }

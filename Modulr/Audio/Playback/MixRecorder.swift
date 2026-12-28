@@ -30,6 +30,19 @@ final class MixRecorder: ObservableObject {
         return chosen.isEmpty ? defaultFolder : URL(fileURLWithPath: chosen, isDirectory: true)
     }
 
+    static func recordings(in folder: URL = folder) -> [URL] {
+        let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil,
+                                                   options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        return (found?.allObjects as? [URL] ?? []).filter { $0.pathExtension.lowercased() == fileExtension }
+    }
+
+    static func subfolders(of folder: URL = folder) -> [URL] {
+        let found = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+        return found.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+            .sorted { $1.lastPathComponent.sortsBefore($0.lastPathComponent) }
+    }
+
     static var defaultFolder: URL {
         let music = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music")

@@ -14,6 +14,7 @@ struct SidebarView: View {
     @AppStorage("modulr.sidebar.folder.open")      private var folderOpen      = true
     @AppStorage("modulr.sidebar.playlists.open")   private var playlistsOpen   = true
     @AppStorage("modulr.sidebar.usb.open")         private var usbOpen         = true
+    @AppStorage("modulr.sidebar.recordings.open")  private var recordingsOpen  = true
     @AppStorage("modulr.sidebar.soulseek.open")    private var soulseekOpen    = true
 
     @State private var newPlaylistName = ""
@@ -30,6 +31,7 @@ struct SidebarView: View {
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var usb = UsbDrives.shared
+    @ObservedObject private var exporter = RekordboxExport.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -72,10 +74,10 @@ struct SidebarView: View {
                 } label: {
                     sectionHeader("Playlists") {
                         Menu {
-                            Button("New Playlist", action: startNewPlaylist)
-                            Button("New Folder") { startNewFolder(in: nil) }
+                            MenuButton("New Playlist", systemImage: "music.note.list", action: startNewPlaylist)
+                            MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: nil) }
                             if features.rekordboxEnabled {
-                                Button("Import from rekordbox…") { showImport = true }
+                                MenuButton("Import from rekordbox…", systemImage: "square.and.arrow.down") { showImport = true }
                             }
                         } label: { plusIcon }
                         // A plain button menu keeps the icon's own color.
@@ -104,6 +106,11 @@ struct SidebarView: View {
                     }
                 } label: { sectionLabel("USB") }
 
+                DisclosureGroup(isExpanded: $recordingsOpen) {
+                    recordingsRow
+                    RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
+                } label: { sectionLabel("Recordings") }
+
                 if features.sockseekEnabled {
                     DisclosureGroup(isExpanded: $soulseekOpen) {
                         soulseekRow
@@ -125,6 +132,66 @@ struct SidebarView: View {
         .background(rekordboxQuitAlertAnchor)
         .background(rekordboxResultAlertAnchor)
         .background(ejectErrorAlertAnchor)
+        .background(ejectPromptAlertAnchor)
+        .background(exportResultAlertAnchor)
+        .onReceive(MixEngine.shared.recorder.$startedAt.dropFirst().filter { $0 == nil }) { _ in
+            library.recordingsChanged()
+        }
+    }
+
+    private var recordingsRow: some View {
+        let active = library.source == .recordings && library.currentRecordingsFolder == nil
+            && !library.showingSoulseek
+        return Button {
+            library.openRecordings()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "record.circle").foregroundStyle(Theme.recordings)
+                Text("All Recordings").fontWeight(active ? .semibold : .regular)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(MixRecorder.folder.path)
+    }
+
+    private var exportResultAlertAnchor: some View {
+        Color.clear
+            .alert("USB Export", isPresented: Binding(isPresent: $exporter.summary)) {
+                Button("OK", role: .cancel) { exporter.summary = nil }
+            } message: {
+                Text(exporter.summary ?? "")
+            }
+    }
+
+    @ViewBuilder
+    private func exportMenu(_ playlists: [Playlist]) -> some View {
+        if !usb.drives.isEmpty {
+            Menu {
+                ForEach(usb.drives) { drive in
+                    MenuButton(drive.name, systemImage: "externaldrive") {
+                        exporter.export(playlists.map { playlist in
+                            RekordboxExport.Item(playlist: playlist, folder: library.playlistFolderNames(
+                                library.folderOfPlaylist[playlist.id]))
+                        }, to: drive)
+                    }
+                }
+            } label: {
+                MenuTitle("Export to USB", systemImage: "square.and.arrow.up")
+            }
+            .disabled(exporter.exporting != nil || playlists.allSatisfy { $0.trackURLs.isEmpty })
+        }
+    }
+
+    private var ejectPromptAlertAnchor: some View {
+        Color.clear
+            .alert("Unload tracks and eject?", isPresented: Binding(isPresent: $usb.ejectPrompt),
+                   presenting: usb.ejectPrompt) { drive in
+                Button("Unload and Eject") { usb.unloadAndEject(drive) }
+                Button("Cancel", role: .cancel) {}
+            } message: { drive in
+                let decks = usb.decksHolding(drive).map { "Deck \($0.label)" }.joined(separator: " and ")
+                Text("\(drive.name) has a track loaded on \(decks).")
+            }
     }
 
     private var ejectErrorAlertAnchor: some View {
@@ -142,10 +209,15 @@ struct SidebarView: View {
                 .foregroundStyle(Theme.usb)
             Text(drive.name)
                 .fontWeight(.semibold)
+                .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if drive.loading {
+            if drive.loading || exporter.exporting == drive.url {
                 ProgressView().controlSize(.mini)
+            }
+            if exporter.exporting == drive.url, let progress = exporter.progress {
+                Text("\(progress.done)/\(progress.total)")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Button {
                 usb.eject(drive)
@@ -252,13 +324,14 @@ struct SidebarView: View {
     private func playlistFolderLabel(_ folder: PlaylistFolder) -> some View {
         SidebarRowLabel(icon: "folder", name: folder.name)
         .contextMenu {
-            Button("Rename…") {
+            MenuButton("Rename…", systemImage: "pencil") {
                 folderName = folder.name
                 folderPrompt = FolderPrompt(renaming: folder)
             }
-            Button("New Folder") { startNewFolder(in: folder.id) }
+            MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: folder.id) }
+            exportMenu(library.playlistsInTree(under: folder.id))
             Divider()
-            Button("Delete", role: .destructive) {
+            MenuButton("Delete", systemImage: "trash", role: .destructive) {
                 library.deletePlaylistFolder(id: folder.id)
             }
         }
@@ -414,39 +487,45 @@ struct SidebarView: View {
             if over { dropTarget = playlist.id } else if dropTarget == playlist.id { dropTarget = nil }
         }
         .contextMenu {
-            Button("Rename…") {
+            MenuButton("Rename…", systemImage: "pencil") {
                 renamingPlaylist = playlist
                 renamingName = playlist.name
             }
-            Button("Duplicate") {
+            MenuButton("Duplicate", systemImage: "plus.square.on.square") {
                 library.duplicatePlaylist(id: playlist.id)
             }
             if !library.playlistFolders.isEmpty {
-                Menu("Move to Folder") {
+                Menu {
                     if library.folderOfPlaylist[playlist.id] != nil {
-                        Button("Top Level") { library.movePlaylist(id: playlist.id, toFolder: nil) }
+                        MenuButton("Top Level", systemImage: "arrow.up.to.line") {
+                            library.movePlaylist(id: playlist.id, toFolder: nil)
+                        }
                         Divider()
                     }
                     ForEach(library.playlistFolders) { folder in
-                        Button(library.playlistFolderPath(folder.id)) {
+                        MenuButton(library.playlistFolderPath(folder.id), systemImage: "folder") {
                             library.movePlaylist(id: playlist.id, toFolder: folder.id)
                         }
                         .disabled(library.folderOfPlaylist[playlist.id] == folder.id)
                     }
+                } label: {
+                    MenuTitle("Move to Folder", systemImage: "folder")
                 }
             }
-            Button("Move tracks to folder…") {
+            exportMenu([playlist])
+            MenuButton("Move tracks to folder…", systemImage: "tray.and.arrow.down") {
                 consolidatePlaylist(id: playlist.id)
             }
             .disabled(playlist.trackURLs.isEmpty || consolidating)
             if features.rekordboxEnabled {
-                Button(rekordbox.sending ? "Syncing with rekordbox…" : "Sync with rekordbox Now") {
+                MenuButton(rekordbox.sending ? "Syncing with rekordbox…" : "Sync with rekordbox Now",
+                           systemImage: "arrow.triangle.2.circlepath") {
                     rekordbox.request(playlist)
                 }
                 .disabled(playlist.trackURLs.isEmpty || rekordbox.sending)
             }
             Divider()
-            Button("Delete", role: .destructive) {
+            MenuButton("Delete", systemImage: "trash", role: .destructive) {
                 library.deletePlaylist(id: playlist.id)
             }
         }
@@ -552,6 +631,46 @@ private struct UsbPlaylistRows: View {
     }
 }
 
+private struct RecordingFolderRows: View {
+    @EnvironmentObject var library: Library
+    @ObservedObject private var recorder = MixEngine.shared.recorder
+    let folders: [URL]
+
+    var body: some View {
+        ForEach(folders, id: \.self) { folder in
+            let inside = MixRecorder.subfolders(of: folder)
+            if inside.isEmpty {
+                row(folder)
+            } else {
+                DisclosureGroup {
+                    RecordingFolderRows(folders: inside)
+                } label: {
+                    row(folder)
+                }
+            }
+        }
+    }
+
+    private func row(_ folder: URL) -> some View {
+        let active = library.source == .recordings && library.currentRecordingsFolder == folder
+            && !library.showingSoulseek
+        return Button {
+            library.openRecordings(in: folder)
+        } label: {
+            SidebarRowLabel(icon: "folder", name: folder.lastPathComponent)
+                .foregroundStyle(active ? Theme.recordings : .primary)
+        }
+        .buttonStyle(.plain)
+        .help(folder.path)
+        .contextMenu {
+            MenuButton("Move to Trash", systemImage: "trash", role: .destructive) {
+                library.trashRecordingsFolder(folder)
+            }
+            .disabled(recorder.isRecording)
+        }
+    }
+}
+
 private struct FolderPrompt {
     var renaming: PlaylistFolder?
     var parent: String?
@@ -565,6 +684,7 @@ private struct SidebarRowLabel: View {
         HStack(spacing: 6) {
             Image(systemName: icon)
             Text(name)
+                .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }

@@ -1,0 +1,208 @@
+"""Tests for modulr.rekordbox.export, against a library built in a temporary folder.
+Run from project root:  python3 -m unittest scripts.tests.test_rekordbox_export
+"""
+import os
+import sys
+import tempfile
+import unittest
+import wave
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
+
+from modulr.rekordbox.export import (
+    analysis_files,
+    analysis_path,
+    beats,
+    compose,
+    device_path,
+    export,
+    path_tag,
+    tag,
+)
+from modulr.rekordbox.usb import analysis, tags
+
+try:
+    from pyrekordbox.onelibrary import OneLibrary, models
+except ImportError:
+    OneLibrary = None
+
+MARKS = [{"ms": 500, "kind": 0}, {"ms": 1000, "kind": 1, "color": 43, "rgb": 0xFF376F},
+         {"ms": 4000, "kind": 2, "end": 8000, "color": 8, "rgb": 0x45ACDB}, {"ms": 9000, "kind": 9}]
+GRID = [[0.25, 120.0, 8, 3]]
+
+
+class FakeTags:
+    def __init__(self, artist="Some/Artist", album=None, genre="Techno"):
+        self.frames = {"album": album, "genre": genre}
+        self.artist = artist
+
+    def read_artist(self, path):
+        return self.artist
+
+    def read_title(self, path):
+        return "A Title"
+
+    def read_pair(self, path):
+        return "Fm", 140.0
+
+    def read_frame(self, path, frame):
+        return self.frames.get(frame)
+
+
+class AnalysisTests(unittest.TestCase):
+    def write(self, folder, files):
+        for ext, data in files.items():
+            with open(os.path.join(folder, "ANLZ0000." + ext), "wb") as f:
+                f.write(data)
+        return os.path.join(folder, "ANLZ0000.DAT")
+
+    def test_cues_and_grid_read_back_as_they_went_in(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dat = self.write(folder, analysis_files("/Contents/a/b/c.mp3", MARKS, GRID))
+            cues, grid = analysis(dat)
+        self.assertEqual(cues, [{k: v for k, v in m.items() if k != "rgb"} for m in MARKS])
+        self.assertEqual(grid, GRID)
+
+    def test_old_cue_list_alone_carries_the_cues(self):
+        with tempfile.TemporaryDirectory() as folder:
+            files = analysis_files("/Contents/a/b/c.mp3", MARKS, GRID)
+            dat = self.write(folder, {"DAT": files["DAT"]})
+            cues, _ = analysis(dat)
+        self.assertEqual([(c["kind"], c["ms"], c.get("end")) for c in cues],
+                         [(m["kind"], m["ms"], m.get("end")) for m in MARKS])
+
+    def test_beats_count_round_the_bar(self):
+        self.assertEqual([b[0] for b in beats(GRID)], [3, 4, 1, 2, 3, 4, 1, 2])
+        self.assertEqual(list(beats(GRID))[1], (4, 12000, 750))
+
+    def test_waveforms_are_carried_and_the_source_grid_fills_in(self):
+        wave_tag = tag(b"PWAV", b"\0\0\0\x02\0\x01\0\0", b"\x01\x02")
+        source = {"DAT": compose([path_tag("/old"), tag(b"PQTZ", b"\0" * 12), wave_tag]),
+                  "2EX": compose([path_tag("/old"), tag(b"PWV6", b"\0" * 8, b"\x05")])}
+        files = analysis_files("/Contents/a/b/c.mp3", [], [], source)
+        kinds = [kind for kind, *_ in tags(files["DAT"])]
+        self.assertEqual(kinds, [b"PPTH", b"PQTZ", b"PWAV", b"PCOB", b"PCOB"])
+        self.assertEqual([kind for kind, *_ in tags(files["2EX"])], [b"PPTH", b"PWV6"])
+        self.assertNotIn("2EX", analysis_files("/Contents/a/b/c.mp3", [], []))
+
+    def test_files_parse_with_pyrekordbox(self):
+        try:
+            from pyrekordbox.anlz import AnlzFile
+        except ImportError:
+            self.skipTest("pyrekordbox is not installed")
+        files = analysis_files("/Contents/a/b/c.mp3", MARKS, GRID)
+        for ext in ("DAT", "EXT"):
+            parsed = AnlzFile.parse(files[ext])
+            self.assertEqual(parsed.get_tag("PPTH").get(), "/Contents/a/b/c.mp3")
+        extended = [e for t in AnlzFile.parse(files["EXT"]).getall_tags("PCO2") for e in t.struct.content.entries]
+        self.assertEqual([(e.hot_cue, e.time, e.color_code) for e in extended],
+                         [(1, 1000, 43), (2, 4000, 8), (8, 9000, 0), (0, 500, 0)])
+
+
+class PathTests(unittest.TestCase):
+    def test_device_path_uses_safe_names(self):
+        self.assertEqual(device_path("a:b.mp3", "Some/Artist", None), "/Contents/Some_Artist/UnknownAlbum/a_b.mp3")
+        self.assertEqual(device_path("a.mp3", " ", "LP."), "/Contents/UnknownArtist/LP/a.mp3")
+
+    def test_analysis_path_moves_off_a_taken_folder(self):
+        first = analysis_path("PIONEER", "/Contents/a/b/c.mp3", set())
+        self.assertRegex(first, r"^/PIONEER/USBANLZ/P[0-9A-F]{3}/[0-9A-F]{8}/ANLZ0000\.DAT$")
+        self.assertNotEqual(analysis_path("PIONEER", "/Contents/a/b/c.mp3", {first}), first)
+
+
+@unittest.skipIf(OneLibrary is None, "pyrekordbox is not installed")
+class ExportTests(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.TemporaryDirectory()
+        self.addCleanup(self.work.cleanup)
+        self.drive = os.path.join(self.work.name, "drive")
+        os.makedirs(os.path.join(self.drive, "PIONEER", "rekordbox"))
+        self.library = os.path.join(self.drive, "PIONEER", "rekordbox", "exportLibrary.db")
+        from sqlalchemy import create_engine
+        engine = create_engine(f"sqlite:///{self.library}")
+        # rekordbox's own tables allow empty columns that pyrekordbox's models mark as required.
+        for table in models.Base.metadata.tables.values():
+            for column in table.columns:
+                column.nullable = column.nullable or not column.primary_key
+        models.Base.metadata.create_all(engine)
+        engine.dispose()
+        db = OneLibrary(self.library, unlock=False)
+        db.add_property(my_tag_master_dbid=1)
+        db.commit()
+        db.close()
+        self.tracks = [self.audio("one.wav"), self.audio("two.wav")]
+
+    def audio(self, name):
+        path = os.path.join(self.work.name, name)
+        with wave.open(path, "wb") as f:
+            f.setnchannels(2)
+            f.setsampwidth(2)
+            f.setframerate(44100)
+            f.writeframes(b"\0" * 44100 * 4)
+        return path
+
+    def run_export(self, playlists, **options):
+        return export({"drive": self.drive, "playlists": playlists}, backup_dir=os.path.join(self.work.name, "backups"),
+                      tags_io=FakeTags(), unlock=False, **options)
+
+    def playlist(self, name, paths, folder=()):
+        return {"name": name, "folder": list(folder),
+                "tracks": [{"path": p, "bpm": 128.5, "key": "Am", "marks": MARKS, "grid": GRID} for p in paths]}
+
+    def test_tracks_playlists_and_folders_land_on_the_drive(self):
+        out = self.run_export([self.playlist("Warm Up", self.tracks, ["Sets", "2026"]),
+                               self.playlist("Solo", self.tracks[:1])])
+        self.assertEqual((out.get("error"), out["playlists"], out["tracks"], out["copied"]), (None, 2, 2, 2))
+        self.assertTrue(os.path.exists(out["backup"]))
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        rows = {c.fileName: c for c in db.get_content()}
+        one = rows["one.wav"]
+        self.assertEqual((one.path, one.title, one.bpmx100, one.length, one.fileType),
+                         ("/Contents/Some_Artist/UnknownAlbum/one.wav", "A Title", 12850, 1, 11))
+        self.assertEqual(db.query(models.Key).filter_by(key_id=one.key_id).one().name, "Am")
+        self.assertTrue(os.path.exists(os.path.join(self.drive, one.path.lstrip("/"))))
+        cues, grid = analysis(os.path.join(self.drive, one.analysisDataFilePath.lstrip("/")))
+        self.assertEqual((len(cues), grid), (len(MARKS), GRID))
+        by_name = {p.name: p for p in db.get_playlist()}
+        self.assertEqual(by_name["2026"].playlist_id_parent, by_name["Sets"].playlist_id)
+        self.assertEqual(by_name["Warm Up"].playlist_id_parent, by_name["2026"].playlist_id)
+        warm = db.query(models.PlaylistContent).filter_by(playlist_id=by_name["Warm Up"].playlist_id)
+        self.assertEqual([r.content_id for r in warm.order_by(models.PlaylistContent.sequenceNo)],
+                         [one.content_id, rows["two.wav"].content_id])
+        self.assertEqual(db.get_property().one().numberOfContents, 2)
+
+    def test_exporting_again_refills_the_playlist_without_copying(self):
+        self.run_export([self.playlist("Warm Up", self.tracks)])
+        out = self.run_export([self.playlist("Warm Up", self.tracks[1:])])
+        self.assertEqual((out["copied"], out["tracks"]), (0, 1))
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        self.assertEqual(db.get_content().count(), 2)
+        self.assertEqual(db.get_playlist().count(), 1)
+        self.assertEqual(db.get_playlist_content().count(), 1)
+
+    def test_bpm_and_key_fall_back_to_the_file_tags(self):
+        self.run_export([{"name": "Bare", "tracks": [{"path": self.tracks[0]}]}])
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        one = db.get_content().one()
+        self.assertEqual((one.bpmx100, db.query(models.Key).filter_by(key_id=one.key_id).one().name), (14000, "Fm"))
+
+    def test_a_missing_file_is_reported_and_left_out(self):
+        out = self.run_export([self.playlist("Warm Up", self.tracks + ["/nowhere/gone.mp3"])])
+        self.assertEqual((out["tracks"], out["missing"]), (2, ["/nowhere/gone.mp3"]))
+
+    def test_a_full_drive_is_refused_before_anything_is_written(self):
+        out = self.run_export([self.playlist("Warm Up", self.tracks)], free=lambda drive: 10)
+        self.assertIn("Not enough space", out["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.drive, "Contents")))
+        self.assertFalse(os.path.exists(os.path.join(self.work.name, "backups")))
+
+    def test_a_drive_without_a_library_is_refused(self):
+        os.remove(self.library)
+        self.assertIn("no rekordbox library", self.run_export([])["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

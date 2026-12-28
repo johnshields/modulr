@@ -45,6 +45,7 @@ final class UsbDrives: ObservableObject {
 
     @Published private(set) var drives: [UsbDrive] = []
     @Published var ejectError: String?
+    @Published var ejectPrompt: UsbDrive?
 
     private var trackInfo: [URL: [String: UsbTrackInfo]] = [:]
     private var grids: [URL: [String: [RekordboxLibrary.GridRun]]] = [:]
@@ -70,6 +71,24 @@ final class UsbDrives: ObservableObject {
     }
 
     func eject(_ drive: UsbDrive) {
+        guard decksHolding(drive).isEmpty else {
+            ejectPrompt = drive
+            return
+        }
+        unmount(drive)
+    }
+
+    func decksHolding(_ drive: UsbDrive) -> [Deck] {
+        let root = drive.url.path + "/"
+        return Deck.allCases.filter { MixEngine.shared.deck($0).currentURL?.path.hasPrefix(root) == true }
+    }
+
+    func unloadAndEject(_ drive: UsbDrive) {
+        for deck in decksHolding(drive) { MixEngine.shared.deck(deck).unload() }
+        unmount(drive)
+    }
+
+    private func unmount(_ drive: UsbDrive) {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try NSWorkspace.shared.unmountAndEjectDevice(at: drive.url)
