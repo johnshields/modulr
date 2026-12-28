@@ -74,6 +74,8 @@ def _build_parser():
                    help="Print a generated adjective-noun name for a new playlist")
     p.add_argument("--rekordbox-playlists", action="store_true",
                    help="Print rekordbox's playlists and their files as JSON (read-only)")
+    p.add_argument("--rekordbox-usb", metavar="DRIVE",
+                   help="Print the playlists, cues and beat grids of the rekordbox export on DRIVE as JSON (read-only)")
     return p
 
 
@@ -127,12 +129,18 @@ def _rekordbox_playlists(args):
     print_playlists()
 
 
+def _rekordbox_usb(args):
+    from modulr.rekordbox.usb import print_drive
+    print_drive(args.rekordbox_usb)
+
+
 # Flag and action, checked in order: the first flag given runs, else analyze.
 ACTIONS = (
     ("rekordbox_sync", _rekordbox_sync),
     ("rekordbox_adopt", lambda a: AdoptRekordboxPipeline().run()),
     ("rekordbox_tracks", _rekordbox_tracks),
     ("rekordbox_playlists", _rekordbox_playlists),
+    ("rekordbox_usb", _rekordbox_usb),
     ("playlist_name", _playlist_name),
     # --prepare-files keeps existing tags; --reanalyze-files forces detection.
     ("prepare_files", lambda a: _analyze_files(a.prepare_files, allow_skip=True)),

@@ -8,6 +8,7 @@ import Foundation
 final class RekordboxCues: ObservableObject {
     static let shared = RekordboxCues()
     @Published private(set) var library: RekordboxLibrary?
+    @Published var usbGrids: [String: [RekordboxLibrary.GridRun]] = [:]
     private var loading = false
     // A refresh asked for while one is reading: that read may predate a write, so another follows.
     private var again = false
@@ -34,7 +35,9 @@ final class RekordboxCues: ObservableObject {
 
     // rekordbox's beat grid for a track; empty when rekordbox has not analyzed it.
     func grid(for url: URL?) -> [RekordboxLibrary.GridRun] {
-        url.flatMap { library?.entry(for: $0)?.grid } ?? []
+        guard let url else { return [] }
+        if let grid = library?.entry(for: url)?.grid, !grid.isEmpty { return grid }
+        return usbGrids[RekordboxLibrary.key(url.path)] ?? []
     }
 
     func marks(for url: URL?) -> [RekordboxLibrary.Mark] {

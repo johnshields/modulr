@@ -52,7 +52,7 @@ struct TrackListView: View {
 
     // Folder view defaults to newest-added first; playlist to its # order.
     private static func defaultSort(for source: LibrarySource) -> [KeyPathComparator<Track>] {
-        source == .playlist ? [.init(\.trackNumberSort)] : [.init(\.dateAddedSort, order: .reverse)]
+        source == .playlist || source == .usb ? [.init(\.trackNumberSort)] : [.init(\.dateAddedSort, order: .reverse)]
     }
 
     // Drag-to-reorder only when rows show the playlist's own order, unfiltered.
@@ -134,6 +134,7 @@ struct TrackListView: View {
     // Changes whenever a different folder, playlist or favorites opens.
     private var viewKey: String {
         "\(library.source)|\(library.currentFolder?.path ?? "")|\(library.currentPlaylist?.id ?? "")"
+            + "|\(library.currentUsbPlaylist?.id ?? "")"
     }
 
     private var totalDurationDisplay: String {
@@ -414,7 +415,7 @@ struct TrackListView: View {
                     .foregroundStyle(.secondary)
             }
             .width(min: 32, ideal: 40, max: 56)
-            .defaultVisibility(library.source == .playlist ? .visible : .hidden)
+            .defaultVisibility(library.source == .playlist || library.source == .usb ? .visible : .hidden)
 
             TableColumn("Name", value: \.title) { t in
                 HStack {

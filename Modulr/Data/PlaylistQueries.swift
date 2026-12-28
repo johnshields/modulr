@@ -37,4 +37,34 @@ enum PlaylistQueries {
         SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
         WHERE uid = ? AND deleted_at IS NULL
     """
+
+    static let foldersAll = """
+        SELECT uid, name, parent_uid FROM playlist_folders
+        WHERE deleted_at IS NULL
+        ORDER BY name COLLATE NOCASE ASC
+    """
+
+    static let upsertFolder = """
+        INSERT INTO playlist_folders (uid, name, parent_uid) VALUES (?, ?, ?)
+        ON CONFLICT(uid) DO UPDATE SET name = excluded.name, parent_uid = excluded.parent_uid
+    """
+
+    static let softDeleteFolder = """
+        UPDATE playlist_folders
+        SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE uid = ? AND deleted_at IS NULL
+    """
+
+    static let folderItemsAll = """
+        SELECT playlist_uid, folder_uid FROM playlist_folder_items
+    """
+
+    static let upsertFolderItem = """
+        INSERT INTO playlist_folder_items (uid, playlist_uid, folder_uid) VALUES (?, ?, ?)
+        ON CONFLICT(playlist_uid) DO UPDATE SET folder_uid = excluded.folder_uid
+    """
+
+    static let deleteFolderItem = """
+        DELETE FROM playlist_folder_items WHERE playlist_uid = ?
+    """
 }
