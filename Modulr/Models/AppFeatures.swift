@@ -128,6 +128,7 @@ final class AppFeatures: ObservableObject {
     @Published var mixerMode: Bool { didSet { defaults.set(mixerMode, forKey: Keys.mixerMode) } }
     // The cue mix plays on the output's second stereo pair, a controller's headphone socket.
     @Published var headphoneCue: Bool { didSet { defaults.set(headphoneCue, forKey: Keys.headphoneCue) } }
+    @Published var secondOutput: String { didSet { defaults.set(secondOutput, forKey: Keys.secondOutput) } }
     @Published var tempoRange: TempoRange { didSet { defaults.set(tempoRange.rawValue, forKey: Keys.tempoRange) } }
     // A tempo change keeps the track's key; off, the key moves with the tempo as a record's does.
     @Published var masterTempo: Bool { didSet { defaults.set(masterTempo, forKey: Keys.masterTempo) } }
@@ -162,6 +163,7 @@ final class AppFeatures: ObservableObject {
         static let hotCuesPlay = "modulr.hotCuesPlay"
         static let memoryCuesWhilePlaying = "modulr.memoryCuesWhilePlaying"
         static let headphoneCue = "modulr.headphoneCue"
+        static let secondOutput = "modulr.secondOutput"
         static let mixerMode = "modulr.mixerMode"
         static let deckScreenLayout = "modulr.deckScreenLayout"
         static let deckScreenDisplay = "modulr.deckScreenDisplay"
@@ -194,6 +196,7 @@ final class AppFeatures: ObservableObject {
         hotCuesPlay = d.object(forKey: Keys.hotCuesPlay) as? Bool ?? true
         memoryCuesWhilePlaying = d.bool(forKey: Keys.memoryCuesWhilePlaying)
         headphoneCue = d.object(forKey: Keys.headphoneCue) as? Bool ?? true
+        secondOutput = d.string(forKey: Keys.secondOutput) ?? ""
         mixerMode = d.bool(forKey: Keys.mixerMode)
         deckScreenLayout = d.string(forKey: Keys.deckScreenLayout).flatMap(DeckScreenLayout.init) ?? .oneScreen
         deckScreenDisplay = d.string(forKey: Keys.deckScreenDisplay) ?? ""

@@ -42,6 +42,11 @@ final class MixEngine: ObservableObject {
     private var matrix: AVAudioUnit?
     // The sound goes out through a controller, whose own master knob sets its level.
     private var outputIsController = false
+    private let secondOutput = SecondOutput()
+    private var matrixRouted = false
+    private var mainChannels: UInt32 = 0
+    private var secondChannel: UInt32?
+    private var secondRequest = ""
     private var subscriptions: Set<AnyCancellable> = []
 
     // Channels in a stereo pair, and the first output channel of the headphone pair (outputs 3-4).
@@ -63,7 +68,7 @@ final class MixEngine: ObservableObject {
         engine.attach(outputLevel)
         players.forEach(add)
         bindOutputToDefaultDevice()
-        connectOutput(headphones: false)
+        connectOutput()
         start()
         observeRouteChanges()
         observeMixer()
@@ -140,18 +145,27 @@ final class MixEngine: ObservableObject {
             player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? cued : 0
         }
         applyBeatFX()
-        if wantsHeadphones != headphonesRouted { reconnect() } else { applyMasterLevel() }
+        let routed = wantsHeadphones == headphonesRouted && wantsMatrix == matrixRouted
+        if routed && secondRequest == wantedSecond { applyMasterLevel() } else { reconnect() }
     }
 
     // The master level is a matrix crosspoint with headphones routed, the output level's volume without.
     private func applyMasterLevel() {
-        if headphonesRouted { setCrosspoints() } else { outputLevel.outputVolume = masterGain }
+        if matrixRouted { setCrosspoints() } else { outputLevel.outputVolume = masterGain }
     }
 
     private var masterGain: Float { outputIsController ? 1 : Mixer.shared.master }
 
     private var wantsHeadphones: Bool {
-        AppFeatures.shared.headphoneCue && matrix != nil && outputChannels >= Self.headphoneChannel + Self.pair
+        AppFeatures.shared.headphoneCue && matrix != nil && mainChannels >= Self.headphoneChannel + Self.pair
+    }
+
+    private var wantsMatrix: Bool { matrix != nil && (wantsHeadphones || secondChannel != nil) }
+
+    private var wantedSecond: String {
+        guard let main = OutputDeviceList.defaultOutputDeviceID() else { return "" }
+        let uid = AppFeatures.shared.secondOutput
+        return SecondOutput.device(withUID: uid) != nil && SecondOutput.uid(of: main) != uid ? uid : ""
     }
 
     private var outputChannels: UInt32 {
@@ -163,30 +177,33 @@ final class MixEngine: ObservableObject {
      * Without headphones, the master bus plays straight out and the cue bus
      * joins it at the output level, past the recorder's tap on the master bus.
      */
-    private func connectOutput(headphones: Bool) {
+    private func connectOutput() {
+        let headphones = wantsHeadphones
         engine.disconnectNodeOutput(masterBus)
         engine.disconnectNodeOutput(cueBus)
         engine.disconnectNodeOutput(outputLevel)
         masterBus.outputVolume = 1
         if let matrix { engine.disconnectNodeOutput(matrix) }
         let hardware = engine.outputNode.outputFormat(forBus: 0)
-        if headphones, let matrix,
+        if wantsMatrix, let matrix,
            let stereo = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channels: Self.pair),
            let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | hardware.channelCount) {
             let all = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channelLayout: layout)
             outputLevel.outputVolume = 1
-            cueBus.outputVolume = 1
+            cueBus.outputVolume = headphones || AppFeatures.shared.headphoneCue ? 1 : 0
             engine.connect(masterBus, to: outputLevel, format: stereo)
             engine.connect(outputLevel, to: matrix, fromBus: 0, toBus: 0, format: stereo)
             engine.connect(cueBus, to: matrix, fromBus: 0, toBus: 1, format: stereo)
             engine.connect(matrix, to: engine.outputNode, format: all)
-            headphonesRouted = true
+            headphonesRouted = headphones
+            matrixRouted = true
         } else {
             cueBus.outputVolume = AppFeatures.shared.headphoneCue ? 1 : 0
             engine.connect(masterBus, to: outputLevel, fromBus: 0, toBus: Self.masterLevelInput, format: nil)
             engine.connect(cueBus, to: outputLevel, fromBus: 0, toBus: Self.cueLevelInput, format: nil)
             engine.connect(outputLevel, to: engine.outputNode, format: nil)
             headphonesRouted = false
+            matrixRouted = false
         }
     }
 
@@ -194,7 +211,7 @@ final class MixEngine: ObservableObject {
     private func reconnect() {
         engine.stop()
         bindOutputToDefaultDevice()
-        connectOutput(headphones: wantsHeadphones)
+        connectOutput()
         start()
     }
 
@@ -229,8 +246,12 @@ final class MixEngine: ObservableObject {
         for channel in 0..<outputChannels { volume(kAudioUnitScope_Output, channel, 1) }
         for side in 0..<Self.pair {
             crosspoint(from: Self.masterInput + side, to: side, masterGain)
-            crosspoint(from: Self.masterInput + side, to: Self.headphoneChannel + side, mixer.headMix)
-            crosspoint(from: Self.cueInput + side, to: Self.headphoneChannel + side, 1 - mixer.headMix)
+            crosspoint(from: Self.cueInput + side, to: side, headphonesRouted ? 0 : masterGain)
+            if mainChannels >= Self.headphoneChannel + Self.pair {
+                crosspoint(from: Self.masterInput + side, to: Self.headphoneChannel + side, headphonesRouted ? mixer.headMix : 0)
+                crosspoint(from: Self.cueInput + side, to: Self.headphoneChannel + side, headphonesRouted ? 1 - mixer.headMix : 0)
+            }
+            if let secondChannel { crosspoint(from: Self.masterInput + side, to: secondChannel + side, mixer.master) }
         }
     }
 
@@ -282,9 +303,13 @@ final class MixEngine: ObservableObject {
     }
 
     private func bindOutputToDefaultDevice() {
-        guard let deviceID = OutputDeviceList.defaultOutputDeviceID() else { return }
+        guard let main = OutputDeviceList.defaultOutputDeviceID() else { return }
+        mainChannels = SecondOutput.outputChannels(of: main)
+        secondRequest = wantedSecond
+        let both = secondOutput.bind(main: main, second: secondRequest)
+        secondChannel = both == nil ? nil : mainChannels
         do {
-            try engine.outputNode.auAudioUnit.setDeviceID(deviceID)
+            try engine.outputNode.auAudioUnit.setDeviceID(both ?? main)
         } catch {
             print("MixEngine: bind output device failed: \(error)")
         }

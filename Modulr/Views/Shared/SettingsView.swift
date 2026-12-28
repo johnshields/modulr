@@ -8,6 +8,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var sync = RekordboxSync.shared
+    @StateObject private var outputs = OutputDeviceList()
     @AppStorage("modulr.renameAfter") private var renameAfter = false
 
     private var rekordboxInstalled: Bool {
@@ -88,6 +89,13 @@ struct SettingsView: View {
                 note("Record saves the master mix here.")
                 Toggle("Headphone cue", isOn: $features.headphoneCue)
                 note("Plays cued decks on outputs 3-4, a controller's headphone socket.")
+                Picker("Also play the master on", selection: $features.secondOutput) {
+                    Text("Off").tag("")
+                    ForEach(outputs.devices) { device in
+                        if let uid = SecondOutput.uid(of: device.id) { Text(device.name).tag(uid) }
+                    }
+                }
+                note("Plays the mix on a second output as well, such as the Mac or a display.")
             }
 
             tab("rekordbox", systemImage: "arrow.triangle.2.circlepath") {
