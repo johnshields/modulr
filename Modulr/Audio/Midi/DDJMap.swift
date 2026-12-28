@@ -147,6 +147,8 @@ struct DDJMap {
     static let loopBlinkInterval: TimeInterval = 0.5
     static let beatJumpScaleStep = 16.0
     static let beatJumpScales = (1 / beatJumpScaleStep)...beatJumpScaleStep
+    static let loopScaleStep = 2.0
+    private static let beatJumpScalePadCount = 2
 
     enum LED { case play, cue, headphoneCue, loopIn, loopOut, reloop }
 
@@ -393,7 +395,7 @@ struct DDJMap {
     }
 
     // In beat jump mode with SHIFT held, the last two pads make every jump shorter, then longer.
-    private static let beatJumpScalePads = (padCount - 2)..<padCount
+    private static let beatJumpScalePads = (padCount - beatJumpScalePadCount)..<padCount
     // The key each pad in key shift mode sets, in semitones, and how far it moves the key with SHIFT held.
     private static let keyShifts = [0, 1, 2, 3, -3, -2, -1, 0]
     private static let keyShiftSteps = [1, 2, 3, 4, -4, -3, -2, -1]

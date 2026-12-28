@@ -305,7 +305,7 @@ final class MidiController: ObservableObject {
             if let url = player.currentURL { CueStore.shared.clearHotCue(pad, for: url) }
         case .callCue(let forward):
             if player.loop != nil {
-                player.scaleLoop(by: forward ? 2 : 0.5)
+                player.scaleLoop(by: forward ? DDJMap.loopScaleStep : 1 / DDJMap.loopScaleStep)
             } else {
                 CueStore.shared.callMemoryCue(forward: forward, on: player)
             }
