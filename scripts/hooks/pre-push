@@ -11,8 +11,8 @@ confirm_wait=2
 
 head=$(git rev-parse HEAD)
 pushes_head=false
-while read -r ref sha _ _; do
-    [[ "$ref" == refs/heads/* && "$sha" == "$head" ]] && pushes_head=true
+while read -r _ sha remote_ref _; do
+    [[ "$remote_ref" == refs/heads/* && "$sha" == "$head" ]] && pushes_head=true
 done
 $pushes_head || exit 0
 
