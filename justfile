@@ -4,15 +4,16 @@ sdk := `bash scripts/sdk.sh`
 sign := "Modulr Local Signing"
 busy := "/sockseek( |$)|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
+app_id := "com.fromlost.modulr"
 built := ".build/local-builds"
 build_status := "local-build"
 ci := "modulr CI"
 
-# Install dependencies, then set up rekordbox sync and Sockseek
+# Install dependencies and set up
 install:
     bash scripts/setup.sh
 
-# Rebuild, install and relaunch the dock app, waiting for downloads and analysis to finish first
+# Rebuild and relaunch the app
 reboot:
     #!/usr/bin/env zsh
     set -eo pipefail
@@ -26,14 +27,13 @@ reboot:
     # Only when running: osascript fails on an app that is not installed yet.
     # Modulr refuses to quit while a dialog is open, and is then stopped.
     if pgrep -f "{{running}}" >/dev/null; then
-        osascript -e 'quit app id "com.fromlost.modulr"' 2>/dev/null || pkill -TERM -f "{{running}}"
+        osascript -e 'quit app id "{{app_id}}"' 2>/dev/null || pkill -TERM -f "{{running}}"
     fi
-    for i in {1..40}; do pgrep -f "{{running}}" >/dev/null || break; sleep 0.5; done
-    if pgrep -f "{{running}}" >/dev/null; then print "Modulr did not quit"; exit 1; fi
+    just _await-quit
     MODULR_BUILT=1 bash scripts/run.sh --install
     print "Modulr rebooted"
 
-# Delete Modulr's local database after a yes: playlists, recents, favorites, settings and Sockseek history
+# Delete the local database, asks first
 [confirm("Delete Modulr's database (playlists, recents, favorites, settings, Sockseek history)? [y/N]")]
 reset:
     #!/usr/bin/env zsh
@@ -42,32 +42,40 @@ reset:
     was_running=0
     if pgrep -f "{{running}}" >/dev/null; then
         was_running=1
-        osascript -e 'quit app id "com.fromlost.modulr"'
-        for i in {1..40}; do pgrep -f "{{running}}" >/dev/null || break; sleep 0.5; done
-        if pgrep -f "{{running}}" >/dev/null; then print "Modulr did not quit"; exit 1; fi
+        osascript -e 'quit app id "{{app_id}}"'
+        just _await-quit
     fi
     rm -f "$db" "$db-shm" "$db-wal"
     print "Modulr database deleted"
-    if (( was_running )); then open -b com.fromlost.modulr; fi
+    if (( was_running )); then open -b "{{app_id}}"; fi
 
-# Debug build, to check it compiles
+# Wait for the app to quit
+_await-quit:
+    #!/usr/bin/env zsh
+    for i in {1..40}; do pgrep -f "{{running}}" >/dev/null || break; sleep 0.5; done
+    if pgrep -f "{{running}}" >/dev/null; then print "Modulr did not quit"; exit 1; fi
+
+# Debug build
 build:
     SDKROOT="{{sdk}}" swift build
 
-# Package and publish the next release from main after a yes, then merge the cask bump; `just release 1.1` names the version
+# Publish the next release, asks first
 release version="": _build-release
     @SDKROOT="{{sdk}}" MODULR_BUILT=1 bash scripts/release.sh {{version}}
 
-# Release build, without the step counts that name nothing, and linker warnings without the package path in front of them
+# Release build with quiet output
 _build-release:
     #!/usr/bin/env zsh
     set -eo pipefail
     export SDKROOT="{{sdk}}"
     key=$(just _build-key)
-    swift build -c release 2>&1 | sed -l -E -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' -e 's|^.*/Package\.swift: Modulr-product: ||'
+    swift build -c release 2>&1 | sed -l -E \
+        -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' \
+        -e '/ld: warning: search path .* not found$/d' \
+        -e 's|^.*/Package\.swift: Modulr-product: ||'
     print "$key" >> "{{built}}"
 
-# Build this commit unless it was built here already, push the branch, and confirm the build for CI
+# Build, push and confirm the build for CI
 push:
     #!/usr/bin/env zsh
     set -eo pipefail
@@ -86,11 +94,11 @@ push:
     gh run rerun "$run"
     print "CI run restarted"
 
-# Make a plain git push from this checkout build and confirm as just push does
+# Make git push act as just push
 hooks:
     git config core.hooksPath scripts/hooks
 
-# Build the checked-out commit unless its Swift sources were built here already
+# Build unless already built
 _ensure-built:
     #!/usr/bin/env zsh
     set -eo pipefail
@@ -102,12 +110,12 @@ _ensure-built:
     fi
     just _build-release
 
-# Tell CI that a commit on GitHub was built here
+# Tell CI a commit was built here
 _confirm-build sha:
     @gh api "repos/{owner}/{repo}/statuses/{{sha}}" \
         -f state=success -f context="{{build_status}}" -f description="Built locally" >/dev/null
 
-# What the Swift build reads, as one hash: of a commit, or of the working tree when none is named
+# Hash of what the Swift build reads
 _build-key ref="":
     #!/usr/bin/env zsh
     set -eo pipefail
@@ -122,14 +130,14 @@ _build-key ref="":
     objects=$(git rev-parse "${tree}:Modulr" "${tree}:ModulrDSP" "${tree}:Package.swift")
     print -r -- "$objects" | shasum -a 256 | cut -d' ' -f1
 
-# Regenerate the effect code from its Faust source; needs `brew install faust`
+# Regenerate the effect code from Faust
 dsp:
     faust -lang c -cn BeatFX ModulrDSP/beatfx.dsp -o ModulrDSP/generated/beatfx.h
 
-# Run the Python unit tests
+# Python unit tests
 test:
     python3 -m unittest discover -s scripts/tests
 
-# Follow the Sockseek log live
+# Follow the Sockseek log
 log:
     tail -f ~/Library/Logs/Modulr/sockseek.log
