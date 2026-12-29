@@ -96,5 +96,3 @@ git pull --ff-only
 
 echo
 echo "Released $TAG."
-echo "Sync the Homebrew tap (fromlost/homebrew-modulr) with:"
-echo "  version \"$VERSION\"  sha256 \"$SHA\""
