@@ -136,8 +136,8 @@ just release  # package, publish and merge the cask bump as the next version, fr
 ### Homebrew
 
 ```bash
-brew tap johnshields/modulr https://github.com/johnshields/modulr
-brew trust johnshields/modulr
+brew tap fromlost/modulr https://github.com/johnshields/modulr
+brew trust fromlost/modulr
 brew install --cask modulr
 ```
 
