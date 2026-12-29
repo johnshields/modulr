@@ -10,6 +10,7 @@ struct SearchPill<Leading: View>: View {
     let placeholder: String
     @Binding var text: String
     var onSubmit: (() -> Void)? = nil
+    var focus: FocusState<Bool>.Binding? = nil
     @ViewBuilder let leading: () -> Leading
 
     var body: some View {
@@ -34,10 +35,11 @@ struct SearchPill<Leading: View>: View {
         .cornerRadius(5)
     }
 
-    private var field: some View {
-        TextField(placeholder, text: $text)
+    @ViewBuilder private var field: some View {
+        let field = TextField(placeholder, text: $text)
             .textFieldStyle(.plain)
             .font(.system(size: 11))
             .frame(minWidth: 180, maxWidth: 240)
+        if let focus { field.focused(focus) } else { field }
     }
 }

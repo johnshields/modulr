@@ -14,12 +14,14 @@ let package = Package(
         .executableTarget(
             name: "Modulr",
             dependencies: [
+                "ModulrDSP",
                 .product(name: "ID3TagEditor", package: "ID3TagEditor")
             ],
             path: "Modulr",
             resources: [.process("Resources")],
             linkerSettings: [.linkedLibrary("sqlite3")]
-        )
+        ),
+        .target(name: "ModulrDSP", path: "ModulrDSP", exclude: ["beatfx.dsp"])
     ],
     swiftLanguageModes: [.v5]
 )

@@ -13,6 +13,8 @@ struct TrackListView: View {
     @State private var sortOrder: [KeyPathComparator<Track>] = [.init(\.dateAddedSort, order: .reverse)]
     @StateObject private var actions = TrackActionState()
     @State private var search = ""
+    @FocusState private var searching: Bool
+    @FocusState private var listFocused: Bool
     @State private var unanalyzedOnly = false
     @State private var unformattedOnly = false
     @State private var noGenreOnly = false
@@ -25,6 +27,7 @@ struct TrackListView: View {
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
     @ObservedObject private var rekordboxSync = RekordboxSync.shared
     @ObservedObject private var features = AppFeatures.shared
+    @ObservedObject private var deckScreens = DeckScreens.shared
 
     @State private var editItems: [Track] = []
     @State private var dragID: UUID?
@@ -114,6 +117,8 @@ struct TrackListView: View {
         // The view is rebuilt when coming back from Seek, so the default sort is set on appear too.
         .onAppear { sortOrder = Self.defaultSort(for: library.source) }
         .onChange(of: library.source) { _, new in sortOrder = Self.defaultSort(for: new) }
+        .onChange(of: library.selection) { _, _ in searching = false }
+        .onChange(of: deckScreens.mode) { _, _ in searching = false }
         .onChange(of: unanalyzedCount) { _, count in
             if unanalyzedOnly && count == 0 { unanalyzedOnly = false }
         }
@@ -141,17 +146,22 @@ struct TrackListView: View {
         Formatters.hms(library.tracks.reduce(0) { $0 + $1.duration })
     }
 
+    private func leaveSearch() {
+        searching = false
+        listFocused = true
+    }
+
     private var header: some View {
         HStack(spacing: 10) {
             statsLine
 
             if !editingOrder {
-                SearchPill(placeholder: "Search title, key, BPM…", text: $search) {
+                SearchPill(placeholder: "Search title, key, BPM…", text: $search, onSubmit: leaveSearch, focus: $searching) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
                         .font(.system(size: 10))
                 }
-                .disabled(DeckScreens.isShown(features))
+                .onExitCommand(perform: leaveSearch)
             }
 
             if editingOrder {
@@ -443,6 +453,7 @@ struct TrackListView: View {
         }
         .font(rowFont)
         .id(rowTextSize)
+        .focused($listFocused)
         .contextMenu(forSelectionType: Track.ID.self) { ids in
             let picked = visible.filter { ids.contains($0.id) }
             if !picked.isEmpty {

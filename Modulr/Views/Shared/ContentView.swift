@@ -32,9 +32,10 @@ struct ContentView: View {
     @State private var titlesFlip = false
     // Room kept between the two names, and the height of their row.
     private static let titleGap: CGFloat = 16
-    private static let titleHeight: CGFloat = 22
+    private static let titleHeight: CGFloat = 32
     // Room left in the title bar for the window buttons and sidebar toggle.
     private static let titleBarReserve: CGFloat = 200
+    @State private var columns = NavigationSplitViewVisibility.automatic
 
     private var showsDeckB: Bool { MixEngine.twoDecks }
 
@@ -62,17 +63,48 @@ struct ContentView: View {
             let deckWidth = detailFrame.width / CGFloat(Deck.allCases.count)
             ForEach([(Deck.a, nameA), (Deck.b, nameB)], id: \.0) { deck, name in
                 let playhead = detailFrame.minX + deckWidth * (CGFloat(deck.rawValue) + 0.5) + WaveformView.playheadOffset
-                Text(name ?? "Deck \(deck.label)")
-                    .font(.headline)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .foregroundStyle(name == nil ? .secondary : .primary)
-                    .frame(maxWidth: max(0, deckWidth - Self.titleGap))
-                    .position(x: playhead - itemLeft, y: geo.size.height / 2)
+                let parts = name.map { TrackText.splitArtistTitle($0) }
+                VStack(spacing: 0) {
+                    Text(parts?.title ?? "Deck \(deck.label)")
+                        .font(.headline)
+                        .foregroundStyle(name == nil ? .secondary : .primary)
+                    if let artist = parts?.artist, !artist.isEmpty {
+                        Text(artist)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: max(0, deckWidth - Self.titleGap))
+                .position(x: playhead - itemLeft, y: geo.size.height / 2)
             }
         }
         // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.
         .frame(width: max(0, detailFrame.width - Self.titleBarReserve), height: Self.titleHeight)
+    }
+
+    private var sidebarHidden: Bool { columns == .detailOnly }
+
+    private var sidebarToggle: some View {
+        Button {
+            withAnimation { columns = sidebarHidden ? .all : .detailOnly }
+        } label: {
+            Image(systemName: "sidebar.left")
+        }
+        .help("Show or hide the sidebar")
+    }
+
+    // The system's sidebar button keeps its glass bubble even with its shared background hidden, so this stands in for
+    // it, in the sidebar's toolbar while that is open and the window's otherwise, so it stays beside the window buttons.
+    @ToolbarContentBuilder
+    private func sidebarToggleItem(_ placement: ToolbarItemPlacement) -> some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: placement) { sidebarToggle }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: placement) { sidebarToggle }
+        }
     }
 
     @ToolbarContentBuilder
@@ -86,10 +118,14 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             SidebarView()
                 .environmentObject(library)
                 .environmentObject(soulseek)
+                .toolbar(removing: .sidebarToggle)
+                .toolbar {
+                    if !sidebarHidden { sidebarToggleItem(.automatic) }
+                }
         } detail: {
             VStack(spacing: 0) {
                 if !editingOrder {
@@ -146,6 +182,7 @@ struct ContentView: View {
         .navigationTitle(windowTitle)
         .toolbarTitleHidden(showsDeckB)
         .toolbar {
+            if sidebarHidden { sidebarToggleItem(.navigation) }
             if showsDeckB {
                 if titlesFlip { deckTitlesItem } else { deckTitlesItem }
             }

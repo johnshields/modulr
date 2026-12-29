@@ -25,16 +25,16 @@ final class ChannelStrip {
     private let crush = AVAudioUnitDistortion()
     // The beat effect's send, in signal order.
     private let fxSend = AVAudioMixerNode()
-    private let fxFilter = AVAudioUnitEQ(numberOfBands: 1)
     private let fxEcho = AVAudioUnitDelay()
     private let fxReverb = AVAudioUnitReverb()
+    private let fxProcessor = BeatFXProcessor.makeNode()
     private let fxReturn = AVAudioMixerNode()
 
     var nodes: [AVAudioNode] {
         let split: [AVAudioNode] = [input] + EQBand.allCases.compactMap { bands[$0] } + [sum]
         return split + afterSum + fxLine + [meter]
     }
-    private var fxLine: [AVAudioNode] { [fxSend, fxFilter, fxEcho, fxReverb, fxReturn] }
+    private var fxLine: [AVAudioNode] { [fxSend, fxEcho, fxReverb, fxProcessor, fxReturn] }
     private static let lineInput: AVAudioNodeBus = 0
     private static let fxInput: AVAudioNodeBus = 1
     // In signal order.
@@ -89,11 +89,10 @@ final class ChannelStrip {
         static let echoMix: Float = 50
         static let reverbMix: Float = 60
         static let crushMix: Float = 80
-        // The beat echo's feedback in percent (each repeat 3 dB under the last, as Mixxx's echo starts out), its longest time
-        // in seconds (the delay unit's limit), and where the low cut starts in Hz.
+        // The beat echo's feedback in percent (each repeat 3 dB under the last, as Mixxx's echo starts out) and its longest
+        // time in seconds (the delay unit's limit).
         static let beatEchoFeedback: Float = 70
         static let beatEchoLongest: TimeInterval = 2
-        static let beatEchoLowCut: Float = 500
         static let beatEchoTone: Float = 15_000
         static let spiralFeedback: (Float, Float) = (50, 85)
         static let spiralTone: Float = 3_000
@@ -157,8 +156,6 @@ final class ChannelStrip {
 
     private func setUpBeatFX() {
         fxSend.outputVolume = 0
-        fxFilter.bands[0].filterType = .highPass
-        fxFilter.bands[0].frequency = Tuning.beatEchoLowCut
         fxEcho.feedback = Tuning.beatEchoFeedback
         fxEcho.wetDryMix = Tuning.allWet
         fxReverb.loadFactoryPreset(.plate)
@@ -168,9 +165,7 @@ final class ChannelStrip {
     func applyBeatFX(_ fx: BeatFXState, sending: Bool, beatLength: TimeInterval) {
         fxSend.outputVolume = sending ? 1 : 0
         fxReturn.outputVolume = fx.depth
-        let echoes = fx.effect != .reverb
-        fxFilter.bands[0].bypass = fx.effect != .lowCutEcho
-        fxEcho.bypass = !echoes
+        fxEcho.bypass = ![.delay, .echo, .spiral].contains(fx.effect)
         fxEcho.delayTime = min(Tuning.beatEchoLongest, fx.beats * beatLength)
         switch fx.effect {
         case .delay: fxEcho.feedback = 0
@@ -179,7 +174,25 @@ final class ChannelStrip {
         default: fxEcho.feedback = Tuning.beatEchoFeedback
         }
         fxEcho.lowPassCutoff = fx.effect == .spiral ? Tuning.spiralTone : Tuning.beatEchoTone
-        fxReverb.bypass = echoes
+        fxReverb.bypass = fx.effect != .reverb
+        let processed = Self.processed(fx.effect)
+        // PONG keeps running with the send shut so its repeats ring out, as the echo unit's do.
+        (fxProcessor.auAudioUnit as? BeatFXProcessor)?.apply(
+            .init(effect: sending || processed == .pingPong ? processed : nil, period: Float(fx.beats * beatLength)))
+    }
+
+    private static func processed(_ effect: BeatEffect) -> BeatFXProcessor.Effect? {
+        switch effect {
+        case .echo, .delay, .spiral, .reverb: return nil
+        case .pingPong: return .pingPong
+        case .flanger: return .flanger
+        case .trans: return .trans
+        case .pan: return .pan
+        case .phaser: return .phaser
+        case .noise: return .noise
+        case .sweep: return .sweep
+        case .glitch: return .glitch
+        }
     }
 
     // Geometric, so the sweep moves in equal musical steps.

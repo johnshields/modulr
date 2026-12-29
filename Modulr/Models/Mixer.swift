@@ -40,20 +40,34 @@ enum ColorEffect: CaseIterable, Identifiable {
 
 // As a controller's Beat FX: one effect for the mixer, timed in beats of its deck.
 enum BeatEffect: CaseIterable, Identifiable {
-    case delay
     case echo
-    case lowCutEcho
+    case delay
+    case pingPong
     case spiral
     case reverb
+    case flanger
+    case trans
+    case pan
+    case phaser
+    case noise
+    case sweep
+    case glitch
 
     var id: Self { self }
     var label: String {
         switch self {
-        case .delay: return "DELAY"
         case .echo: return "ECHO"
-        case .lowCutEcho: return "LC ECHO"
+        case .delay: return "DELAY"
+        case .pingPong: return "PONG"
         case .spiral: return "SPIRAL"
         case .reverb: return "REVERB"
+        case .flanger: return "FLANGER"
+        case .trans: return "TRANS"
+        case .pan: return "PAN"
+        case .phaser: return "PHASER"
+        case .noise: return "NOISE"
+        case .sweep: return "SWEEP"
+        case .glitch: return "GLITCH"
         }
     }
 }

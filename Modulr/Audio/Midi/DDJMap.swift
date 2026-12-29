@@ -218,7 +218,7 @@ struct DDJMap {
         static let beatFXOnOff: UInt8 = 0x47
         static let beatFXOnOffShifted: UInt8 = 0x43
         // The places on a Beat FX selector for the effects there are here.
-        static let beatFXChoices: [UInt8: BeatEffect] = [0x20: .lowCutEcho, 0x21: .echo, 0x24: .reverb]
+        static let beatFXChoices: [UInt8: BeatEffect] = [0x21: .echo, 0x24: .reverb]
     }
 
     private enum Control {
