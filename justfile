@@ -119,8 +119,12 @@ _build-key ref="":
         GIT_INDEX_FILE="$index" git add -A
         tree=$(GIT_INDEX_FILE="$index" git write-tree)
     fi
-    objects=$(git rev-parse "${tree}:Modulr" "${tree}:Package.swift")
+    objects=$(git rev-parse "${tree}:Modulr" "${tree}:ModulrDSP" "${tree}:Package.swift")
     print -r -- "$objects" | shasum -a 256 | cut -d' ' -f1
+
+# Regenerate the effect code from its Faust source; needs `brew install faust`
+dsp:
+    faust -lang c -cn BeatFX ModulrDSP/beatfx.dsp -o ModulrDSP/generated/beatfx.h
 
 # Run the Python unit tests
 test:
