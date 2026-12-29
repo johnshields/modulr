@@ -59,14 +59,11 @@ struct SoulseekAccountPanel: View {
                 .onSubmit(saveAccount)
             HStack {
                 if client.editingAccount {
-                    Button("Cancel") { client.editingAccount = false }
+                    AppButton(title: "Cancel") { client.editingAccount = false }
                 }
-                Button(action: saveAccount) {
-                    Text("Save").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!canSave)
-                .keyboardShortcut(.defaultAction)
+                AppButton(title: "Save", systemImage: "sdcard", kind: .primary, fullWidth: true,
+                          shortcut: .defaultAction, action: saveAccount)
+                    .disabled(!canSave)
             }
         }
     }
