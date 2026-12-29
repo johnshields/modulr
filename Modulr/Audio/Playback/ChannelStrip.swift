@@ -6,8 +6,8 @@ import AVFoundation
  * Mixxx's does: three bands split at two fourth-order Linkwitz-Riley
  * crossovers, whose sides sum flat, so a knob at its center leaves the
  * track untouched and at its lowest removes its band. The beat effect
- * is the line's last stage, with its own mix of the track and the
- * effect. Fader, crossfader and cue are gains on the
+ * runs beside the line as a send, so switching it off lets what is
+ * ringing die away. Fader, crossfader and cue are gains on the
  * connections into the buses, set by MixEngine; only mixer nodes carry
  * gains per connection.
  */
@@ -23,15 +23,22 @@ final class ChannelStrip {
     private let echo = AVAudioUnitDelay()
     private let reverb = AVAudioUnitReverb()
     private let crush = AVAudioUnitDistortion()
-    private let beatFX = BeatFXUnit.makeNode()
-    private var beatKernel: BeatFXKernel? { (beatFX.auAudioUnit as? BeatFXUnit)?.kernel }
+    // The beat effect's send, in signal order.
+    private let fxSend = AVAudioMixerNode()
+    private let fxFilter = AVAudioUnitEQ(numberOfBands: 1)
+    private let fxEcho = AVAudioUnitDelay()
+    private let fxReverb = AVAudioUnitReverb()
+    private let fxReturn = AVAudioMixerNode()
 
     var nodes: [AVAudioNode] {
         let split: [AVAudioNode] = [input] + EQBand.allCases.compactMap { bands[$0] } + [sum]
-        return split + afterSum + [meter]
+        return split + afterSum + fxLine + [meter]
     }
+    private var fxLine: [AVAudioNode] { [fxSend, fxFilter, fxEcho, fxReverb, fxReturn] }
+    private static let lineInput: AVAudioNodeBus = 0
+    private static let fxInput: AVAudioNodeBus = 1
     // In signal order.
-    private var afterSum: [AVAudioNode] { [eq, echo, reverb, crush, beatFX, output] }
+    private var afterSum: [AVAudioNode] { [eq, echo, reverb, crush, output] }
     private var filter: AVAudioUnitEQFilterParameters { eq.bands[0] }
 
     // Call once the nodes are attached.
@@ -41,10 +48,19 @@ final class ChannelStrip {
         for (bus, unit) in units.enumerated() {
             engine.connect(unit, to: sum, fromBus: 0, toBus: bus, format: nil)
         }
-        let line = [sum] + afterSum
+        // The line as far as its last effect, which feeds both the output and the beat effect's send.
+        let line = [sum] + afterSum.dropLast()
         for (from, to) in zip(line, line.dropFirst()) {
             engine.connect(from, to: to, format: nil)
         }
+        engine.connect(crush, to: [
+            AVAudioConnectionPoint(node: output, bus: Self.lineInput),
+            AVAudioConnectionPoint(node: fxSend, bus: 0),
+        ], fromBus: 0, format: nil)
+        for (from, to) in zip(fxLine, fxLine.dropFirst()) {
+            engine.connect(from, to: to, format: nil)
+        }
+        engine.connect(fxReturn, to: output, fromBus: 0, toBus: Self.fxInput, format: nil)
     }
 
     // The bands meet where Mixxx's do, in Hz.
@@ -73,11 +89,22 @@ final class ChannelStrip {
         static let echoMix: Float = 50
         static let reverbMix: Float = 60
         static let crushMix: Float = 80
+        // The beat echo's feedback in percent (each repeat 3 dB under the last, as Mixxx's echo starts out), its longest time
+        // in seconds (the delay unit's limit), and where the low cut starts in Hz.
+        static let beatEchoFeedback: Float = 70
+        static let beatEchoLongest: TimeInterval = 2
+        static let beatEchoLowCut: Float = 500
+        static let beatEchoTone: Float = 15_000
+        static let spiralFeedback: (Float, Float) = (50, 85)
+        static let spiralTone: Float = 3_000
+        // The send carries the effect alone; the dry signal stays on the line.
+        static let allWet: Float = 100
     }
 
     init() {
         bands = Dictionary(uniqueKeysWithValues: EQBand.allCases.map { ($0, Self.bandUnit($0)) })
         setUpColor()
+        setUpBeatFX()
     }
 
     private static func bandUnit(_ band: EQBand) -> AVAudioUnitEQ {
@@ -128,12 +155,31 @@ final class ChannelStrip {
         crush.wetDryMix = amount * Tuning.crushMix
     }
 
-    func applyBeatFX(_ fx: BeatFXState, sending: Bool, beatLength: TimeInterval) {
-        beatKernel?.apply(BeatFXSettings(effect: fx.effect, on: sending, depth: fx.depth, beats: fx.beats, beatLength: beatLength))
+    private func setUpBeatFX() {
+        fxSend.outputVolume = 0
+        fxFilter.bands[0].filterType = .highPass
+        fxFilter.bands[0].frequency = Tuning.beatEchoLowCut
+        fxEcho.feedback = Tuning.beatEchoFeedback
+        fxEcho.wetDryMix = Tuning.allWet
+        fxReverb.loadFactoryPreset(.plate)
+        fxReverb.wetDryMix = Tuning.allWet
     }
 
-    func syncBeat(barFraction: Double?, barBeats: Double, moving: Bool) {
-        beatKernel?.sync(barFraction: barFraction, barBeats: barBeats, moving: moving)
+    func applyBeatFX(_ fx: BeatFXState, sending: Bool, beatLength: TimeInterval) {
+        fxSend.outputVolume = sending ? 1 : 0
+        fxReturn.outputVolume = fx.depth
+        let echoes = fx.effect != .reverb
+        fxFilter.bands[0].bypass = fx.effect != .lowCutEcho
+        fxEcho.bypass = !echoes
+        fxEcho.delayTime = min(Tuning.beatEchoLongest, fx.beats * beatLength)
+        switch fx.effect {
+        case .delay: fxEcho.feedback = 0
+        case .spiral:
+            fxEcho.feedback = Tuning.spiralFeedback.0 + (Tuning.spiralFeedback.1 - Tuning.spiralFeedback.0) * fx.depth
+        default: fxEcho.feedback = Tuning.beatEchoFeedback
+        }
+        fxEcho.lowPassCutoff = fx.effect == .spiral ? Tuning.spiralTone : Tuning.beatEchoTone
+        fxReverb.bypass = echoes
     }
 
     // Geometric, so the sweep moves in equal musical steps.
