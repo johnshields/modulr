@@ -57,11 +57,6 @@ extension View {
         }
     }
 
-    // The small bordered button used in the list headers.
-    func toolbarButton() -> some View {
-        self.buttonStyle(.bordered).controlSize(.small)
-    }
-
     /**
      * The rounded pill behind each control in the transport row. A stroke,
      * when given, is drawn before the corner clip, as the Analyze menu has it.

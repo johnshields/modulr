@@ -115,8 +115,9 @@ struct SoulseekView: View {
             }
             Spacer()
             if client.accountReady && !client.editingAccount {
-                Button("Account") { client.editingAccount = true }
-                    .toolbarButton()
+                AppButton(title: "Account", systemImage: "person.crop.circle", size: .small) {
+                    client.editingAccount = true
+                }
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -266,21 +267,14 @@ struct SoulseekView: View {
     @ViewBuilder
     private var retryFailedButton: some View {
         if client.retryableCount > 0 {
-            Button {
-                client.retryAll()
-            } label: {
-                Label("Retry Failed (\(client.retryableCount))", systemImage: "arrow.clockwise")
-            }
-            .toolbarButton()
+            AppButton(title: "Retry Failed (\(client.retryableCount))", systemImage: "arrow.clockwise", size: .small,
+                      action: client.retryAll)
             .help("Retry every failed or canceled download; searches run together in one Sockseek run")
         }
     }
 
     private var bulkButton: some View {
-        Button { showBulk = true } label: {
-            Label("Bulk…", systemImage: "square.and.arrow.down.on.square")
-        }
-        .toolbarButton()
+        AppButton(title: "Bulk…", systemImage: "square.and.arrow.down.on.square", size: .small) { showBulk = true }
         .help("Download a list of tracks in one Sockseek run")
         .sheet(isPresented: $showBulk) {
             BulkDownloadSheet(client: client)
@@ -292,23 +286,15 @@ struct SoulseekView: View {
     @ViewBuilder
     private var getButton: some View {
         if selection.isEmpty || !showingResults {
-            Button {
+            AppButton(title: "Get Best", systemImage: "arrow.down.circle", kind: .primary, size: .small) {
                 client.getBest(query)
-            } label: {
-                Label("Get Best", systemImage: "arrow.down.circle")
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
             .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
             .help("Sockseek picks the best source for this search and falls back if it stalls")
         } else {
-            Button {
+            AppButton(title: "Get \(selection.count)", systemImage: "arrow.down.circle", kind: .primary, size: .small) {
                 download(selection)
-            } label: {
-                Label("Get \(selection.count)", systemImage: "arrow.down.circle")
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
             .help("Download exactly these files")
         }
     }
@@ -348,19 +334,12 @@ struct SoulseekView: View {
      */
     @ViewBuilder
     private var audioOnlyButton: some View {
-        let label = Label("Audio Only", systemImage: "waveform")
         let help = "Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))"
-        if audioOnly {
-            Button { audioOnly = false } label: { label }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.soulseek)
-                .controlSize(.small)
-                .help(help)
-        } else {
-            Button { audioOnly = true } label: { label }
-                .toolbarButton()
-                .help(help)
+        AppButton(title: "Audio Only", systemImage: "waveform", kind: audioOnly ? .primary : .secondary, size: .small,
+                  tint: Theme.soulseek) {
+            audioOnly.toggle()
         }
+        .help(help)
     }
 
     private var statusLine: String {
@@ -490,9 +469,10 @@ struct SoulseekView: View {
             HStack(spacing: 6) {
                 Image(systemName: "square.on.square.fill").foregroundStyle(.orange).frame(width: 14)
                 Text(copies.count == 2 ? "Duplicate" : "\(copies.count) copies").foregroundStyle(.orange)
-                Button("Review…") { reviewing = DuplicateReview(tracks: copies) }
-                    .controlSize(.small)
-                    .help("Compare the copies and choose which to keep")
+                AppButton(title: "Review…", systemImage: "square.on.square", size: .small) {
+                    reviewing = DuplicateReview(tracks: copies)
+                }
+                .help("Compare the copies and choose which to keep")
             }
         } else {
             HStack(spacing: 6) {

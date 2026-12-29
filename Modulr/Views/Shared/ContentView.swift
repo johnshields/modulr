@@ -27,6 +27,9 @@ struct ContentView: View {
     @State private var deckBName: String?
     // Where the area the decks sit in lies in the window, for the title bar's deck names.
     @State private var detailFrame: CGRect = .zero
+    // Flipped when the decks' width changes. A title bar item keeps the width it was made with, and one too
+    // wide for a narrowed window is moved to the overflow menu for good, so each flip makes a new item.
+    @State private var titlesFlip = false
     // Room kept between the two names, and the height of their row.
     private static let titleGap: CGFloat = 16
     private static let titleHeight: CGFloat = 22
@@ -70,6 +73,16 @@ struct ContentView: View {
         }
         // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.
         .frame(width: max(0, detailFrame.width - Self.titleBarReserve), height: Self.titleHeight)
+    }
+
+    @ToolbarContentBuilder
+    private var deckTitlesItem: some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .principal) { deckTitles }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .principal) { deckTitles }
+        }
     }
 
     var body: some View {
@@ -118,7 +131,10 @@ struct ContentView: View {
                 GeometryReader { geo in
                     Color.clear
                         .onAppear { detailFrame = geo.frame(in: .global) }
-                        .onChange(of: geo.frame(in: .global)) { _, frame in detailFrame = frame }
+                        .onChange(of: geo.frame(in: .global)) { _, frame in
+                            if frame.width != detailFrame.width { titlesFlip.toggle() }
+                            detailFrame = frame
+                        }
                 }
             }
         }
@@ -131,12 +147,7 @@ struct ContentView: View {
         .toolbarTitleHidden(showsDeckB)
         .toolbar {
             if showsDeckB {
-                if #available(macOS 26.0, *) {
-                    ToolbarItem(placement: .principal) { deckTitles }
-                        .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .principal) { deckTitles }
-                }
+                if titlesFlip { deckTitlesItem } else { deckTitlesItem }
             }
         }
         .onAppear {
