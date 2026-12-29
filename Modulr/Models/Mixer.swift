@@ -42,34 +42,18 @@ enum ColorEffect: CaseIterable, Identifiable {
 enum BeatEffect: CaseIterable, Identifiable {
     case delay
     case echo
-    case reverb
-    case trans
-    case pan
-    case filter
-    case flanger
-    case phaser
-    case roll
-    case pitch
     case lowCutEcho
-    case pingPong
-    case noise
+    case spiral
+    case reverb
 
     var id: Self { self }
     var label: String {
         switch self {
         case .delay: return "DELAY"
         case .echo: return "ECHO"
-        case .reverb: return "REVERB"
-        case .trans: return "TRANS"
-        case .pan: return "PAN"
-        case .filter: return "FILTER"
-        case .flanger: return "FLANGER"
-        case .phaser: return "PHASER"
-        case .roll: return "ROLL"
-        case .pitch: return "PITCH"
         case .lowCutEcho: return "LC ECHO"
-        case .pingPong: return "PING PONG"
-        case .noise: return "NOISE"
+        case .spiral: return "SPIRAL"
+        case .reverb: return "REVERB"
         }
     }
 }
