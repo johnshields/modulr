@@ -242,17 +242,21 @@ struct SidebarView: View {
     private func takingPlaylists(_ row: some View, into folder: String?) -> some View {
         let key = folder ?? PlaylistDrag.rootKey
         return row
-            .background(
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Theme.playlist.opacity(dropTarget == key ? 0.25 : 0))
-            )
+            .background(dropHighlight(key))
             .dropDestination(for: String.self) { dropped, _ in
                 guard let id = PlaylistDrag.playlistID(in: dropped) else { return false }
                 library.movePlaylist(id: id, toFolder: folder)
                 return true
-            } isTargeted: { over in
-                if over { dropTarget = key } else if dropTarget == key { dropTarget = nil }
-            }
+            } isTargeted: { hover(key, $0) }
+    }
+
+    private func dropHighlight(_ key: String) -> some View {
+        RoundedRectangle(cornerRadius: 4)
+            .fill(Theme.playlist.opacity(dropTarget == key ? 0.25 : 0))
+    }
+
+    private func hover(_ key: String, _ over: Bool) {
+        if over { dropTarget = key } else if dropTarget == key { dropTarget = nil }
     }
 
     private func playlistFolderLabel(_ folder: PlaylistFolder) -> some View {
@@ -503,17 +507,12 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .help("\(playlist.trackURLs.count) tracks")
-        .background(
-            RoundedRectangle(cornerRadius: 4)
-                .fill(Theme.playlist.opacity(dropTarget == playlist.id ? 0.25 : 0))
-        )
+        .background(dropHighlight(playlist.id))
         .dropDestination(for: URL.self) { urls, _ in
             let tracks = TrackDrag.take(urls)
             library.addToPlaylist(playlist.id, trackURLs: tracks)
             return !tracks.isEmpty
-        } isTargeted: { over in
-            if over { dropTarget = playlist.id } else if dropTarget == playlist.id { dropTarget = nil }
-        }
+        } isTargeted: { hover(playlist.id, $0) }
         .draggable(PlaylistDrag.payload(for: playlist))
         .contextMenu {
             favoriteToggle(playlist)

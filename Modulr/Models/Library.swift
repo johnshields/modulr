@@ -265,6 +265,10 @@ final class Library: ObservableObject {
     // and rekordbox is told at its next sync so its cues stay attached.
     func trackMoved(from old: URL, to new: URL) {
         updatePlaylistURL(from: old, to: new)
+        cuesFollow(from: old, to: new)
+    }
+
+    private func cuesFollow(from old: URL, to new: URL) {
         CueStore.shared.move(from: old, to: new)
         GridStore.shared.move(from: old, to: new)
         RekordboxRelocations.shared.record(from: old, to: new)
@@ -449,16 +453,11 @@ final class Library: ObservableObject {
                     folder.appendingPathComponent("\(stem)-\(n).\(move.extra.pathExtension)")
                 }
                 try fm.moveItem(at: move.extra, to: target)
+                updatePlaylistURL(from: move.extra, to: move.kept)
                 switch move.rekordbox {
-                case .none:
-                    updatePlaylistURL(from: move.extra, to: move.kept)
-                case .keptCopy:
-                    trackMoved(from: move.extra, to: move.kept)
-                case .movedFile:
-                    updatePlaylistURL(from: move.extra, to: move.kept)
-                    CueStore.shared.move(from: move.extra, to: target)
-                    GridStore.shared.move(from: move.extra, to: target)
-                    RekordboxRelocations.shared.record(from: move.extra, to: target)
+                case .none: break
+                case .keptCopy: cuesFollow(from: move.extra, to: move.kept)
+                case .movedFile: cuesFollow(from: move.extra, to: target)
                 }
                 tracks.removeAll { $0.url == move.extra }
                 moved += 1
