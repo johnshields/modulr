@@ -2,17 +2,17 @@ import Foundation
 
 enum SmartCues {
     enum Point: Int, CaseIterable {
-        case firstBeat, afterIntro, vocals, firstDrop, breakdown, secondDrop, outro, lastBars
+        case firstBeat, introEnd, firstBreakdown, firstDrop, secondBreakdown, secondDrop, outro, lastBars
 
         var pad: Int { rawValue }
 
         var label: String {
             switch self {
             case .firstBeat: return "First beat"
-            case .afterIntro: return "After intro"
-            case .vocals: return "Vocals"
+            case .introEnd: return "Intro end"
+            case .firstBreakdown: return "Breakdown 1"
             case .firstDrop: return "Drop 1"
-            case .breakdown: return "Breakdown"
+            case .secondBreakdown: return "Breakdown 2"
             case .secondDrop: return "Drop 2"
             case .outro: return "Outro"
             case .lastBars: return "Last \(SmartCues.barsBeforeEnd) bars"
@@ -41,6 +41,7 @@ enum SmartCues {
     private static let loudPercentile = 0.9
     private static let secondsPerMinute = 60.0
     static let barsBeforeEnd = 8
+    private static let fillSteps = [16, 8, 4, 1]
 
     static let title = "Smart Cues"
     static let systemImage = "mappin.and.ellipse"
@@ -122,25 +123,53 @@ enum SmartCues {
         let full = bars.map { $0.bass >= loudBass * fullShare && $0.level >= loudLevel * fullShare }
         let sections = sections(of: Array(full[first...])).map { Section(full: $0.full, firstBar: $0.firstBar + first) }
 
-        var found: [Point: TimeInterval] = [.firstBeat: barStarts[first]]
+        var found: [Point: Int] = [.firstBeat: first]
         if let opening = sections.first(where: \.full), opening.firstBar - first >= shortestSection {
-            found[.afterIntro] = barStarts[opening.firstBar]
+            found[.introEnd] = opening.firstBar
         }
-        let breakdowns = sections.indices.filter { !sections[$0].full && $0 > 0 && $0 < sections.count - 1 }
-        if let index = breakdowns.first {
-            found[.firstDrop] = barStarts[sections[index + 1].firstBar]
-        }
-        if breakdowns.count > 1 {
-            found[.breakdown] = barStarts[sections[breakdowns[1]].firstBar]
-            found[.secondDrop] = barStarts[sections[breakdowns[1] + 1].firstBar]
-        }
-        if let last = sections.last, !last.full, sections.dropLast().contains(where: \.full) {
-            found[.outro] = barStarts[last.firstBar]
+        let breakdowns = sections.indices
+            .filter { !sections[$0].full && $0 > 0 && $0 < sections.count - 1 }
+            .sorted { sections[$0 + 1].firstBar - sections[$0].firstBar > sections[$1 + 1].firstBar - sections[$1].firstBar }
+            .prefix(2)
+            .sorted()
+        for (index, points) in zip(breakdowns, [(Point.firstBreakdown, Point.firstDrop), (.secondBreakdown, .secondDrop)]) {
+            found[points.0] = sections[index].firstBar
+            found[points.1] = sections[index + 1].firstBar
         }
         if let end = bars.lastIndex(where: { $0.level >= loudLevel * soundShare }), end + 1 - barsBeforeEnd > first {
-            found[.lastBars] = barStarts[end + 1 - barsBeforeEnd]
+            let lastBars = end + 1 - barsBeforeEnd
+            found[.lastBars] = lastBars
+            if let last = sections.last, !last.full, last.firstBar < lastBars, sections.dropLast().contains(where: \.full) {
+                found[.outro] = last.firstBar
+            }
         }
-        return found
+        return filled(found, from: first).mapValues { barStarts[$0] }
+    }
+
+    private static func filled(_ found: [Point: Int], from first: Int) -> [Point: Int] {
+        var bars = found
+        let order = Point.allCases
+        var index = 0
+        while index < order.count {
+            guard bars[order[index]] == nil else {
+                index += 1
+                continue
+            }
+            let gapEnd = order[index...].firstIndex { bars[$0] != nil } ?? order.count
+            guard index > 0, gapEnd < order.count,
+                  let before = bars[order[index - 1]], let after = bars[order[gapEnd]] else { break }
+            let missing = gapEnd - index
+            for step in 1...missing {
+                let ideal = before + (after - before) * step / (missing + 1)
+                let floor = bars[order[index + step - 2]] ?? before
+                let bar = fillSteps.lazy
+                    .map { first + Int((Double(ideal - first) / Double($0)).rounded()) * $0 }
+                    .first { $0 > floor && $0 < after }
+                if let bar { bars[order[index + step - 1]] = bar }
+            }
+            index = gapEnd
+        }
+        return bars
     }
 
     private struct Section {

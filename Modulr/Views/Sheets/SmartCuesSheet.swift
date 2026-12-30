@@ -9,6 +9,7 @@ struct SmartCuesSheet: View {
     @State private var selected: Set<Track.ID>
     @State private var progress: (done: Int, total: Int)?
     @State private var outcome: SmartCues.Outcome?
+    @State private var ran: [Track]?
 
     init(tracks: [Track], canReplace: Bool) {
         self.tracks = tracks
@@ -16,12 +17,12 @@ struct SmartCuesSheet: View {
         _selected = State(initialValue: Set(SmartCues.candidates(in: tracks, replacing: false).map(\.id)))
     }
 
-    private var listed: [Track] { SmartCues.candidates(in: tracks, replacing: replacing) }
+    private var listed: [Track] { ran ?? SmartCues.candidates(in: tracks, replacing: replacing) }
 
     var body: some View {
         SelectionSheetShell(
             icon: SmartCues.systemImage, title: SmartCues.title,
-            subtitle: "Sets hot cues at the first beat, intro end, drops, breakdown, outro and last \(SmartCues.barsBeforeEnd) bars",
+            subtitle: "Sets hot cues at the first beat, intro end, breakdowns, drops, outro and last \(SmartCues.barsBeforeEnd) bars",
             tint: Theme.accent,
             action: action,
             onClose: { dismiss() }
@@ -56,6 +57,7 @@ struct SmartCuesSheet: View {
 
     private func run() {
         let items = listed.selected(by: selected)
+        ran = items
         progress = (0, items.count)
         Task {
             outcome = await SmartCues.run(on: items, replacing: replacing) { progress = ($0, $1) }
