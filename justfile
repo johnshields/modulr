@@ -72,7 +72,8 @@ _build-release:
     swift build -c release 2>&1 | sed -l -E \
         -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' \
         -e '/ld: warning: search path .* not found$/d' \
-        -e 's|^.*/Package\.swift: Modulr-product: ||'
+        -e 's|^.*/Package\.swift: Modulr-product: ||' \
+        -e $'s/(finished execution\\.\\.\\.)(.)/\\1\\\n\\2/'
     print "$key" >> "{{built}}"
 
 # Build, push and confirm the build for CI
