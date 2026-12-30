@@ -27,10 +27,8 @@ struct Fader: View {
                     let x = FaderParts.capWidth / 2 + travel * CGFloat(mark) / CGFloat(Self.marks - 1)
                     let long = mark == 0 || mark == Self.marks - 1 || mark == Self.marks / 2
                     let length = long ? Self.markLength.long : Self.markLength.short
-                    for edge in [0, size.height - length] {
-                        ctx.fill(Path(CGRect(x: x - 0.5, y: edge, width: 1, height: length)),
-                                 with: .color(.white.opacity(long ? 0.45 : 0.25)))
-                    }
+                    let opacity = long ? FaderParts.markOpacity.long : FaderParts.markOpacity.short
+                    FaderParts.drawMark(in: ctx, at: x, length: length, height: size.height, color: .white.opacity(opacity))
                 }
                 let slot = CGRect(x: FaderParts.capWidth / 2, y: middle - FaderParts.slotHeight / 2, width: travel, height: FaderParts.slotHeight)
                 FaderParts.drawSlot(in: ctx, slot, edge: .white)
@@ -66,6 +64,14 @@ enum FaderParts {
     private static let seamOpacity = 0.8
     private static let edgeOpacity = 0.2
     private static let edgeWidth: CGFloat = 0.5
+    static let markOpacity = (long: 0.45, short: 0.25)
+    private static let markWidth: CGFloat = 1
+
+    static func drawMark(in ctx: GraphicsContext, at x: CGFloat, length: CGFloat, height: CGFloat, color: Color) {
+        for edge in [0, height - length] {
+            ctx.fill(Path(CGRect(x: x - markWidth / 2, y: edge, width: markWidth, height: length)), with: .color(color))
+        }
+    }
 
     static func drawSlot(in ctx: GraphicsContext, _ slot: CGRect, edge: Color) {
         let path = Path(roundedRect: slot, cornerRadius: slotHeight / 2)

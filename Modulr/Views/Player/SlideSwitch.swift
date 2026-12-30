@@ -9,8 +9,6 @@ struct SlideSwitch: View {
     static let height = Fader.height
     private static let stopSpacing: CGFloat = 14
     private static let markLength: CGFloat = 4
-    private static let markWidth: CGFloat = 1
-    private static let markOpacity = 0.45
     private static let clickSlop: CGFloat = 2
     private static let disabledOpacity = 0.4
 
@@ -33,10 +31,8 @@ struct SlideSwitch: View {
             let middle = size.height / 2
             for stop in 0...lastStop {
                 let x = FaderParts.capWidth / 2 + Self.stopSpacing * CGFloat(stop)
-                for edge in [0, size.height - Self.markLength] {
-                    ctx.fill(Path(CGRect(x: x - Self.markWidth / 2, y: edge, width: Self.markWidth, height: Self.markLength)),
-                             with: .color(.primary.opacity(Self.markOpacity)))
-                }
+                FaderParts.drawMark(in: ctx, at: x, length: Self.markLength, height: size.height,
+                                    color: .primary.opacity(FaderParts.markOpacity.long))
             }
             let slot = CGRect(x: FaderParts.capWidth / 2, y: middle - FaderParts.slotHeight / 2, width: travel, height: FaderParts.slotHeight)
             FaderParts.drawSlot(in: ctx, slot, edge: .primary)
