@@ -54,7 +54,7 @@ struct PlatterDrag {
 /**
  * BeatAlignView
  * Both decks' zoomed waveforms stacked across the full width, deck A over
- * deck B, each passing under the same centered playhead with its beat grid.
+ * deck B, each passing under the same centred playhead with its beat grid.
  * Each is drawn at its playing tempo.
  */
 struct BeatAlignView: View {
@@ -79,7 +79,7 @@ struct BeatAlignView: View {
     }
 }
 
-// One deck's zoomed waveform, scrolling under the centered playhead at the deck's playing tempo.
+// One deck's zoomed waveform, scrolling under the centred playhead at the deck's playing tempo.
 private struct BeatAlignRow: View {
     let deck: Deck
     let visibleSeconds: TimeInterval
@@ -139,7 +139,7 @@ private struct BeatAlignRow: View {
  * PhaseMeter
  * The CDJ-3000's phase meter: two rows of beat blocks, the other deck's on
  * top and this deck's below, each scrolled so the deck's place in the bar
- * sits on the center line. The blocks line up when the decks are in phase.
+ * sits on the centre line. The blocks line up when the decks are in phase.
  * A deck with no beat grid shows an empty row.
  */
 struct PhaseMeter: View {
@@ -163,8 +163,7 @@ struct PhaseMeter: View {
     }
 
     private func position(_ deck: Deck, at time: TimeInterval) -> BeatPhase.Position? {
-        guard features.rekordboxEnabled else { return nil }
-        return BeatPhase.position(at: time, in: cues.grid(for: MixEngine.shared.deck(deck).currentURL))
+        BeatPhase.position(at: time, in: cues.grid(for: MixEngine.shared.deck(deck).currentURL))
     }
 
     var body: some View {
@@ -187,7 +186,7 @@ struct PhaseMeter: View {
         let beatsPerBar = WaveformRenderer.beatsPerBar
         let beatsShown = barsShown * beatsPerBar
         let beatWidth = rect.width / CGFloat(beatsShown)
-        // Beats into the bar at the center line.
+        // Beats into the bar at the centre line.
         let centerBeat = position.barFraction * Double(beatsPerBar)
         var row = ctx
         row.clip(to: Path(rect))

@@ -3,7 +3,7 @@ import Foundation
 /**
  * RekordboxCues
  * The latest read of rekordbox's collection: its cues, which CueStore
- * mirrors, its beat grids and its pad colors. Refreshed at launch and after every sync.
+ * mirrors, its beat grids and its pad colours. Refreshed at launch and after every sync.
  */
 final class RekordboxCues: ObservableObject {
     static let shared = RekordboxCues()
@@ -27,15 +27,19 @@ final class RekordboxCues: ObservableObject {
         }
     }
 
-    // A hot cue's color is its pad's: from rekordbox's scheme, else the pad's palette code. A memory cue keeps its own.
+    // A hot cue's colour is its pad's: from rekordbox's scheme, else the pad's palette code. A memory cue keeps its own.
     func color(of mark: RekordboxLibrary.Mark) -> (red: Double, green: Double, blue: Double)? {
         if let pad = mark.pad.flatMap({ library?.padColors[$0] }) { return RekordboxPalette.split(pad) }
         return RekordboxPalette.rgb(RekordboxPalette.padCodes[mark.kind] ?? mark.color)
     }
 
-    // rekordbox's beat grid for a track; empty when rekordbox has not analyzed it.
+    // A track's beat grid: the one edited in Modulr, else rekordbox's; empty when it has neither.
     func grid(for url: URL?) -> [RekordboxLibrary.GridRun] {
         guard let url else { return [] }
+        return GridStore.shared.grid(for: url, over: AppFeatures.shared.rekordboxEnabled ? rekordboxGrid(for: url) : [])
+    }
+
+    private func rekordboxGrid(for url: URL) -> [RekordboxLibrary.GridRun] {
         if let grid = library?.entry(for: url)?.grid, !grid.isEmpty { return grid }
         return usbGrids[RekordboxLibrary.key(url.path)] ?? []
     }

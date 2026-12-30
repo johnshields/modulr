@@ -103,7 +103,8 @@ struct TransportView: View {
             if mixerLayout && (!showsPads || !decks.contains(.a)) { Spacer() }
 
             if !mixerLayout {
-                padsLine
+                SectionLine(height: DeckPadStrip.padHeight)
+                Spacer(minLength: 0)
                 chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
                 chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
                 analyzeMenu

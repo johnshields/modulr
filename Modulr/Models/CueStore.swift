@@ -157,6 +157,17 @@ final class CueStore: ObservableObject {
         cues = all
     }
 
+    // Cues keep their beat when the track's grid is moved or retimed; a saved loop stays, as rekordbox is only sent plain cues.
+    func retime(_ url: URL, by map: GridEdit.TimeMap) {
+        guard map != .identity else { return }
+        for cue in rows(url) where !cue.removed && cue.mark.endMs == nil {
+            let ms = Self.ms(map(Double(cue.mark.ms) / 1000))
+            guard ms != cue.mark.ms else { continue }
+            if cue.mark.isMemory { clear(cue.mark, for: url) }
+            put(Mark(ms: ms, kind: cue.mark.kind, endMs: nil, color: cue.mark.color), for: url)
+        }
+    }
+
     private func put(_ mark: Mark, for url: URL) {
         replaceSlot(of: mark, for: url, pending: mark.kind != Self.cuePointKind, removed: false)
     }

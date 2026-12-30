@@ -5,9 +5,10 @@ import Combine
 /**
  * RekordboxSync
  * Two-way playlist sync with rekordbox via `analyze.py --rekordbox-sync`,
- * relocating moved files first and sending cues set in Modulr last. Runs after edits, when rekordbox quits and at
- * launch; waits while rekordbox is open and never quits it. Each playlist's
- * last synced state is stored so edits on either side merge.
+ * relocating moved files first and sending the cues and beat grids set in
+ * Modulr last. Runs after edits, when rekordbox quits and at launch; waits
+ * while rekordbox is open and never quits it. Each playlist's last synced
+ * state is stored so edits on either side merge.
  */
 final class RekordboxSync: ObservableObject {
     static let shared = RekordboxSync()
@@ -85,7 +86,7 @@ final class RekordboxSync: ObservableObject {
             .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
             .store(in: &cancellables)
-        CueStore.shared.edited
+        CueStore.shared.edited.merge(with: GridStore.shared.edited)
             .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
             .sink { [weak self] in self?.sync() }
             .store(in: &cancellables)
@@ -129,7 +130,8 @@ final class RekordboxSync: ObservableObject {
         }
         let moves = relocations.pending
         let cues = CueStore.shared.pendingEdits()
-        guard !library.playlists.isEmpty || !moves.isEmpty || !cues.request.isEmpty else {
+        let grids = GridStore.shared.pendingEdits()
+        guard !library.playlists.isEmpty || !moves.isEmpty || !cues.request.isEmpty || !grids.request.isEmpty else {
             status = .idle
             completion?([:], nil)
             return
@@ -154,6 +156,7 @@ final class RekordboxSync: ObservableObject {
             return row
         }
         request["cues"] = cues.request
+        request["grids"] = grids.request
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("modulr-rekordbox-sync-\(UUID().uuidString).json")
         guard let data = try? JSONSerialization.data(withJSONObject: request),
@@ -174,6 +177,11 @@ final class RekordboxSync: ObservableObject {
                 self.relocations.clear(moves)
                 let written = (obj?["cues"] as? [String: Any])?["written"] as? [String] ?? []
                 CueStore.shared.markSynced(cues.uids, written: written)
+                let gridsWritten = (obj?["grids"] as? [String: Any])?["written"] as? [String] ?? []
+                GridStore.shared.markSynced(grids.sent, written: gridsWritten)
+                for note in (obj?["grids"] as? [String: Any])?["notes"] as? [[String: String]] ?? [] {
+                    Self.log.write("beat grid: \(note["path"] ?? "") \(note["note"] ?? "")")
+                }
             }
             self.running = false
             self.status = error.map { .failed($0) } ?? (skipped > 0 ? .syncedWithSkips(skipped) : .synced)
@@ -191,7 +199,7 @@ final class RekordboxSync: ObservableObject {
 
     /**
      * Adopt
-     * Takes rekordbox's BPM and key for newly analyzed files. Runs after a
+     * Takes rekordbox's BPM and key for newly analysed files. Runs after a
      * sync while rekordbox is closed; any rename is relocated by the next sync.
      */
     private func adopt() {

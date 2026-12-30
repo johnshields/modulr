@@ -168,7 +168,7 @@ struct ContentView: View {
                 CueStore.shared.attach(to: deckPlayer)
                 deckPlayer.trackBPM = { [weak deckPlayer] url in
                     guard let deckPlayer, deckPlayer.currentURL == url else { return nil }
-                    return DeckScreens.shared.track(on: deckPlayer)?.bpm
+                    return GridStore.shared.tempo(for: url) ?? DeckScreens.shared.track(on: deckPlayer)?.bpm
                 }
             }
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }

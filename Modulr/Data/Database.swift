@@ -28,6 +28,8 @@ final class Database {
         db.execScript(PlaylistSchema.sql)
         db.execScript(SockseekSchema.sql)
         db.execScript(CueSchema.sql)
+        db.execScript(GridSchema.sql)
+        db.execScript(GridSchema.addMoved)
         return db
     }()
 

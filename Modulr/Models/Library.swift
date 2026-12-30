@@ -10,7 +10,7 @@ enum LibrarySource: Equatable { case folder, playlist, favorites, usb, recording
 
 /**
  * Library
- * Holds the current track list, playlists, favorites and recents.
+ * Holds the current track list, playlists, favourites and recents.
  * Tag and file ops route through TagService; persistence goes to RecentsStore
  * and PlaylistStore.
  */
@@ -31,7 +31,7 @@ final class Library: ObservableObject {
     @Published private(set) var recordingsVersion = 0
     @Published var source: LibrarySource = .folder
     // Main pane shows the Soulseek screen instead of the track list. Any
-    // folder, playlist or favorites open switches back.
+    // folder, playlist or favourites open switches back.
     @Published var showingSoulseek = false
 
     // Selected rows of the track list.
@@ -180,11 +180,12 @@ final class Library: ObservableObject {
         if currentPlaylist?.id == playlistID { openPlaylist(playlists[idx]) }
     }
 
-    // A file Modulr renamed or moved: playlists and favorites follow it,
+    // A file Modulr renamed or moved: playlists and favourites follow it,
     // and rekordbox is told at its next sync so its cues stay attached.
     func trackMoved(from old: URL, to new: URL) {
         updatePlaylistURL(from: old, to: new)
         CueStore.shared.move(from: old, to: new)
+        GridStore.shared.move(from: old, to: new)
         RekordboxRelocations.shared.record(from: old, to: new)
     }
 
@@ -195,6 +196,7 @@ final class Library: ObservableObject {
         updatePlaylistURL(from: old, to: new)
         if let offsetMs {
             CueStore.shared.move(from: old, to: new, offsetMs: offsetMs)
+            GridStore.shared.move(from: old, to: new, offsetMs: offsetMs)
             RekordboxRelocations.shared.record(from: old, to: new, offsetMs: offsetMs)
         } else {
             RekordboxRelocations.note(from: old.path, to: new.path, change: "converted, cues stay with the original")
@@ -328,7 +330,7 @@ final class Library: ObservableObject {
 
     /**
      * Moves each extra copy into `_duplicates` inside its own folder and
-     * repoints playlists and favorites at the copy that stays. Nothing is
+     * repoints playlists and favourites at the copy that stays. Nothing is
      * deleted, and the kept copy is never moved or renamed.
      */
     @discardableResult
@@ -620,7 +622,7 @@ final class Library: ObservableObject {
     }
 
     // Moves any track file to the Trash, wherever it lives, and drops it
-    // from the open list and favorites.
+    // from the open list and favourites.
     func trashTrack(at url: URL) throws {
         var resultingURL: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)

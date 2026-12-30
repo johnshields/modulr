@@ -9,6 +9,10 @@ struct WaveformView: View {
     @State private var colors: [Color] = []
     @State private var artwork: NSImage?
     @State private var hoverX: CGFloat?
+    @State private var showingMarkControls = false
+    @State private var markControlsUses = 0
+    @State private var overMarkControls = false
+    @State private var gridHint: String?
     @State private var cueHeld = false
     @State private var platterDrag = PlatterDrag()
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
@@ -29,6 +33,7 @@ struct WaveformView: View {
     @State private var menuX: CGFloat?
     @ObservedObject private var cueStore = CueStore.shared
     @ObservedObject private var cues = RekordboxCues.shared
+    private let gridStore = GridStore.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var midi = MidiController.shared
     @ObservedObject private var screens = DeckScreens.shared
@@ -42,17 +47,19 @@ struct WaveformView: View {
     private static let readoutGap: CGFloat = 4
     private static let readoutShrink: CGFloat = 0.5
     private static let deckSpace = "deck"
-    // How far right of the view's center its waveform's center sits, where a zoomed playhead holds.
+    // How far right of the view's centre its waveform's centre sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
     private static let endFlashesPerSecond = 1.0
     private static let endFlashOpacity = 0.5
+    private static let markControlsLinger: TimeInterval = 10
+    private static let gridNudgeText = "\(Int((GridEdit.nudge * 1000).rounded())) ms"
 
     // Zoomed in, a drag jogs the track; this far before a press counts as a drag, in points.
     private static let jogSlop: CGFloat = 2
     private var jogsOnDrag: Bool { zoom > minZoom }
 
     private let minZoom: CGFloat = 1.0
-    // From this zoom up the playhead holds the center of the view.
+    // From this zoom up the playhead holds the centre of the view.
     private static let centeredZoom: CGFloat = 2
     // A track opens at the zoom chosen in Settings for the view it is in.
     private var defaultZoom: CGFloat { CGFloat(MixEngine.twoDecks ? features.mixerZoom : features.singleDeckZoom) }
@@ -214,7 +221,8 @@ struct WaveformView: View {
      */
     private var deckReadout: some View {
         let track = screens.track(on: player)
-        let bpm = track?.bpm.map { Formatters.bpm($0 * Double(player.tempoRate)) + (fillsHeight ? "" : " BPM") }
+        let shownBPM = player.currentURL.flatMap { gridStore.tempo(for: $0) } ?? track?.bpm
+        let bpm = shownBPM.map { Formatters.bpm($0 * Double(player.tempoRate)) + (fillsHeight ? "" : " BPM") }
         let key = track?.keyDisplay ?? ""
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
@@ -236,13 +244,13 @@ struct WaveformView: View {
     }
 
     // Left edge of the waveform within the view: zoomed in, the playhead holds
-    // the center and the waveform passes under it; at 1x the whole track fits.
+    // the centre and the waveform passes under it; at 1x the whole track fits.
     private func waveformOrigin(viewWidth: CGFloat, progress: CGFloat) -> CGFloat {
         let contentWidth = viewWidth * zoom
         let centered = viewWidth / 2 - contentWidth * progress
         // Kept filling the view, as it does at 1x.
         let filling = max(viewWidth - contentWidth, min(0, centered))
-        // From 1x to this zoom the waveform eases from filling the view to holding the playhead at the center.
+        // From 1x to this zoom the waveform eases from filling the view to holding the playhead at the centre.
         let blend = max(0, min(1, (zoom - minZoom) / (Self.centeredZoom - minZoom)))
         return filling + (centered - filling) * blend
     }
@@ -277,6 +285,7 @@ struct WaveformView: View {
             .contextMenu {
                 if let url = player.currentURL, let x = menuX {
                     cueMenu(at: time(at: x, origin: origin), for: url)
+                    gridMenu(for: url)
                 }
             }
             .gesture(
@@ -329,8 +338,8 @@ struct WaveformView: View {
 
     /**
      * Cue menu
-     * Right-click on the waveform: set a hot cue or a memory cue at that point,
-     * and clear the ones the track has.
+     * Right-click on the waveform: set a hot cue, a memory cue or a beat at
+     * that point, and clear the cues the track has.
      */
     @ViewBuilder
     private func cueMenu(at time: TimeInterval, for url: URL) -> some View {
@@ -343,6 +352,9 @@ struct WaveformView: View {
                 }
             }
             Button("Add Memory Cue") { cueStore.addMemoryCue(at: time, for: url) }
+            if hasGrid(url) || trackBPM(url) != nil {
+                Button("Set Beat Here") { setBeat(at: time, for: url) }
+            }
         }
         let hot = pads.indices.filter { cueStore.hotCue($0, for: url) != nil }
         if !hot.isEmpty {
@@ -362,56 +374,152 @@ struct WaveformView: View {
         }
     }
 
+    @ViewBuilder
+    private func gridMenu(for url: URL) -> some View {
+        if hasGrid(url) {
+            Section("Beat Grid") {
+                MenuButton("Shift Earlier", systemImage: "chevron.left") { shiftGrid(url, by: -1) }
+                MenuButton("Shift Later", systemImage: "chevron.right") { shiftGrid(url, by: 1) }
+                MenuButton("BPM Down", systemImage: "minus.circle") { stepGridBPM(url, by: -1) }
+                MenuButton("BPM Up", systemImage: "plus.circle") { stepGridBPM(url, by: 1) }
+                MenuButton("Halve BPM", systemImage: "divide") { gridStore.edit(url) { GridEdit.scale($0, by: GridEdit.halve) } }
+                MenuButton("Double BPM", systemImage: "multiply") { gridStore.edit(url) { GridEdit.scale($0, by: GridEdit.double) } }
+                if gridStore.hasEdit(for: url) {
+                    MenuButton("Reset Grid", systemImage: "arrow.counterclockwise") { gridStore.reset(url) }
+                }
+            }
+        }
+    }
+
+    private func hasGrid(_ url: URL) -> Bool {
+        !cues.grid(for: url).isEmpty
+    }
+
+    private func trackBPM(_ url: URL) -> Double? {
+        player.trackBPM?(url).flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    private func setBeat(at time: TimeInterval, for url: URL) {
+        gridStore.edit(url) { grid in
+            grid.isEmpty
+                ? GridEdit.create(beatAt: time, bpm: trackBPM(url) ?? 0, duration: player.duration)
+                : GridEdit.setBeat(grid, at: time)
+        }
+    }
+
+    private func shiftGrid(_ url: URL, by steps: Double) {
+        gridStore.edit(url) { GridEdit.shift($0, by: steps * GridEdit.nudge) }
+    }
+
+    private func stepGridBPM(_ url: URL, by steps: Int) {
+        gridStore.edit(url) { GridEdit.step($0, by: steps) }
+    }
+
+    private func markButton(_ systemImage: String, hint: String, hintChanges: Bool = false,
+                            action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            if hintChanges { gridHint = nil }
+        } label: {
+            Image(systemName: systemImage)
+        }
+        .onHover { over in
+            if over { gridHint = hint } else if gridHint == hint { gridHint = nil }
+        }
+    }
+
     private var zoomControls: some View {
         VStack {
             Spacer()
             HStack {
                 Spacer()
 
-                HStack(spacing: 4) {
-                    Button { features.showCues.toggle() } label: {
-                        Image(systemName: features.showCues ? "flag.fill" : "flag.slash")
+                VStack(alignment: .trailing, spacing: 4) {
+                    if let hint = midi.adjustingGrid ? "Grid Adjust" : (showingMarkControls ? gridHint : nil) {
+                        Text(hint)
+                            .font(.caption)
+                            .fixedSize()
+                            .overlayControls()
                     }
-                    .help(features.showCues ? "Hide cues" : "Show cues")
 
-                    if features.rekordboxEnabled {
-                        Button { features.showGrid.toggle() } label: {
-                            Image(systemName: features.showGrid ? "ruler.fill" : "ruler")
+                    if showingMarkControls {
+                        HStack(spacing: 4) {
+                            markButton(features.showCues ? "flag.fill" : "flag.slash",
+                                       hint: features.showCues ? "Hide cues" : "Show cues", hintChanges: true) {
+                                features.showCues.toggle()
+                            }
+
+                            if features.rekordboxEnabled || player.currentURL.map(hasGrid) == true {
+                                markButton(features.showGrid ? "ruler.fill" : "ruler",
+                                           hint: features.showGrid ? "Hide beat grid" : "Show beat grid", hintChanges: true) {
+                                    features.showGrid.toggle()
+                                }
+                            }
+
+                            if let url = player.currentURL, hasGrid(url) {
+                                markButton("chevron.left", hint: "Shift beat grid \(Self.gridNudgeText) earlier") {
+                                    shiftGrid(url, by: -1)
+                                }
+                                markButton("chevron.right", hint: "Shift beat grid \(Self.gridNudgeText) later") {
+                                    shiftGrid(url, by: 1)
+                                }
+                                markButton("minus.circle", hint: "Beat grid \(GridEdit.bpmStep.formatted()) BPM slower") {
+                                    stepGridBPM(url, by: -1)
+                                }
+                                markButton("plus.circle", hint: "Beat grid \(GridEdit.bpmStep.formatted()) BPM faster") {
+                                    stepGridBPM(url, by: 1)
+                                }
+                            }
                         }
-                        .help(features.showGrid ? "Hide beat grid" : "Show beat grid")
+                        .overlayControls()
+                        .onHover { overMarkControls = $0 }
+                        .simultaneousGesture(TapGesture().onEnded { markControlsUses += 1 })
                     }
 
-                    Button { stepZoom(by: -1) } label: {
-                        Image(systemName: "minus.magnifyingglass")
-                    }
-                    .disabled(zoom <= minZoom)
+                    HStack(spacing: 4) {
+                        Button {
+                            showingMarkControls.toggle()
+                            overMarkControls = false
+                            gridHint = nil
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .foregroundStyle(showingMarkControls ? Theme.accent : .white)
+                        }
+                        .help(showingMarkControls ? "Hide cue and beat grid controls" : "Show cue and beat grid controls")
 
-                    Button { setZoom(defaultZoom) } label: {
-                        Text("\(Int(zoom))x")
-                            .font(.system(.caption, design: .monospaced))
-                            .frame(minWidth: 28)
-                            .foregroundStyle(.white)
-                    }
-                    .help("Reset zoom")
-                    .disabled(zoom == defaultZoom)
+                        Button { stepZoom(by: -1) } label: {
+                            Image(systemName: "minus.magnifyingglass")
+                        }
+                        .disabled(zoom <= minZoom)
 
-                    Button { stepZoom(by: 1) } label: {
-                        Image(systemName: "plus.magnifyingglass")
-                    }
-                    .disabled(zoom >= (zoomSteps.last ?? minZoom))
+                        Button { setZoom(defaultZoom) } label: {
+                            Text("\(Int(zoom))x")
+                                .font(.system(.caption, design: .monospaced))
+                                .frame(minWidth: 28)
+                                .foregroundStyle(.white)
+                        }
+                        .help("Reset zoom")
+                        .disabled(zoom == defaultZoom)
 
-                    Button { setZoom(defaultZoom) } label: {
-                        Image(systemName: "arrow.counterclockwise")
+                        Button { stepZoom(by: 1) } label: {
+                            Image(systemName: "plus.magnifyingglass")
+                        }
+                        .disabled(zoom >= (zoomSteps.last ?? minZoom))
+
+                        Button { setZoom(defaultZoom) } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                        }
+                        .help("Reset zoom")
+                        .disabled(zoom == defaultZoom)
                     }
-                    .help("Reset zoom")
-                    .disabled(zoom == defaultZoom)
+                    .overlayControls()
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.white)
-                .padding(6)
-                .background(Theme.playerOverlay)
-                .cornerRadius(6)
                 .cursor(.arrow)
+                .task(id: [showingMarkControls ? 1 : 0, overMarkControls ? 1 : 0, markControlsUses]) {
+                    guard showingMarkControls, !overMarkControls else { return }
+                    try? await Task.sleep(for: .seconds(Self.markControlsLinger))
+                    if !Task.isCancelled { showingMarkControls = false }
+                }
             }
             .padding(8)
         }
@@ -476,5 +584,15 @@ private struct DeckTimeLabels: View {
         .foregroundStyle(.white.opacity(0.85))
         .padding(8)
         .allowsHitTesting(false)
+    }
+}
+
+private extension View {
+    func overlayControls() -> some View {
+        buttonStyle(.borderless)
+            .foregroundStyle(.white)
+            .padding(6)
+            .background(Theme.playerOverlay)
+            .cornerRadius(6)
     }
 }

@@ -66,8 +66,9 @@ enum ControllerEvent: Equatable {
     case browse(steps: Int)
     // Waveform zoom, positive to zoom in.
     case zoom(steps: Int)
-    // The browse knob pressed: the deck screen between the decks and the track list.
-    case toggleDeckScreen
+    // The browse knob pressed or let go. A short press moves the deck screen between the decks and
+    // the track list; held, it turns grid adjust on or off, as a CDJ's rotary selector does.
+    case browsePress(down: Bool)
     // SHIFT and SMART FADER: the deck screen shown or hidden.
     case toggleDeckScreenShown
     // SHIFT and SMART CFX: recording the mix starts or stops.
@@ -144,6 +145,9 @@ struct DDJMap {
     private static let searchSpeed = 20.0
     static let secondsPerSearchTick = secondsPerJogTick * searchSpeed
     static let secondsPerLoopAdjustTick: TimeInterval = 0.0005
+    // Grid adjust: how long the browse knob is held to turn it on or off, and the jog ticks to one step of the grid.
+    static let gridAdjustHold: TimeInterval = 1
+    static let gridAdjustTicksPerStep = 12
     static let loopBlinkInterval: TimeInterval = 0.5
     static let beatJumpScaleStep = 16.0
     static let beatJumpScales = (1 / beatJumpScaleStep)...beatJumpScaleStep
@@ -264,8 +268,8 @@ struct DDJMap {
     mutating func event(for message: MidiMessage) -> ControllerEvent? {
         switch message.status {
         case Status.browseNote:
+            if message.data1 == Note.browsePress { return .browsePress(down: message.data2 == Self.pressed) }
             guard message.data2 == Self.pressed else { return nil }
-            if message.data1 == Note.browsePress { return .toggleDeckScreen }
             // Confirmed on the DDJ-FLX4 only.
             if message.data1 == Note.browsePressShifted && model == .flx4 { return .browseBack }
             if message.data1 == Note.smartFaderShifted && model.hasSmartFader { return .toggleDeckScreenShown }

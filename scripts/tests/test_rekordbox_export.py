@@ -12,13 +12,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 from modulr.rekordbox.export import (
     analysis_files,
     analysis_path,
-    beats,
     compose,
     device_path,
     export,
     path_tag,
-    tag,
 )
+from modulr.rekordbox.grids import beats, tag
 from modulr.rekordbox.usb import analysis, tags
 
 try:

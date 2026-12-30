@@ -19,6 +19,8 @@ final class MidiController: ObservableObject {
     static let shared = MidiController()
 
     @Published private(set) var isConnected = false
+    // The jog wheels are editing beat grids: the ring slides a deck's grid, the top changes its tempo.
+    @Published private(set) var adjustingGrid = false
     // Waveform zoom steps from the controller, positive to zoom in.
     let zoomSteps = PassthroughSubject<Int, Never>()
 
@@ -52,6 +54,9 @@ final class MidiController: ObservableObject {
         // The track Load put on the deck, for its BPM when it is not in the shown list.
         var loaded: Track?
         var loopAdjust: AudioPlayer.LoopEnd?
+        // Jog ticks not yet a whole step of the grid, for its position and its tempo.
+        var gridShiftTicks = 0
+        var gridTempoTicks = 0
     }
     private var decks: [Deck: DeckState] = [:]
 
@@ -62,6 +67,8 @@ final class MidiController: ObservableObject {
     // Browse knob clicks not yet applied, and whether a move of the selection is being held back for them.
     private var browseSteps = 0
     private var browseHeld = false
+    // Fires once the browse knob has been held long enough for grid adjust; nil once it has, or after a short press.
+    private var gridAdjustHold: DispatchWorkItem?
     // Universal MIDI Packet message types, and the SysEx bytes one packet carries.
     private static let channelVoiceType: UInt32 = 0x2
     private static let sysExType: UInt32 = 0x3
@@ -152,6 +159,7 @@ final class MidiController: ObservableObject {
         let connected = source != nil
         guard connected != isConnected else { return }
         isConnected = connected
+        adjustingGrid = false
         keepAlive?.invalidate()
         keepAlive = nil
         loopBlink?.invalidate()
@@ -240,8 +248,8 @@ final class MidiController: ObservableObject {
             browse(steps)
         case .zoom(let steps):
             zoomSteps.send(steps)
-        case .toggleDeckScreen:
-            DeckScreens.shared.browsePress()
+        case .browsePress(let down):
+            browsePress(down)
         case .browseBack:
             DeckScreens.shared.showSources()
         case .toggleDeckScreenShown:
@@ -280,7 +288,62 @@ final class MidiController: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.browseInterval) { [weak self] in self?.applyBrowse() }
     }
 
+    private func browsePress(_ down: Bool) {
+        guard down else {
+            if let hold = gridAdjustHold {
+                hold.cancel()
+                gridAdjustHold = nil
+                DeckScreens.shared.browsePress()
+            }
+            return
+        }
+        let hold = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.gridAdjustHold = nil
+            self.adjustingGrid.toggle()
+            for deck in Deck.allCases {
+                self.decks[deck]?.gridShiftTicks = 0
+                self.decks[deck]?.gridTempoTicks = 0
+            }
+        }
+        gridAdjustHold = hold
+        DispatchQueue.main.asyncAfter(deadline: .now() + DDJMap.gridAdjustHold, execute: hold)
+    }
+
+    // True when grid adjust took the action: the jog edits the deck's grid, CUE snaps it to the CUE point and SHIFT and CUE resets it.
+    private func adjustsGrid(_ action: DeckAction, on deck: Deck, player: AudioPlayer) -> Bool {
+        guard adjustingGrid else { return false }
+        let grids = GridStore.shared
+        switch action {
+        case .jogSide(let ticks):
+            let steps = gridSteps(ticks, \.gridShiftTicks, on: deck)
+            if steps != 0, let url = player.currentURL {
+                grids.edit(url) { GridEdit.shift($0, by: Double(steps) * GridEdit.nudge) }
+            }
+        case .jogPlatter(let ticks):
+            let steps = gridSteps(ticks, \.gridTempoTicks, on: deck)
+            if steps != 0, let url = player.currentURL { grids.edit(url) { GridEdit.step($0, by: steps) } }
+        case .jogTouch, .jogSearch:
+            break
+        case .cue(let pressed):
+            if pressed, let url = player.currentURL { grids.edit(url) { GridEdit.setBeat($0, at: player.cuePoint) } }
+        case .trackStart:
+            if let url = player.currentURL { grids.reset(url) }
+        default:
+            return false
+        }
+        return true
+    }
+
+    private func gridSteps(_ ticks: Int, _ held: WritableKeyPath<DeckState, Int>, on deck: Deck) -> Int {
+        let total = decks[deck, default: DeckState()][keyPath: held] + ticks
+        let steps = total / DDJMap.gridAdjustTicksPerStep
+        decks[deck, default: DeckState()][keyPath: held] = total - steps * DDJMap.gridAdjustTicksPerStep
+        return steps
+    }
+
     private func perform(_ action: DeckAction, on deck: Deck, player: AudioPlayer, library: Library) {
+        if adjustsGrid(action, on: deck, player: player) { return }
         switch action {
         case .playPause:
             player.deckPlayPause()

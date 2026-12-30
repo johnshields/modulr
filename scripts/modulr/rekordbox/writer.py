@@ -3,7 +3,8 @@
 Reads a JSON request file, prints one REKORDBOX_SYNC line for RekordboxSync.swift.
 Relocations run first so entries keep cues and slots; playlists then merge
 against `base`, what both sides held last time, so edits on either side survive.
-Cues set or cleared in Modulr are written last, onto entries rekordbox has.
+Cues set or cleared in Modulr are written last, onto entries rekordbox has,
+then the beat grids edited in Modulr, into those entries' analysis files.
 Nothing is written while rekordbox runs or when it already matches.
 """
 import json
@@ -11,9 +12,9 @@ import os
 import unicodedata
 
 from ..metadata.naming import EDITION_WORDS, drop_trailing, strip_decorations
-from . import cues
+from . import cues, grids
 from .backup import BACKUP_DIR, backup
-from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, database_class, fold, folder_names
+from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, database_class, fold, folder_names
 from .relocate import common_bit_depths, is_file_path, plan_relocations, relocate, remap, save_analysis
 
 MARKER = "REKORDBOX_SYNC: "
@@ -353,16 +354,26 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         if any(to_set or to_clear for _, _, to_set, to_clear in cue_jobs) and not saved:
             saved = backup(db_path, backup_dir)
         cues_written = cues.apply(db, cue_jobs)
+        share_dir = os.path.join(os.path.dirname(db_path), SHARE_DIR)
+        grid_jobs, grids_waiting = grids.plan(request.get("grids"), known, fold, share_dir)
+        retimed = grids.retimed(grid_jobs)
+        if retimed and not saved:
+            saved = backup(db_path, backup_dir)
+        for content, tempo in retimed:
+            content.BPM = tempo
         notes = []
         if saved:
             db.commit()
             notes = save_analysis(db, moves, relocated)
+        # After the relocations' own grid shifts, so a converted file's edited grid is not moved twice.
+        grids_written, grid_notes = grids.write(grid_jobs, share_dir, backup_dir)
         # File tags change only after rekordbox's own write has gone through.
         for path, name in genres_out:
             details.tags.set_tag(path, "genre", name)
         out = {"playlists": results, "relocated": relocated, "skipped": skipped, "notes": notes,
                "filled": filled, "genres": {"to_rekordbox": len(genres_in), "to_files": len(genres_out)},
-               "cues": {"written": cues_written, "waiting": cues_waiting}}
+               "cues": {"written": cues_written, "waiting": cues_waiting},
+               "grids": {"written": grids_written, "waiting": grids_waiting, "notes": grid_notes}}
         if saved:
             out["backup"] = saved
         return out
