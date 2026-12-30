@@ -82,14 +82,6 @@ final class AudioPlayer: ObservableObject {
         get { monitor.currentTime }
         set { monitor.currentTime = newValue }
     }
-    var levelL: Float {
-        get { monitor.levels.levelL }
-        set { monitor.levels.levelL = newValue }
-    }
-    var levelR: Float {
-        get { monitor.levels.levelR }
-        set { monitor.levels.levelR = newValue }
-    }
 
     private let source = DeckSource()
     let strip = ChannelStrip()
