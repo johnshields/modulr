@@ -5,8 +5,8 @@ struct EndWarningFlash: ViewModifier {
     @ObservedObject var monitor: PlaybackMonitor
 
     func body(content: Content) -> some View {
-        if player.endWarningRemaining(at: monitor.currentTime) != nil {
-            content.foregroundStyle(Theme.playhead).flashing(true)
+        if player.endWarning(at: monitor.currentTime) != nil {
+            content.foregroundStyle(Theme.endWarning).flashing(true)
         } else {
             content
         }

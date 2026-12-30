@@ -308,10 +308,8 @@ struct WaveformView: View {
             // The scroll wheel and a pinch zoom smoothly about the playhead; the buttons step through the set zooms.
             .onZoom { zoomTo(zoom * $0) }
 
-            if let remaining = player.endWarningRemaining(at: player.duration * Double(progress)) {
-                let pulse = 0.5 - 0.5 * cos(remaining * Self.endFlashesPerSecond * 2 * .pi)
-                let urgency = (AudioPlayer.endWarning - remaining) / AudioPlayer.endWarning
-                Color.white.opacity(Self.endFlashOpacity * pulse * urgency)
+            if let warning = player.endWarning(at: player.duration * Double(progress)) {
+                Color.white.opacity(Self.endFlashOpacity * warning.pulse(perSecond: Self.endFlashesPerSecond) * warning.urgency)
                     .allowsHitTesting(false)
             }
 

@@ -562,13 +562,10 @@ final class AudioPlayer: ObservableObject {
         return source.hasTrack ? shownPlayhead() : pendingStart
     }
 
-    static let endWarning: TimeInterval = 30
-
-    func endWarningRemaining(at time: TimeInterval) -> TimeInterval? {
+    func endWarning(at time: TimeInterval) -> EndWarning? {
         guard isPlaying, loop == nil else { return nil }
         let rate = Double(max(tempoRate, .leastNonzeroMagnitude))
-        let remaining = (duration - time) / rate
-        return duration / rate > Self.endWarning && remaining <= Self.endWarning ? remaining : nil
+        return EndWarning(remaining: (duration - time) / rate, length: duration / rate)
     }
 
     // How close to its end a playing track counts as finished, in seconds.

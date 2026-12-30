@@ -73,7 +73,10 @@ struct ContentView: View {
     }
 
     private var deckTitles: some View {
-        DeckTitles(layout: titleLayout, nameA: nameA, nameB: nameB, twoDecks: showsDeckB)
+        let titles = showsDeckB
+            ? [(Deck.a, nameA), (Deck.b, nameB)].map { DeckTitle(deck: $0, name: $1, placeholder: "Deck \($0.label)") }
+            : [DeckTitle(deck: .a, name: nameA, placeholder: "Modulr")]
+        return DeckTitles(layout: titleLayout, titles: titles)
     }
 
     @ToolbarContentBuilder
@@ -362,12 +365,18 @@ final class DeckTitleLayout: ObservableObject {
         .eraseToAnyPublisher()
 }
 
+private struct DeckTitle: Identifiable {
+    let deck: Deck
+    let name: String?
+    let placeholder: String
+
+    var id: Deck { deck }
+}
+
 // The title bar: each deck's track.
 private struct DeckTitles: View {
     @ObservedObject var layout: DeckTitleLayout
-    let nameA: String?
-    let nameB: String?
-    let twoDecks: Bool
+    let titles: [DeckTitle]
 
     // Room kept between the two names, and the height of their row.
     private static let titleGap: CGFloat = 16
@@ -380,20 +389,19 @@ private struct DeckTitles: View {
         GeometryReader { geo in
             // The item sits somewhere in the title bar; its own left edge places the names against the decks below.
             let itemLeft = geo.frame(in: .global).minX
-            let shown = twoDecks ? [(Deck.a, nameA), (Deck.b, nameB)] : [(Deck.a, nameA)]
-            let deckWidth = detailFrame.width / CGFloat(shown.count)
-            ForEach(shown, id: \.0) { deck, name in
-                let playhead = detailFrame.minX + deckWidth * (CGFloat(deck.rawValue) + 0.5) + WaveformView.playheadOffset
-                let parts = name.map { TrackText.splitArtistTitle($0) }
+            let deckWidth = detailFrame.width / CGFloat(titles.count)
+            ForEach(titles) { title in
+                let playhead = detailFrame.minX + deckWidth * (CGFloat(title.deck.rawValue) + 0.5) + WaveformView.playheadOffset
+                let parts = title.name.map { TrackText.splitArtistTitle($0) }
                 let width = max(0, min(deckWidth - Self.titleGap, geo.size.width))
-                let leading = !twoDecks && detailFrame.minX > 0
+                let leading = titles.count == 1 && detailFrame.minX > 0
                 let alignment: Alignment = leading ? .leading : .center
                 let center = leading ? detailFrame.minX + Self.titleGap + width / 2 : playhead
                 VStack(alignment: alignment.horizontal, spacing: 0) {
-                    Text(parts?.title ?? (twoDecks ? "Deck \(deck.label)" : "Modulr"))
+                    Text(parts?.title ?? title.placeholder)
                         .font(.headline)
-                        .endWarningFlash(MixEngine.shared.deck(deck))
-                        .foregroundStyle(name == nil ? .secondary : .primary)
+                        .endWarningFlash(MixEngine.shared.deck(title.deck))
+                        .foregroundStyle(title.name == nil ? .secondary : .primary)
                     if let artist = parts?.artist, !artist.isEmpty {
                         Text(artist)
                             .font(.caption)
