@@ -122,7 +122,7 @@ struct TrackActionsMenu: View {
         }
         .disabled(!tracks.contains { GenreTidy.needsTidy($0.genre) })
         MenuButton(SmartCues.title + "…", systemImage: SmartCues.systemImage) { state.smartCues = TrashRequest(tracks: tracks) }
-            .disabled(!tracks.contains(where: SmartCues.isEligible))
+            .disabled(SmartCues.candidates(in: tracks, replacing: SmartCues.canReplace(in: library.source)).isEmpty)
         if let removeFromPlaylist {
             MenuButton("Remove from Playlist", systemImage: "text.badge.minus", role: .destructive,
                        action: removeFromPlaylist)
@@ -165,7 +165,7 @@ struct TrackActionSheets: ViewModifier {
                     onCancel: { state.trash = nil }
                 )
             }
-            .sheet(item: $state.smartCues) { request in SmartCuesSheet(tracks: request.tracks) }
+            .sheet(item: $state.smartCues) { request in SmartCuesSheet(tracks: request.tracks, canReplace: SmartCues.canReplace(in: library.source)) }
             .sheet(item: $state.genre) { request in
                 GenreSheet(
                     tracks: request.tracks,

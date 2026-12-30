@@ -53,12 +53,20 @@ enum SmartCues {
         CueStore.shared.marks(for: track.url).isEmpty
     }
 
+    static func canReplace(in source: LibrarySource) -> Bool {
+        source == .playlist
+    }
+
+    static func candidates(in tracks: [Track], replacing: Bool) -> [Track] {
+        replacing ? tracks : tracks.filter(isEligible)
+    }
+
     @MainActor
-    static func run(on tracks: [Track], progress: (Int, Int) -> Void) async -> Outcome {
+    static func run(on tracks: [Track], replacing: Bool = false, progress: (Int, Int) -> Void) async -> Outcome {
         var outcome = Outcome()
         for (index, track) in tracks.enumerated() {
             progress(index, tracks.count)
-            guard isEligible(track) else {
+            guard replacing || isEligible(track) else {
                 outcome.alreadyCued += 1
                 continue
             }
@@ -73,6 +81,9 @@ enum SmartCues {
             guard !found.isEmpty else {
                 outcome.nothingFound += 1
                 continue
+            }
+            if replacing {
+                Point.allCases.forEach { CueStore.shared.clearHotCue($0.pad, for: track.url) }
             }
             for (point, time) in found {
                 CueStore.shared.setHotCue(point.pad, at: time, for: track.url)
