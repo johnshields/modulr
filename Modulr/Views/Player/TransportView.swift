@@ -45,7 +45,7 @@ struct TransportView: View {
     private var mixerChip: some View {
         if onDeckScreen {
             chip("Hide Deck Screen", system: "slider.vertical.3", on: true, tint: Theme.accent) {
-                DeckScreens.shared.hide()
+                DeckScreenState.shared.hide()
             }
         } else {
             chip("Mixer", system: "slider.vertical.3", on: features.mixerMode, tint: Theme.accent) {
@@ -65,10 +65,7 @@ struct TransportView: View {
         }
         .flashing(recorder.isRecording)
         .contextMenu {
-            Button("Show Recordings") {
-                try? FileManager.default.createDirectory(at: MixRecorder.folder, withIntermediateDirectories: true)
-                NSWorkspace.shared.open(MixRecorder.folder)
-            }
+            Button("Show Recordings") { MixRecorder.folder.showFolderInFinder(opened: true) }
         }
     }
 
@@ -134,15 +131,15 @@ struct TransportView: View {
         Menu {
             Section("Analyze") {
                 currentButton("Current Track", systemImage: "music.note") {
-                    analyzer.analyzeFile($0, rename: analyzer.renameAfter) {}
+                    analyzer.reanalyzeFile($0) {}
                 }
                 folderButton("Whole Folder", systemImage: "folder") {
-                    analyzer.analyzeFolder($0, rename: analyzer.renameAfter) {}
+                    analyzer.analyzeFolder($0, rename: features.renameAfter) {}
                 }
             }
 
             Section("Options") {
-                MenuToggle("Rename file after analyze", systemImage: "pencil.line", isOn: $analyzer.renameAfter)
+                MenuToggle("Rename file after analyze", systemImage: "pencil.line", isOn: $features.renameAfter)
                 namingMenu
             }
 

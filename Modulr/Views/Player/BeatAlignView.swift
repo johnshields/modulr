@@ -1,28 +1,6 @@
 import SwiftUI
 
 /**
- * DeckZoom
- * How much of a track a zoomed, scrolling waveform shows, and how the
- * controller's zoom steps change it.
- */
-enum DeckZoom {
-    static let defaultSeconds: TimeInterval = 10
-    // The closest zoom: a second of the track across the view.
-    static let minimumSeconds: TimeInterval = 1
-    private static let range: ClosedRange<TimeInterval> = minimumSeconds...80
-
-    // Each step in halves the seconds shown, each step out doubles them.
-    static func apply(_ steps: Int, to seconds: TimeInterval) -> TimeInterval {
-        zoomed(seconds, by: pow(2, Double(steps)))
-    }
-
-    // The seconds shown after zooming by `factor`: above 1 closes in, below 1 pulls out.
-    static func zoomed(_ seconds: TimeInterval, by factor: Double) -> TimeInterval {
-        min(range.upperBound, max(range.lowerBound, seconds / factor))
-    }
-}
-
-/**
  * PlatterDrag
  * A pointer dragging a waveform sideways as a hand on the deck's platter:
  * the first movement takes hold, each one after moves the track with the
@@ -182,7 +160,7 @@ struct PhaseMeter: View {
     private static func drawRow(_ position: BeatPhase.Position?, color: Color, in ctx: GraphicsContext, rect: CGRect) {
         ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(.white.opacity(0.08)))
         guard let position else { return }
-        let beatsPerBar = WaveformRenderer.beatsPerBar
+        let beatsPerBar = BeatPhase.beatsInBar
         let beatsShown = barsShown * beatsPerBar
         let beatWidth = rect.width / CGFloat(beatsShown)
         // Beats into the bar at the centre line.

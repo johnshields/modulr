@@ -26,8 +26,7 @@ struct RekordboxUsageNote: View {
         }
         .task {
             RekordboxLibrary.load { lib in
-                let entries = urls.compactMap(lib.entry(for:))
-                usage = (entries.count, entries.reduce(0) { $0 + $1.cues }, entries.reduce(0) { $0 + $1.playlists })
+                usage = lib.usage(of: urls)
                 loading = false
             }
         }

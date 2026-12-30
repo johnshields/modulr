@@ -72,6 +72,11 @@ struct RekordboxLibrary {
         entries[Self.key(url.path)]
     }
 
+    func usage(of urls: [URL]) -> (files: Int, cues: Int, playlists: Int) {
+        let used = urls.compactMap(entry(for:))
+        return (used.count, used.reduce(0) { $0 + $1.cues }, used.reduce(0) { $0 + $1.playlists })
+    }
+
     // The default macOS volume is case-insensitive and paths may differ in
     // Unicode form, so paths are compared folded.
     static func key(_ path: String) -> String {
@@ -132,6 +137,10 @@ enum RekordboxApp {
     // How long to wait for rekordbox to quit before giving up.
     private static let quitTimeout: TimeInterval = 20
     private static let quitPoll: TimeInterval = 0.5
+
+    static var isInstalled: Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+    }
 
     static var running: NSRunningApplication? {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first

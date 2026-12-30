@@ -6,7 +6,16 @@ extension Notification.Name {
     static let libraryFolderReloaded = Notification.Name("modulr.libraryFolderReloaded")
 }
 
-enum LibrarySource: Equatable { case folder, playlist, favorites, usb, recordings }
+enum LibrarySource: Equatable {
+    case folder, playlist, favorites, usb, recordings
+
+    // A playlist keeps its own running order; the rest show the newest added first.
+    var numbersTracks: Bool { self == .playlist || self == .usb }
+
+    var defaultSort: [KeyPathComparator<Track>] {
+        numbersTracks ? [.init(\.trackNumberSort)] : [.init(\.dateAddedSort, order: .reverse)]
+    }
+}
 
 /**
  * Library
@@ -36,8 +45,8 @@ final class Library: ObservableObject {
 
     // Selected rows of the track list.
     @Published var selection: Set<Track.ID> = []
-    // The track list as shown, sorted and filtered; TrackListView keeps it current.
-    @Published var browseOrder: [Track] = []
+    // The track list as shown, sorted and filtered; `show` keeps it current.
+    @Published private(set) var browseOrder: [Track] = []
 
     private let store = RecentsStore()
     private let playlistStore = PlaylistStore()
@@ -63,6 +72,48 @@ final class Library: ObservableObject {
      * Browsing
      * The selection as a controller's browse knob and Load button see it.
      */
+    @discardableResult
+    func show(sortedBy order: [KeyPathComparator<Track>], filters: Set<TrackFilter>, search: String) -> [Track] {
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        var shown = tracks.sorted(using: order)
+        for filter in filters { shown = shown.filter(filter.matches) }
+        if !query.isEmpty { shown = shown.filter { $0.matches(query) } }
+        browseOrder = shown
+        return shown
+    }
+
+    var filterCounts: [TrackFilter: Int] {
+        Dictionary(uniqueKeysWithValues: TrackFilter.allCases.map { filter in
+            (filter, tracks.filter(filter.matches).count)
+        })
+    }
+
+    // Rows can be dragged into a new order only while they show the playlist's own order, unfiltered.
+    func canReorder(sortedBy order: [KeyPathComparator<Track>], filters: Set<TrackFilter>, search: String) -> Bool {
+        source == .playlist && order == source.defaultSort && search.isBlank && filters.isEmpty
+    }
+
+    /**
+     * Saves an edited running order: the playlist's own order when one is
+     * open, then the track number tags, off the main queue. `progress` and
+     * `completion` arrive on the main queue.
+     */
+    func applyOrder(_ ordered: [Track], progress: @escaping (Int, Int) -> Void, completion: @escaping () -> Void) {
+        let ids = ordered.map(\.id)
+        let urls = ordered.map(\.url)
+        let snapshot = tracks
+        let inPlaylist = source == .playlist
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            if inPlaylist {
+                DispatchQueue.main.sync { reorderCurrentPlaylist(orderedURLs: urls) }
+            }
+            renumberByTag(orderedIDs: ids, snapshot: snapshot) { done, total in
+                DispatchQueue.main.async { progress(done, total) }
+            }
+            DispatchQueue.main.async(execute: completion)
+        }
+    }
+
     // The first selected track in shown order.
     var selectedTrack: Track? {
         browseOrder.first { selection.contains($0.id) }
@@ -80,14 +131,18 @@ final class Library: ObservableObject {
         url.flatMap { url in tracks.first { $0.url == url } }
     }
 
-    func createPlaylist(name: String) -> Playlist {
+    static let defaultPlaylistName = "New Playlist"
+
+    var genres: [String] { Array(Set(tracks.compactMap(\.genre))).sorted() }
+
+    func createPlaylist(name: String = Library.defaultPlaylistName) -> Playlist {
         importPlaylist(name: name, urls: [])
     }
 
     // A playlist brought in whole, such as one imported from rekordbox. The files' own tags are left alone.
     func importPlaylist(name: String, urls: [URL]) -> Playlist {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let playlist = Playlist(name: trimmed.isEmpty ? "New Playlist" : trimmed, trackURLs: urls)
+        let playlist = Playlist(name: trimmed.isEmpty ? Self.defaultPlaylistName : trimmed, trackURLs: urls)
         playlists.append(playlist)
         sortPlaylists()
         playlistStore.save(playlist)
@@ -115,6 +170,24 @@ final class Library: ObservableObject {
     }
 
     // Applies a playlist as merged by RekordboxSync: its name and its tracks, in order.
+    // Landed bulk tracks follow the playlist's other tracks, in list order.
+    func appendLanded(_ landed: [URL], toPlaylist id: String) {
+        guard let playlist = playlists.first(where: { $0.id == id }) else { return }
+        let landedPaths = Set(landed.map(\.path))
+        let others = playlist.trackURLs.filter { !landedPaths.contains($0.path) }
+        applySyncedPlaylist(id: id, name: playlist.name, urls: others + landed)
+    }
+
+    /**
+     * Rescan the open folder when a finished download landed in it. Skipped
+     * while the Soulseek screen is up; reopening the folder rescans anyway.
+     */
+    func refreshAfterDownload(_ file: URL) {
+        let folder = file.deletingLastPathComponent().standardizedFileURL
+        guard !showingSoulseek, source == .folder, currentFolder?.standardizedFileURL == folder else { return }
+        openFolder(folder)
+    }
+
     func applySyncedPlaylist(id: String, name: String, urls: [URL]) {
         guard let idx = playlistIndex(id) else { return }
         guard playlists[idx].name != name || playlists[idx].trackURLs != urls else { return }
@@ -201,6 +274,24 @@ final class Library: ObservableObject {
         } else {
             RekordboxRelocations.note(from: old.path, to: new.path, change: "converted, cues stay with the original")
         }
+    }
+
+    func replaceFile(at original: URL, with processed: URL) throws {
+        let files = FileManager.default
+        var trashed: NSURL?
+        try files.trashItem(at: original, resultingItemURL: &trashed)
+        do {
+            try files.moveItem(at: processed, to: original)
+        } catch {
+            if let trashed = trashed as URL? { try? files.moveItem(at: trashed, to: original) }
+            throw error
+        }
+    }
+
+    // Playlists follow the new file; rekordbox cues follow too when the audio lines up.
+    func replaceWithConverted(_ original: URL, by converted: URL, offsetMs: Double?) throws {
+        try FileManager.default.trashItem(at: original, resultingItemURL: nil)
+        trackConverted(from: original, to: converted, offsetMs: offsetMs)
     }
 
     func updatePlaylistURL(from old: URL, to new: URL) {
@@ -407,6 +498,15 @@ final class Library: ObservableObject {
         var alreadyThere = 0
         var renamed = 0
         var failed = 0
+
+        var summary: String {
+            var parts: [String] = []
+            if moved > 0 { parts.append("Moved \(moved)") }
+            if alreadyThere > 0 { parts.append("\(alreadyThere) already there") }
+            if renamed > 0 { parts.append("\(renamed) renamed to avoid conflict") }
+            if failed > 0 { parts.append("\(failed) failed") }
+            return parts.isEmpty ? "Nothing to move." : parts.joined(separator: " · ")
+        }
     }
 
     func consolidatePlaylist(id: String, to destination: URL, urls: [URL]? = nil) -> ConsolidateResult {

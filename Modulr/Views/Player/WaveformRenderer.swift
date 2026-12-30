@@ -35,7 +35,6 @@ struct WaveformRenderer {
     // Lines this far apart or more are drawn at full strength; closer, they fade towards the faintest.
     private static let gridFullGap: CGFloat = 60
     private static let gridFaintest = 0.2
-    static let beatsPerBar = 4
     // Grid lines as glow layers.
     private static let barLine: [(opacity: Double, width: CGFloat)] = [(0.18, 6), (0.4, 3), (0.95, 1.5)]
     private static let beatLine: [(opacity: Double, width: CGFloat)] = [(0.12, 3), (0.55, 1)]
@@ -142,7 +141,7 @@ struct WaveformRenderer {
     private func drawGrid(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         guard duration > 0 else { return }
         let pointsPerSecond = contentWidth / CGFloat(duration)
-        let bar = Self.beatsPerBar
+        let bar = BeatPhase.beatsInBar
         for run in grid {
             let beat = 60 / run.bpm
             let beatGap = CGFloat(beat) * pointsPerSecond

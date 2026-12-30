@@ -350,8 +350,8 @@ struct WaveformView: View {
                 }
             }
             Button("Add Memory Cue") { cueStore.addMemoryCue(at: time, for: url) }
-            if hasGrid(url) || trackBPM(url) != nil {
-                Button("Set Beat Here") { setBeat(at: time, for: url) }
+            if hasGrid(url) || (player.loadedBPM ?? 0) > 0 {
+                Button("Set Beat Here") { gridStore.setBeat(at: time, on: player) }
             }
         }
         let hot = pads.indices.filter { cueStore.hotCue($0, for: url) != nil }
@@ -391,18 +391,6 @@ struct WaveformView: View {
 
     private func hasGrid(_ url: URL) -> Bool {
         !cues.grid(for: url).isEmpty
-    }
-
-    private func trackBPM(_ url: URL) -> Double? {
-        player.trackBPM?(url).flatMap { $0 > 0 ? $0 : nil }
-    }
-
-    private func setBeat(at time: TimeInterval, for url: URL) {
-        gridStore.edit(url) { grid in
-            grid.isEmpty
-                ? GridEdit.create(beatAt: time, bpm: trackBPM(url) ?? 0, duration: player.duration)
-                : GridEdit.setBeat(grid, at: time)
-        }
     }
 
     private func markButton(_ systemImage: String, hint: String, hintChanges: Bool = false,
@@ -516,14 +504,11 @@ struct WaveformView: View {
     }
 
     private var zoomSteps: [CGFloat] {
-        AppFeatures.zoomChoices.map { CGFloat($0) }.filter { $0 <= maxZoom }
+        DeckZoom.choices(upTo: Double(maxZoom)).map { CGFloat($0) }
     }
 
     private func stepZoom(by steps: Int) {
-        let choices = zoomSteps
-        guard steps != 0, !choices.isEmpty else { return }
-        let from = steps > 0 ? (choices.lastIndex { $0 <= zoom } ?? 0) : (choices.firstIndex { $0 >= zoom } ?? choices.count - 1)
-        setZoom(choices[max(0, min(choices.count - 1, from + steps))])
+        if let next = DeckZoom.stepped(Double(zoom), by: steps, upTo: Double(maxZoom)) { setZoom(CGFloat(next)) }
     }
 
     private func setZoom(_ z: CGFloat) {

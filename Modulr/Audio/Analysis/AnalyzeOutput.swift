@@ -26,6 +26,27 @@ enum AnalyzeOutput {
         case artworkSet = "ARTWORK_SET", titleSet = "TITLE_SET", tagSet = "TAG_SET"
     }
 
+    struct Counts {
+        var analyzed = 0, skipped = 0, errors = 0, renamed = 0
+        var measured = 0, applied = 0, planned = 0, trimmed = 0
+
+        init(log: [String]) {
+            for line in log {
+                switch AnalyzeOutput.tag(of: line) {
+                case .result: analyzed += 1
+                case .skip: skipped += 1
+                case .error: errors += 1
+                case .renamed: renamed += 1
+                case .measure: measured += 1
+                case .plan: planned += 1
+                case .applied: applied += 1
+                case .trimmed: trimmed += 1
+                default: break
+                }
+            }
+        }
+    }
+
     static func label(of line: String) -> String {
         guard let colon = line.firstIndex(of: ":") else { return "" }
         return String(line[..<colon])

@@ -44,10 +44,8 @@ struct ImportPlaylistsSheet: View {
     }
 
     private func load() {
-        let linked = RekordboxSync.shared.linkedRekordboxIDs
-        let names = Set(library.playlists.map { $0.name.lowercased() })
         RekordboxPlaylist.load { found, problem in
-            playlists = found.filter { !linked.contains($0.id) && !names.contains($0.name.lowercased()) }
+            playlists = RekordboxSync.shared.importable(found)
             error = problem
             loading = false
         }

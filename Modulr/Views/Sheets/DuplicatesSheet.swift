@@ -42,7 +42,7 @@ struct DuplicatesSheet: View {
         .onAppear {
             RekordboxLibrary.load { lib in
                 rekordbox = lib
-                toMove = suggestedMoves(lib)
+                toMove = lib.isEmpty && lib.error != nil ? [] : picks.suggestedMoves(in: groups)
             }
         }
     }
@@ -137,7 +137,7 @@ struct DuplicatesSheet: View {
                         }
                     ))
                     .labelsHidden()
-                    .disabled(!moving && !canMove(track, in: group))
+                    .disabled(!moving && !DuplicateFinder.canMove(track, in: group, moving: toMove))
                     .help(moving ? "Will move to \(Library.duplicatesFolderName)" : "Keep this copy")
                 }
             }
@@ -188,50 +188,13 @@ struct DuplicatesSheet: View {
         }
     }
 
-    /**
-     * Rules
-     * A copy in rekordbox always stays. With one or more of those in a group,
-     * every other copy is an extra. With none, the best quality copy stays.
-     * At least one copy of a group always remains.
-     */
-    private func suggestedMoves(_ lib: RekordboxLibrary) -> Set<URL> {
-        guard !(lib.isEmpty && lib.error != nil) else { return [] }
-        var moves: Set<URL> = []
-        for group in groups {
-            let free = group.tracks.filter { lib.entry(for: $0.url) == nil }
-            if free.count < group.tracks.count {
-                moves.formUnion(free.map(\.url))
-            } else if let keep = best(of: free) {
-                moves.formUnion(free.filter { $0.url != keep.url }.map(\.url))
-            }
-        }
-        return moves
-    }
-
-    private func best(of tracks: [Track]) -> Track? {
-        tracks.max {
-            DuplicateFinder.qualityScore($0, verdictRank: quality.verdicts[$0.url]?.rank)
-                < DuplicateFinder.qualityScore($1, verdictRank: quality.verdicts[$1.url]?.rank)
-        }
-    }
-
-    private func canMove(_ track: Track, in group: DuplicateFinder.Group) -> Bool {
-        group.tracks.contains { $0.url != track.url && !toMove.contains($0.url) }
-    }
-
-    private func keeper(for group: DuplicateFinder.Group) -> Track? {
-        let staying = group.tracks.filter { !toMove.contains($0.url) }
-        return staying.first { rekordbox?.entry(for: $0.url) != nil } ?? best(of: staying)
+    private var picks: DuplicateFinder.Picks {
+        DuplicateFinder.Picks(inRekordbox: { rekordbox?.entry(for: $0) != nil },
+                              verdictRank: { quality.verdicts[$0]?.rank })
     }
 
     private func move() {
-        var moves: [(extra: URL, kept: URL)] = []
-        for group in groups {
-            guard let kept = keeper(for: group) else { continue }
-            for track in group.tracks where toMove.contains(track.url) && rekordbox?.entry(for: track.url) == nil {
-                moves.append((track.url, kept.url))
-            }
-        }
+        let moves = picks.moves(in: groups, moving: toMove)
         let outcome = library.moveDuplicates(moves)
         moved.formUnion(moves.map(\.extra).filter { !FileManager.default.fileExists(atPath: $0.path) })
         toMove = []

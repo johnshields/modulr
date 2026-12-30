@@ -287,7 +287,7 @@ struct SidebarView: View {
                     .fontWeight(library.showingSoulseek ? .semibold : .regular)
                     .foregroundStyle(library.showingSoulseek ? Theme.accent : .primary)
                 Spacer()
-                let active = soulseek.downloads.filter { !$0.isFinished }.count
+                let active = soulseek.activeDownloadCount
                 if active > 0 {
                     Text("\(active)")
                         .font(.caption2).foregroundStyle(.secondary)
@@ -575,12 +575,7 @@ struct SidebarView: View {
         DispatchQueue.main.async {
             let r = library.consolidatePlaylist(id: id, to: dest)
             consolidating = false
-            var parts: [String] = []
-            if r.moved > 0 { parts.append("Moved \(r.moved)") }
-            if r.alreadyThere > 0 { parts.append("\(r.alreadyThere) already there") }
-            if r.renamed > 0 { parts.append("\(r.renamed) renamed to avoid conflict") }
-            if r.failed > 0 { parts.append("\(r.failed) failed") }
-            consolidateSummary = parts.isEmpty ? "Nothing to move." : parts.joined(separator: " · ")
+            consolidateSummary = r.summary
         }
     }
 

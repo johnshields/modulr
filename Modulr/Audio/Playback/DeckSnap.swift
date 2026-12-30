@@ -32,7 +32,7 @@ final class DeckSnap {
         player.tempoRate = Float(beat / otherBeat) * other.tempoRate
         guard let position = BeatPhase.position(at: player.currentTime, in: grid),
               let otherPosition = BeatPhase.position(at: other.currentTime, in: otherGrid) else { return }
-        let ahead = BeatPhase.offset(position, from: otherPosition) * Double(WaveformRenderer.beatsPerBar) * beat
+        let ahead = BeatPhase.offset(position, from: otherPosition) * Double(BeatPhase.beatsInBar) * beat
         player.seek(to: player.currentTime - ahead)
     }
 }

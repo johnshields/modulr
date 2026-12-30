@@ -45,6 +45,13 @@ final class DownloadProcessor: ObservableObject {
 
     var anyEnabled: Bool { analyze || artwork }
 
+    func finishedCleanly(_ id: String) -> Bool {
+        switch stages[id] {
+        case .none, .done: return true
+        default: return false
+        }
+    }
+
     private var queue: [(id: String, file: URL)] = []
     private var busy = false
     private let defaults = UserDefaults.standard

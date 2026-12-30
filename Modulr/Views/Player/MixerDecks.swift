@@ -73,9 +73,8 @@ private struct DeckDropTarget: ViewModifier {
         content
             .overlay { if targeted { Rectangle().strokeBorder(Theme.accent, lineWidth: Self.outlineWidth) } }
             .dropDestination(for: URL.self) { urls, _ in
-                guard !player.isPlaying, let url = TrackDrag.take(urls).first else { return false }
-                player.loadCued(url)
-                return true
+                guard let url = TrackDrag.take(urls).first else { return false }
+                return MixEngine.shared.load(url, on: player.deck)
             } isTargeted: { targeted = $0 }
     }
 }
@@ -96,12 +95,7 @@ struct DeckName: View {
     @ObservedObject var library: Library
     @ObservedObject private var deckTracks = DeckTracks.shared
 
-    static func name(of track: Track?, at url: URL?) -> String? {
-        guard let track else { return url?.deletingPathExtension().lastPathComponent }
-        return TrackText.artistTitle(artist: track.artist, title: track.title)
-    }
-
-    private var name: String? { Self.name(of: deckTracks.track(on: player), at: player.currentURL) }
+    private var name: String? { deckTracks.name(on: player) }
 
     var body: some View {
         Text(name ?? "Deck \(player.deck.label)")

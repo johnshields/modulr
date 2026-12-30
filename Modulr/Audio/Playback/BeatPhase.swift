@@ -7,7 +7,8 @@ import Foundation
  * bars. Nil before the grid starts or for a track with no grid.
  */
 enum BeatPhase {
-    private static let beatsPerBar = Double(WaveformRenderer.beatsPerBar)
+    static let beatsInBar = 4
+    private static let beatsPerBar = Double(beatsInBar)
     // Rounding slack, in beats, so a playhead exactly on a beat counts as that beat.
     private static let beatTolerance = 1e-9
 

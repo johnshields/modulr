@@ -26,7 +26,7 @@ struct DeckScreenMetrics {
 struct DeckScreenView: View {
     let role: DeckScreenRole
     @ObservedObject var library: Library
-    @ObservedObject private var screens = DeckScreens.shared
+    @ObservedObject private var screens = DeckScreenState.shared
 
     private var showingList: Bool { screens.mode != .decks && role.showsTrackList(inPlaceOf: screens.listDeck) }
 

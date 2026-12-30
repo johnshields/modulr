@@ -36,6 +36,10 @@ final class AppFeatures: ObservableObject {
             }
         }
         var label: String { self == .wide ? "Wide" : "±\(Int(amount * 100))%" }
+
+        // `offset` runs from -1 to 1 across the tempo fader's travel.
+        func rate(atOffset offset: Double) -> Float { Float(1 + offset * amount) }
+        func offset(ofRate rate: Float) -> Double { max(-1, min(1, (Double(rate) - 1) / amount)) }
     }
 
     enum CrossfaderCurve: String, CaseIterable, Identifiable {
@@ -181,9 +185,10 @@ final class AppFeatures: ObservableObject {
     // The zoom a track's waveform opens at, on the single deck and in mixer view.
     @Published var singleDeckZoom: Double { didSet { defaults.set(singleDeckZoom, forKey: Keys.singleDeckZoom) } }
     @Published var mixerZoom: Double { didSet { defaults.set(mixerZoom, forKey: Keys.mixerZoom) } }
-    // Each deck's hot cue, loop and jump pads in the bottom bar in mixer view, and the jump size they start at.
+    // Each deck's hot cue, loop and jump pads in the bottom bar in mixer view, and the jump size they share.
     @Published var showPads: Bool { didSet { defaults.set(showPads, forKey: Keys.showPads) } }
     @Published var beatJumpSize: Double { didSet { defaults.set(beatJumpSize, forKey: Keys.beatJumpSize) } }
+    @Published var renameAfter: Bool { didSet { defaults.set(renameAfter, forKey: Keys.renameAfter) } }
 
     func stepBeatJump(by steps: Int) {
         let sizes = Self.beatJumpSizes
@@ -240,6 +245,7 @@ final class AppFeatures: ObservableObject {
         static let mixerZoom = "modulr.mixerZoom"
         static let showPads = "modulr.showPads"
         static let beatJumpSize = "modulr.beatJumpSize"
+        static let renameAfter = "modulr.renameAfter"
         static let jogAdjust = "modulr.jogAdjust"
     }
 
@@ -276,6 +282,7 @@ final class AppFeatures: ObservableObject {
         mixerZoom = d.object(forKey: Keys.mixerZoom) as? Double ?? 64
         showPads = d.object(forKey: Keys.showPads) as? Bool ?? true
         beatJumpSize = d.object(forKey: Keys.beatJumpSize) as? Double ?? 32
+        renameAfter = d.bool(forKey: Keys.renameAfter)
         jogAdjust = (d.object(forKey: Keys.jogAdjust) as? NSNumber)?.floatValue ?? Self.jogAdjustMiddle
         mixerListTextSize = d.string(forKey: Keys.mixerListTextSize).flatMap(ListTextSize.init) ?? .large
         waveformRate = d.string(forKey: Keys.waveformRate).flatMap(WaveformRate.init) ?? .sixty

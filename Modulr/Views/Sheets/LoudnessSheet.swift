@@ -79,13 +79,12 @@ struct LoudnessSheet: View {
         lifecycle.run(sourceURL,
                       process: analyzer.boostFileSibling,
                       failure: {
-                          analyzer.log.contains(where: { $0.contains("already loud") })
+                          analyzer.foundAlreadyLoud
                               ? "Track is already near peak — no boost applied."
                               : "Boost failed. Check Console for ffmpeg output."
                       },
                       onSuccess: {
-                          gainSummary = analyzer.log.last(where: { AnalyzeOutput.tag(of: $0) == .boosted })
-                              .map { "Gain applied: \(AnalyzeOutput.text(of: $0))" }
+                          gainSummary = analyzer.boostedGain.map { "Gain applied: \($0)" }
                       })
     }
 }

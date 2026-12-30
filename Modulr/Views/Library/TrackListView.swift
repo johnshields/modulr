@@ -25,7 +25,7 @@ struct TrackListView: View {
     @ObservedObject private var rekordbox = RekordboxSendFlow.shared
     @ObservedObject private var rekordboxSync = RekordboxSync.shared
     @ObservedObject private var features = AppFeatures.shared
-    @ObservedObject private var deckScreens = DeckScreens.shared
+    @ObservedObject private var deckScreens = DeckScreenState.shared
 
     @State private var editItems: [Track] = []
     @State private var dragID: UUID?
@@ -41,29 +41,15 @@ struct TrackListView: View {
     private func count(_ filter: TrackFilter) -> Int { filterCounts[filter, default: 0] }
 
     private func refreshRows() {
-        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-        var pool = sorted
-        for filter in filters { pool = pool.filter(filter.matches) }
-        if !q.isEmpty { pool = pool.filter { $0.matches(q) } }
-        visible = pool
-        library.browseOrder = pool
+        visible = library.show(sortedBy: sortOrder, filters: filters, search: search)
     }
 
     private func refreshCounts() {
-        filterCounts = Dictionary(uniqueKeysWithValues: TrackFilter.allCases.map { filter in
-            (filter, library.tracks.filter(filter.matches).count)
-        })
+        filterCounts = library.filterCounts
     }
 
-    // Folder view defaults to newest-added first; playlist to its # order.
-    private static func defaultSort(for source: LibrarySource) -> [KeyPathComparator<Track>] {
-        source == .playlist || source == .usb ? [.init(\.trackNumberSort)] : [.init(\.dateAddedSort, order: .reverse)]
-    }
-
-    // Drag-to-reorder only when rows show the playlist's own order, unfiltered.
     private var canReorder: Bool {
-        library.source == .playlist && sortOrder == Self.defaultSort(for: .playlist)
-            && search.isBlank && filters.isEmpty
+        library.canReorder(sortedBy: sortOrder, filters: filters, search: search)
     }
 
     private var compatKeys: Set<String> {
@@ -108,8 +94,8 @@ struct TrackListView: View {
             refreshRows()
         }
         // The view is rebuilt when coming back from Seek, so the default sort is set on appear too.
-        .onAppear { sortOrder = Self.defaultSort(for: library.source) }
-        .onChange(of: library.source) { _, new in sortOrder = Self.defaultSort(for: new) }
+        .onAppear { sortOrder = library.source.defaultSort }
+        .onChange(of: library.source) { _, new in sortOrder = new.defaultSort }
         .onChange(of: library.selection) { _, _ in searching = false }
         .onChange(of: deckScreens.mode) { _, _ in searching = false }
         .onChange(of: filterCounts) { old, new in
@@ -376,7 +362,7 @@ struct TrackListView: View {
                     .foregroundStyle(.secondary)
             }
             .width(min: 32, ideal: 40, max: 56)
-            .defaultVisibility(library.source == .playlist || library.source == .usb ? .visible : .hidden)
+            .defaultVisibility(library.source.numbersTracks ? .visible : .hidden)
 
             TableColumn("Name", value: \.title) { t in
                 HStack {
@@ -537,24 +523,11 @@ struct TrackListView: View {
     }
 
     private func applyEdit() {
-        let ids = editItems.map(\.id)
-        let urls = editItems.map(\.url)
-        let lib = library
-        let snapshot = library.tracks
-        let inPlaylist = library.source == .playlist
-        applyProgress = (0, ids.count)
+        applyProgress = (0, editItems.count)
         applying = true
-        DispatchQueue.global(qos: .userInitiated).async {
-            if inPlaylist {
-                DispatchQueue.main.sync { lib.reorderCurrentPlaylist(orderedURLs: urls) }
-            }
-            lib.renumberByTag(orderedIDs: ids, snapshot: snapshot) { done, total in
-                DispatchQueue.main.async { applyProgress = (done, total) }
-            }
-            DispatchQueue.main.async {
-                applying = false
-                editingOrder = false
-            }
+        library.applyOrder(editItems, progress: { applyProgress = ($0, $1) }) {
+            applying = false
+            editingOrder = false
         }
     }
 }

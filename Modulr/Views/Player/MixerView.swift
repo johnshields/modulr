@@ -293,12 +293,10 @@ private struct TempoFader: View {
     private var position: Binding<Float> {
         Binding(
             get: {
-                let offset = (Double(player.tempoRate) - 1) / features.tempoRange.amount
-                return Self.center + Float(max(-1, min(1, offset))) * Self.center
+                Self.center + Float(features.tempoRange.offset(ofRate: player.tempoRate)) * Self.center
             },
             set: { value in
-                let offset = Double((value - Self.center) / Self.center)
-                player.tempoRate = Float(1 + offset * features.tempoRange.amount)
+                player.tempoRate = features.tempoRange.rate(atOffset: Double((value - Self.center) / Self.center))
                 MidiController.shared.tempoSetOnScreen(player.deck)
             }
         )

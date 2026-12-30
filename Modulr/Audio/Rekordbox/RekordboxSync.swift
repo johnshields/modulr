@@ -281,6 +281,12 @@ final class RekordboxSync: ObservableObject {
         Set((library?.playlists ?? []).compactMap { linked($0.id)?.id })
     }
 
+    func importable(_ found: [RekordboxPlaylist]) -> [RekordboxPlaylist] {
+        let linked = linkedRekordboxIDs
+        let names = Set((library?.playlists ?? []).map { $0.name.lowercased() })
+        return found.filter { !linked.contains($0.id) && !names.contains($0.name.lowercased()) }
+    }
+
     func importPlaylists(_ picked: [RekordboxPlaylist]) {
         guard let library else { return }
         for item in picked {

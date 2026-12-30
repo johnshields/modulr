@@ -38,6 +38,25 @@ struct QualityVerdict: Hashable {
         let adjusted = min(SpectrumAnalysis.healthyCutoffHz, nyquist - 1000)
         return cutoff >= adjusted
     }
+
+    // A source with its top end intact gains nothing from brightening and can turn harsh.
+    enum BrightenAdvice {
+        case replace, discard, neutral, harshnessWarning
+
+        init(original: QualityVerdict?, brightened: QualityVerdict?) {
+            guard let original, let brightened, original.rank >= 0, brightened.rank >= 0 else {
+                self = .neutral
+                return
+            }
+            if brightened.rank < original.rank {
+                self = .discard
+            } else if original.hasHealthyTop {
+                self = .harshnessWarning
+            } else {
+                self = brightened.rank > original.rank ? .replace : .neutral
+            }
+        }
+    }
 }
 
 /**
