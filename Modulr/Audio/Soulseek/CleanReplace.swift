@@ -20,10 +20,14 @@ enum CleanReplace {
         let length = Int(track.duration.rounded())
         return hits
             .filter { hit in
-                guard let duration = hit.duration, abs(duration - length) <= lengthTolerance else { return false }
+                guard hit.freeSlot, let duration = hit.duration, abs(duration - length) <= lengthTolerance else { return false }
                 return isLossless(hit) || hit.bitrateSort >= minimumBitrate
             }
             .sorted { rank($0) > rank($1) }
+    }
+
+    static func dropping(_ failed: Hit, from hits: [Hit]) -> [Hit] {
+        hits.filter { $0.username != failed.username }
     }
 
     static func isLossless(_ hit: Hit) -> Bool {
@@ -31,7 +35,7 @@ enum CleanReplace {
     }
 
     private static func rank(_ hit: Hit) -> (Int, Int, Int, Int) {
-        (isLossless(hit) ? 1 : 0, hit.bitrateSort, hit.freeSlotSort, -hit.rank)
+        (isLossless(hit) ? 1 : 0, hit.bitrateSort, Int(hit.uploadSpeed.rounded()), -hit.rank)
     }
 
     static func search(for track: Track, with client: SoulseekClient,

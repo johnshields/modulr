@@ -18,7 +18,6 @@ struct CleanReplaceSheet: View {
     @State private var phase: Phase = .searching
     @State private var hits: [CleanReplace.Hit] = []
     @State private var folder: URL?
-    @State private var failed: Set<CleanReplace.Hit.ID> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -39,7 +38,7 @@ struct CleanReplaceSheet: View {
             SheetBusyRow("Searching Soulseek for a clean copy of the same length…")
         case .picking:
             if hits.isEmpty {
-                SheetNote("No lossless or \(CleanReplace.minimumBitrate) kbps copy of the same length was found.")
+                SheetNote("No lossless or \(CleanReplace.minimumBitrate) kbps copy of the same length is free to download right now.")
                 searchAgain
             } else {
                 results
@@ -69,9 +68,6 @@ struct CleanReplaceSheet: View {
                     HStack(spacing: 10) {
                         Text(hit.name).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        if failed.contains(hit.id) {
-                            Text("Failed").font(.caption).foregroundStyle(Theme.playhead)
-                        }
                         Text(hit.ext.uppercased()).font(.caption.monospaced())
                         Text(hit.quality).font(.caption.monospaced()).foregroundStyle(.secondary)
                         Text(Formatters.mmss(TimeInterval(hit.durationSort))).font(.caption.monospaced())
@@ -126,7 +122,7 @@ struct CleanReplaceSheet: View {
             folder = staging
             phase = .downloading(hit, 0)
             client.fetch(hit, into: staging, progress: { phase = .downloading(hit, $0) }) { file, failure in
-                if file == nil { failed.insert(hit.id) }
+                if file == nil { hits = CleanReplace.dropping(hit, from: hits) }
                 phase = file.map(Phase.reviewing) ?? .failed(failure ?? "The download did not finish.")
             }
         } catch {
