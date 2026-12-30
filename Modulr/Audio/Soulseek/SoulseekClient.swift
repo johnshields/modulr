@@ -92,10 +92,6 @@ final class SoulseekClient: ObservableObject {
     private var quitting: NSObjectProtocol?
 
     init() {
-        quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
-                                                          object: nil, queue: .main) { [weak self] _ in
-            self?.running?.process?.terminate()
-        }
         ignoredStore = IgnoredUsers(settings: settings)
         spotify = SpotifyCredentials(settings: settings)
         username = UserDefaults.standard.string(forKey: kUsername) ?? ""
@@ -106,6 +102,10 @@ final class SoulseekClient: ObservableObject {
         reloadHistory()
         SockseekRunner.removeStaleConfigs()
         loadSpotifyApp()
+        quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            self?.running?.process?.terminate()
+        }
     }
 
     /**
