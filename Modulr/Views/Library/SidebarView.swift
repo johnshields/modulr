@@ -490,22 +490,21 @@ struct SidebarView: View {
     @ViewBuilder
     private func playlistRow(_ playlist: Playlist) -> some View {
         let active = library.currentPlaylist?.id == playlist.id
-        Button {
-            library.openPlaylist(playlist)
-        } label: {
-            // HStack like the folder rows: a sidebar Label's icon takes the
-            // accent color on newer SDKs and ignores the foreground style.
-            HStack(spacing: 6) {
-                Image(systemName: "music.note.list")
-                Text(playlist.name)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(active ? Theme.playlist : .primary)
-            // The whole row takes the drop, not only the icon and name.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+        // HStack like the folder rows: a sidebar Label's icon takes the
+        // accent color on newer SDKs and ignores the foreground style.
+        // Not a Button: a button takes the mouse down, so the row could not be dragged.
+        HStack(spacing: 6) {
+            Image(systemName: "music.note.list")
+            Text(playlist.name)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .foregroundStyle(active ? Theme.playlist : .primary)
+        // The whole row takes the drop, not only the icon and name.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .draggable(PlaylistDrag.payload(for: playlist))
+        .onTapGesture { library.openPlaylist(playlist) }
+        .accessibilityAddTraits(.isButton)
         .help("\(playlist.trackURLs.count) tracks")
         .background(dropHighlight(playlist.id))
         .dropDestination(for: URL.self) { urls, _ in
@@ -513,7 +512,6 @@ struct SidebarView: View {
             library.addToPlaylist(playlist.id, trackURLs: tracks)
             return !tracks.isEmpty
         } isTargeted: { hover(playlist.id, $0) }
-        .draggable(PlaylistDrag.payload(for: playlist))
         .contextMenu {
             favoriteToggle(playlist)
             MenuButton("Rename…", systemImage: "pencil") {
