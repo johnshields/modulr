@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /**
  * SidebarView
@@ -20,6 +21,8 @@ struct SidebarView: View {
     @State private var newPlaylistName = ""
     @State private var showNewPlaylistAlert = false
     @State private var showImport = false
+    // While a section is dragged to a new place every section shows shut, so it can only land between sections.
+    @StateObject private var sectionDrag = SectionDragWatch()
     @State private var renamingPlaylist: Playlist?
     // Playlist a drag is hovering over.
     @State private var dropTarget: String?
@@ -39,7 +42,10 @@ struct SidebarView: View {
                 ForEach(features.sectionOrder) { section in
                     sidebarSection(section)
                 }
-                .onMove { features.sectionOrder.move(fromOffsets: $0, toOffset: $1) }
+                .onMove {
+                    features.sectionOrder.move(fromOffsets: $0, toOffset: $1)
+                    sectionDrag.finish()
+                }
             }
             .listStyle(.sidebar)
         }
@@ -299,19 +305,22 @@ struct SidebarView: View {
     private func sidebarSection(_ section: AppFeatures.SidebarSection) -> some View {
         switch section {
         case .favorites:
-            DisclosureGroup(isExpanded: $favoritesOpen) {
+            DisclosureGroup(isExpanded: open($favoritesOpen)) {
                 favoriteTracksRow
-                if library.favoriteFolders.isEmpty {
-                    Text("Star a folder to pin it here")
+                if library.favoriteFolders.isEmpty && library.favoritePlaylists.isEmpty {
+                    Text("Star a folder or playlist to pin it here")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     ForEach(library.favoriteFolders, id: \.self) { url in
                         folderRow(url, icon: "star.fill", tint: Theme.favorites)
                     }
+                    ForEach(library.favoritePlaylists) { playlist in
+                        favoritePlaylistRow(playlist)
+                    }
                 }
             } label: { sectionLabel("Favorites") }
         case .crates:
-            DisclosureGroup(isExpanded: $folderOpen) {
+            DisclosureGroup(isExpanded: open($folderOpen)) {
                 if library.currentFolder == nil && library.recents.isEmpty {
                     Text("Click + to open a folder")
                         .font(.caption).foregroundStyle(.secondary)
@@ -327,7 +336,7 @@ struct SidebarView: View {
                 }
             } label: { sectionLabel("Crate", add: "Open a folder", action: pickFolder) }
         case .playlists:
-            DisclosureGroup(isExpanded: $playlistsOpen) {
+            DisclosureGroup(isExpanded: open($playlistsOpen)) {
                 if library.playlists.isEmpty && library.playlistFolders.isEmpty {
                     Text("No playlists yet. Click + to make one")
                         .font(.caption).foregroundStyle(.secondary)
@@ -353,7 +362,7 @@ struct SidebarView: View {
                 }
             }
         case .usb:
-            DisclosureGroup(isExpanded: $usbOpen) {
+            DisclosureGroup(isExpanded: open($usbOpen)) {
                 if usb.drives.isEmpty {
                     HStack(spacing: 6) {
                         Image(systemName: "externaldrive.fill")
@@ -373,13 +382,13 @@ struct SidebarView: View {
                 }
             } label: { sectionLabel("USB") }
         case .recordings:
-            DisclosureGroup(isExpanded: $recordingsOpen) {
+            DisclosureGroup(isExpanded: open($recordingsOpen)) {
                 recordingsRow
                 RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
             } label: { sectionLabel("Recordings") }
         case .seek:
             if features.sockseekEnabled {
-                DisclosureGroup(isExpanded: $soulseekOpen) {
+                DisclosureGroup(isExpanded: open($soulseekOpen)) {
                     soulseekRow
                 } label: { sectionLabel("Seek") }
             }
@@ -408,6 +417,12 @@ struct SidebarView: View {
             Spacer()
             accessory()
         }
+    }
+
+    private func open(_ section: Binding<Bool>) -> Binding<Bool> {
+        // A drag held over a shut section springs it open; that is not kept.
+        Binding(get: { section.wrappedValue && !sectionDrag.dragging },
+                set: { if !sectionDrag.dragging { section.wrappedValue = $0 } })
     }
 
     private var plusIcon: some View {
@@ -487,6 +502,7 @@ struct SidebarView: View {
             if over { dropTarget = playlist.id } else if dropTarget == playlist.id { dropTarget = nil }
         }
         .contextMenu {
+            favoriteToggle(playlist)
             MenuButton("Rename…", systemImage: "pencil") {
                 renamingPlaylist = playlist
                 renamingName = playlist.name
@@ -529,6 +545,29 @@ struct SidebarView: View {
                 library.deletePlaylist(id: playlist.id)
             }
         }
+    }
+
+    private func favoriteToggle(_ playlist: Playlist) -> some View {
+        let starred = library.isFavoritePlaylist(playlist.id)
+        return MenuButton(starred ? "Remove from Favorites" : "Add to Favorites",
+                          systemImage: starred ? "star.slash" : "star") {
+            library.toggleFavoritePlaylist(playlist.id)
+        }
+    }
+
+    private func favoritePlaylistRow(_ playlist: Playlist) -> some View {
+        let active = library.source == .playlist && library.currentPlaylist?.id == playlist.id
+        return Button {
+            library.openPlaylist(playlist)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "star.fill").foregroundStyle(Theme.favorites)
+                Text(playlist.name).foregroundStyle(active ? Theme.favorites : .primary)
+            }
+        }
+        .buttonStyle(.plain)
+        .help("\(playlist.trackURLs.count) tracks")
+        .contextMenu { favoriteToggle(playlist) }
     }
 
     private func consolidatePlaylist(id: String) {
@@ -691,5 +730,60 @@ private struct SidebarRowLabel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+/**
+ * SectionDragWatch
+ * True while a sidebar section is being dragged to a new place. The list's
+ * own reorder drag tells no one that it has begun, so each press of the mouse
+ * is followed until it is let go, looking for that drag on the drag pasteboard.
+ */
+private final class SectionDragWatch: ObservableObject {
+    @Published private(set) var dragging = false
+
+    // The type SwiftUI puts on the drag pasteboard for a list row being moved.
+    private static let reorderType = NSPasteboard.PasteboardType("com.apple.SwiftUI.listReorder")
+    private static let interval: TimeInterval = 1.0 / 30
+    // How long after the mouse is let go the sections stay shut, for the drop to land before the rows change.
+    private static let dropGrace: TimeInterval = 0.5
+    private var monitor: Any?
+    private var timer: Timer?
+
+    init() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            self?.follow()
+            return event
+        }
+    }
+
+    deinit {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        timer?.invalidate()
+    }
+
+    func finish() {
+        if dragging { dragging = false }
+    }
+
+    private func follow() {
+        timer?.invalidate()
+        let pasteboard = NSPasteboard(name: .drag)
+        let before = pasteboard.changeCount
+        // Common modes, so it runs while the drag holds the run loop.
+        let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            if NSEvent.pressedMouseButtons & 1 == 0 {
+                timer.invalidate()
+                if self.dragging {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.dropGrace) { [weak self] in self?.finish() }
+                }
+            } else if !self.dragging, pasteboard.changeCount != before,
+                      pasteboard.types?.contains(Self.reorderType) == true {
+                self.dragging = true
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 }

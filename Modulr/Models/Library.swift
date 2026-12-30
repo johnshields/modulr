@@ -19,6 +19,8 @@ final class Library: ObservableObject {
     @Published var favoriteTracks: Set<URL> = []
     @Published var recents: [URL] = []
     @Published var favoriteFolders: [URL] = []
+    // Ids of the favorite playlists, in the order they were starred.
+    @Published private(set) var favoritePlaylistIDs: [String] = []
     @Published var currentFolder: URL?
 
     @Published var playlists: [Playlist] = []
@@ -45,6 +47,7 @@ final class Library: ObservableObject {
     init() {
         recents = store.loadRecents()
         favoriteFolders = store.loadFavoriteFolders()
+        favoritePlaylistIDs = store.loadFavoritePlaylists()
         favoriteTracks = Set(store.loadFavoriteTracks())
         playlists = playlistStore.loadAll()
         playlistFolders = playlistStore.loadFolders()
@@ -139,6 +142,7 @@ final class Library: ObservableObject {
     func deletePlaylist(id: String) {
         playlists.removeAll { $0.id == id }
         playlistStore.delete(id: id)
+        if isFavoritePlaylist(id) { toggleFavoritePlaylist(id) }
         movePlaylist(id: id, toFolder: nil)
         if currentPlaylist?.id == id {
             currentPlaylist = nil
@@ -538,6 +542,23 @@ final class Library: ObservableObject {
             favoriteFolders.append(url)
         }
         store.saveFavoriteFolders(favoriteFolders)
+    }
+
+    var favoritePlaylists: [Playlist] {
+        favoritePlaylistIDs.compactMap { id in playlists.first { $0.id == id } }
+    }
+
+    func isFavoritePlaylist(_ id: String) -> Bool {
+        favoritePlaylistIDs.contains(id)
+    }
+
+    func toggleFavoritePlaylist(_ id: String) {
+        if let idx = favoritePlaylistIDs.firstIndex(of: id) {
+            favoritePlaylistIDs.remove(at: idx)
+        } else {
+            favoritePlaylistIDs.append(id)
+        }
+        store.saveFavoritePlaylists(favoritePlaylistIDs)
     }
 
     func openFolder(_ url: URL) {

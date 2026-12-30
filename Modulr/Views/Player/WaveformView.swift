@@ -125,10 +125,10 @@ struct WaveformView: View {
             .padding(.bottom, 8)
         }
         .coordinateSpace(name: Self.deckSpace)
-        // Each step from the controller's zoom control doubles or halves the zoom.
+        // Each step from the controller's zoom control moves to the next set zoom.
         // A shared zoom is stepped once, by deck A's view.
         .onReceive(midi.zoomSteps) { steps in
-            if sharedZoom == nil || player.deck == .a { setZoom(zoom * pow(2, CGFloat(steps))) }
+            if sharedZoom == nil || player.deck == .a { stepZoom(by: steps) }
         }
         .task(id: player.currentURL) {
             guard let url = player.currentURL else {
@@ -303,7 +303,7 @@ struct WaveformView: View {
                         dragOrigin = nil
                     }
             )
-            // The scroll wheel and a pinch zoom smoothly about the playhead; the buttons step by doubling.
+            // The scroll wheel and a pinch zoom smoothly about the playhead; the buttons step through the set zooms.
             .onZoom { zoomTo(zoom * $0) }
 
             if let hx = hoverX {
@@ -374,7 +374,7 @@ struct WaveformView: View {
                         .help(features.showGrid ? "Hide beat grid" : "Show beat grid")
                     }
 
-                    Button { setZoom(zoom / 2) } label: {
+                    Button { stepZoom(by: -1) } label: {
                         Image(systemName: "minus.magnifyingglass")
                     }
                     .disabled(zoom <= minZoom)
@@ -388,10 +388,10 @@ struct WaveformView: View {
                     .help("Reset zoom")
                     .disabled(zoom == defaultZoom)
 
-                    Button { setZoom(zoom * 2) } label: {
+                    Button { stepZoom(by: 1) } label: {
                         Image(systemName: "plus.magnifyingglass")
                     }
-                    .disabled(zoom >= maxZoom)
+                    .disabled(zoom >= (zoomSteps.last ?? minZoom))
 
                     Button { setZoom(defaultZoom) } label: {
                         Image(systemName: "arrow.counterclockwise")
@@ -408,6 +408,19 @@ struct WaveformView: View {
             }
             .padding(8)
         }
+    }
+
+    // The set zooms this track is long enough for.
+    private var zoomSteps: [CGFloat] {
+        AppFeatures.zoomChoices.map { CGFloat($0) }.filter { $0 <= maxZoom }
+    }
+
+    // Moves through the set zooms; from a zoom between two of them, to the nearest one that way.
+    private func stepZoom(by steps: Int) {
+        let choices = zoomSteps
+        guard steps != 0, !choices.isEmpty else { return }
+        let from = steps > 0 ? (choices.lastIndex { $0 <= zoom } ?? 0) : (choices.firstIndex { $0 >= zoom } ?? choices.count - 1)
+        setZoom(choices[max(0, min(choices.count - 1, from + steps))])
     }
 
     private func setZoom(_ z: CGFloat) {

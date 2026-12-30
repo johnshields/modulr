@@ -104,7 +104,7 @@ final class AppFeatures: ObservableObject {
 
     // The zooms a waveform can open at, and the sizes a beat jump can be, in beats.
     static let zoomChoices: [Double] = [1, 2, 4, 8, 16, 32, 64, 128]
-    static let beatJumpSizes: [Double] = [1, 2, 4, 8, 16, 32]
+    static let beatJumpSizes: [Double] = [1, 2, 4, 8, 16, 32, 64, 128]
 
     enum AnalysisSource: String, CaseIterable, Identifiable {
         case modulr, rekordbox

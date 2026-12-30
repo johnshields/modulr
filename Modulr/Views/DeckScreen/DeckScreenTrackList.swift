@@ -261,7 +261,7 @@ struct DeckScreenSourceList: View {
     private func icon(for source: DeckScreenSource) -> String {
         switch source {
         case .favoriteTracks: return "star.square.on.square"
-        case .favoriteCrate: return "star.fill"
+        case .favoriteCrate, .favoritePlaylist: return "star.fill"
         case .crate: return "folder.fill"
         case .playlist: return "music.note.list"
         case .usbPlaylist: return "externaldrive.fill"
