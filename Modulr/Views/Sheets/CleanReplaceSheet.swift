@@ -48,7 +48,11 @@ struct CleanReplaceSheet: View {
             review(file)
         case .failed(let message):
             SheetNote(message)
-            AppButton(title: "Back to Results", size: .small) { phase = .picking }
+            if hits.isEmpty {
+                AppButton(title: "Search Again", systemImage: "arrow.clockwise", size: .small, action: search)
+            } else {
+                AppButton(title: "Back to Results", size: .small) { phase = .picking }
+            }
         }
     }
 
@@ -100,9 +104,10 @@ struct CleanReplaceSheet: View {
     }
 
     private func search() {
-        CleanReplace.search(for: track, with: client) { found in
+        phase = .searching
+        CleanReplace.search(for: track, with: client) { found, failure in
             hits = found
-            phase = .picking
+            phase = found.isEmpty ? failure.map(Phase.failed) ?? .picking : .picking
         }
     }
 

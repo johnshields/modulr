@@ -490,12 +490,18 @@ final class SoulseekClient: ObservableObject {
         let done: (_ file: URL?, _ failure: String?) -> Void
     }
 
-    private var probes: [String: (query: String, done: ([Hit]) -> Void)] = [:]
+    private var probes: [String: (query: String, done: ([Hit], String?) -> Void)] = [:]
     private var fetches: [String: Fetch] = [:]
+    static let accountNeeded = "Set up the Soulseek account and download folder in Seek first."
 
-    func probe(_ query: String, completion: @escaping ([Hit]) -> Void) {
-        guard accountReady, downloadFolder != nil else {
-            completion([])
+    private var readyForJobs: Bool {
+        loadSavedPassword()
+        return accountReady && downloadFolder != nil
+    }
+
+    func probe(_ query: String, completion: @escaping (_ hits: [Hit], _ failure: String?) -> Void) {
+        guard readyForJobs else {
+            completion([], Self.accountNeeded)
             return
         }
         let id = UUID().uuidString
@@ -506,8 +512,8 @@ final class SoulseekClient: ObservableObject {
 
     func fetch(_ hit: Hit, into folder: URL, progress: @escaping (Int) -> Void,
                completion: @escaping (_ file: URL?, _ failure: String?) -> Void) {
-        guard accountReady, downloadFolder != nil else {
-            completion(nil, "Set up the Soulseek account and download folder first.")
+        guard readyForJobs else {
+            completion(nil, Self.accountNeeded)
             return
         }
         let id = UUID().uuidString
@@ -650,7 +656,7 @@ final class SoulseekClient: ObservableObject {
                 credentials: creds, outputDir: folder, ignoredUsers: ignoredUsers,
                 onLine: { line in output.append(Data((line + "\n").utf8)) },
                 onExit: { [weak self] status, error, _ in
-                    request.done(SockseekRunner.parseResults(output).map(Hit.init))
+                    request.done(SockseekRunner.parseResults(output).map(Hit.init), error)
                     self?.finishJob(status: status, error: error)
                 }
             )

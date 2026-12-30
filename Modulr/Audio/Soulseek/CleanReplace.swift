@@ -34,15 +34,16 @@ enum CleanReplace {
         (isLossless(hit) ? 1 : 0, hit.bitrateSort, hit.freeSlotSort, -hit.rank)
     }
 
-    static func search(for track: Track, with client: SoulseekClient, completion: @escaping ([Hit]) -> Void) {
+    static func search(for track: Track, with client: SoulseekClient,
+                       completion: @escaping (_ found: [Hit], _ failure: String?) -> Void) {
         let query = query(for: track)
-        client.probe(query) { hits in
+        client.probe(query) { hits, failure in
             let found = candidates(for: track, in: hits)
-            guard found.isEmpty, let title = SockseekRunner.titleOnly(query) else {
-                completion(found)
+            guard found.isEmpty, failure == nil, let title = SockseekRunner.titleOnly(query) else {
+                completion(found, failure)
                 return
             }
-            client.probe(title) { completion(candidates(for: track, in: $0)) }
+            client.probe(title) { completion(candidates(for: track, in: $0), $1) }
         }
     }
 
