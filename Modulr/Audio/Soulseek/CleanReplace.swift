@@ -7,14 +7,9 @@ enum CleanReplace {
     static let systemImage = "sparkles"
     static let lengthTolerance = 2
     static let minimumBitrate = 320
-    private static let poorLabels: Set<String> = ["Cooked", "Muddy"]
     private static let stagingName = "ModulrCleanReplace"
 
     static var canPreview: Bool { MixEngine.shared.canLoad(on: .a) }
-
-    static func isEligible(_ verdict: QualityVerdict?) -> Bool {
-        verdict.map { poorLabels.contains($0.label) } ?? false
-    }
 
     static func query(for track: Track) -> String {
         let title = ArtworkFinder.searchTitle(track.url.deletingPathExtension().lastPathComponent)

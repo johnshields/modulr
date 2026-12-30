@@ -42,7 +42,6 @@ struct TrackActionsMenu: View {
     let onChanged: () -> Void
     // Set only where removing from the open playlist makes sense.
     var removeFromPlaylist: (() -> Void)?
-    var quality: QualityCache?
 
     @ViewBuilder
     var body: some View {
@@ -78,9 +77,8 @@ struct TrackActionsMenu: View {
         }
         .disabled(!TagService.supportsTags(t.url))
         MenuButton("Show Spectrum", systemImage: "waveform.path") { state.spectrumTrack = t }
-        if let quality, AppFeatures.shared.sockseekEnabled {
+        if AppFeatures.shared.sockseekEnabled {
             MenuButton(CleanReplace.title + "…", systemImage: CleanReplace.systemImage) { state.cleanTrack = t }
-                .disabled(!CleanReplace.isEligible(quality.verdict(for: t.url)))
         }
         MenuButton("Convert to MP3…", systemImage: "waveform.path.badge.plus") { state.convertTrack = t }
             .disabled(TagService.isMP3(t.url))
