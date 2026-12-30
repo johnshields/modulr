@@ -41,6 +41,7 @@ struct TrackListView: View {
     private func count(_ filter: TrackFilter) -> Int { filterCounts[filter, default: 0] }
 
     private func refreshRows() {
+        if Track.sortsByQuality(sortOrder) { quality.requestVerdicts(library.tracks.map(\.url)) }
         visible = library.show(sortedBy: sortOrder, filters: filters, search: search)
     }
 
@@ -86,6 +87,9 @@ struct TrackListView: View {
             refreshRows()
         }
         .onChange(of: sortOrder) { _, _ in refreshRows() }
+        .onChange(of: quality.verdicts.count) { _, _ in
+            if Track.sortsByQuality(sortOrder) { refreshRows() }
+        }
         .onChange(of: search) { _, _ in refreshRows() }
         .onChange(of: filters) { _, _ in refreshRows() }
         // A turn later, once the new format is saved where a track's name is checked against it.
@@ -403,7 +407,7 @@ struct TrackListView: View {
             TableColumn("Duration", value: \.duration) { t in Text(Formatters.mmss(t.duration)) }
                 .width(min: 70, ideal: 80, max: 100)
 
-            TableColumn("Type", value: \.fileType) { t in
+            TableColumn("Type", value: \.qualitySort) { t in
                 TypeQualityCell(track: t, quality: quality)
             }
             .width(min: 130, ideal: 170, max: 220)

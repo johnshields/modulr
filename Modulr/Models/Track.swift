@@ -59,6 +59,15 @@ struct Track: Identifiable, Hashable {
     }
 
     var fileType: String { url.pathExtension.uppercased() }
+
+    private static let qualityWeight = 10_000
+    var qualitySort: Int {
+        QualityCache.rank(of: url) * Self.qualityWeight + min(bitrate ?? 0, Self.qualityWeight - 1)
+    }
+
+    static func sortsByQuality(_ order: [KeyPathComparator<Track>]) -> Bool {
+        order.first?.keyPath == \Track.qualitySort
+    }
     var bpmSort: Double { bpm ?? 0 }
     var bpmDisplay: String { bpm.map(Formatters.bpm) ?? "" }
     var keyDisplay: String {

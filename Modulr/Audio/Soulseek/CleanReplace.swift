@@ -26,6 +26,14 @@ enum CleanReplace {
             .sorted { rank($0) > rank($1) }
     }
 
+    static func types(in hits: [Hit]) -> [String] {
+        Array(Set(hits.map(\.ext))).sorted()
+    }
+
+    static func only(_ type: String?, in hits: [Hit]) -> [Hit] {
+        type.map { type in hits.filter { $0.ext == type } } ?? hits
+    }
+
     static func dropping(_ failed: Hit, from hits: [Hit]) -> [Hit] {
         hits.filter { $0.username != failed.username }
     }

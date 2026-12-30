@@ -18,6 +18,7 @@ struct CleanReplaceSheet: View {
     @State private var phase: Phase = .searching
     @State private var hits: [CleanReplace.Hit] = []
     @State private var folder: URL?
+    @State private var type: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -61,10 +62,19 @@ struct CleanReplaceSheet: View {
         AppButton(title: "Search Again", systemImage: "arrow.clockwise", size: .small, action: search)
     }
 
+    @ViewBuilder
     private var results: some View {
+        let types = CleanReplace.types(in: hits)
+        if types.count > 1 {
+            Picker("File type", selection: $type) {
+                Text("All").tag(String?.none)
+                ForEach(types, id: \.self) { Text($0.uppercased()).tag(String?.some($0)) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+        }
         ScrollView {
             VStack(spacing: 4) {
-                ForEach(hits) { hit in
+                ForEach(CleanReplace.only(type, in: hits)) { hit in
                     HStack(spacing: 10) {
                         Text(hit.name).lineLimit(1).truncationMode(.middle)
                         Spacer()
@@ -110,6 +120,7 @@ struct CleanReplaceSheet: View {
 
     private func search() {
         phase = .searching
+        type = nil
         CleanReplace.search(for: track, with: client) { found, failure in
             hits = found
             phase = found.isEmpty ? failure.map(Phase.failed) ?? .picking : .picking
