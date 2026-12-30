@@ -66,13 +66,14 @@ enum CleanReplace {
         client.probe(query) { hits, failure in
             let found = candidates(for: track, in: hits)
             guard !found.sameLength || found.hits.isEmpty, failure == nil,
-                  let title = SockseekRunner.titleOnly(query) else {
+                  let title = SockseekRunner.titleOnly(query), let artist = SockseekRunner.artistPart(query) else {
                 completion(found, failure)
                 return
             }
             client.probe(title) { more, failure in
                 let known = Set(hits.map(\.id))
-                completion(candidates(for: track, in: hits + more.filter { !known.contains($0.id) }), failure)
+                let byArtist = more.filter { !known.contains($0.id) && SockseekRunner.pathHasArtist($0.path, artist: artist) }
+                completion(candidates(for: track, in: hits + byArtist), failure)
             }
         }
     }
