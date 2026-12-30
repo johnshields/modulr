@@ -30,6 +30,7 @@ enum PlaylistSort: CaseIterable, Identifiable {
     }
 
     private static let unkeyedStep = Int.max
+    private static let matchedStep = 2
 
     private static func aroundWheel(_ tracks: [Track]) -> [Track] {
         tracks.sorted {
@@ -41,13 +42,15 @@ enum PlaylistSort: CaseIterable, Identifiable {
     private static func keysMatched(_ byTempo: [Track]) -> [Track] {
         var remaining = byTempo
         var ordered: [Track] = []
-        while let lead = remaining.first {
+        while !remaining.isEmpty {
             guard let current = ordered.last else {
                 ordered.append(remaining.removeFirst())
                 continue
             }
-            let inTempo = remaining.indices.prefix { remaining[$0].mixesInTempo(with: lead.bpm) }
-            let next = inTempo.min { keyStep(from: current, to: remaining[$0]) < keyStep(from: current, to: remaining[$1]) } ?? 0
+            let matches = remaining.indices.filter {
+                remaining[$0].mixesInTempo(with: current.bpm) && keyStep(from: current, to: remaining[$0]) <= matchedStep
+            }
+            let next = matches.min { keyStep(from: current, to: remaining[$0]) < keyStep(from: current, to: remaining[$1]) } ?? 0
             ordered.append(remaining.remove(at: next))
         }
         return ordered
