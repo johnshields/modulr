@@ -1,0 +1,171 @@
+import Foundation
+
+enum AutoCues {
+    enum Point: Int, CaseIterable {
+        case firstBeat, afterIntro, vocals, firstDrop, breakdown, secondDrop, outro
+
+        var pad: Int { rawValue }
+
+        var label: String {
+            switch self {
+            case .firstBeat: return "First beat"
+            case .afterIntro: return "After intro"
+            case .vocals: return "Vocals"
+            case .firstDrop: return "Drop 1"
+            case .breakdown: return "Breakdown"
+            case .secondDrop: return "Drop 2"
+            case .outro: return "Outro"
+            }
+        }
+    }
+
+    struct Outcome {
+        var cued = 0
+        var alreadyCued = 0
+        var noBeats = 0
+        var nothingFound = 0
+
+        var summary: String {
+            var parts = ["Set cues on \(cued)"]
+            if alreadyCued > 0 { parts.append("\(alreadyCued) already had cues") }
+            if noBeats > 0 { parts.append("\(noBeats) with no beat grid or BPM") }
+            if nothingFound > 0 { parts.append("\(nothingFound) with nothing found") }
+            return parts.joined(separator: " · ")
+        }
+    }
+
+    private static let shortestSection = 4
+    private static let fullShare: Float = 0.5
+    private static let soundShare: Float = 0.1
+    private static let loudPercentile = 0.9
+    private static let secondsPerMinute = 60.0
+
+    static let systemImage = "mappin.and.ellipse"
+
+    static func skippedNote(_ count: Int) -> String {
+        "\(count) \(count == 1 ? "track already has" : "tracks already have") cues and \(count == 1 ? "is" : "are") left alone."
+    }
+
+    static func isEligible(_ track: Track) -> Bool {
+        CueStore.shared.marks(for: track.url).isEmpty
+    }
+
+    @MainActor
+    static func run(on tracks: [Track], progress: (Int, Int) -> Void) async -> Outcome {
+        var outcome = Outcome()
+        for (index, track) in tracks.enumerated() {
+            progress(index, tracks.count)
+            guard isEligible(track) else {
+                outcome.alreadyCued += 1
+                continue
+            }
+            let slices = await WaveformLoader.slices(from: track.url)
+            let grid = RekordboxCues.shared.grid(for: track.url)
+            let bars = barStarts(grid: grid, bpm: track.bpm, slices: slices)
+            guard bars.count > shortestSection else {
+                outcome.noBeats += 1
+                continue
+            }
+            let found = points(slices: slices, barStarts: bars)
+            guard !found.isEmpty else {
+                outcome.nothingFound += 1
+                continue
+            }
+            for (point, time) in found {
+                CueStore.shared.setHotCue(point.pad, at: time, for: track.url)
+            }
+            outcome.cued += 1
+        }
+        progress(tracks.count, tracks.count)
+        return outcome
+    }
+
+    static func barStarts(grid: [RekordboxLibrary.GridRun], bpm: Double?, slices: [WaveSlice]) -> [TimeInterval] {
+        let duration = Double(slices.count) / WaveformLoader.slicesPerSecond
+        let beatsInBar = BeatPhase.beatsInBar
+        guard grid.isEmpty else {
+            return grid.flatMap { run -> [TimeInterval] in
+                guard run.bpm > 0 else { return [] }
+                let beat = secondsPerMinute / run.bpm
+                let firstDownbeat = (beatsInBar - (run.barBeat - 1)) % beatsInBar
+                return stride(from: firstDownbeat, to: run.count, by: beatsInBar).map { run.start + Double($0) * beat }
+            }.filter { $0 >= 0 && $0 < duration }
+        }
+        guard let bpm, bpm > 0, let loudest = slices.map(\.peak).max(), loudest > 0,
+              let first = slices.firstIndex(where: { $0.peak >= loudest * soundShare }) else { return [] }
+        let bar = secondsPerMinute / bpm * Double(beatsInBar)
+        return Array(stride(from: Double(first) / WaveformLoader.slicesPerSecond, to: duration, by: bar))
+    }
+
+    static func points(slices: [WaveSlice], barStarts: [TimeInterval]) -> [Point: TimeInterval] {
+        let duration = Double(slices.count) / WaveformLoader.slicesPerSecond
+        let bars = zip(barStarts, barStarts.dropFirst() + [duration]).map { start, end in
+            energy(of: slices, from: start, to: end)
+        }
+        let loudBass = percentile(bars.map(\.bass)), loudLevel = percentile(bars.map(\.level))
+        guard loudBass > 0, loudLevel > 0,
+              let first = bars.firstIndex(where: { $0.level >= loudLevel * soundShare }) else { return [:] }
+        let full = bars.map { $0.bass >= loudBass * fullShare && $0.level >= loudLevel * fullShare }
+        let sections = sections(of: Array(full[first...])).map { Section(full: $0.full, firstBar: $0.firstBar + first) }
+
+        var found: [Point: TimeInterval] = [.firstBeat: barStarts[first]]
+        if let opening = sections.first(where: \.full), opening.firstBar - first >= shortestSection {
+            found[.afterIntro] = barStarts[opening.firstBar]
+        }
+        let breakdowns = sections.indices.filter { !sections[$0].full && $0 > 0 && $0 < sections.count - 1 }
+        if let index = breakdowns.first {
+            found[.firstDrop] = barStarts[sections[index + 1].firstBar]
+        }
+        if breakdowns.count > 1 {
+            found[.breakdown] = barStarts[sections[breakdowns[1]].firstBar]
+            found[.secondDrop] = barStarts[sections[breakdowns[1] + 1].firstBar]
+        }
+        if let last = sections.last, !last.full, sections.dropLast().contains(where: \.full) {
+            found[.outro] = barStarts[last.firstBar]
+        }
+        return found
+    }
+
+    private struct Section {
+        let full: Bool
+        var firstBar: Int
+    }
+
+    private static func sections(of full: [Bool]) -> [Section] {
+        var runs: [(full: Bool, bar: Int, length: Int)] = []
+        for (bar, state) in full.enumerated() {
+            if let last = runs.last, last.full == state {
+                runs[runs.count - 1].length += 1
+            } else {
+                runs.append((state, bar, 1))
+            }
+        }
+        while runs.count > 1, let short = runs.firstIndex(where: { $0.length < shortestSection }) {
+            let into = short == 0 ? 1 : short - 1
+            runs[into].length += runs[short].length
+            if short == 0 { runs[into].bar = runs[short].bar }
+            runs.remove(at: short)
+            let merged = short == 0 ? 0 : into
+            if merged < runs.count - 1, runs[merged + 1].full == runs[merged].full {
+                runs[merged].length += runs[merged + 1].length
+                runs.remove(at: merged + 1)
+            }
+        }
+        return runs.map { Section(full: $0.full, firstBar: $0.bar) }
+    }
+
+    private static func energy(of slices: [WaveSlice], from start: TimeInterval, to end: TimeInterval) -> (bass: Float, level: Float) {
+        let lower = max(0, Int(start * WaveformLoader.slicesPerSecond))
+        let upper = min(slices.count, Int(end * WaveformLoader.slicesPerSecond))
+        guard upper > lower else { return (0, 0) }
+        let bar = slices[lower..<upper]
+        let count = Float(bar.count)
+        return (bar.reduce(0) { $0 + $1.low } / count, bar.reduce(0) { $0 + $1.peak } / count)
+    }
+
+    private static func percentile(_ values: [Float]) -> Float {
+        guard !values.isEmpty else { return 0 }
+        let sorted = values.sorted()
+        return sorted[min(sorted.count - 1, Int(Double(sorted.count) * loudPercentile))]
+    }
+}

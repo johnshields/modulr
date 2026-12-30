@@ -148,6 +148,10 @@ struct TrackListView: View {
 
             if !editingOrder && !library.tracks.isEmpty {
                 reanalyzeButton
+                AppButton(title: "Auto Cues…", systemImage: AutoCues.systemImage, size: .small) {
+                    actions.autoCues = TrashRequest(tracks: sorted)
+                }
+                .help("Set hot cues at the usual places on tracks that have no cues yet")
             }
 
             if !editingOrder && library.source == .playlist {
