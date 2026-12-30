@@ -19,6 +19,7 @@ struct CleanReplaceSheet: View {
 
     @State private var phase: Phase = .searching
     @State private var hits: [CleanReplace.Hit] = []
+    @State private var sameLength = true
     @State private var folder: URL?
     @State private var type: String?
     @State private var matchesType = true
@@ -42,7 +43,7 @@ struct CleanReplaceSheet: View {
             SheetBusyRow("Searching Soulseek for a clean copy of the same length…")
         case .picking:
             if hits.isEmpty {
-                SheetNote("No lossless or \(CleanReplace.minimumBitrate) kbps copy of the same length is free to download right now.")
+                SheetNote("No lossless or \(CleanReplace.minimumBitrate) kbps copy is free to download right now.")
                 searchAgain
             } else {
                 results
@@ -70,6 +71,10 @@ struct CleanReplaceSheet: View {
     @ViewBuilder
     private var results: some View {
         let types = CleanReplace.types(in: hits)
+        if !sameLength {
+            SheetErrorText("No copy of the same length was found. These may be a different mix or edit.",
+                           warningIcon: true, tint: .orange)
+        }
         if types.count > 1 {
             Picker("File type", selection: $type) {
                 Text("All").tag(String?.none)
@@ -86,6 +91,7 @@ struct CleanReplaceSheet: View {
                         Text(hit.ext.uppercased()).font(.caption.monospaced())
                         Text(hit.quality).font(.caption.monospaced()).foregroundStyle(.secondary)
                         Text(Formatters.mmss(TimeInterval(hit.durationSort))).font(.caption.monospaced())
+                            .foregroundStyle(CleanReplace.matchesLength(hit, of: track) ? Color.primary : .orange)
                         AppButton(title: "Get", systemImage: "arrow.down.circle", size: .small) { download(hit) }
                     }
                     .insetPanel()
@@ -106,7 +112,12 @@ struct CleanReplaceSheet: View {
                     .toggleStyle(.checkbox).controlSize(.small)
                     .help("Keeps the same file name and type, so rekordbox never loses the track")
             }
-            SheetNote("Cues and the beat grid stay with the track. A different rip can sit a few milliseconds off.")
+            if sameLength {
+                SheetNote("Cues and the beat grid stay with the track. A different rip can sit a few milliseconds off.")
+            } else {
+                SheetErrorText("This copy is a different length, so its cues and beat grid may not line up.",
+                               warningIcon: true, tint: .orange)
+            }
             SheetFooter {
                 AppButton(title: "Discard", systemImage: "trash") { close() }
                 AppButton(title: "Replace", systemImage: "checkmark", kind: .primary, tint: Theme.soulseek) {
@@ -132,8 +143,9 @@ struct CleanReplaceSheet: View {
         phase = .searching
         type = nil
         CleanReplace.search(for: track, with: client) { found, failure in
-            hits = found
-            phase = found.isEmpty ? failure.map(Phase.failed) ?? .picking : .picking
+            hits = found.hits
+            sameLength = found.sameLength
+            phase = hits.isEmpty ? failure.map(Phase.failed) ?? .picking : .picking
         }
     }
 

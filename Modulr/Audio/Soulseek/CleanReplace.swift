@@ -16,14 +16,28 @@ enum CleanReplace {
         return [track.artist ?? "", title].filter { !$0.isEmpty }.joined(separator: " - ")
     }
 
-    static func candidates(for track: Track, in hits: [Hit]) -> [Hit] {
-        let length = Int(track.duration.rounded())
-        return hits
-            .filter { hit in
-                guard hit.freeSlot, let duration = hit.duration, abs(duration - length) <= lengthTolerance else { return false }
-                return isLossless(hit) || hit.bitrateSort >= minimumBitrate
-            }
-            .sorted { rank($0) > rank($1) }
+    struct Results {
+        var hits: [Hit] = []
+        var sameLength = true
+    }
+
+    static func candidates(for track: Track, in hits: [Hit]) -> Results {
+        let usable = hits.filter { $0.freeSlot && (isLossless($0) || $0.bitrateSort >= minimumBitrate) }
+        let same = usable.filter { matchesLength($0, of: track) }.sorted { rank($0) > rank($1) }
+        guard same.isEmpty else { return Results(hits: same) }
+        let nearest = usable.sorted {
+            let gap = lengthGap($0, from: track), other = lengthGap($1, from: track)
+            return gap == other ? rank($0) > rank($1) : gap < other
+        }
+        return Results(hits: nearest, sameLength: false)
+    }
+
+    static func matchesLength(_ hit: Hit, of track: Track) -> Bool {
+        lengthGap(hit, from: track) <= lengthTolerance
+    }
+
+    private static func lengthGap(_ hit: Hit, from track: Track) -> Int {
+        hit.duration.map { abs($0 - Int(track.duration.rounded())) } ?? .max
     }
 
     static func types(in hits: [Hit]) -> [String] {
@@ -47,15 +61,19 @@ enum CleanReplace {
     }
 
     static func search(for track: Track, with client: SoulseekClient,
-                       completion: @escaping (_ found: [Hit], _ failure: String?) -> Void) {
+                       completion: @escaping (_ found: Results, _ failure: String?) -> Void) {
         let query = query(for: track)
         client.probe(query) { hits, failure in
             let found = candidates(for: track, in: hits)
-            guard found.isEmpty, failure == nil, let title = SockseekRunner.titleOnly(query) else {
+            guard !found.sameLength || found.hits.isEmpty, failure == nil,
+                  let title = SockseekRunner.titleOnly(query) else {
                 completion(found, failure)
                 return
             }
-            client.probe(title) { completion(candidates(for: track, in: $0), $1) }
+            client.probe(title) { more, failure in
+                let known = Set(hits.map(\.id))
+                completion(candidates(for: track, in: hits + more.filter { !known.contains($0.id) }), failure)
+            }
         }
     }
 

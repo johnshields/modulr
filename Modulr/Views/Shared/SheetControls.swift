@@ -121,10 +121,12 @@ struct FolderChooserRow: View {
 struct SheetErrorText: View {
     let message: String
     let warningIcon: Bool
+    let tint: Color
 
-    init(_ message: String, warningIcon: Bool = false) {
+    init(_ message: String, warningIcon: Bool = false, tint: Color = .red) {
         self.message = message
         self.warningIcon = warningIcon
+        self.tint = tint
     }
 
     var body: some View {
@@ -135,7 +137,7 @@ struct SheetErrorText: View {
                 Text(message)
             }
         }
-        .font(.caption).foregroundStyle(.red)
+        .font(.caption).foregroundStyle(tint)
     }
 }
 
