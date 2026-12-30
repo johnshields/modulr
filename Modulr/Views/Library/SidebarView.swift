@@ -374,7 +374,7 @@ struct SidebarView: View {
                     .help("Plug in a rekordbox USB")
                 } else {
                     ForEach(usb.drives) { drive in
-                        TapDisclosure {
+                        TapDisclosure(remembered: "modulr.sidebar.usb.open.\(drive.name)") {
                             if let error = drive.error {
                                 Text(error)
                                     .font(.caption).foregroundStyle(.secondary)
@@ -653,7 +653,7 @@ private struct UsbPlaylistRows: View {
     var body: some View {
         ForEach(playlists) { playlist in
             if playlist.isFolder {
-                TapDisclosure {
+                TapDisclosure(remembered: nil) {
                     UsbPlaylistRows(playlists: playlist.children)
                 } label: {
                     SidebarRowLabel(icon: "folder", name: playlist.name)
@@ -794,13 +794,24 @@ private final class SectionDragWatch: ObservableObject {
 }
 
 private struct TapDisclosure<Content: View, Label: View>: View {
-    @ViewBuilder let content: () -> Content
-    @ViewBuilder let label: () -> Label
-    @State private var expanded = false
+    private let key: String?
+    private let content: () -> Content
+    private let label: () -> Label
+    @State private var expanded: Bool
+
+    init(remembered key: String?, @ViewBuilder content: @escaping () -> Content, @ViewBuilder label: @escaping () -> Label) {
+        self.key = key
+        self.content = content
+        self.label = label
+        _expanded = State(initialValue: key.map(UserDefaults.standard.bool(forKey:)) ?? false)
+    }
 
     var body: some View {
         DisclosureGroup(isExpanded: $expanded, content: content) {
             label().togglesOnTap($expanded)
+        }
+        .onChange(of: expanded) { _, open in
+            if let key { UserDefaults.standard.set(open, forKey: key) }
         }
     }
 }

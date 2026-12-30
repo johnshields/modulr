@@ -140,14 +140,14 @@ final class MidiController: ObservableObject {
             .sink { [weak self] on in self?.lightBeatFX(on) }
             .store(in: &subscriptions)
 
-        rescan()
+        rescan(launching: true)
     }
 
     /**
      * Connection
      * The controller is matched by name among the MIDI sources and destinations.
      */
-    private func rescan() {
+    private func rescan(launching: Bool = false) {
         let found = Self.endpoint(count: MIDIGetNumberOfSources(), at: MIDIGetSource)
         if found != source {
             if let old = source { MIDIPortDisconnectSource(inPort, old) }
@@ -165,7 +165,7 @@ final class MidiController: ObservableObject {
         loopBlink?.invalidate()
         loopBlink = nil
         guard connected else { return }
-        AppFeatures.shared.mixerMode = true
+        if !launching { AppFeatures.shared.mixerMode = true }
         map = DDJMap(model: source.flatMap(Self.model) ?? map.model)
         decks = [:]
         keepAlive = Timer.scheduledTimer(withTimeInterval: DDJMap.keepAliveInterval, repeats: true) { [weak self] _ in

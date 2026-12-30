@@ -30,7 +30,9 @@ struct ContentView: View {
     // Flipped when the decks' width changes. A title bar item keeps the width it was made with, and one too
     // wide for a narrowed window is moved to the overflow menu for good, so each flip makes a new item.
     @State private var titlesFlip = false
-    @State private var columns = NavigationSplitViewVisibility.automatic
+    private static let sidebarHiddenKey = "modulr.sidebar.hidden"
+    @State private var columns: NavigationSplitViewVisibility =
+        UserDefaults.standard.bool(forKey: sidebarHiddenKey) ? .detailOnly : .automatic
 
     private var showsDeckB: Bool { MixEngine.twoDecks }
 
@@ -232,6 +234,9 @@ struct ContentView: View {
         // Back to the single deck: deck B is out of sight, so it stops playing.
         .onChange(of: features.mixerMode) { _, on in
             if !on { deckB.pause() }
+        }
+        .onChange(of: columns) { _, shown in
+            UserDefaults.standard.set(shown == .detailOnly, forKey: Self.sidebarHiddenKey)
         }
         .onChange(of: player.currentURL) { _, url in
             updateNowPlaying(url: url)
