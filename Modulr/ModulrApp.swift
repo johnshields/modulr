@@ -4,6 +4,7 @@ import AppKit
 @main
 struct ModulrApp: App {
     private static let helpURL = URL(string: "https://github.com/johnshields/modulr")!
+    private static let guideURL = helpURL.appendingPathComponent("blob/main/assets/user-guide.md")
 
     // Milliseconds the pointer rests on a control before its tooltip shows.
     private static let tooltipDelay = 300
@@ -46,10 +47,10 @@ struct ModulrApp: App {
                 .foregroundColor: NSColor.secondaryLabelColor,
             ]
         )
-        credits.append(NSAttributedString(
-            string: "View on GitHub",
-            attributes: [.font: NSFont.systemFont(ofSize: 11), .link: Self.helpURL]
-        ))
+        let font = NSFont.systemFont(ofSize: 11)
+        credits.append(NSAttributedString(string: "User Guide", attributes: [.font: font, .link: Self.guideURL]))
+        credits.append(NSAttributedString(string: "\n", attributes: [.font: font]))
+        credits.append(NSAttributedString(string: "View on GitHub", attributes: [.font: font, .link: Self.helpURL]))
         NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: credits])
     }
 }
