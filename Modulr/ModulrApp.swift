@@ -40,14 +40,11 @@ struct ModulrApp: App {
     }
 
     private func showAbout() {
+        let font = NSFont.systemFont(ofSize: 11)
         let credits = NSMutableAttributedString(
             string: "Open-source DJ companion. Analyze, tag, mix.\n\n",
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 11),
-                .foregroundColor: NSColor.secondaryLabelColor,
-            ]
+            attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
         )
-        let font = NSFont.systemFont(ofSize: 11)
         credits.append(NSAttributedString(string: "User Guide", attributes: [.font: font, .link: Self.guideURL]))
         credits.append(NSAttributedString(string: "\n", attributes: [.font: font]))
         credits.append(NSAttributedString(string: "View on GitHub", attributes: [.font: font, .link: Self.helpURL]))

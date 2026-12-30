@@ -5,19 +5,6 @@ enum SmartCues {
         case firstBeat, introEnd, firstBreakdown, firstDrop, secondBreakdown, secondDrop, outro, lastBars
 
         var pad: Int { rawValue }
-
-        var label: String {
-            switch self {
-            case .firstBeat: return "First beat"
-            case .introEnd: return "Intro end"
-            case .firstBreakdown: return "Breakdown 1"
-            case .firstDrop: return "Drop 1"
-            case .secondBreakdown: return "Breakdown 2"
-            case .secondDrop: return "Drop 2"
-            case .outro: return "Outro"
-            case .lastBars: return "Last \(SmartCues.barsBeforeEnd) bars"
-            }
-        }
     }
 
     struct Outcome {
@@ -120,16 +107,17 @@ enum SmartCues {
         let bars = zip(barStarts, barStarts.dropFirst() + [duration]).map { start, end in
             energy(of: slices, from: start, to: end)
         }
-        let loudBass = percentile(bars.map(\.bass)), loudLevel = percentile(bars.map(\.level))
+        let bass = bars.map(\.bass), level = bars.map(\.level)
+        let loudBass = percentile(bass), loudLevel = percentile(level)
         guard loudBass > 0, loudLevel > 0,
-              let first = bars.firstIndex(where: { $0.level >= loudLevel * soundShare }) else { return [:] }
+              let first = level.firstIndex(where: { $0 >= loudLevel * soundShare }) else { return [:] }
         let full = bars.map { $0.bass >= loudBass * fullShare && $0.level >= loudLevel * fullShare }
         let sections = sections(of: Array(full[first...])).map { Section(full: $0.full, firstBar: $0.firstBar + first) }
 
         var found: [Point: Int] = [.firstBeat: first]
         let firstFull = sections.first(where: \.full)?.firstBar
         let opening = firstFull.flatMap { $0 - first >= shortestSection ? $0 : nil }
-        found[.introEnd] = bassDropOut(in: bars.map(\.bass), from: first, to: firstFull ?? bars.count, loud: loudBass) ?? opening
+        found[.introEnd] = bassDropOut(in: bass, from: first, to: firstFull ?? bars.count, loud: loudBass) ?? opening
 
         let stretches = sections.indices.dropLast().filter { !sections[$0].full }.compactMap { index -> (start: Int, drop: Int)? in
             let drop = sections[index + 1].firstBar
@@ -142,13 +130,14 @@ enum SmartCues {
             if stretch.start != found[.introEnd] { found[points.0] = stretch.start }
             found[points.1] = stretch.drop
         }
-        if let lastSound = bars.lastIndex(where: { $0.level >= loudLevel * soundShare }) {
-            let end = tailStart(in: bars.map(\.level), after: first, lastSound: lastSound, loud: loudLevel) ?? lastSound + 1
+        if let lastSound = level.lastIndex(where: { $0 >= loudLevel * soundShare }) {
+            let end = tailStart(in: level, after: first, lastSound: lastSound, loud: loudLevel) ?? lastSound + 1
             let lastBars = end - barsBeforeEnd
-            guard lastBars >= first + closestCues else { return filled(inOrder(found), from: first).mapValues { barStarts[$0] } }
-            found[.lastBars] = lastBars
-            if let last = sections.last, !last.full, last.firstBar < lastBars, sections.dropLast().contains(where: \.full) {
-                found[.outro] = last.firstBar
+            if lastBars >= first + closestCues {
+                found[.lastBars] = lastBars
+                if let last = sections.last, !last.full, last.firstBar < lastBars, sections.dropLast().contains(where: \.full) {
+                    found[.outro] = last.firstBar
+                }
             }
         }
         return filled(inOrder(found), from: first).mapValues { barStarts[$0] }
@@ -159,7 +148,11 @@ enum SmartCues {
         let after = values[bar..<min(values.count, bar + ahead)]
         guard !before.isEmpty, !after.isEmpty else { return 1 }
         let floor = loud * soundShare
-        return (before.reduce(0, +) / Float(before.count) + floor) / (after.reduce(0, +) / Float(after.count) + floor)
+        return (mean(before) + floor) / (mean(after) + floor)
+    }
+
+    private static func mean<Values: Collection>(_ values: Values) -> Float where Values.Element == Float {
+        values.isEmpty ? 0 : values.reduce(0, +) / Float(values.count)
     }
 
     private static func bassDropOut(in bass: [Float], from first: Int, to limit: Int, loud: Float) -> Int? {
@@ -167,7 +160,7 @@ enum SmartCues {
         let end = min(limit, bass.count - span + 1)
         guard first + span < end else { return nil }
         let candidates = first + span..<end
-        let running = { (bar: Int) in bass[bar - span..<bar].reduce(0, +) / Float(span) >= loud * fullShare }
+        let running = { (bar: Int) in mean(bass[bar - span..<bar]) >= loud * fullShare }
         guard let start = candidates.first(where: { running($0) && fall(in: bass, at: $0, loud: loud) >= changeRatio })
         else { return nil }
         return (start..<min(start + span, end)).max { fall(in: bass, at: $0, loud: loud) < fall(in: bass, at: $1, loud: loud) }
@@ -178,7 +171,7 @@ enum SmartCues {
         let earliest = max(first + shortestSection, lastSound + 1 - tailLimit)
         guard earliest <= lastSound else { return nil }
         let toEnd = { (bar: Int) in fall(in: sounding, at: bar, loud: loud, ahead: tailLimit) }
-        let quiet = { (bar: Int) in sounding[bar...].reduce(0, +) / Float(sounding.count - bar) < loud * fullShare }
+        let quiet = { (bar: Int) in mean(sounding[bar...]) < loud * fullShare }
         return (earliest...lastSound)
             .filter { quiet($0) && toEnd($0) >= changeRatio }
             .max { toEnd($0) < toEnd($1) }
@@ -227,7 +220,7 @@ enum SmartCues {
 
     private struct Section {
         let full: Bool
-        var firstBar: Int
+        let firstBar: Int
     }
 
     private static func sections(of full: [Bool]) -> [Section] {
@@ -258,8 +251,7 @@ enum SmartCues {
         let upper = min(slices.count, Int(end * WaveformLoader.slicesPerSecond))
         guard upper > lower else { return (0, 0) }
         let bar = slices[lower..<upper]
-        let count = Float(bar.count)
-        return (bar.reduce(0) { $0 + $1.low } / count, bar.reduce(0) { $0 + $1.peak } / count)
+        return (mean(bar.map(\.low)), mean(bar.map(\.peak)))
     }
 
     private static func percentile(_ values: [Float]) -> Float {

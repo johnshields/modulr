@@ -494,13 +494,13 @@ final class SoulseekClient: ObservableObject {
     private var fetches: [String: Fetch] = [:]
     static let accountNeeded = "Set up the Soulseek account and download folder in Seek first."
 
-    private var readyForJobs: Bool {
+    private func prepareForJobs() -> Bool {
         loadSavedPassword()
         return accountReady && downloadFolder != nil
     }
 
     func probe(_ query: String, completion: @escaping (_ hits: [Hit], _ failure: String?) -> Void) {
-        guard readyForJobs else {
+        guard prepareForJobs() else {
             completion([], Self.accountNeeded)
             return
         }
@@ -512,7 +512,7 @@ final class SoulseekClient: ObservableObject {
 
     func fetch(_ hit: Hit, into folder: URL, progress: @escaping (Int) -> Void,
                completion: @escaping (_ file: URL?, _ failure: String?) -> Void) {
-        guard readyForJobs else {
+        guard prepareForJobs() else {
             completion(nil, Self.accountNeeded)
             return
         }

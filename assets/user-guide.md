@@ -112,7 +112,7 @@ cutoff frequency.
 ## Cues, loops and jumps
 
 - Pads **A** to **H**: click to set a hot cue or play from it, Shift-click to clear it.
-- **Smart Cues…** above a track list, or in the track menu, sets hot cues in bulk on tracks that have no cues yet: **A** first beat, **B** intro end, **C** breakdown 1, **D** drop 1, **E** breakdown 2, **F** drop 2, **G** outro, **H** 8 bars before the end. A place it cannot find gets a cue on a phrase between its neighbors, so every pad is used. In a playlist, or from the track menu, **Replace existing hot cues** also redoes tracks that already have cues.
+- **Smart Cues…** above a track list, or in the track menu, sets hot cues in bulk on tracks that have no cues yet: **A** first beat, **B** intro end, **C** breakdown 1, **D** drop 1, **E** breakdown 2, **F** drop 2, **G** outro, **H** 8 bars before the end. Cues stay at least 8 bars apart, and a place it cannot find gets a cue on a phrase between its neighbors when there is room. In a playlist, or from the track menu, **Replace existing hot cues** also redoes tracks that already have cues.
 - **MEMORY** sets a memory cue; the arrows go to the one before or after on a stopped deck, or on a playing one when that is turned on in Settings.
 - **4**, **8** and **16** loop that many beats; **RELOOP** leaves or returns to the loop.
 - **CUE** (the circled button beside play): plays from the CUE point while held and jumps back to it when let go. On a stopped deck away from the CUE point, it sets the CUE point there first. Shift-click goes back to the start of the track.

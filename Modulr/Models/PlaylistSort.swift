@@ -19,11 +19,11 @@ enum PlaylistSort: CaseIterable, Identifiable {
 
     func apply(to tracks: [Track]) -> [Track] {
         switch self {
-        case .bpmAscending: return tracks.sorted { $0.bpmSort < $1.bpmSort }
-        case .bpmDescending: return tracks.sorted { $0.bpmSort > $1.bpmSort }
+        case .bpmAscending: return Self.byTempo(tracks, rising: true)
+        case .bpmDescending: return Self.byTempo(tracks, rising: false)
         case .key: return Self.aroundWheel(tracks)
-        case .bpmUpKeysMatched: return Self.keysMatched(tracks.sorted { $0.bpmSort < $1.bpmSort })
-        case .bpmDownKeysMatched: return Self.keysMatched(tracks.sorted { $0.bpmSort > $1.bpmSort })
+        case .bpmUpKeysMatched: return Self.keysMatched(Self.byTempo(tracks, rising: true))
+        case .bpmDownKeysMatched: return Self.keysMatched(Self.byTempo(tracks, rising: false))
         case .title: return tracks.sorted { $0.title < $1.title }
         case .reverse: return tracks.reversed()
         }
@@ -31,6 +31,10 @@ enum PlaylistSort: CaseIterable, Identifiable {
 
     private static let unkeyedStep = Int.max
     private static let matchedStep = 2
+
+    private static func byTempo(_ tracks: [Track], rising: Bool) -> [Track] {
+        tracks.sorted { rising ? $0.bpmSort < $1.bpmSort : $0.bpmSort > $1.bpmSort }
+    }
 
     private static func aroundWheel(_ tracks: [Track]) -> [Track] {
         tracks.sorted {
