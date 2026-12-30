@@ -65,6 +65,10 @@ struct SettingsView: View {
                 Picker("Waveform zoom in mixer view", selection: $features.mixerZoom) { zoomChoices }
                 Picker("Waveform zoom on the single deck", selection: $features.singleDeckZoom) { zoomChoices }
                 note("The zoom a track opens at.")
+                Picker("Waveform frame rate", selection: $features.waveformRate) {
+                    ForEach(AppFeatures.WaveformRate.allCases) { Text($0.label).tag($0) }
+                }
+                note("How often a playing waveform is drawn. Lower is lighter on the Mac.")
                 Picker("Track list text", selection: $features.mixerListTextSize) {
                     ForEach(AppFeatures.ListTextSize.allCases) { Text($0.label).tag($0) }
                 }

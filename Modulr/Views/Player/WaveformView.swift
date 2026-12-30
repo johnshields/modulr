@@ -120,6 +120,7 @@ struct WaveformView: View {
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(Theme.playerOverlay)
             .cornerRadius(8)
+            .cursor(.arrow)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.deckSpace)).minX } action: { transportLeading = $0 }
             .padding(.bottom, 8)
         }
@@ -403,6 +404,7 @@ struct WaveformView: View {
                 .padding(6)
                 .background(Theme.playerOverlay)
                 .cornerRadius(6)
+                .cursor(.arrow)
             }
             .padding(8)
         }
@@ -430,10 +432,18 @@ struct WaveformView: View {
 private struct PlayheadTimeline<Content: View>: View {
     @ObservedObject var player: AudioPlayer
     @ObservedObject var monitor: PlaybackMonitor
+    @ObservedObject private var features = AppFeatures.shared
     @ViewBuilder let content: (TimeInterval) -> Content
 
+    // Nil when no display refreshes faster than the chosen rate, so every frame is drawn.
+    private var frameInterval: Double? {
+        guard let rate = features.waveformRate.framesPerSecond,
+              let fastest = NSScreen.screens.map(\.maximumFramesPerSecond).max(), Double(fastest) > rate else { return nil }
+        return 1 / rate
+    }
+
     var body: some View {
-        TimelineView(.animation(paused: !player.isPlaying)) { _ in
+        TimelineView(.animation(minimumInterval: frameInterval, paused: !player.isPlaying)) { _ in
             content(player.isPlaying ? player.playheadNow() : monitor.currentTime)
         }
     }

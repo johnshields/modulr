@@ -81,6 +81,27 @@ final class AppFeatures: ObservableObject {
         }
     }
 
+    // How often a playing waveform is drawn.
+    enum WaveformRate: String, CaseIterable, Identifiable {
+        case thirty, sixty, display
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .thirty: return "30 fps"
+            case .sixty: return "60 fps"
+            case .display: return "Display rate"
+            }
+        }
+        // Nil draws as often as the display refreshes.
+        var framesPerSecond: Double? {
+            switch self {
+            case .thirty: return 30
+            case .sixty: return 60
+            case .display: return nil
+            }
+        }
+    }
+
     // The zooms a waveform can open at, and the sizes a beat jump can be, in beats.
     static let zoomChoices: [Double] = [1, 2, 4, 8, 16, 32, 64, 128]
     static let beatJumpSizes: [Double] = [1, 2, 4, 8, 16, 32]
@@ -157,6 +178,9 @@ final class AppFeatures: ObservableObject {
     // Each deck's hot cue, loop and jump pads in the bottom bar in mixer view, and the jump size they start at.
     @Published var showPads: Bool { didSet { defaults.set(showPads, forKey: Keys.showPads) } }
     @Published var beatJumpSize: Double { didSet { defaults.set(beatJumpSize, forKey: Keys.beatJumpSize) } }
+    @Published var waveformRate: WaveformRate {
+        didSet { defaults.set(waveformRate.rawValue, forKey: Keys.waveformRate) }
+    }
     @Published var mixerListTextSize: ListTextSize {
         didSet { defaults.set(mixerListTextSize.rawValue, forKey: Keys.mixerListTextSize) }
     }
@@ -194,6 +218,7 @@ final class AppFeatures: ObservableObject {
         static let tempoRange = "modulr.tempoRange"
         static let masterTempo = "modulr.masterTempo"
         static let mixerListTextSize = "modulr.mixerListTextSize"
+        static let waveformRate = "modulr.waveformRate"
         static let quantize = "modulr.quantise"
         static let singleDeckZoom = "modulr.singleDeckZoom"
         static let mixerZoom = "modulr.mixerZoom"
@@ -233,6 +258,7 @@ final class AppFeatures: ObservableObject {
         showPads = d.object(forKey: Keys.showPads) as? Bool ?? true
         beatJumpSize = d.object(forKey: Keys.beatJumpSize) as? Double ?? 32
         mixerListTextSize = d.string(forKey: Keys.mixerListTextSize).flatMap(ListTextSize.init) ?? .large
+        waveformRate = d.string(forKey: Keys.waveformRate).flatMap(WaveformRate.init) ?? .sixty
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }
 
