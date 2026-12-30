@@ -2,13 +2,10 @@ import Foundation
 import CryptoKit
 
 struct Track: Identifiable, Hashable {
-    var url: URL
+    var url: URL { didSet { id = Self.identity(of: url) } }
 
-    // Stable, URL-derived identity.
-    var id: UUID {
-        let digest = Insecure.MD5.hash(data: Data(url.absoluteString.utf8))
-        return digest.withUnsafeBytes { UUID(uuid: $0.load(as: uuid_t.self)) }
-    }
+    // Stable, URL-derived identity, worked out once for each URL.
+    private(set) var id: UUID
     var title: String
     var artist: String?
     var duration: TimeInterval
@@ -18,6 +15,26 @@ struct Track: Identifiable, Hashable {
     var bitrate: Int?
     var trackNumber: Int?
     var dateAdded: Date?
+
+    init(url: URL, title: String, artist: String? = nil, duration: TimeInterval, bpm: Double? = nil, key: String? = nil,
+         genre: String? = nil, bitrate: Int? = nil, trackNumber: Int? = nil, dateAdded: Date? = nil) {
+        self.url = url
+        self.id = Self.identity(of: url)
+        self.title = title
+        self.artist = artist
+        self.duration = duration
+        self.bpm = bpm
+        self.key = key
+        self.genre = genre
+        self.bitrate = bitrate
+        self.trackNumber = trackNumber
+        self.dateAdded = dateAdded
+    }
+
+    private static func identity(of url: URL) -> UUID {
+        let digest = Insecure.MD5.hash(data: Data(url.absoluteString.utf8))
+        return digest.withUnsafeBytes { UUID(uuid: $0.load(as: uuid_t.self)) }
+    }
 
     var dateAddedSort: Date { dateAdded ?? .distantPast }
     var dateAddedDisplay: String {

@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /**
  * SidebarView
@@ -20,6 +21,7 @@ struct SidebarView: View {
     @State private var newPlaylistName = ""
     @State private var showNewPlaylistAlert = false
     @State private var showImport = false
+    @StateObject private var sectionDrag = SectionDragWatch()
     @State private var renamingPlaylist: Playlist?
     // Playlist a drag is hovering over.
     @State private var dropTarget: String?
@@ -36,85 +38,12 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             List {
-                DisclosureGroup(isExpanded: $favoritesOpen) {
-                    favoriteTracksRow
-                    if library.favoriteFolders.isEmpty {
-                        Text("Star a folder to pin it here")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(library.favoriteFolders, id: \.self) { url in
-                            folderRow(url, icon: "star.fill", tint: Theme.favorites)
-                        }
-                    }
-                } label: { sectionLabel("Favorites") }
-
-                DisclosureGroup(isExpanded: $folderOpen) {
-                    if library.currentFolder == nil && library.recents.isEmpty {
-                        Text("Click + to open a folder")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let cur = library.currentFolder {
-                        currentFolderRow(cur)
-                    }
-                    let rest = library.recents.filter { $0 != library.currentFolder }
-                    if !rest.isEmpty {
-                        ForEach(rest, id: \.self) { url in
-                            folderRow(url, icon: "clock", tint: Theme.folder)
-                        }
-                    }
-                } label: { sectionLabel("Crate", add: "Open a folder", action: pickFolder) }
-
-                DisclosureGroup(isExpanded: $playlistsOpen) {
-                    if library.playlists.isEmpty && library.playlistFolders.isEmpty {
-                        Text("No playlists yet. Click + to make one")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        playlistTree(in: nil)
-                    }
-                } label: {
-                    sectionHeader("Playlists") {
-                        Menu {
-                            MenuButton("New Playlist", systemImage: "music.note.list", action: startNewPlaylist)
-                            MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: nil) }
-                            if features.rekordboxEnabled {
-                                MenuButton("Import from rekordbox…", systemImage: "square.and.arrow.down") { showImport = true }
-                            }
-                        } label: { plusIcon }
-                        // A plain button menu keeps the icon's own color.
-                        .menuStyle(.button)
-                        .buttonStyle(.plain)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .help(features.rekordboxEnabled ? "New playlist or folder, or import from rekordbox"
-                                                        : "New playlist or folder")
-                    }
+                ForEach(features.sectionOrder) { section in
+                    sidebarSection(section)
                 }
-
-                DisclosureGroup(isExpanded: $usbOpen) {
-                    if usb.drives.isEmpty {
-                        Text("Plug in a rekordbox USB")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(usb.drives) { drive in
-                            usbDriveRow(drive)
-                            if let error = drive.error {
-                                Text(error)
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            UsbPlaylistRows(playlists: drive.playlists)
-                        }
-                    }
-                } label: { sectionLabel("USB") }
-
-                DisclosureGroup(isExpanded: $recordingsOpen) {
-                    recordingsRow
-                    RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
-                } label: { sectionLabel("Recordings") }
-
-                if features.sockseekEnabled {
-                    DisclosureGroup(isExpanded: $soulseekOpen) {
-                        soulseekRow
-                    } label: { sectionLabel("Seek") }
+                .onMove {
+                    features.sectionOrder.move(fromOffsets: $0, toOffset: $1)
+                    sectionDrag.finish()
                 }
             }
             .listStyle(.sidebar)
@@ -147,7 +76,8 @@ struct SidebarView: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "record.circle").foregroundStyle(Theme.recordings)
-                Text("All Recordings").fontWeight(active ? .semibold : .regular)
+                Text("All Mixes").fontWeight(active ? .semibold : .regular)
+                    .foregroundStyle(active ? Theme.recordings : .primary)
             }
         }
         .buttonStyle(.plain)
@@ -356,6 +286,7 @@ struct SidebarView: View {
                 }
                 Text("Sockseek")
                     .fontWeight(library.showingSoulseek ? .semibold : .regular)
+                    .foregroundStyle(library.showingSoulseek ? Theme.accent : .primary)
                 Spacer()
                 let active = soulseek.downloads.filter { !$0.isFinished }.count
                 if active > 0 {
@@ -367,6 +298,100 @@ struct SidebarView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func sidebarSection(_ section: AppFeatures.SidebarSection) -> some View {
+        switch section {
+        case .favorites:
+            DisclosureGroup(isExpanded: open($favoritesOpen)) {
+                favoriteTracksRow
+                if library.favoriteFolders.isEmpty && library.favoritePlaylists.isEmpty {
+                    Text("Star a folder or playlist to pin it here")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(library.favoriteFolders, id: \.self) { url in
+                        folderRow(url, icon: "star.fill", tint: Theme.favorites)
+                    }
+                    ForEach(library.favoritePlaylists) { playlist in
+                        favoritePlaylistRow(playlist)
+                    }
+                }
+            } label: { sectionLabel("Favorites") }
+        case .crates:
+            DisclosureGroup(isExpanded: open($folderOpen)) {
+                if library.currentFolder == nil && library.recents.isEmpty {
+                    Text("Click + to open a folder")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let cur = library.currentFolder {
+                    currentFolderRow(cur)
+                }
+                let rest = library.recents.filter { $0 != library.currentFolder }
+                if !rest.isEmpty {
+                    ForEach(rest, id: \.self) { url in
+                        folderRow(url, icon: "clock", tint: Theme.folder)
+                    }
+                }
+            } label: { sectionLabel("Crate", add: "Open a folder", action: pickFolder) }
+        case .playlists:
+            DisclosureGroup(isExpanded: open($playlistsOpen)) {
+                if library.playlists.isEmpty && library.playlistFolders.isEmpty {
+                    Text("No playlists yet. Click + to make one")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    playlistTree(in: nil)
+                }
+            } label: {
+                sectionHeader("Playlists") {
+                    Menu {
+                        MenuButton("New Playlist", systemImage: "music.note.list", action: startNewPlaylist)
+                        MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: nil) }
+                        if features.rekordboxEnabled {
+                            MenuButton("Import from rekordbox…", systemImage: "square.and.arrow.down") { showImport = true }
+                        }
+                    } label: { plusIcon }
+                    // A plain button menu keeps the icon's own color.
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(features.rekordboxEnabled ? "New playlist or folder, or import from rekordbox"
+                                                    : "New playlist or folder")
+                }
+            }
+        case .usb:
+            DisclosureGroup(isExpanded: open($usbOpen)) {
+                if usb.drives.isEmpty {
+                    HStack(spacing: 6) {
+                        Image(systemName: "externaldrive.fill")
+                            .foregroundStyle(Theme.usb)
+                        Text("Unplugged").foregroundStyle(.secondary)
+                    }
+                    .help("Plug in a rekordbox USB")
+                } else {
+                    ForEach(usb.drives) { drive in
+                        usbDriveRow(drive)
+                        if let error = drive.error {
+                            Text(error)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        UsbPlaylistRows(playlists: drive.playlists)
+                    }
+                }
+            } label: { sectionLabel("USB") }
+        case .recordings:
+            DisclosureGroup(isExpanded: open($recordingsOpen)) {
+                recordingsRow
+                RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
+            } label: { sectionLabel("Recordings") }
+        case .seek:
+            if features.sockseekEnabled {
+                DisclosureGroup(isExpanded: open($soulseekOpen)) {
+                    soulseekRow
+                } label: { sectionLabel("Seek") }
+            }
+        }
     }
 
     // Section title, with a trailing + button when the section can grow.
@@ -391,6 +416,12 @@ struct SidebarView: View {
             Spacer()
             accessory()
         }
+    }
+
+    private func open(_ section: Binding<Bool>) -> Binding<Bool> {
+        // A drag held over a shut section springs it open; that is not kept.
+        Binding(get: { section.wrappedValue && !sectionDrag.dragging },
+                set: { if !sectionDrag.dragging { section.wrappedValue = $0 } })
     }
 
     private var plusIcon: some View {
@@ -419,7 +450,7 @@ struct SidebarView: View {
                         .foregroundStyle(Theme.folder)
                     Text(cur.lastPathComponent)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(library.source == .folder ? Theme.folder : .primary)
                 }
             }
             .buttonStyle(.plain)
@@ -470,6 +501,7 @@ struct SidebarView: View {
             if over { dropTarget = playlist.id } else if dropTarget == playlist.id { dropTarget = nil }
         }
         .contextMenu {
+            favoriteToggle(playlist)
             MenuButton("Rename…", systemImage: "pencil") {
                 renamingPlaylist = playlist
                 renamingName = playlist.name
@@ -514,6 +546,26 @@ struct SidebarView: View {
         }
     }
 
+    private func favoriteToggle(_ playlist: Playlist) -> some View {
+        let starred = library.isFavoritePlaylist(playlist.id)
+        return MenuButton(starred ? "Remove from Favorites" : "Add to Favorites",
+                          systemImage: starred ? "star.slash" : "star") {
+            library.toggleFavoritePlaylist(playlist.id)
+        }
+    }
+
+    private func favoritePlaylistRow(_ playlist: Playlist) -> some View {
+        let active = library.source == .playlist && library.currentPlaylist?.id == playlist.id
+        return Button {
+            library.openPlaylist(playlist)
+        } label: {
+            rowLabel(playlist.name, icon: "star.fill", tint: Theme.favorites, active: active)
+        }
+        .buttonStyle(.plain)
+        .help("\(playlist.trackURLs.count) tracks")
+        .contextMenu { favoriteToggle(playlist) }
+    }
+
     private func consolidatePlaylist(id: String) {
         guard let dest = FolderPicker.choose(
             prompt: "Move Here", message: "Choose a folder to move all playlist tracks into", canCreateDirectories: true
@@ -552,14 +604,19 @@ struct SidebarView: View {
         .foregroundStyle(library.source == .favorites ? Theme.favorites : .primary)
     }
 
+    private func rowLabel(_ title: String, icon: String, tint: Color, active: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).foregroundStyle(tint)
+            Text(title).foregroundStyle(active ? tint : .primary)
+        }
+    }
+
     private func folderRow(_ url: URL, icon: String, tint: Color) -> some View {
         Button {
             library.openFolder(url)
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon).foregroundStyle(tint)
-                Text(url.lastPathComponent)
-            }
+            rowLabel(url.lastPathComponent, icon: icon, tint: tint,
+                     active: library.source == .folder && library.currentFolder == url)
         }
         .buttonStyle(.plain)
         .help(url.path)
@@ -673,5 +730,59 @@ private struct SidebarRowLabel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+/**
+ * SectionDragWatch
+ * True while a sidebar section is being dragged to a new place. The list's
+ * own reorder drag tells no one that it has begun, so each press of the mouse
+ * is followed until it is let go, looking for that drag on the drag pasteboard.
+ */
+private final class SectionDragWatch: ObservableObject {
+    @Published private(set) var dragging = false
+
+    // The type SwiftUI puts on the drag pasteboard for a list row being moved.
+    private static let reorderType = NSPasteboard.PasteboardType("com.apple.SwiftUI.listReorder")
+    private static let interval: TimeInterval = 1.0 / 30
+    private static let dropGrace: TimeInterval = 0.5
+    private var monitor: Any?
+    private var timer: Timer?
+
+    init() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            self?.follow()
+            return event
+        }
+    }
+
+    deinit {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        timer?.invalidate()
+    }
+
+    func finish() {
+        if dragging { dragging = false }
+    }
+
+    private func follow() {
+        timer?.invalidate()
+        let pasteboard = NSPasteboard(name: .drag)
+        let before = pasteboard.changeCount
+        // Common modes, so it runs while the drag holds the run loop.
+        let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            if NSEvent.pressedMouseButtons & 1 == 0 {
+                timer.invalidate()
+                if self.dragging {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.dropGrace) { [weak self] in self?.finish() }
+                }
+            } else if !self.dragging, pasteboard.changeCount != before,
+                      pasteboard.types?.contains(Self.reorderType) == true {
+                self.dragging = true
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 }

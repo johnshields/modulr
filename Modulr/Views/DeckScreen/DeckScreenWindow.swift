@@ -16,6 +16,7 @@ enum DeckScreenRole: Equatable {
 enum DeckScreenSource: Hashable {
     case favoriteTracks
     case favoriteCrate(URL)
+    case favoritePlaylist(Playlist)
     case crate(URL)
     case playlist(Playlist)
     case usbPlaylist(UsbPlaylist)
@@ -27,11 +28,20 @@ enum DeckScreenSource: Hashable {
         case usb = "USB"
 
         var id: String { rawValue }
+
+        var sidebarSection: AppFeatures.SidebarSection {
+            switch self {
+            case .favorites: return .favorites
+            case .crates: return .crates
+            case .playlists: return .playlists
+            case .usb: return .usb
+            }
+        }
     }
 
     var section: Section {
         switch self {
-        case .favoriteTracks, .favoriteCrate: return .favorites
+        case .favoriteTracks, .favoriteCrate, .favoritePlaylist: return .favorites
         case .crate: return .crates
         case .playlist: return .playlists
         case .usbPlaylist: return .usb
@@ -42,14 +52,14 @@ enum DeckScreenSource: Hashable {
         switch self {
         case .favoriteTracks: return "Tracks"
         case .favoriteCrate(let url), .crate(let url): return url.lastPathComponent
-        case .playlist(let playlist): return playlist.name
+        case .favoritePlaylist(let playlist), .playlist(let playlist): return playlist.name
         case .usbPlaylist(let playlist): return playlist.name
         }
     }
 
     var trackCount: Int? {
         switch self {
-        case .playlist(let playlist): return playlist.trackURLs.count
+        case .favoritePlaylist(let playlist), .playlist(let playlist): return playlist.trackURLs.count
         case .usbPlaylist(let playlist): return playlist.urls.count
         default: return nil
         }
@@ -232,10 +242,10 @@ final class DeckScreens: ObservableObject {
         guard let library else { return [] }
         let crates = [library.currentFolder].compactMap { $0 } + library.recents.filter { $0 != library.currentFolder }
         let all: [DeckScreenSource] = [.favoriteTracks] + library.favoriteFolders.map(DeckScreenSource.favoriteCrate)
+            + library.favoritePlaylists.map(DeckScreenSource.favoritePlaylist)
             + crates.map(DeckScreenSource.crate) + library.playlistsInTree().map(DeckScreenSource.playlist)
             + UsbDrives.shared.drives.flatMap(\.allPlaylists).map(DeckScreenSource.usbPlaylist)
-        let first = AppFeatures.shared.deckScreenFirstSection
-        return all.filter { $0.section == first } + all.filter { $0.section != first }
+        return AppFeatures.shared.sectionOrder.flatMap { section in all.filter { $0.section.sidebarSection == section } }
     }
 
     var openSource: DeckScreenSource? {
@@ -261,7 +271,7 @@ final class DeckScreens: ObservableObject {
         switch source {
         case .favoriteTracks: library.openFavorites()
         case .favoriteCrate(let url), .crate(let url): library.openFolder(url)
-        case .playlist(let playlist): library.openPlaylist(playlist)
+        case .favoritePlaylist(let playlist), .playlist(let playlist): library.openPlaylist(playlist)
         case .usbPlaylist(let playlist): library.openUsbPlaylist(playlist)
         }
         mode = .tracks

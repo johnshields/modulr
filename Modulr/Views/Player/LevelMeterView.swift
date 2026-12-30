@@ -5,7 +5,7 @@ import SwiftUI
  * Vertical stereo dBFS meter with scale labels (0, -12, -24, -36, -48)
  */
 struct LevelMeterView: View {
-    @ObservedObject var monitor: PlaybackMonitor
+    @ObservedObject var levels: PlaybackMonitor.Levels
 
     private let minDb: Float = -48
     private let maxDb: Float = 0
@@ -24,8 +24,8 @@ struct LevelMeterView: View {
             .frame(width: 22)
 
             HStack(spacing: 2) {
-                bar(level: monitor.levelL)
-                bar(level: monitor.levelR)
+                bar(level: levels.levelL)
+                bar(level: levels.levelR)
             }
             .frame(width: 16)
         }

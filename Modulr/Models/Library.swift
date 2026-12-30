@@ -19,6 +19,7 @@ final class Library: ObservableObject {
     @Published var favoriteTracks: Set<URL> = []
     @Published var recents: [URL] = []
     @Published var favoriteFolders: [URL] = []
+    @Published private(set) var favoritePlaylistIDs: [String] = []
     @Published var currentFolder: URL?
 
     @Published var playlists: [Playlist] = []
@@ -45,6 +46,7 @@ final class Library: ObservableObject {
     init() {
         recents = store.loadRecents()
         favoriteFolders = store.loadFavoriteFolders()
+        favoritePlaylistIDs = store.loadFavoritePlaylists()
         favoriteTracks = Set(store.loadFavoriteTracks())
         playlists = playlistStore.loadAll()
         playlistFolders = playlistStore.loadFolders()
@@ -139,6 +141,7 @@ final class Library: ObservableObject {
     func deletePlaylist(id: String) {
         playlists.removeAll { $0.id == id }
         playlistStore.delete(id: id)
+        if isFavoritePlaylist(id) { toggleFavoritePlaylist(id) }
         movePlaylist(id: id, toFolder: nil)
         if currentPlaylist?.id == id {
             currentPlaylist = nil
@@ -532,12 +535,25 @@ final class Library: ObservableObject {
     }
 
     func toggleFavoriteFolder(_ url: URL) {
-        if let idx = favoriteFolders.firstIndex(of: url) {
-            favoriteFolders.remove(at: idx)
-        } else {
-            favoriteFolders.append(url)
-        }
+        favoriteFolders = Self.toggling(url, in: favoriteFolders)
         store.saveFavoriteFolders(favoriteFolders)
+    }
+
+    var favoritePlaylists: [Playlist] {
+        favoritePlaylistIDs.compactMap { id in playlists.first { $0.id == id } }
+    }
+
+    func isFavoritePlaylist(_ id: String) -> Bool {
+        favoritePlaylistIDs.contains(id)
+    }
+
+    func toggleFavoritePlaylist(_ id: String) {
+        favoritePlaylistIDs = Self.toggling(id, in: favoritePlaylistIDs)
+        store.saveFavoritePlaylists(favoritePlaylistIDs)
+    }
+
+    private static func toggling<Item: Equatable>(_ item: Item, in list: [Item]) -> [Item] {
+        list.contains(item) ? list.filter { $0 != item } : list + [item]
     }
 
     func openFolder(_ url: URL) {

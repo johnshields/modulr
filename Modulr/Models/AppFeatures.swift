@@ -68,9 +68,39 @@ final class AppFeatures: ObservableObject {
         }
     }
 
+    enum SidebarSection: String, CaseIterable, Identifiable {
+        case favorites, crates, playlists, usb, recordings, seek
+        var id: String { rawValue }
+
+        static func order(from saved: [String]) -> [SidebarSection] {
+            var named: [SidebarSection] = []
+            for section in saved.compactMap(SidebarSection.init) where !named.contains(section) { named.append(section) }
+            return named + allCases.filter { !named.contains($0) }
+        }
+    }
+
+    enum WaveformRate: String, CaseIterable, Identifiable {
+        case thirty, sixty, display
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .thirty: return "30 fps"
+            case .sixty: return "60 fps"
+            case .display: return "Display rate"
+            }
+        }
+        var framesPerSecond: Double? {
+            switch self {
+            case .thirty: return 30
+            case .sixty: return 60
+            case .display: return nil
+            }
+        }
+    }
+
     // The zooms a waveform can open at, and the sizes a beat jump can be, in beats.
     static let zoomChoices: [Double] = [1, 2, 4, 8, 16, 32, 64, 128]
-    static let beatJumpSizes: [Double] = [1, 2, 4, 8, 16, 32]
+    static let beatJumpSizes: [Double] = [1, 2, 4, 8, 16, 32, 64, 128]
 
     enum AnalysisSource: String, CaseIterable, Identifiable {
         case modulr, rekordbox
@@ -117,8 +147,8 @@ final class AppFeatures: ObservableObject {
     @Published var deckScreenKeepsAwake: Bool {
         didSet { defaults.set(deckScreenKeepsAwake, forKey: Keys.deckScreenKeepsAwake) }
     }
-    @Published var deckScreenFirstSection: DeckScreenSource.Section {
-        didSet { defaults.set(deckScreenFirstSection.rawValue, forKey: Keys.deckScreenFirstSection) }
+    @Published var sectionOrder: [SidebarSection] {
+        didSet { defaults.set(sectionOrder.map(\.rawValue), forKey: Keys.sectionOrder) }
     }
     // Do Not Disturb is on while a deck screen is shown.
     @Published var blockNotifications: Bool {
@@ -143,6 +173,9 @@ final class AppFeatures: ObservableObject {
     // Each deck's hot cue, loop and jump pads in the bottom bar in mixer view, and the jump size they start at.
     @Published var showPads: Bool { didSet { defaults.set(showPads, forKey: Keys.showPads) } }
     @Published var beatJumpSize: Double { didSet { defaults.set(beatJumpSize, forKey: Keys.beatJumpSize) } }
+    @Published var waveformRate: WaveformRate {
+        didSet { defaults.set(waveformRate.rawValue, forKey: Keys.waveformRate) }
+    }
     @Published var mixerListTextSize: ListTextSize {
         didSet { defaults.set(mixerListTextSize.rawValue, forKey: Keys.mixerListTextSize) }
     }
@@ -173,11 +206,14 @@ final class AppFeatures: ObservableObject {
         static let decksAfterLoad = "modulr.decksAfterLoad"
         static let deckScreenKeepsAwake = "modulr.deckScreenKeepsAwake"
         static let blockNotifications = "modulr.blockNotifications"
+        // The setting the section order replaced: the one section the deck screen's list began with.
         static let deckScreenFirstSection = "modulr.deckScreenFirstSection"
+        static let sectionOrder = "modulr.sectionOrder"
         static let crossfaderCurve = "modulr.crossfaderCurve"
         static let tempoRange = "modulr.tempoRange"
         static let masterTempo = "modulr.masterTempo"
         static let mixerListTextSize = "modulr.mixerListTextSize"
+        static let waveformRate = "modulr.waveformRate"
         static let quantize = "modulr.quantise"
         static let singleDeckZoom = "modulr.singleDeckZoom"
         static let mixerZoom = "modulr.mixerZoom"
@@ -205,7 +241,9 @@ final class AppFeatures: ObservableObject {
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
         deckScreenKeepsAwake = d.object(forKey: Keys.deckScreenKeepsAwake) as? Bool ?? true
         blockNotifications = d.bool(forKey: Keys.blockNotifications)
-        deckScreenFirstSection = d.string(forKey: Keys.deckScreenFirstSection).flatMap(DeckScreenSource.Section.init) ?? .favorites
+        let firstSection = d.string(forKey: Keys.deckScreenFirstSection).flatMap(DeckScreenSource.Section.init)
+        sectionOrder = SidebarSection.order(from: d.stringArray(forKey: Keys.sectionOrder)
+            ?? [firstSection?.sidebarSection.rawValue].compactMap { $0 })
         crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .off
         tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
         masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true
@@ -215,6 +253,7 @@ final class AppFeatures: ObservableObject {
         showPads = d.object(forKey: Keys.showPads) as? Bool ?? true
         beatJumpSize = d.object(forKey: Keys.beatJumpSize) as? Double ?? 32
         mixerListTextSize = d.string(forKey: Keys.mixerListTextSize).flatMap(ListTextSize.init) ?? .large
+        waveformRate = d.string(forKey: Keys.waveformRate).flatMap(WaveformRate.init) ?? .sixty
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }
 

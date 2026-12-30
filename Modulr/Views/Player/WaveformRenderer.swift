@@ -20,6 +20,7 @@ struct WaveformRenderer {
     var hoverX: CGFloat?
     // The loop the deck is going round, in seconds.
     var loop: ClosedRange<TimeInterval>?
+    var colors: [Color] = []
 
     // Fallbacks when neither the cue nor rekordbox's pad scheme gives a color.
     static let hotCueColor = Color(red: 0.16, green: 0.82, blue: 0.36)
@@ -66,13 +67,15 @@ struct WaveformRenderer {
         let first = max(0, Int((-origin / step).rounded(.down))) / group * group
         let last = min(slices.count - 1, Int(((size.width - origin) / step).rounded(.up)))
         if first <= last {
+            let cached = colors.count == slices.count
             for start in stride(from: first, through: last, by: group) {
-                var s = slices[start]
-                for i in start..<min(start + group, slices.count) where slices[i].peak > s.peak { s = slices[i] }
+                var loudest = start
+                for i in start..<min(start + group, slices.count) where slices[i].peak > slices[loudest].peak { loudest = i }
+                let s = slices[loudest]
                 let x = origin + CGFloat(start) * step
                 let h = CGFloat(s.peak) * size.height
                 let rect = CGRect(x: x, y: mid - h/2, width: max(1, barWidth - 0.5), height: h)
-                let color = Self.bandColor(s)
+                let color = cached ? colors[loudest] : Self.bandColor(s)
                 ctx.fill(Path(rect), with: .color(fadesPlayed && rect.maxX <= progressX ? color.opacity(Self.playedOpacity) : color))
             }
         }
@@ -101,6 +104,10 @@ struct WaveformRenderer {
     // are raised to this, keeping their hue.
     private static let colorGain = 1.3
     private static let quietBrightness = 0.55
+
+    static func colors(for slices: [WaveSlice]) -> [Color] {
+        slices.map(bandColor)
+    }
 
     private static func bandColor(_ s: WaveSlice) -> Color {
         let gamma = 0.85
@@ -214,7 +221,8 @@ struct WaveformRenderer {
 
 extension WaveformRenderer {
     // A deck's track as the waveform draws it, with the cue, grid and color settings applied.
-    init(slices: [WaveSlice], player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil, showGrid: Bool = true) {
+    init(slices: [WaveSlice], colors: [Color] = [], player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil,
+         showGrid: Bool = true) {
         let features = AppFeatures.shared
         let url = player.currentURL
         self.init(
@@ -226,7 +234,8 @@ extension WaveformRenderer {
             showCues: features.showCues,
             cueColor: { RekordboxCues.shared.color(of: $0).map(RekordboxPalette.color) },
             hoverX: hoverX,
-            loop: player.loop?.range
+            loop: player.loop?.range,
+            colors: colors
         )
     }
 }

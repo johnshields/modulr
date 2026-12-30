@@ -3,14 +3,18 @@ import AVFoundation
 import Combine
 
 /**
- * High-frequency observable for currentTime, level meters and the tempo
+ * High-frequency observable for currentTime and the tempo
  * Kept separate so 50ms updates and a moving tempo fader don't re-render the whole app
  */
 final class PlaybackMonitor: ObservableObject {
+    final class Levels: ObservableObject {
+        @Published var levelL: Float = PlaybackMonitor.floor
+        @Published var levelR: Float = PlaybackMonitor.floor
+    }
+
     @Published var currentTime: TimeInterval = 0
     @Published var tempoRate: Float = 1.0
-    @Published var levelL: Float = -60
-    @Published var levelR: Float = -60
+    let levels = Levels()
 
     // Floor of the meters in dBFS.
     static let floor: Float = -60
@@ -19,8 +23,8 @@ final class PlaybackMonitor: ObservableObject {
     // Per-buffer RMS in dBFS; replaces any meter already on the node.
     func meter(_ node: AVAudioNode) {
         node.removeTap(onBus: 0)
-        node.installTap(onBus: 0, bufferSize: Self.tapFrames, format: nil) { [weak self] buffer, _ in
-            guard let self, let channels = buffer.floatChannelData else { return }
+        node.installTap(onBus: 0, bufferSize: Self.tapFrames, format: nil) { [levels] buffer, _ in
+            guard let channels = buffer.floatChannelData else { return }
             let frameCount = Int(buffer.frameLength)
             let chs = Int(buffer.format.channelCount)
             var l: Float = 0
@@ -38,8 +42,8 @@ final class PlaybackMonitor: ObservableObject {
             let dbL = 20 * log10(max(rmsL, 1e-6))
             let dbR = 20 * log10(max(rmsR, 1e-6))
             DispatchQueue.main.async {
-                self.levelL = max(Self.floor, min(0, dbL))
-                self.levelR = max(Self.floor, min(0, dbR))
+                levels.levelL = max(Self.floor, min(0, dbL))
+                levels.levelR = max(Self.floor, min(0, dbR))
             }
         }
     }
@@ -76,14 +80,6 @@ final class AudioPlayer: ObservableObject {
     var currentTime: TimeInterval {
         get { monitor.currentTime }
         set { monitor.currentTime = newValue }
-    }
-    var levelL: Float {
-        get { monitor.levelL }
-        set { monitor.levelL = newValue }
-    }
-    var levelR: Float {
-        get { monitor.levelR }
-        set { monitor.levelR = newValue }
     }
 
     private let source = DeckSource()
@@ -524,12 +520,13 @@ final class AudioPlayer: ObservableObject {
 
     // How often the playhead is read from the source, in seconds.
     private static let tickInterval: TimeInterval = 1.0 / 30
-    // The share of the gap to the source's own playhead that the shown one closes on each read.
+    // The share of the gap to the source's own playhead that the shown one closes every `tickInterval`.
     private static let playheadPull = 0.1
     // A shown playhead further than this from the source's, in seconds, has been left behind by a jump and is set straight to it.
     private static let playheadSnap: TimeInterval = 0.15
     private var playheadJumps = 0
     private var playheadRead: TimeInterval = 0
+    private var shownTime: TimeInterval = 0
 
     /**
      * Shown playhead
@@ -547,11 +544,22 @@ final class AudioPlayer: ObservableObject {
         let speed = read.speed * Double(stretch)
         let jumped = read.jumps != playheadJumps
         playheadJumps = read.jumps
-        var ahead = currentTime + speed * elapsed
-        if let loop, speed > 0, currentTime < loop.end, ahead >= loop.end { ahead -= loop.end - loop.start }
+        var ahead = shownTime + speed * elapsed
+        if let loop, speed > 0, shownTime < loop.end, ahead >= loop.end { ahead -= loop.end - loop.start }
         let gap = read.time - ahead
-        if jumped || speed == 0 || abs(gap) > Self.playheadSnap { return read.time }
-        return max(0, ahead + gap * Self.playheadPull)
+        if jumped || speed == 0 || abs(gap) > Self.playheadSnap {
+            shownTime = read.time
+        } else {
+            let pull = 1 - pow(1 - Self.playheadPull, elapsed / Self.tickInterval)
+            shownTime = max(0, ahead + gap * pull)
+        }
+        return shownTime
+    }
+
+    func playheadNow() -> TimeInterval {
+        guard audioFile != nil else { return currentTime }
+        // Until the track is decoded the source has no playhead of its own.
+        return source.hasTrack ? shownPlayhead() : pendingStart
     }
     // How close to its end a playing track counts as finished, in seconds.
     private static let endMargin: TimeInterval = 0.15
@@ -562,8 +570,7 @@ final class AudioPlayer: ObservableObject {
         // Common modes, so the playhead keeps moving while a menu is open or a control is dragged.
         let timer = Timer(timeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
             guard let self, self.audioFile != nil else { return }
-            // Until the track is decoded the source has no playhead of its own.
-            let now = self.source.hasTrack ? self.shownPlayhead() : self.pendingStart
+            let now = self.playheadNow()
             if now != self.currentTime { self.currentTime = now }
             // Natural end of track: fire once, let owner advance via onPlaybackFinished.
             // A loop up against the end keeps going round; it is not the track finishing.
