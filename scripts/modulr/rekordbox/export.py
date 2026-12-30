@@ -1,7 +1,7 @@
 """Writes Modulr playlists into a rekordbox USB's exportLibrary.db.
 
 The drive's library is backed up first. Nothing on the drive is removed
-except stray copies of an exported playlist.
+except stray copies of a playlist.
 """
 import datetime
 import os
@@ -239,16 +239,40 @@ def send_last(db, models, name):
         db.flush()
 
 
+def titles_in(db, models, playlist):
+    held = db.query(models.Content.title).join(
+        models.PlaylistContent, models.PlaylistContent.content_id == models.Content.content_id)
+    return {fold(title or "") for (title,) in held.filter(models.PlaylistContent.playlist_id == playlist.playlist_id)}
+
+
+def repeats(db, models, group):
+    titles = {playlist.playlist_id: titles_in(db, models, playlist) for playlist in group}
+    filled = any(titles.values())
+    kept, stray = [], []
+    for playlist in group:
+        held = titles[playlist.playlist_id]
+        if held in kept or (filled and not held):
+            stray.append(playlist)
+        else:
+            kept.append(held)
+    return stray
+
+
 def drop_copies(db, models, written):
+    groups = {}
+    newest_first = models.Playlist.playlist_id.desc()
+    for playlist in db.query(models.Playlist).filter_by(attribute=PLAYLIST_ATTRIBUTE).order_by(newest_first):
+        groups.setdefault(playlist.name, []).append(playlist)
     removed = 0
-    for name, content_ids in written.values():
-        for other in db.query(models.Playlist).filter_by(attribute=PLAYLIST_ATTRIBUTE, name=name).all():
-            held = db.query(models.PlaylistContent).filter_by(playlist_id=other.playlist_id)
-            if other.playlist_id in written or {row.content_id for row in held} != set(content_ids):
-                continue
-            held.delete()
-            close_gap(db, models, other)
-            db.delete(other)
+    for name, group in groups.items():
+        if name in written.values():
+            stray = [playlist for playlist in group if playlist.playlist_id not in written]
+        else:
+            stray = repeats(db, models, group)
+        for playlist in stray:
+            db.query(models.PlaylistContent).filter_by(playlist_id=playlist.playlist_id).delete()
+            close_gap(db, models, playlist)
+            db.delete(playlist)
             db.flush()
             removed += 1
     return removed
@@ -384,7 +408,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         for playlist in playlists:
             wanted = [ids[k] for k in dict.fromkeys(fold(t["path"]) for t in playlist.get("tracks") or []) if k in ids]
             placed = put_playlist(db, models, playlist["name"], folder_id(db, models, playlist.get("folder") or []), wanted)
-            written[placed] = (playlist["name"], wanted)
+            written[placed] = playlist["name"]
         removed = drop_copies(db, models, written)
         send_last(db, models, LAST_PLAYLIST)
         db.update_content_count()

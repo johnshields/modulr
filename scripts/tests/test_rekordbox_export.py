@@ -227,12 +227,38 @@ class ExportTests(unittest.TestCase):
         db.commit()
         db.close()
         out = self.run_export([self.playlist("Solo", self.tracks, ["Sets"]), self.playlist("Other", self.tracks[:1])])
-        self.assertEqual(out["removed"], 2)
+        self.assertEqual(out["removed"], 3)
         db = OneLibrary(self.library, unlock=False)
         self.addCleanup(db.close)
         solo = db.query(models.Playlist).filter_by(name="Solo").one()
         self.assertEqual(db.query(models.Playlist).filter_by(playlist_id=solo.playlist_id_parent).one().name, "Sets")
-        self.assertEqual(db.query(models.Playlist).filter_by(name="Other").count(), 2)
+        self.assertEqual(db.query(models.Playlist).filter_by(name="Other").count(), 1)
+
+    def test_repeats_of_a_playlist_that_is_not_exported_are_removed(self):
+        class TitledByFile(FakeTags):
+            def read_title(self, path):
+                return os.path.basename(path)
+
+        def run():
+            return export({"drive": self.drive, "playlists": [self.playlist("Solo", self.tracks)]},
+                          backup_dir=os.path.join(self.work.name, "backups"), tags_io=TitledByFile(), unlock=False)
+
+        run()
+        db = OneLibrary(self.library, unlock=False)
+        first, second = [c.content_id for c in db.get_content()][:2]
+        folder = db.add_playlist_folder("Old").playlist_id
+        for name, parent, held in (("Same", 0, [first]), ("Same", folder, [first]), ("Same", folder, []),
+                                   ("Apart", 0, [first]), ("Apart", folder, [second])):
+            playlist = db.add_playlist(name, parent_id=parent)
+            for number, content_id in enumerate(held, 1):
+                db.add_playlist_content(playlist.playlist_id, content_id, seq=number)
+        db.commit()
+        db.close()
+        self.assertEqual(run()["removed"], 2)
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        self.assertEqual(db.query(models.Playlist).filter_by(name="Same").count(), 1)
+        self.assertEqual(db.query(models.Playlist).filter_by(name="Apart").count(), 2)
 
     def test_the_cue_analysis_playlist_stays_at_the_bottom(self):
         db = OneLibrary(self.library, unlock=False)
