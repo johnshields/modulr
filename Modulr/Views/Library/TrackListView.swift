@@ -149,7 +149,7 @@ struct TrackListView: View {
             if !editingOrder && !library.tracks.isEmpty {
                 reanalyzeButton
                 AppButton(title: SmartCues.title + "…", systemImage: SmartCues.systemImage, size: .small) {
-                    actions.smartCues = TrashRequest(tracks: sorted)
+                    actions.smartCues = SmartCuesRequest(tracks: sorted, picked: false)
                 }
                 .help("Set hot cues at the usual places on tracks that have no cues yet")
             }

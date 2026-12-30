@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SmartCuesSheet: View {
     let tracks: [Track]
+    let listsCued: Bool
     let canReplace: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -11,13 +12,15 @@ struct SmartCuesSheet: View {
     @State private var outcome: SmartCues.Outcome?
     @State private var ran: [Track]?
 
-    init(tracks: [Track], canReplace: Bool) {
+    init(tracks: [Track], listsCued: Bool, canReplace: Bool) {
         self.tracks = tracks
+        self.listsCued = listsCued
         self.canReplace = canReplace
         _selected = State(initialValue: Set(SmartCues.candidates(in: tracks, replacing: false).map(\.id)))
     }
 
-    private var listed: [Track] { ran ?? SmartCues.candidates(in: tracks, replacing: replacing) }
+    private var ready: [Track] { SmartCues.candidates(in: tracks, replacing: replacing) }
+    private var listed: [Track] { ran ?? (listsCued ? tracks : ready) }
 
     var body: some View {
         SelectionSheetShell(
@@ -33,8 +36,8 @@ struct SmartCuesSheet: View {
                     .help("Also list tracks that already have cues and clear their hot cue pads first")
                     .disabled(progress != nil)
             }
-            if listed.count < tracks.count {
-                SheetNote(SmartCues.skippedNote(tracks.count - listed.count))
+            if ran == nil, ready.count < tracks.count {
+                SheetNote(SmartCues.skippedNote(tracks.count - ready.count))
             }
             TrackSelectList(tracks: listed, selected: $selected, tint: Theme.accent)
                 .disabled(progress != nil)
@@ -44,7 +47,7 @@ struct SmartCuesSheet: View {
                 SheetBusyRow("Reading track \(min(progress.done + 1, progress.total)) of \(progress.total)…")
             }
         }
-        .onChange(of: replacing) { _, _ in selected = Set(listed.map(\.id)) }
+        .onChange(of: replacing) { _, _ in selected = Set(ready.map(\.id)) }
     }
 
     private var action: SelectionAction {

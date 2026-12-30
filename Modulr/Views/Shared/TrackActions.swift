@@ -16,7 +16,7 @@ final class TrackActionState: ObservableObject {
     @Published var loudnessTrack: Track?
     @Published var trash: TrashRequest?
     @Published var genre: TrashRequest?
-    @Published var smartCues: TrashRequest?
+    @Published var smartCues: SmartCuesRequest?
     @Published var cleanTrack: Track?
 }
 
@@ -24,6 +24,12 @@ final class TrackActionState: ObservableObject {
 struct TrashRequest: Identifiable {
     let id = UUID()
     let tracks: [Track]
+}
+
+struct SmartCuesRequest: Identifiable {
+    let id = UUID()
+    let tracks: [Track]
+    let picked: Bool
 }
 
 /**
@@ -125,8 +131,9 @@ struct TrackActionsMenu: View {
             }
         }
         .disabled(!tracks.contains { GenreTidy.needsTidy($0.genre) })
-        MenuButton(SmartCues.title + "…", systemImage: SmartCues.systemImage) { state.smartCues = TrashRequest(tracks: tracks) }
-            .disabled(SmartCues.candidates(in: tracks, replacing: SmartCues.canReplace(in: library.source)).isEmpty)
+        MenuButton(SmartCues.title + "…", systemImage: SmartCues.systemImage) {
+            state.smartCues = SmartCuesRequest(tracks: tracks, picked: true)
+        }
         if let removeFromPlaylist {
             MenuButton("Remove from Playlist", systemImage: "text.badge.minus", role: .destructive,
                        action: removeFromPlaylist)
@@ -171,7 +178,10 @@ struct TrackActionSheets: ViewModifier {
                 )
             }
             .sheet(item: $state.cleanTrack) { t in withObjects(CleanReplaceSheet(track: t, client: soulseek)) }
-            .sheet(item: $state.smartCues) { request in SmartCuesSheet(tracks: request.tracks, canReplace: SmartCues.canReplace(in: library.source)) }
+            .sheet(item: $state.smartCues) { request in
+                SmartCuesSheet(tracks: request.tracks, listsCued: request.picked,
+                               canReplace: request.picked || SmartCues.canReplace(in: library.source))
+            }
             .sheet(item: $state.genre) { request in
                 GenreSheet(
                     tracks: request.tracks,
