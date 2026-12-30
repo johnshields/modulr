@@ -58,7 +58,7 @@ final class MidiController: ObservableObject {
     // The fader picks the tempo up within this much of it, as a share of normal speed.
     private static let pickupTolerance: Float = 0.002
     // The shortest time between two moves of the selection from the browse knob, in seconds.
-    private static let browseInterval: TimeInterval = 1.0 / 15
+    private static let browseInterval: TimeInterval = 1.0 / 30
     // Browse knob clicks not yet applied, and whether a move of the selection is being held back for them.
     private var browseSteps = 0
     private var browseHeld = false
@@ -112,7 +112,7 @@ final class MidiController: ObservableObject {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in self?.lightKeyShiftPads(deck) }
                 .store(in: &subscriptions)
-            player.monitor.$levelL.combineLatest(player.monitor.$levelR)
+            player.monitor.levels.$levelL.combineLatest(player.monitor.levels.$levelR)
                 .map { DDJMap.message(forLevel: 1 - max($0, $1) / PlaybackMonitor.floor, deck: deck) }
                 .removeDuplicates()
                 .receive(on: DispatchQueue.main)

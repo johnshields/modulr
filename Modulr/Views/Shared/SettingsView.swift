@@ -53,9 +53,6 @@ struct SettingsView: View {
             tab("Deck Screen", systemImage: "display.2") {
                 DeckScreenPickers(inMenu: false)
                 Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
-                Picker("Crates and Playlists list starts with", selection: $features.deckScreenFirstSection) {
-                    ForEach(DeckScreenSource.Section.allCases) { Text($0.rawValue).tag($0) }
-                }
                 Toggle("Keep the display awake", isOn: $features.deckScreenKeepsAwake)
                 Toggle("Block notifications", isOn: $features.blockNotifications)
                 note("Runs the shortcuts \"\(DoNotDisturb.onShortcut)\" and \"\(DoNotDisturb.offShortcut)\".")

@@ -130,11 +130,11 @@ struct MixerView: View {
                         Button(effect.label) { mixer.beatFX.effect = effect }
                     }
                 }
-                Knob(value: $mixer.beatFX.depth, arcFrom: 0, rest: 0, arcColor: Theme.accent).frame(width: Self.knobSize, height: Self.knobSize)
+                Knob(value: $mixer.beatFX.depth, arcFrom: 0, rest: 0, arcColor: Theme.folder).frame(width: Self.knobSize, height: Self.knobSize)
             }
             .frame(minWidth: Self.knobWidth)
             .help("Beat FX level and depth: drag up or down, double-click for none")
-            pill("FX", on: mixer.beatFX.on, tint: Theme.accent) { mixer.beatFX.on.toggle() }
+            pill("FX", on: mixer.beatFX.on, tint: Theme.folder) { mixer.beatFX.on.toggle() }
                 .flashing(mixer.beatFX.on)
                 .help("Beat FX on or off; what is ringing dies away once it is off")
         }

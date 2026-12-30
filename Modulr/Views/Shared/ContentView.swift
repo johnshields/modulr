@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 private enum KeyMonitorState {
     static var installed = false
@@ -25,16 +26,12 @@ struct ContentView: View {
     @State private var nowPlayingName: String?
     // The same for deck B's track, for the window title in mixer view.
     @State private var deckBName: String?
-    // Where the area the decks sit in lies in the window, for the title bar's deck names.
-    @State private var detailFrame: CGRect = .zero
+    // Where the area the decks sit in lies in the window. Held apart from this view's state, so the sidebar
+    // sliding redraws the title bar's deck names and not the whole window.
+    @State private var titleLayout = DeckTitleLayout()
     // Flipped when the decks' width changes. A title bar item keeps the width it was made with, and one too
     // wide for a narrowed window is moved to the overflow menu for good, so each flip makes a new item.
     @State private var titlesFlip = false
-    // Room kept between the two names, and the height of their row.
-    private static let titleGap: CGFloat = 16
-    private static let titleHeight: CGFloat = 32
-    // Room left in the title bar for the window buttons and sidebar toggle.
-    private static let titleBarReserve: CGFloat = 200
     @State private var columns = NavigationSplitViewVisibility.automatic
 
     private var showsDeckB: Bool { MixEngine.twoDecks }
@@ -53,35 +50,6 @@ struct ContentView: View {
     }
     private var nameB: String? {
         deckB.currentURL.map { deckBName ?? $0.deletingPathExtension().lastPathComponent }
-    }
-
-    // Mixer view's title bar: each deck's track.
-    private var deckTitles: some View {
-        GeometryReader { geo in
-            // The item sits somewhere in the title bar; its own left edge places the names against the decks below.
-            let itemLeft = geo.frame(in: .global).minX
-            let deckWidth = detailFrame.width / CGFloat(Deck.allCases.count)
-            ForEach([(Deck.a, nameA), (Deck.b, nameB)], id: \.0) { deck, name in
-                let playhead = detailFrame.minX + deckWidth * (CGFloat(deck.rawValue) + 0.5) + WaveformView.playheadOffset
-                let parts = name.map { TrackText.splitArtistTitle($0) }
-                VStack(spacing: 0) {
-                    Text(parts?.title ?? "Deck \(deck.label)")
-                        .font(.headline)
-                        .foregroundStyle(name == nil ? .secondary : .primary)
-                    if let artist = parts?.artist, !artist.isEmpty {
-                        Text(artist)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: max(0, deckWidth - Self.titleGap))
-                .position(x: playhead - itemLeft, y: geo.size.height / 2)
-            }
-        }
-        // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.
-        .frame(width: max(0, detailFrame.width - Self.titleBarReserve), height: Self.titleHeight)
     }
 
     private var sidebarHidden: Bool { columns == .detailOnly }
@@ -110,10 +78,10 @@ struct ContentView: View {
     @ToolbarContentBuilder
     private var deckTitlesItem: some ToolbarContent {
         if #available(macOS 26.0, *) {
-            ToolbarItem(placement: .principal) { deckTitles }
+            ToolbarItem(placement: .principal) { DeckTitles(layout: titleLayout, nameA: nameA, nameB: nameB) }
                 .sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .principal) { deckTitles }
+            ToolbarItem(placement: .principal) { DeckTitles(layout: titleLayout, nameA: nameA, nameB: nameB) }
         }
     }
 
@@ -166,11 +134,10 @@ struct ContentView: View {
             .background {
                 GeometryReader { geo in
                     Color.clear
-                        .onAppear { detailFrame = geo.frame(in: .global) }
-                        .onChange(of: geo.frame(in: .global)) { _, frame in
-                            if frame.width != detailFrame.width { titlesFlip.toggle() }
-                            detailFrame = frame
-                        }
+                        .onAppear { titleLayout.frame = geo.frame(in: .global) }
+                        .onChange(of: geo.frame(in: .global)) { _, frame in titleLayout.frame = frame }
+                        // One new item once the width has settled, not one for each frame of the sidebar sliding.
+                        .onReceive(titleLayout.settledWidth) { _ in titlesFlip.toggle() }
                 }
             }
         }
@@ -386,3 +353,60 @@ struct ContentView: View {
     }
 }
 
+
+/**
+ * DeckTitleLayout
+ * Where the decks sit in the window, for the title bar's deck names.
+ */
+final class DeckTitleLayout: ObservableObject {
+    @Published var frame: CGRect = .zero
+
+    // How long the decks' width holds still before it counts as settled.
+    private static let settle: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(150)
+
+    private(set) lazy var settledWidth: AnyPublisher<CGFloat, Never> = $frame.map(\.width).removeDuplicates()
+        .debounce(for: Self.settle, scheduler: DispatchQueue.main)
+        .eraseToAnyPublisher()
+}
+
+// Mixer view's title bar: each deck's track.
+private struct DeckTitles: View {
+    @ObservedObject var layout: DeckTitleLayout
+    let nameA: String?
+    let nameB: String?
+
+    // Room kept between the two names, and the height of their row.
+    private static let titleGap: CGFloat = 16
+    private static let titleHeight: CGFloat = 32
+    // Room left in the title bar for the window buttons and sidebar toggle.
+    private static let titleBarReserve: CGFloat = 200
+
+    var body: some View {
+        let detailFrame = layout.frame
+        GeometryReader { geo in
+            // The item sits somewhere in the title bar; its own left edge places the names against the decks below.
+            let itemLeft = geo.frame(in: .global).minX
+            let deckWidth = detailFrame.width / CGFloat(Deck.allCases.count)
+            ForEach([(Deck.a, nameA), (Deck.b, nameB)], id: \.0) { deck, name in
+                let playhead = detailFrame.minX + deckWidth * (CGFloat(deck.rawValue) + 0.5) + WaveformView.playheadOffset
+                let parts = name.map { TrackText.splitArtistTitle($0) }
+                VStack(spacing: 0) {
+                    Text(parts?.title ?? "Deck \(deck.label)")
+                        .font(.headline)
+                        .foregroundStyle(name == nil ? .secondary : .primary)
+                    if let artist = parts?.artist, !artist.isEmpty {
+                        Text(artist)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: max(0, deckWidth - Self.titleGap))
+                .position(x: playhead - itemLeft, y: geo.size.height / 2)
+            }
+        }
+        // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.
+        .frame(width: max(0, detailFrame.width - Self.titleBarReserve), height: Self.titleHeight)
+    }
+}

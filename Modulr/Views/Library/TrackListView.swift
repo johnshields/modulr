@@ -37,7 +37,14 @@ struct TrackListView: View {
 
     private var sorted: [Track] { library.tracks.sorted(using: sortOrder) }
 
-    private var visible: [Track] {
+    // The rows shown and the filters' counts are held, not worked out on each pass of the view: a selection
+    // moving under the browse knob redraws it many times a second.
+    @State private var visible: [Track] = []
+    @State private var unanalyzedCount = 0
+    @State private var noGenreCount = 0
+    @State private var unformattedCount = 0
+
+    private func refreshRows() {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         var pool = sorted
         if unanalyzedOnly {
@@ -49,8 +56,15 @@ struct TrackListView: View {
         if noGenreOnly {
             pool = pool.filter(\.needsGenre)
         }
-        guard !q.isEmpty else { return pool }
-        return pool.filter { $0.matches(q) }
+        if !q.isEmpty { pool = pool.filter { $0.matches(q) } }
+        visible = pool
+        library.browseOrder = pool
+    }
+
+    private func refreshCounts() {
+        unanalyzedCount = library.tracks.filter(\.isUnanalyzed).count
+        noGenreCount = library.tracks.filter(\.needsGenre).count
+        unformattedCount = library.tracks.filter { !$0.isDJFormatted }.count
     }
 
     // Folder view defaults to newest-added first; playlist to its # order.
@@ -63,18 +77,6 @@ struct TrackListView: View {
         library.source == .playlist && sortOrder == Self.defaultSort(for: .playlist)
             && search.trimmingCharacters(in: .whitespaces).isEmpty && !unanalyzedOnly && !unformattedOnly
             && !noGenreOnly
-    }
-
-    private var unanalyzedCount: Int {
-        library.tracks.filter(\.isUnanalyzed).count
-    }
-
-    private var noGenreCount: Int {
-        library.tracks.filter(\.needsGenre).count
-    }
-
-    private var unformattedCount: Int {
-        library.tracks.filter { !$0.isDJFormatted }.count
     }
 
     private var currentKey: String? {
@@ -113,7 +115,20 @@ struct TrackListView: View {
             }
         }
         .tint(Theme.color(for: library.source))
-        .onChange(of: visible, initial: true) { _, shown in library.browseOrder = shown }
+        .onChange(of: library.tracks, initial: true) { _, _ in
+            refreshCounts()
+            refreshRows()
+        }
+        .onChange(of: sortOrder) { _, _ in refreshRows() }
+        .onChange(of: search) { _, _ in refreshRows() }
+        .onChange(of: unanalyzedOnly) { _, _ in refreshRows() }
+        .onChange(of: unformattedOnly) { _, _ in refreshRows() }
+        .onChange(of: noGenreOnly) { _, _ in refreshRows() }
+        // A turn later, once the new format is saved where a track's name is checked against it.
+        .onReceive(NamingSettings.shared.$format.dropFirst().receive(on: DispatchQueue.main)) { _ in
+            refreshCounts()
+            refreshRows()
+        }
         // The view is rebuilt when coming back from Seek, so the default sort is set on appear too.
         .onAppear { sortOrder = Self.defaultSort(for: library.source) }
         .onChange(of: library.source) { _, new in sortOrder = Self.defaultSort(for: new) }

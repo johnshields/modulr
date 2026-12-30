@@ -36,86 +36,10 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             List {
-                DisclosureGroup(isExpanded: $favoritesOpen) {
-                    favoriteTracksRow
-                    if library.favoriteFolders.isEmpty {
-                        Text("Star a folder to pin it here")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(library.favoriteFolders, id: \.self) { url in
-                            folderRow(url, icon: "star.fill", tint: Theme.favorites)
-                        }
-                    }
-                } label: { sectionLabel("Favorites") }
-
-                DisclosureGroup(isExpanded: $folderOpen) {
-                    if library.currentFolder == nil && library.recents.isEmpty {
-                        Text("Click + to open a folder")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let cur = library.currentFolder {
-                        currentFolderRow(cur)
-                    }
-                    let rest = library.recents.filter { $0 != library.currentFolder }
-                    if !rest.isEmpty {
-                        ForEach(rest, id: \.self) { url in
-                            folderRow(url, icon: "clock", tint: Theme.folder)
-                        }
-                    }
-                } label: { sectionLabel("Crate", add: "Open a folder", action: pickFolder) }
-
-                DisclosureGroup(isExpanded: $playlistsOpen) {
-                    if library.playlists.isEmpty && library.playlistFolders.isEmpty {
-                        Text("No playlists yet. Click + to make one")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        playlistTree(in: nil)
-                    }
-                } label: {
-                    sectionHeader("Playlists") {
-                        Menu {
-                            MenuButton("New Playlist", systemImage: "music.note.list", action: startNewPlaylist)
-                            MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: nil) }
-                            if features.rekordboxEnabled {
-                                MenuButton("Import from rekordbox…", systemImage: "square.and.arrow.down") { showImport = true }
-                            }
-                        } label: { plusIcon }
-                        // A plain button menu keeps the icon's own color.
-                        .menuStyle(.button)
-                        .buttonStyle(.plain)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .help(features.rekordboxEnabled ? "New playlist or folder, or import from rekordbox"
-                                                        : "New playlist or folder")
-                    }
+                ForEach(features.sectionOrder) { section in
+                    sidebarSection(section)
                 }
-
-                DisclosureGroup(isExpanded: $usbOpen) {
-                    if usb.drives.isEmpty {
-                        Text("Plug in a rekordbox USB")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(usb.drives) { drive in
-                            usbDriveRow(drive)
-                            if let error = drive.error {
-                                Text(error)
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            UsbPlaylistRows(playlists: drive.playlists)
-                        }
-                    }
-                } label: { sectionLabel("USB") }
-
-                DisclosureGroup(isExpanded: $recordingsOpen) {
-                    recordingsRow
-                    RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
-                } label: { sectionLabel("Recordings") }
-
-                if features.sockseekEnabled {
-                    DisclosureGroup(isExpanded: $soulseekOpen) {
-                        soulseekRow
-                    } label: { sectionLabel("Seek") }
-                }
+                .onMove { features.sectionOrder.move(fromOffsets: $0, toOffset: $1) }
             }
             .listStyle(.sidebar)
         }
@@ -147,7 +71,8 @@ struct SidebarView: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "record.circle").foregroundStyle(Theme.recordings)
-                Text("All Recordings").fontWeight(active ? .semibold : .regular)
+                Text("All Mixes").fontWeight(active ? .semibold : .regular)
+                    .foregroundStyle(active ? Theme.recordings : .primary)
             }
         }
         .buttonStyle(.plain)
@@ -356,6 +281,7 @@ struct SidebarView: View {
                 }
                 Text("Sockseek")
                     .fontWeight(library.showingSoulseek ? .semibold : .regular)
+                    .foregroundStyle(library.showingSoulseek ? Theme.accent : .primary)
                 Spacer()
                 let active = soulseek.downloads.filter { !$0.isFinished }.count
                 if active > 0 {
@@ -367,6 +293,97 @@ struct SidebarView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func sidebarSection(_ section: AppFeatures.SidebarSection) -> some View {
+        switch section {
+        case .favorites:
+            DisclosureGroup(isExpanded: $favoritesOpen) {
+                favoriteTracksRow
+                if library.favoriteFolders.isEmpty {
+                    Text("Star a folder to pin it here")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(library.favoriteFolders, id: \.self) { url in
+                        folderRow(url, icon: "star.fill", tint: Theme.favorites)
+                    }
+                }
+            } label: { sectionLabel("Favorites") }
+        case .crates:
+            DisclosureGroup(isExpanded: $folderOpen) {
+                if library.currentFolder == nil && library.recents.isEmpty {
+                    Text("Click + to open a folder")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let cur = library.currentFolder {
+                    currentFolderRow(cur)
+                }
+                let rest = library.recents.filter { $0 != library.currentFolder }
+                if !rest.isEmpty {
+                    ForEach(rest, id: \.self) { url in
+                        folderRow(url, icon: "clock", tint: Theme.folder)
+                    }
+                }
+            } label: { sectionLabel("Crate", add: "Open a folder", action: pickFolder) }
+        case .playlists:
+            DisclosureGroup(isExpanded: $playlistsOpen) {
+                if library.playlists.isEmpty && library.playlistFolders.isEmpty {
+                    Text("No playlists yet. Click + to make one")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    playlistTree(in: nil)
+                }
+            } label: {
+                sectionHeader("Playlists") {
+                    Menu {
+                        MenuButton("New Playlist", systemImage: "music.note.list", action: startNewPlaylist)
+                        MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: nil) }
+                        if features.rekordboxEnabled {
+                            MenuButton("Import from rekordbox…", systemImage: "square.and.arrow.down") { showImport = true }
+                        }
+                    } label: { plusIcon }
+                    // A plain button menu keeps the icon's own color.
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(features.rekordboxEnabled ? "New playlist or folder, or import from rekordbox"
+                                                    : "New playlist or folder")
+                }
+            }
+        case .usb:
+            DisclosureGroup(isExpanded: $usbOpen) {
+                if usb.drives.isEmpty {
+                    HStack(spacing: 6) {
+                        Image(systemName: "externaldrive.fill")
+                            .foregroundStyle(Theme.usb)
+                        Text("Unplugged").foregroundStyle(.secondary)
+                    }
+                    .help("Plug in a rekordbox USB")
+                } else {
+                    ForEach(usb.drives) { drive in
+                        usbDriveRow(drive)
+                        if let error = drive.error {
+                            Text(error)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        UsbPlaylistRows(playlists: drive.playlists)
+                    }
+                }
+            } label: { sectionLabel("USB") }
+        case .recordings:
+            DisclosureGroup(isExpanded: $recordingsOpen) {
+                recordingsRow
+                RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
+            } label: { sectionLabel("Recordings") }
+        case .seek:
+            if features.sockseekEnabled {
+                DisclosureGroup(isExpanded: $soulseekOpen) {
+                    soulseekRow
+                } label: { sectionLabel("Seek") }
+            }
+        }
     }
 
     // Section title, with a trailing + button when the section can grow.
@@ -419,7 +436,7 @@ struct SidebarView: View {
                         .foregroundStyle(Theme.folder)
                     Text(cur.lastPathComponent)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(library.source == .folder ? Theme.folder : .primary)
                 }
             }
             .buttonStyle(.plain)
@@ -559,6 +576,7 @@ struct SidebarView: View {
             HStack(spacing: 6) {
                 Image(systemName: icon).foregroundStyle(tint)
                 Text(url.lastPathComponent)
+                    .foregroundStyle(library.source == .folder && library.currentFolder == url ? tint : .primary)
             }
         }
         .buttonStyle(.plain)

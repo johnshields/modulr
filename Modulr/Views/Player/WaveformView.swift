@@ -4,8 +4,9 @@ import AppKit
 struct WaveformView: View {
     @EnvironmentObject var player: AudioPlayer
     @EnvironmentObject var library: Library
-    @ObservedObject var monitor: PlaybackMonitor
+    let monitor: PlaybackMonitor
     @State private var slices: [WaveSlice] = []
+    @State private var colors: [Color] = []
     @State private var artwork: NSImage?
     @State private var hoverX: CGFloat?
     @State private var cueHeld = false
@@ -90,7 +91,7 @@ struct WaveformView: View {
     var body: some View {
         HStack(spacing: 0) {
             artworkAndWaveform
-            LevelMeterView(monitor: monitor)
+            LevelMeterView(levels: monitor.levels)
                 .frame(width: Self.meterWidth)
                 .padding(.vertical, 6)
                 .padding(.trailing, 6)
@@ -131,13 +132,16 @@ struct WaveformView: View {
         .task(id: player.currentURL) {
             guard let url = player.currentURL else {
                 slices = []
+                colors = []
                 artwork = nil
                 return
             }
             if sharedZoom == nil { zoomTo(defaultZoom) }
             async let p = WaveformLoader.slices(from: url)
             async let a = ArtworkLoader.load(url)
-            slices = await p
+            let loaded = await p
+            colors = WaveformRenderer.colors(for: loaded)
+            slices = loaded
             artwork = await a
         }
         .onReceive(NotificationCenter.default.publisher(for: .artworkChanged)) { note in
@@ -168,8 +172,12 @@ struct WaveformView: View {
     private var waveformArea: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                waveformCanvas(viewWidth: geo.size.width, height: geo.size.height)
-                timeLabels
+                PlayheadTimeline(player: player, monitor: monitor) { now in
+                    waveformCanvas(viewWidth: geo.size.width, height: geo.size.height,
+                                   progress: player.duration > 0 ? CGFloat(now / player.duration) : 0)
+                }
+                DeckTimeLabels(monitor: monitor, duration: player.duration)
+                    .padding(.leading, fillsHeight ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
                 zoomControls
             }
             .cursor(fillsHeight ? .arrow : .iBeam)
@@ -224,14 +232,9 @@ struct WaveformView: View {
         .allowsHitTesting(false)
     }
 
-    // Progress through the track, 0 to 1.
-    private var progress: CGFloat {
-        player.duration > 0 ? CGFloat(monitor.currentTime / player.duration) : 0
-    }
-
     // Left edge of the waveform within the view: zoomed in, the playhead holds
     // the center and the waveform passes under it; at 1x the whole track fits.
-    private func waveformOrigin(viewWidth: CGFloat) -> CGFloat {
+    private func waveformOrigin(viewWidth: CGFloat, progress: CGFloat) -> CGFloat {
         let contentWidth = viewWidth * zoom
         let centered = viewWidth / 2 - contentWidth * progress
         // Kept filling the view, as it does at 1x.
@@ -246,9 +249,9 @@ struct WaveformView: View {
      * The zoomable waveform (click or drag to seek; zoomed in, a
      * drag jogs instead) and the hover time tooltip.
      */
-    private func waveformCanvas(viewWidth: CGFloat, height: CGFloat) -> some View {
+    private func waveformCanvas(viewWidth: CGFloat, height: CGFloat, progress: CGFloat) -> some View {
         let contentWidth = viewWidth * zoom
-        let origin = waveformOrigin(viewWidth: viewWidth)
+        let origin = waveformOrigin(viewWidth: viewWidth, progress: progress)
         // Time at a point of the view, for a waveform whose left edge is at `origin`.
         func time(at x: CGFloat, origin: CGFloat) -> TimeInterval {
             player.duration * Double(max(0, min(1, (x - origin) / contentWidth)))
@@ -256,7 +259,7 @@ struct WaveformView: View {
 
         return ZStack(alignment: .topLeading) {
             Canvas { ctx, size in
-                WaveformRenderer(slices: slices, player: player, progress: progress, hoverX: hoverX)
+                WaveformRenderer(slices: slices, colors: colors, player: player, progress: progress, hoverX: hoverX)
                     .draw(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
             }
             .contentShape(Rectangle())
@@ -351,19 +354,6 @@ struct WaveformView: View {
         }
     }
 
-    private var timeLabels: some View {
-        HStack {
-            Text(Formatters.mmss(monitor.currentTime))
-            Spacer()
-            Text("-" + Formatters.mmss(max(0, player.duration - monitor.currentTime)))
-        }
-        .font(.system(.caption, design: .monospaced))
-        .foregroundStyle(.white.opacity(0.85))
-        .padding(8)
-        .padding(.leading, fillsHeight ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
-        .allowsHitTesting(false)
-    }
-
     private var zoomControls: some View {
         VStack {
             Spacer()
@@ -428,6 +418,41 @@ struct WaveformView: View {
     }
 
     private func skip(_ delta: TimeInterval) {
-        player.seek(to: monitor.currentTime + delta)
+        player.seek(to: player.currentTime + delta)
+    }
+}
+
+/**
+ * PlayheadTimeline
+ * Gives its content the deck's playhead: on every frame of the display while
+ * the deck plays, and whenever the playhead is moved while it does not.
+ */
+private struct PlayheadTimeline<Content: View>: View {
+    @ObservedObject var player: AudioPlayer
+    @ObservedObject var monitor: PlaybackMonitor
+    @ViewBuilder let content: (TimeInterval) -> Content
+
+    var body: some View {
+        TimelineView(.animation(paused: !player.isPlaying)) { _ in
+            content(player.isPlaying ? player.playheadNow() : monitor.currentTime)
+        }
+    }
+}
+
+// Time played and time left, apart from the waveform so each tick of the clock redraws only these.
+private struct DeckTimeLabels: View {
+    @ObservedObject var monitor: PlaybackMonitor
+    let duration: TimeInterval
+
+    var body: some View {
+        HStack {
+            Text(Formatters.mmss(monitor.currentTime))
+            Spacer()
+            Text("-" + Formatters.mmss(max(0, duration - monitor.currentTime)))
+        }
+        .font(.system(.caption, design: .monospaced))
+        .foregroundStyle(.white.opacity(0.85))
+        .padding(8)
+        .allowsHitTesting(false)
     }
 }

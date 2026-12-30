@@ -68,6 +68,19 @@ final class AppFeatures: ObservableObject {
         }
     }
 
+    // The sidebar's sections, in the order they come until they are dragged into another.
+    enum SidebarSection: String, CaseIterable, Identifiable {
+        case favorites, crates, playlists, usb, recordings, seek
+        var id: String { rawValue }
+
+        // A saved order made whole: sections it does not name follow in their usual order.
+        static func order(from saved: [String]) -> [SidebarSection] {
+            var named: [SidebarSection] = []
+            for section in saved.compactMap(SidebarSection.init) where !named.contains(section) { named.append(section) }
+            return named + allCases.filter { !named.contains($0) }
+        }
+    }
+
     // The zooms a waveform can open at, and the sizes a beat jump can be, in beats.
     static let zoomChoices: [Double] = [1, 2, 4, 8, 16, 32, 64, 128]
     static let beatJumpSizes: [Double] = [1, 2, 4, 8, 16, 32]
@@ -117,8 +130,9 @@ final class AppFeatures: ObservableObject {
     @Published var deckScreenKeepsAwake: Bool {
         didSet { defaults.set(deckScreenKeepsAwake, forKey: Keys.deckScreenKeepsAwake) }
     }
-    @Published var deckScreenFirstSection: DeckScreenSource.Section {
-        didSet { defaults.set(deckScreenFirstSection.rawValue, forKey: Keys.deckScreenFirstSection) }
+    // The order of the sidebar's sections, which the deck screen's list of crates and playlists follows.
+    @Published var sectionOrder: [SidebarSection] {
+        didSet { defaults.set(sectionOrder.map(\.rawValue), forKey: Keys.sectionOrder) }
     }
     // Do Not Disturb is on while a deck screen is shown.
     @Published var blockNotifications: Bool {
@@ -173,7 +187,9 @@ final class AppFeatures: ObservableObject {
         static let decksAfterLoad = "modulr.decksAfterLoad"
         static let deckScreenKeepsAwake = "modulr.deckScreenKeepsAwake"
         static let blockNotifications = "modulr.blockNotifications"
+        // The setting the section order replaced: the one section the deck screen's list began with.
         static let deckScreenFirstSection = "modulr.deckScreenFirstSection"
+        static let sectionOrder = "modulr.sectionOrder"
         static let crossfaderCurve = "modulr.crossfaderCurve"
         static let tempoRange = "modulr.tempoRange"
         static let masterTempo = "modulr.masterTempo"
@@ -205,7 +221,9 @@ final class AppFeatures: ObservableObject {
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
         deckScreenKeepsAwake = d.object(forKey: Keys.deckScreenKeepsAwake) as? Bool ?? true
         blockNotifications = d.bool(forKey: Keys.blockNotifications)
-        deckScreenFirstSection = d.string(forKey: Keys.deckScreenFirstSection).flatMap(DeckScreenSource.Section.init) ?? .favorites
+        let firstSection = d.string(forKey: Keys.deckScreenFirstSection).flatMap(DeckScreenSource.Section.init)
+        sectionOrder = SidebarSection.order(from: d.stringArray(forKey: Keys.sectionOrder)
+            ?? [firstSection?.sidebarSection.rawValue].compactMap { $0 })
         crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .off
         tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
         masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true

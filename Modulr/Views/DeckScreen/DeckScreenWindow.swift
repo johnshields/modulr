@@ -27,6 +27,15 @@ enum DeckScreenSource: Hashable {
         case usb = "USB"
 
         var id: String { rawValue }
+
+        var sidebarSection: AppFeatures.SidebarSection {
+            switch self {
+            case .favorites: return .favorites
+            case .crates: return .crates
+            case .playlists: return .playlists
+            case .usb: return .usb
+            }
+        }
     }
 
     var section: Section {
@@ -234,8 +243,7 @@ final class DeckScreens: ObservableObject {
         let all: [DeckScreenSource] = [.favoriteTracks] + library.favoriteFolders.map(DeckScreenSource.favoriteCrate)
             + crates.map(DeckScreenSource.crate) + library.playlistsInTree().map(DeckScreenSource.playlist)
             + UsbDrives.shared.drives.flatMap(\.allPlaylists).map(DeckScreenSource.usbPlaylist)
-        let first = AppFeatures.shared.deckScreenFirstSection
-        return all.filter { $0.section == first } + all.filter { $0.section != first }
+        return AppFeatures.shared.sectionOrder.flatMap { section in all.filter { $0.section.sidebarSection == section } }
     }
 
     var openSource: DeckScreenSource? {
