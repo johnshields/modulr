@@ -375,7 +375,7 @@ final class AudioPlayer: ObservableObject {
     private var liveTime: TimeInterval { source.hasTrack ? source.time : pendingStart }
 
     private var grid: [RekordboxLibrary.GridRun] {
-        AppFeatures.shared.rekordboxEnabled ? RekordboxCues.shared.grid(for: currentURL) : []
+        RekordboxCues.shared.grid(for: currentURL)
     }
 
     private var beatLength: TimeInterval? {

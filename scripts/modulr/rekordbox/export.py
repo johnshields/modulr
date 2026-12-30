@@ -19,9 +19,10 @@ import zlib
 
 from .backup import backup
 from .cues import HOT_KINDS, MEMORY
+from .grids import GRID_TAG, grid_tag, tag
 from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, fold, open_copy
 from .relocate import file_type
-from .usb import ANLZ_MAGIC, LOOP, NO_TIME, TAG_HEADER, contents, tags
+from .usb import ANLZ_MAGIC, LOOP, NO_TIME, contents, tags
 from .writer import FOLDER_ATTRIBUTE
 
 MARKER = "REKORDBOX_EXPORT: "
@@ -38,16 +39,14 @@ UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 TOP_LEVEL = 0
 ANLZ_HEADER = struct.pack(">IIII", 1, 0x10000, 0x10000, 0)
 ANLZ_HEADER_SIZE = 28
-PATH_TAG, GRID_TAG, CUES_TAG, CUES2_TAG = b"PPTH", b"PQTZ", b"PCOB", b"PCO2"
+PATH_TAG, CUES_TAG, CUES2_TAG = b"PPTH", b"PCOB", b"PCO2"
 CUE_ENTRY, CUE2_ENTRY = b"PCPT", b"PCP2"
-GRID_FLAGS = 0x80000
 HOT_LIST, MEMORY_LIST = 1, 0
 PLAIN_CUE = 1
 NO_NEIGHBOUR = 0xFFFF
 CUE_ENTRY_HEADER, CUE_ENTRY_SIZE = 28, 56
 CUE2_ENTRY_HEADER, CUE2_ENTRY_SIZE = 16, 88
 TIME_SCALE = 1000
-BEATS_PER_BAR = 4
 # The tags of rekordbox's own analysis that hold waveforms and phrases, carried over as they are.
 CARRIED = {"DAT": (b"PVBR", b"PWAV", b"PWV2"), "EXT": (b"PWV3", b"PWV4", b"PWV5", b"PQT2", b"PSSI"),
            "2EX": (b"PWV6", b"PWV7", b"PWVC")}
@@ -79,27 +78,9 @@ def analysis_path(pioneer, path, taken):
         number += 1
 
 
-def tag(kind, header, body=b""):
-    size = TAG_HEADER + len(header)
-    return kind + struct.pack(">II", size, size + len(body)) + header + body
-
-
 def path_tag(path):
     text = path.encode("utf-16-be") + b"\0\0"
     return tag(PATH_TAG, struct.pack(">I", len(text)), text)
-
-
-def beats(runs):
-    """(place in the bar, tempo x100, milliseconds) of every beat in a grid of single-tempo runs."""
-    for start, bpm, count, bar_beat in runs:
-        for i in range(int(count)):
-            yield ((int(bar_beat) - 1 + i) % BEATS_PER_BAR + 1, round(bpm * 100), round((start + i * 60 / bpm) * 1000))
-
-
-def grid_tag(runs):
-    rows = list(beats(runs))
-    return tag(GRID_TAG, struct.pack(">III", 0, GRID_FLAGS, len(rows)),
-               b"".join(struct.pack(">HHI", *row) for row in rows))
 
 
 def pad_of(mark):

@@ -19,8 +19,6 @@ struct MixerView: View {
     private static let outputMenuHeight: CGFloat = 18
     private static let outputMenuGap: CGFloat = 6
     private static let menuArrowSize: CGFloat = 7
-    private static let beatArrowSize: CGFloat = 8
-    private static let beatLabelWidth: CGFloat = 22
     private static let crossfaderWidth: CGFloat = 150
     // Millimetres of travel on a CDJ tempo slider and a DJM channel fader.
     private static let faderTravel: [CGFloat] = [100, 45]
@@ -108,21 +106,15 @@ struct MixerView: View {
     private var beatFX: some View {
         HStack(alignment: .bottom, spacing: 6) {
             VStack(spacing: 4) {
-                HStack(spacing: 2) {
-                    beatStep("chevron.left", by: -1)
-                    Text(mixer.beatFX.beatsLabel).monospacedDigit().lineLimit(1).fixedSize()
-                        .frame(minWidth: Self.beatLabelWidth)
-                    beatStep("chevron.right", by: 1)
+                ArrowStepper(label: mixer.beatFX.beatsLabel) { mixer.beatFX.stepLength(by: $0) }
+                    .help("Beat FX length in beats of the deck it is on")
+                HStack(spacing: 4) {
+                    beatFXDeckLabel(.a)
+                    ChoiceSwitch(selection: beatFXDecks, choices: Self.beatFXDeckChoices)
+                        .disabled(single && mixer.beatFX.decks == [.a])
+                    beatFXDeckLabel(.b)
                 }
-                .help("Beat FX length in beats of the deck it is on")
-                HStack(spacing: 2) {
-                    ForEach(single ? [Deck.a] : Deck.allCases) { deck in
-                        pill(deck.label, on: mixer.beatFX.decks.contains(deck), tint: deck.color) {
-                            mixer.beatFX.decks.formSymmetricDifference([deck])
-                        }
-                        .help("Beat FX on deck \(deck.label)")
-                    }
-                }
+                .help("Beat FX on deck A, deck B or both")
             }
             VStack(spacing: 2) {
                 nameMenu(mixer.beatFX.effect, lit: mixer.beatFX.on) { mixer.beatFX.effect = $0 }
@@ -134,18 +126,19 @@ struct MixerView: View {
         }
     }
 
-    private var beatFXDepth: Binding<Float> {
-        Binding(get: { mixer.beatFX.depth }, set: { mixer.beatFX.dial($0) })
+    private static let beatFXDeckChoices: [Set<Deck>] = [[.a], [.b], [.a, .b]]
+
+    private var beatFXDecks: Binding<Set<Deck>> {
+        Binding(get: { mixer.beatFX.decks }, set: { if !single || $0 == [.a] { mixer.beatFX.decks = $0 } })
     }
 
-    private func beatStep(_ systemImage: String, by steps: Int) -> some View {
-        Button {
-            mixer.beatFX.stepLength(by: steps)
-        } label: {
-            Image(systemName: systemImage).font(.system(size: Self.beatArrowSize, weight: .bold))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+    private func beatFXDeckLabel(_ deck: Deck) -> some View {
+        Text(deck.label)
+            .foregroundStyle(mixer.beatFX.decks.contains(deck) ? deck.color : .white.opacity(0.5))
+    }
+
+    private var beatFXDepth: Binding<Float> {
+        Binding(get: { mixer.beatFX.depth }, set: { mixer.beatFX.dial($0) })
     }
 
     // The channel's color effect: off at the knob's center.
@@ -165,7 +158,7 @@ struct MixerView: View {
             }
         } label: {
             HStack(spacing: 2) {
-                ZStack {
+                ZStack(alignment: .trailing) {
                     ForEach(Effect.allCases) { Text($0.label).lineLimit(1).hidden() }
                     Text(chosen.label).lineLimit(1)
                 }
@@ -211,17 +204,6 @@ struct MixerView: View {
         }
         .buttonStyle(.borderless)
         .help(engine.headphonesRouted || !features.headphoneCue ? "Send deck \(deck.label) to the headphones" : "Hear deck \(deck.label) whatever its fader")
-    }
-
-    private func pill(_ title: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(on ? .white : .white.opacity(0.7))
-                .pillBacked(on ? tint.opacity(0.85) : Theme.pillFill)
-        }
-        .buttonStyle(.borderless)
     }
 
     static func snappingToCenter(_ position: Binding<Float>) -> Binding<Float> {

@@ -2,7 +2,7 @@ import SwiftUI
 
 /**
  * SettingsView
- * The Settings window (Cmd+,), one tab per area in alphabetical order. Values
+ * The Settings window (Cmd+,), one tab per area. Values
  * live in AppFeatures, NamingSettings and UserDefaults.
  */
 struct SettingsView: View {
@@ -28,38 +28,7 @@ struct SettingsView: View {
                 NamingPickers()
             }
 
-            tab("Decks", systemImage: "opticaldisc") {
-                Toggle("Play a track as soon as Load is pressed", isOn: $features.playOnLoad)
-                note("Off, a loaded track waits cued.")
-                Toggle("Keep each track's CUE point", isOn: $features.keepCuePoints)
-                note("Off, CUE points reset to the start.")
-                Toggle("Hot cues start the deck playing", isOn: $features.hotCuesPlay)
-                note("Off, a stopped deck jumps and waits.")
-                Toggle("Memory cue arrows work on a playing deck", isOn: $features.memoryCuesWhilePlaying)
-                note("Off, the arrows only move a stopped deck.")
-                Picker("Tempo fader range", selection: $features.tempoRange) {
-                    ForEach(AppFeatures.TempoRange.allCases) { Text($0.label).tag($0) }
-                }
-                Toggle("Master Tempo", isOn: $features.masterTempo)
-                note("Keeps the key when the tempo changes.")
-                Toggle("Quantize", isOn: $features.quantize)
-                note("New cues and loop ends land on the nearest beat.")
-                Toggle("Hot cue, loop and jump pads in the bottom bar", isOn: $features.showPads)
-                Picker("Beat jump", selection: $features.beatJumpSize) {
-                    ForEach(AppFeatures.beatJumpSizes, id: \.self) { Text("\(Int($0)) beats").tag($0) }
-                }
-            }
-
-            tab("Deck Screen", systemImage: "display.2") {
-                DeckScreenPickers(inMenu: false)
-                Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
-                Toggle("Keep the display awake", isOn: $features.deckScreenKeepsAwake)
-                Toggle("Block notifications", isOn: $features.blockNotifications)
-                note("Runs the shortcuts \"\(DoNotDisturb.onShortcut)\" and \"\(DoNotDisturb.offShortcut)\".")
-                note("Shift-Command-L or the browse knob press switches to the track list.")
-            }
-
-            tab("Mixer", systemImage: "slider.vertical.3") {
+            tab("Mixer", systemImage: "slider.vertical.3", hardwareSwitches: true) {
                 Toggle("Mixer view", isOn: $features.mixerMode)
                 note("Shows deck B and the mixer.")
                 Picker("Waveform zoom in mixer view", selection: $features.mixerZoom) { zoomChoices }
@@ -72,9 +41,8 @@ struct SettingsView: View {
                 Picker("Track list text", selection: $features.mixerListTextSize) {
                     ForEach(AppFeatures.ListTextSize.allCases) { Text($0.label).tag($0) }
                 }
-                Picker("Crossfader", selection: $features.crossfaderCurve) {
-                    ForEach(AppFeatures.CrossfaderCurve.allCases) { Text($0.label).tag($0) }
-                }
+                choiceSwitch("Crossfader", selection: $features.crossfaderCurve,
+                             choices: [.off, .smooth, .sharp], label: \.label)
                 LabeledContent("Recordings folder") {
                     HStack {
                         Text((MixRecorder.folder.path as NSString).abbreviatingWithTildeInPath)
@@ -101,6 +69,47 @@ struct SettingsView: View {
                 note("Plays the mix on a second output as well, such as the Mac or a display.")
             }
 
+            tab("Decks", systemImage: "opticaldisc", hardwareSwitches: true) {
+                Toggle("Play a track as soon as Load is pressed", isOn: $features.playOnLoad)
+                note("Off, a loaded track waits cued.")
+                Toggle("Keep each track's CUE point", isOn: $features.keepCuePoints)
+                note("Off, CUE points reset to the start.")
+                Toggle("Hot cues start the deck playing", isOn: $features.hotCuesPlay)
+                note("Off, a stopped deck jumps and waits.")
+                Toggle("Memory cue arrows work on a playing deck", isOn: $features.memoryCuesWhilePlaying)
+                note("Off, the arrows only move a stopped deck.")
+                choiceSwitch("Tempo fader range", selection: $features.tempoRange,
+                             choices: AppFeatures.TempoRange.allCases, label: \.label)
+                Toggle("Master Tempo", isOn: $features.masterTempo)
+                note("Keeps the key when the tempo changes.")
+                Toggle("Quantize", isOn: $features.quantize)
+                note("New cues and loop ends land on the nearest beat.")
+                Toggle("Hot cue, loop and jump pads in the bottom bar", isOn: $features.showPads)
+                LabeledContent("Beat jump") {
+                    ArrowStepper(label: "\(Int(features.beatJumpSize))") { features.stepBeatJump(by: $0) }
+                        .help("Beats a jump pad moves by")
+                }
+                LabeledContent("Jog adjust") {
+                    HStack(spacing: 6) {
+                        Text("Light").font(.caption).foregroundStyle(.secondary)
+                        Knob(value: $features.jogAdjust, rest: AppFeatures.jogAdjustMiddle)
+                            .frame(width: MixerView.knobSize, height: MixerView.knobSize)
+                            .help("Jog adjust: drag up or down, double-click to center")
+                        Text("Heavy").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                note("Light, a turn of the jog wheel bends the tempo further; heavy, less.")
+            }
+
+            tab("Screens", systemImage: "display.2") {
+                DeckScreenPickers(inMenu: false)
+                Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
+                Toggle("Keep the display awake", isOn: $features.deckScreenKeepsAwake)
+                Toggle("Block notifications", isOn: $features.blockNotifications)
+                note("Runs the shortcuts \"\(DoNotDisturb.onShortcut)\" and \"\(DoNotDisturb.offShortcut)\".")
+                note("Shift-Command-L or the browse knob press switches to the track list.")
+            }
+
             tab("rekordbox", systemImage: "arrow.triangle.2.circlepath") {
                 Toggle("Sync playlists, renamed files and converted cues", isOn: $features.rekordboxEnabled)
                 if features.rekordboxEnabled {
@@ -123,7 +132,7 @@ struct SettingsView: View {
                 }
             }
 
-            tab("Sockseek", systemImage: "arrow.down.circle") {
+            tab("Seek", systemImage: "arrow.down.circle") {
                 Toggle("Seek screen and Soulseek downloads", isOn: $features.sockseekEnabled)
                 note(SockseekRunner.binaryPath.map { "Using \($0)" } ?? "Sockseek is not installed. Run just install to add it.")
             }
@@ -132,12 +141,18 @@ struct SettingsView: View {
     }
 
     // One tab of the window: a grouped form.
-    private func tab<Content: View>(_ title: String, systemImage: String,
+    private func tab<Content: View>(_ title: String, systemImage: String, hardwareSwitches: Bool = false,
                                     @ViewBuilder content: () -> Content) -> some View {
-        Form(content: content)
-            .formStyle(.grouped)
-            .fixedSize(horizontal: false, vertical: true)
-            .tabItem { Label(title, systemImage: systemImage) }
+        Group {
+            if hardwareSwitches {
+                Form(content: content).toggleStyle(SlideSwitchToggleStyle())
+            } else {
+                Form(content: content)
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+        .tabItem { Label(title, systemImage: systemImage) }
     }
 
     private var zoomChoices: some View {
@@ -154,6 +169,16 @@ struct SettingsView: View {
         let dir = RekordboxRelocations.backupDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.activateFileViewerSelecting([dir])
+    }
+
+    private func choiceSwitch<Choice: Hashable>(_ title: String, selection: Binding<Choice>, choices: [Choice],
+                                                label: KeyPath<Choice, String>) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 8) {
+                Text(selection.wrappedValue[keyPath: label]).foregroundStyle(.secondary)
+                ChoiceSwitch(selection: selection, choices: choices, stopSpacing: SlideSwitch.settingsSpacing)
+            }
+        }
     }
 
     private func note(_ text: String) -> some View {

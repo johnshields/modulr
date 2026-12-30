@@ -15,14 +15,14 @@ struct WaveformRenderer {
     // Empty when the beat grid is hidden.
     let grid: [RekordboxLibrary.GridRun]
     let showCues: Bool
-    // A cue's own rekordbox color, if it has one.
+    // A cue's own rekordbox colour, if it has one.
     var cueColor: (RekordboxLibrary.Mark) -> Color? = { _ in nil }
     var hoverX: CGFloat?
     // The loop the deck is going round, in seconds.
     var loop: ClosedRange<TimeInterval>?
     var colors: [Color] = []
 
-    // Fallbacks when neither the cue nor rekordbox's pad scheme gives a color.
+    // Fallbacks when neither the cue nor rekordbox's pad scheme gives a colour.
     static let hotCueColor = Color(red: 0.16, green: 0.82, blue: 0.36)
     private static let memoryCueColor = Color(red: 0.95, green: 0.22, blue: 0.2)
     private static let loopColor = Color(red: 1.0, green: 0.6, blue: 0.1)
@@ -49,9 +49,9 @@ struct WaveformRenderer {
 
     /**
      * Waveform canvas
-     * One bar per slice colored by band, then the cues, the playhead and
+     * One bar per slice coloured by band, then the cues, the playhead and
      * the fainter hover line. With the whole track in view the part already
-     * played is dimmed; a zoomed waveform keeps its full color either side.
+     * played is dimmed; a zoomed waveform keeps its full colour either side.
      */
     func draw(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         guard !slices.isEmpty else { return }
@@ -100,7 +100,7 @@ struct WaveformRenderer {
         draw(in: ctx, size: size, contentWidth: contentWidth, origin: size.width / 2 - contentWidth * progress)
     }
 
-    // Lifts every bar's color, and the least bright a bar's strongest color is drawn: quiet passages
+    // Lifts every bar's colour, and the least bright a bar's strongest colour is drawn: quiet passages
     // are raised to this, keeping their hue.
     private static let colorGain = 1.3
     private static let quietBrightness = 0.55
@@ -122,7 +122,7 @@ struct WaveformRenderer {
         return Color(red: min(1, r * gain), green: min(1, g * gain), blue: min(1, b * gain))
     }
 
-    // A full-height vertical line stroked widest and faintest first; opacity 1 keeps the color as is.
+    // A full-height vertical line stroked widest and faintest first; opacity 1 keeps the colour as is.
     private static func strokeGlow(in ctx: GraphicsContext, x: CGFloat, height: CGFloat, color: Color,
                                    layers: [(opacity: Double, width: CGFloat)]) {
         var line = Path()
@@ -136,7 +136,7 @@ struct WaveformRenderer {
 
     /**
      * Beat grid
-     * rekordbox's beat grid for the track: a line a beat.
+     * The track's beat grid: a line a beat.
      * Zoomed out, only bars are drawn, then every 4th and 16th bar.
      */
     private func drawGrid(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
@@ -220,7 +220,7 @@ struct WaveformRenderer {
 }
 
 extension WaveformRenderer {
-    // A deck's track as the waveform draws it, with the cue, grid and color settings applied.
+    // A deck's track as the waveform draws it, with the cue, grid and colour settings applied.
     init(slices: [WaveSlice], colors: [Color] = [], player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil,
          showGrid: Bool = true) {
         let features = AppFeatures.shared
@@ -230,7 +230,7 @@ extension WaveformRenderer {
             duration: player.duration,
             progress: progress,
             marks: CueStore.shared.marks(for: url),
-            grid: features.rekordboxEnabled && features.showGrid && showGrid ? RekordboxCues.shared.grid(for: url) : [],
+            grid: features.showGrid && showGrid ? RekordboxCues.shared.grid(for: url) : [],
             showCues: features.showCues,
             cueColor: { RekordboxCues.shared.color(of: $0).map(RekordboxPalette.color) },
             hoverX: hoverX,

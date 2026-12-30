@@ -19,6 +19,7 @@ final class MidiController: ObservableObject {
     static let shared = MidiController()
 
     @Published private(set) var isConnected = false
+    @Published private(set) var adjustingGrid = false
     // Waveform zoom steps from the controller, positive to zoom in.
     let zoomSteps = PassthroughSubject<Int, Never>()
 
@@ -52,6 +53,8 @@ final class MidiController: ObservableObject {
         // The track Load put on the deck, for its BPM when it is not in the shown list.
         var loaded: Track?
         var loopAdjust: AudioPlayer.LoopEnd?
+        var gridShiftTicks = 0
+        var gridTempoTicks = 0
     }
     private var decks: [Deck: DeckState] = [:]
 
@@ -62,6 +65,7 @@ final class MidiController: ObservableObject {
     // Browse knob clicks not yet applied, and whether a move of the selection is being held back for them.
     private var browseSteps = 0
     private var browseHeld = false
+    private var gridAdjustHold: DispatchWorkItem?
     // Universal MIDI Packet message types, and the SysEx bytes one packet carries.
     private static let channelVoiceType: UInt32 = 0x2
     private static let sysExType: UInt32 = 0x3
@@ -133,14 +137,14 @@ final class MidiController: ObservableObject {
             .sink { [weak self] on in self?.lightBeatFX(on) }
             .store(in: &subscriptions)
 
-        rescan()
+        rescan(launching: true)
     }
 
     /**
      * Connection
      * The controller is matched by name among the MIDI sources and destinations.
      */
-    private func rescan() {
+    private func rescan(launching: Bool = false) {
         let found = Self.endpoint(count: MIDIGetNumberOfSources(), at: MIDIGetSource)
         if found != source {
             if let old = source { MIDIPortDisconnectSource(inPort, old) }
@@ -152,12 +156,13 @@ final class MidiController: ObservableObject {
         let connected = source != nil
         guard connected != isConnected else { return }
         isConnected = connected
+        adjustingGrid = false
         keepAlive?.invalidate()
         keepAlive = nil
         loopBlink?.invalidate()
         loopBlink = nil
         guard connected else { return }
-        AppFeatures.shared.mixerMode = true
+        if !launching { AppFeatures.shared.mixerMode = true }
         map = DDJMap(model: source.flatMap(Self.model) ?? map.model)
         decks = [:]
         keepAlive = Timer.scheduledTimer(withTimeInterval: DDJMap.keepAliveInterval, repeats: true) { [weak self] _ in
@@ -240,8 +245,8 @@ final class MidiController: ObservableObject {
             browse(steps)
         case .zoom(let steps):
             zoomSteps.send(steps)
-        case .toggleDeckScreen:
-            DeckScreens.shared.browsePress()
+        case .browsePress(let down):
+            browsePress(down)
         case .browseBack:
             DeckScreens.shared.showSources()
         case .toggleDeckScreenShown:
@@ -280,7 +285,60 @@ final class MidiController: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.browseInterval) { [weak self] in self?.applyBrowse() }
     }
 
+    private func browsePress(_ down: Bool) {
+        guard down else {
+            if let hold = gridAdjustHold {
+                hold.cancel()
+                gridAdjustHold = nil
+                DeckScreens.shared.browsePress()
+            }
+            return
+        }
+        let hold = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.gridAdjustHold = nil
+            self.adjustingGrid.toggle()
+            for deck in Deck.allCases {
+                self.decks[deck]?.gridShiftTicks = 0
+                self.decks[deck]?.gridTempoTicks = 0
+            }
+        }
+        gridAdjustHold = hold
+        DispatchQueue.main.asyncAfter(deadline: .now() + DDJMap.gridAdjustHold, execute: hold)
+    }
+
+    private func adjustsGrid(_ action: DeckAction, on deck: Deck, player: AudioPlayer) -> Bool {
+        guard adjustingGrid else { return false }
+        let grids = GridStore.shared
+        let url = player.currentURL
+        switch action {
+        case .jogSide(let ticks):
+            let steps = gridSteps(ticks, \.gridShiftTicks, on: deck)
+            if steps != 0, let url { grids.shift(url, steps: steps) }
+        case .jogPlatter(let ticks):
+            let steps = gridSteps(ticks, \.gridTempoTicks, on: deck)
+            if steps != 0, let url { grids.stepBPM(url, by: steps) }
+        case .jogTouch, .jogSearch:
+            break
+        case .cue(let pressed):
+            if pressed, let url { grids.setBeat(url, at: player.cuePoint) }
+        case .trackStart:
+            if let url { grids.reset(url) }
+        default:
+            return false
+        }
+        return true
+    }
+
+    private func gridSteps(_ ticks: Int, _ held: WritableKeyPath<DeckState, Int>, on deck: Deck) -> Int {
+        let total = decks[deck, default: DeckState()][keyPath: held] + ticks
+        let steps = total / DDJMap.gridAdjustTicksPerStep
+        decks[deck, default: DeckState()][keyPath: held] = total - steps * DDJMap.gridAdjustTicksPerStep
+        return steps
+    }
+
     private func perform(_ action: DeckAction, on deck: Deck, player: AudioPlayer, library: Library) {
+        if adjustsGrid(action, on: deck, player: player) { return }
         switch action {
         case .playPause:
             player.deckPlayPause()
@@ -469,7 +527,9 @@ final class MidiController: ObservableObject {
 
     private func nudge(_ deck: Deck, _ ticks: Int) {
         let limit = DDJMap.nudgeRateLimit
-        mix?.deck(deck).nudge(rate: max(-limit, min(limit, Float(ticks) * DDJMap.nudgeRatePerTick)))
+        let middle = AppFeatures.jogAdjustMiddle
+        let weight = pow(DDJMap.jogAdjustRange, (middle - AppFeatures.shared.jogAdjust) / middle)
+        mix?.deck(deck).nudge(rate: max(-limit, min(limit, Float(ticks) * DDJMap.nudgeRatePerTick * weight)))
         decks[deck]?.nudgeReset?.cancel()
         let reset = DispatchWorkItem { [weak self] in self?.mix?.deck(deck).nudge(rate: 0) }
         decks[deck, default: DeckState()].nudgeReset = reset
