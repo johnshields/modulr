@@ -42,6 +42,7 @@ enum SmartCues {
     private static let secondsPerMinute = 60.0
     static let barsBeforeEnd = 8
     private static let fillSteps = [16, 8, 4, 1]
+    private static let changeRatio: Float = 1.5
 
     static let title = "Smart Cues"
     static let systemImage = "mappin.and.ellipse"
@@ -124,17 +125,20 @@ enum SmartCues {
         let sections = sections(of: Array(full[first...])).map { Section(full: $0.full, firstBar: $0.firstBar + first) }
 
         var found: [Point: Int] = [.firstBeat: first]
-        if let opening = sections.first(where: \.full), opening.firstBar - first >= shortestSection {
-            found[.introEnd] = opening.firstBar
+        let firstFull = sections.first(where: \.full)?.firstBar
+        let opening = firstFull.flatMap { $0 - first >= shortestSection ? $0 : nil }
+        found[.introEnd] = bassDropOut(in: bars.map(\.bass), from: first, to: firstFull ?? bars.count, loud: loudBass) ?? opening
+
+        let stretches = sections.indices.dropLast().filter { !sections[$0].full }.compactMap { index -> (start: Int, drop: Int)? in
+            let drop = sections[index + 1].firstBar
+            guard index == 0 else { return (sections[index].firstBar, drop) }
+            guard let introEnd = found[.introEnd], introEnd < drop else { return nil }
+            return (introEnd, drop)
         }
-        let breakdowns = sections.indices
-            .filter { !sections[$0].full && $0 > 0 && $0 < sections.count - 1 }
-            .sorted { sections[$0 + 1].firstBar - sections[$0].firstBar > sections[$1 + 1].firstBar - sections[$1].firstBar }
-            .prefix(2)
-            .sorted()
-        for (index, points) in zip(breakdowns, [(Point.firstBreakdown, Point.firstDrop), (.secondBreakdown, .secondDrop)]) {
-            found[points.0] = sections[index].firstBar
-            found[points.1] = sections[index + 1].firstBar
+        let longest = stretches.sorted { $0.drop - $0.start > $1.drop - $1.start }.prefix(2).sorted { $0.start < $1.start }
+        for (stretch, points) in zip(longest, [(Point.firstBreakdown, Point.firstDrop), (.secondBreakdown, .secondDrop)]) {
+            if stretch.start != found[.introEnd] { found[points.0] = stretch.start }
+            found[points.1] = stretch.drop
         }
         if let end = bars.lastIndex(where: { $0.level >= loudLevel * soundShare }), end + 1 - barsBeforeEnd > first {
             let lastBars = end + 1 - barsBeforeEnd
@@ -143,7 +147,32 @@ enum SmartCues {
                 found[.outro] = last.firstBar
             }
         }
-        return filled(found, from: first).mapValues { barStarts[$0] }
+        return filled(inOrder(found), from: first).mapValues { barStarts[$0] }
+    }
+
+    private static func bassDropOut(in bass: [Float], from first: Int, to limit: Int, loud: Float) -> Int? {
+        let span = shortestSection
+        let candidates = first + span..<min(limit, bass.count - span + 1)
+        guard !candidates.isEmpty else { return nil }
+        func mean(_ range: Range<Int>) -> Float { bass[range].reduce(0, +) / Float(range.count) }
+        func fall(at bar: Int) -> Float {
+            let floor = loud * soundShare
+            return (mean(bar - span..<bar) + floor) / (mean(bar..<bar + span) + floor)
+        }
+        guard let start = candidates.first(where: { mean($0 - span..<$0) >= loud * fullShare && fall(at: $0) >= changeRatio })
+        else { return nil }
+        return (start..<min(start + span, candidates.upperBound)).max { fall(at: $0) < fall(at: $1) }
+    }
+
+    private static func inOrder(_ found: [Point: Int]) -> [Point: Int] {
+        var kept: [Point: Int] = [:]
+        var latest = -1
+        for point in Point.allCases {
+            guard let bar = found[point], bar > latest else { continue }
+            kept[point] = bar
+            latest = bar
+        }
+        return kept
     }
 
     private static func filled(_ found: [Point: Int], from first: Int) -> [Point: Int] {

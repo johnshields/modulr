@@ -51,7 +51,6 @@ struct ContentView: View {
         } label: {
             Image(systemName: "sidebar.left")
         }
-        .help("Show or hide the sidebar")
     }
 
     // The system's sidebar button keeps its glass bubble even with its shared background hidden, so this stands in for
