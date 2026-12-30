@@ -49,7 +49,7 @@ struct SettingsView: View {
                 LabeledContent("Jog adjust") {
                     HStack(spacing: 6) {
                         Text("Light").font(.caption).foregroundStyle(.secondary)
-                        Knob(value: $features.jogAdjust)
+                        Knob(value: $features.jogAdjust, rest: AppFeatures.jogAdjustMiddle)
                             .frame(width: MixerView.knobSize, height: MixerView.knobSize)
                             .help("Jog adjust: drag up or down, double-click to center")
                         Text("Heavy").font(.caption).foregroundStyle(.secondary)

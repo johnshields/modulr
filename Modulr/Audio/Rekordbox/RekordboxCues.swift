@@ -33,7 +33,6 @@ final class RekordboxCues: ObservableObject {
         return RekordboxPalette.rgb(RekordboxPalette.padCodes[mark.kind] ?? mark.color)
     }
 
-    // A track's beat grid: the one edited in Modulr, else rekordbox's; empty when it has neither.
     func grid(for url: URL?) -> [RekordboxLibrary.GridRun] {
         guard let url else { return [] }
         return GridStore.shared.grid(for: url, over: AppFeatures.shared.rekordboxEnabled ? rekordboxGrid(for: url) : [])

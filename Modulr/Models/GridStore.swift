@@ -4,12 +4,12 @@ import Combine
 struct SavedGrid: Equatable {
     var path: String
     var runs: [RekordboxLibrary.GridRun]
-    // The grid before its first edit here, which a reset goes back to; empty when the track had none.
+    // What a reset goes back to; empty when the track had no grid.
     var original: [RekordboxLibrary.GridRun]
     var pending: Bool
-    // rekordbox has been given an edit of this grid, so a reset has to reach it too.
+    // rekordbox holds an edit of this grid, so a reset has to be synced too.
     var sent: Bool
-    // Takes a time in the original grid to the same beat in this one, for putting the cues back on a reset.
+    // From the original grid to this one; its inverse puts the cues back on a reset.
     var moved = GridEdit.TimeMap.identity
 }
 
@@ -73,6 +73,22 @@ final class GridStore: ObservableObject {
                        sent: held?.sent ?? false, moved: (held?.moved ?? .identity).then(changed.map)), key: key)
         CueStore.shared.retime(url, by: changed.map)
         edited.send()
+    }
+
+    func shift(_ url: URL, steps: Int) {
+        edit(url) { GridEdit.shift($0, by: Double(steps) * GridEdit.nudge) }
+    }
+
+    func stepBPM(_ url: URL, by steps: Int) {
+        edit(url) { GridEdit.step($0, by: steps) }
+    }
+
+    func scaleBPM(_ url: URL, by factor: Double) {
+        edit(url) { GridEdit.scale($0, by: factor) }
+    }
+
+    func setBeat(_ url: URL, at time: TimeInterval) {
+        edit(url) { GridEdit.setBeat($0, at: time) }
     }
 
     func reset(_ url: URL) {

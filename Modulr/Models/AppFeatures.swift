@@ -173,7 +173,8 @@ final class AppFeatures: ObservableObject {
     // Each deck's hot cue, loop and jump pads in the bottom bar in mixer view, and the jump size they start at.
     @Published var showPads: Bool { didSet { defaults.set(showPads, forKey: Keys.showPads) } }
     @Published var beatJumpSize: Double { didSet { defaults.set(beatJumpSize, forKey: Keys.beatJumpSize) } }
-    // 0 is lightest, 1 heaviest; the middle leaves the jog wheels as they were.
+    // 0 is lightest, 1 heaviest.
+    static let jogAdjustMiddle: Float = 0.5
     @Published var jogAdjust: Float { didSet { defaults.set(jogAdjust, forKey: Keys.jogAdjust) } }
     @Published var waveformRate: WaveformRate {
         didSet { defaults.set(waveformRate.rawValue, forKey: Keys.waveformRate) }
@@ -255,7 +256,7 @@ final class AppFeatures: ObservableObject {
         mixerZoom = d.object(forKey: Keys.mixerZoom) as? Double ?? 64
         showPads = d.object(forKey: Keys.showPads) as? Bool ?? true
         beatJumpSize = d.object(forKey: Keys.beatJumpSize) as? Double ?? 32
-        jogAdjust = (d.object(forKey: Keys.jogAdjust) as? NSNumber)?.floatValue ?? Knob.center
+        jogAdjust = (d.object(forKey: Keys.jogAdjust) as? NSNumber)?.floatValue ?? Self.jogAdjustMiddle
         mixerListTextSize = d.string(forKey: Keys.mixerListTextSize).flatMap(ListTextSize.init) ?? .large
         waveformRate = d.string(forKey: Keys.waveformRate).flatMap(WaveformRate.init) ?? .sixty
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr

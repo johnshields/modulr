@@ -157,7 +157,7 @@ final class CueStore: ObservableObject {
         cues = all
     }
 
-    // Cues keep their beat when the track's grid is moved or retimed; a saved loop stays, as rekordbox is only sent plain cues.
+    // A saved loop stays where it is: rekordbox is only sent plain cues.
     func retime(_ url: URL, by map: GridEdit.TimeMap) {
         guard map != .identity else { return }
         for cue in rows(url) where !cue.removed && cue.mark.endMs == nil {

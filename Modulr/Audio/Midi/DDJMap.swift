@@ -66,8 +66,6 @@ enum ControllerEvent: Equatable {
     case browse(steps: Int)
     // Waveform zoom, positive to zoom in.
     case zoom(steps: Int)
-    // The browse knob pressed or let go. A short press moves the deck screen between the decks and
-    // the track list; held, it turns grid adjust on or off, as a CDJ's rotary selector does.
     case browsePress(down: Bool)
     // SHIFT and SMART FADER: the deck screen shown or hidden.
     case toggleDeckScreenShown
@@ -141,13 +139,12 @@ struct DDJMap {
     static let nudgeRatePerTick: Float = 0.015
     static let nudgeRateLimit: Float = 0.10
     static let nudgeHold: TimeInterval = 0.1
-    // Jog adjust: the lightest wheel bends this many times as far as the middle setting, the heaviest that share of it.
+    // The lightest jog adjust bends this many times as far as the middle setting; the heaviest, that share of it.
     static let jogAdjustRange: Float = 2
 
     private static let searchSpeed = 20.0
     static let secondsPerSearchTick = secondsPerJogTick * searchSpeed
     static let secondsPerLoopAdjustTick: TimeInterval = 0.0005
-    // Grid adjust: how long the browse knob is held to turn it on or off, and the jog ticks to one step of the grid.
     static let gridAdjustHold: TimeInterval = 1
     static let gridAdjustTicksPerStep = 12
     static let loopBlinkInterval: TimeInterval = 0.5

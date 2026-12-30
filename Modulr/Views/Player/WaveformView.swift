@@ -378,12 +378,12 @@ struct WaveformView: View {
     private func gridMenu(for url: URL) -> some View {
         if hasGrid(url) {
             Section("Beat Grid") {
-                MenuButton("Shift Earlier", systemImage: "chevron.left") { shiftGrid(url, by: -1) }
-                MenuButton("Shift Later", systemImage: "chevron.right") { shiftGrid(url, by: 1) }
-                MenuButton("BPM Down", systemImage: "minus.circle") { stepGridBPM(url, by: -1) }
-                MenuButton("BPM Up", systemImage: "plus.circle") { stepGridBPM(url, by: 1) }
-                MenuButton("Halve BPM", systemImage: "divide") { gridStore.edit(url) { GridEdit.scale($0, by: GridEdit.halve) } }
-                MenuButton("Double BPM", systemImage: "multiply") { gridStore.edit(url) { GridEdit.scale($0, by: GridEdit.double) } }
+                MenuButton("Shift Earlier", systemImage: "chevron.left") { gridStore.shift(url, steps: -1) }
+                MenuButton("Shift Later", systemImage: "chevron.right") { gridStore.shift(url, steps: 1) }
+                MenuButton("BPM Down", systemImage: "minus.circle") { gridStore.stepBPM(url, by: -1) }
+                MenuButton("BPM Up", systemImage: "plus.circle") { gridStore.stepBPM(url, by: 1) }
+                MenuButton("Halve BPM", systemImage: "divide") { gridStore.scaleBPM(url, by: GridEdit.halve) }
+                MenuButton("Double BPM", systemImage: "multiply") { gridStore.scaleBPM(url, by: GridEdit.double) }
                 if gridStore.hasEdit(for: url) {
                     MenuButton("Reset Grid", systemImage: "arrow.counterclockwise") { gridStore.reset(url) }
                 }
@@ -405,14 +405,6 @@ struct WaveformView: View {
                 ? GridEdit.create(beatAt: time, bpm: trackBPM(url) ?? 0, duration: player.duration)
                 : GridEdit.setBeat(grid, at: time)
         }
-    }
-
-    private func shiftGrid(_ url: URL, by steps: Double) {
-        gridStore.edit(url) { GridEdit.shift($0, by: steps * GridEdit.nudge) }
-    }
-
-    private func stepGridBPM(_ url: URL, by steps: Int) {
-        gridStore.edit(url) { GridEdit.step($0, by: steps) }
     }
 
     private func markButton(_ systemImage: String, hint: String, hintChanges: Bool = false,
@@ -458,16 +450,16 @@ struct WaveformView: View {
 
                             if let url = player.currentURL, hasGrid(url) {
                                 markButton("chevron.left", hint: "Shift beat grid \(Self.gridNudgeText) earlier") {
-                                    shiftGrid(url, by: -1)
+                                    gridStore.shift(url, steps: -1)
                                 }
                                 markButton("chevron.right", hint: "Shift beat grid \(Self.gridNudgeText) later") {
-                                    shiftGrid(url, by: 1)
+                                    gridStore.shift(url, steps: 1)
                                 }
                                 markButton("minus.circle", hint: "Beat grid \(GridEdit.bpmStep.formatted()) BPM slower") {
-                                    stepGridBPM(url, by: -1)
+                                    gridStore.stepBPM(url, by: -1)
                                 }
                                 markButton("plus.circle", hint: "Beat grid \(GridEdit.bpmStep.formatted()) BPM faster") {
-                                    stepGridBPM(url, by: 1)
+                                    gridStore.stepBPM(url, by: 1)
                                 }
                             }
                         }

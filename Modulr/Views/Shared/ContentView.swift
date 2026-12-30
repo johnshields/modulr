@@ -30,9 +30,7 @@ struct ContentView: View {
     // Flipped when the decks' width changes. A title bar item keeps the width it was made with, and one too
     // wide for a narrowed window is moved to the overflow menu for good, so each flip makes a new item.
     @State private var titlesFlip = false
-    private static let sidebarHiddenKey = "modulr.sidebar.hidden"
-    @State private var columns: NavigationSplitViewVisibility =
-        UserDefaults.standard.bool(forKey: sidebarHiddenKey) ? .detailOnly : .automatic
+    @AppStorage("modulr.sidebar.hidden") private var sidebarHidden = false
 
     private var showsDeckB: Bool { MixEngine.twoDecks }
 
@@ -51,11 +49,13 @@ struct ContentView: View {
         deckB.currentURL.map { deckBName ?? $0.deletingPathExtension().lastPathComponent }
     }
 
-    private var sidebarHidden: Bool { columns == .detailOnly }
+    private var columns: Binding<NavigationSplitViewVisibility> {
+        Binding(get: { sidebarHidden ? .detailOnly : .all }, set: { sidebarHidden = $0 == .detailOnly })
+    }
 
     private var sidebarToggle: some View {
         Button {
-            withAnimation { columns = sidebarHidden ? .all : .detailOnly }
+            withAnimation { sidebarHidden.toggle() }
         } label: {
             Image(systemName: "sidebar.left")
         }
@@ -92,7 +92,7 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView(columnVisibility: columns) {
             SidebarView()
                 .environmentObject(library)
                 .environmentObject(soulseek)
@@ -234,9 +234,6 @@ struct ContentView: View {
         // Back to the single deck: deck B is out of sight, so it stops playing.
         .onChange(of: features.mixerMode) { _, on in
             if !on { deckB.pause() }
-        }
-        .onChange(of: columns) { _, shown in
-            UserDefaults.standard.set(shown == .detailOnly, forKey: Self.sidebarHiddenKey)
         }
         .onChange(of: player.currentURL) { _, url in
             updateNowPlaying(url: url)

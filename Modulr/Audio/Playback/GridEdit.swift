@@ -1,15 +1,8 @@
 import Foundation
 
-/**
- * GridEdit
- * The changes a beat grid can be given, as Mixxx makes them: the grid moves
- * whole, and a new tempo is counted from the grid's first beat. Each change
- * carries the map that takes a time in the old grid to the same beat in the new.
- */
 enum GridEdit {
     typealias Run = RekordboxLibrary.GridRun
 
-    // seconds * scale + offset
     struct TimeMap: Equatable {
         var scale = 1.0
         var offset = 0.0
@@ -47,7 +40,6 @@ enum GridEdit {
         return shift(grid, by: time - nearest)
     }
 
-    // A grid for a track with none: `time` starts a bar.
     static func create(beatAt time: TimeInterval, bpm: Double, duration: TimeInterval) -> Change {
         guard bpm > 0, duration > 0 else { return Change(runs: []) }
         let length = 60 / bpm
