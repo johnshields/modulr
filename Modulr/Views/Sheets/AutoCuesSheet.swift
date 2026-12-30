@@ -20,7 +20,7 @@ struct AutoCuesSheet: View {
     var body: some View {
         SelectionSheetShell(
             icon: AutoCues.systemImage, title: "Auto Cues",
-            subtitle: "Sets hot cues at the first beat, after the intro, the drops, the breakdown and the outro",
+            subtitle: "Sets hot cues at the first beat, intro end, drops, breakdown, outro and last \(AutoCues.barsBeforeEnd) bars",
             tint: Theme.accent,
             action: action,
             onClose: { dismiss() }

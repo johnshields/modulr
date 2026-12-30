@@ -2,7 +2,7 @@ import Foundation
 
 enum AutoCues {
     enum Point: Int, CaseIterable {
-        case firstBeat, afterIntro, vocals, firstDrop, breakdown, secondDrop, outro
+        case firstBeat, afterIntro, vocals, firstDrop, breakdown, secondDrop, outro, lastBars
 
         var pad: Int { rawValue }
 
@@ -15,6 +15,7 @@ enum AutoCues {
             case .breakdown: return "Breakdown"
             case .secondDrop: return "Drop 2"
             case .outro: return "Outro"
+            case .lastBars: return "Last \(AutoCues.barsBeforeEnd) bars"
             }
         }
     }
@@ -39,6 +40,7 @@ enum AutoCues {
     private static let soundShare: Float = 0.1
     private static let loudPercentile = 0.9
     private static let secondsPerMinute = 60.0
+    static let barsBeforeEnd = 8
 
     static let systemImage = "mappin.and.ellipse"
 
@@ -122,6 +124,9 @@ enum AutoCues {
         }
         if let last = sections.last, !last.full, sections.dropLast().contains(where: \.full) {
             found[.outro] = barStarts[last.firstBar]
+        }
+        if let end = bars.lastIndex(where: { $0.level >= loudLevel * soundShare }), end + 1 - barsBeforeEnd > first {
+            found[.lastBars] = barStarts[end + 1 - barsBeforeEnd]
         }
         return found
     }
