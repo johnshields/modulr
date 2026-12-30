@@ -69,7 +69,7 @@ final class DeckScreenState: ObservableObject {
 
     var sources: [DeckScreenSource] {
         guard let library else { return [] }
-        let crates = [library.currentFolder].compactMap { $0 } + library.recents.filter { $0 != library.currentFolder }
+        let crates = library.recentCrates
         let all: [DeckScreenSource] = [.favoriteTracks] + library.favoriteFolders.map(DeckScreenSource.favoriteCrate)
             + library.favoritePlaylists.map(DeckScreenSource.favoritePlaylist)
             + crates.map(DeckScreenSource.crate) + library.playlistsInTree().map(DeckScreenSource.playlist)

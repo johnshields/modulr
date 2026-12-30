@@ -133,6 +133,14 @@ final class Library: ObservableObject {
 
     static let defaultPlaylistName = "New Playlist"
 
+    var recentCrates: [URL] {
+        [currentFolder].compactMap { $0 } + recents.filter { $0 != currentFolder }
+    }
+
+    var crates: [URL] {
+        favoriteFolders + recentCrates.filter { !favoriteFolders.contains($0) }
+    }
+
     var genres: [String] { Array(Set(tracks.compactMap(\.genre))).sorted() }
 
     func createPlaylist(name: String = Library.defaultPlaylistName) -> Playlist {

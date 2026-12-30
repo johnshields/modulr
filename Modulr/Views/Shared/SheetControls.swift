@@ -80,7 +80,22 @@ struct FolderChooserRow: View {
     let label: String
     let folder: URL?
     let tint: Color
+    var crates: [URL] = []
+    var pick: (URL) -> Void = { _ in }
     let choose: () -> Void
+
+    private var cratesMenu: some View {
+        Menu {
+            ForEach(crates, id: \.self) { crate in
+                MenuButton(crate.lastPathComponent, systemImage: "folder") { pick(crate) }
+            }
+        } label: {
+            Label("Crates", systemImage: "square.stack")
+        }
+        .menuStyle(.borderlessButton)
+        .controlSize(.small)
+        .fixedSize()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -94,6 +109,7 @@ struct FolderChooserRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer()
+                if !crates.isEmpty { cratesMenu }
                 AppButton(title: folder == nil ? "Choose…" : "Change", systemImage: "folder", size: .small,
                           action: choose)
             }
