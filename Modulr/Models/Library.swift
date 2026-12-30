@@ -240,7 +240,6 @@ final class Library: ObservableObject {
         playlists.append(copy)
         sortPlaylists()
         playlistStore.save(copy)
-        movePlaylist(id: copy.id, toFolder: folderOfPlaylist[id])
         place(copy.id, .after(id))
         return copy
     }

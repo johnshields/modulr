@@ -1,13 +1,7 @@
-"""Modulr's export onto a rekordbox USB: playlists and folders with their
-tracks, written into the drive's exportLibrary.db (rekordbox's newer device
-library) so rekordbox and the players that read it see them.
+"""Writes Modulr playlists into a rekordbox USB's exportLibrary.db.
 
-Reads a JSON request file and prints REKORDBOX_EXPORT_PROGRESS lines, then
-one REKORDBOX_EXPORT line, for RekordboxExport.swift. Each track's audio is
-copied under /Contents and gets analysis files holding Modulr's cues and beat
-grid; waveforms are carried over from rekordbox's own analysis when it has
-the track. The drive's library is backed up first, and nothing on it is
-removed but stray copies of a playlist being exported.
+The drive's library is backed up first. Nothing on the drive is removed
+except stray copies of an exported playlist.
 """
 import datetime
 import os
@@ -53,7 +47,6 @@ CARRIED = {"DAT": (b"PVBR", b"PWAV", b"PWV2"), "EXT": (b"PWV3", b"PWV4", b"PWV5"
            "2EX": (b"PWV6", b"PWV7", b"PWVC")}
 # analysedBits as rekordbox writes it for a track with and without the three-band waveform file.
 ANALYSED_PLAIN, ANALYSED_FULL = 41, 105
-# Beside its analysis files, what rekordbox_analysis gives for a track: its id in the collection and its artwork.
 MASTER_ID, ARTWORK = "id", "artwork"
 ARTWORK_DIR, ARTWORK_PREFIX, ARTWORK_PER_FOLDER = "Artwork", "c", 20
 # rekordbox keeps each cover in three sizes; the device takes the small and medium ones.
@@ -238,8 +231,6 @@ def move_playlist(db, models, playlist, parent):
 
 
 def drop_copies(db, models, written):
-    """Removes the playlists that share a name and its tracks with one just written.
-    `written` is {playlist_id: (name, content_ids)}; returns how many went."""
     removed = 0
     for name, content_ids in written.values():
         for other in db.query(models.Playlist).filter_by(attribute=PLAYLIST_ATTRIBUTE, name=name).all():
