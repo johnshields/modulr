@@ -182,11 +182,9 @@ struct TrackListView: View {
 
     private var editSortMenu: some View {
         Menu("Sort") {
-            Button("BPM ascending") { withAnimation { editItems.sort { ($0.bpm ?? 0) < ($1.bpm ?? 0) } } }
-            Button("BPM descending") { withAnimation { editItems.sort { ($0.bpm ?? 0) > ($1.bpm ?? 0) } } }
-            Button("Key") { withAnimation { editItems.sort { ($0.key ?? "") < ($1.key ?? "") } } }
-            Button("Title") { withAnimation { editItems.sort { $0.title < $1.title } } }
-            Button("Reverse") { withAnimation { editItems.reverse() } }
+            ForEach(PlaylistSort.allCases) { sort in
+                Button(sort.label) { withAnimation { editItems = sort.apply(to: editItems) } }
+            }
         }
         .fixedSize()
     }

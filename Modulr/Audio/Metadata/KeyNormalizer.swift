@@ -98,6 +98,14 @@ enum KeyNormalizer {
         return Set(neighbors.compactMap { camelotToMusical[$0] })
     }
 
+    static let wheelNumbers = 12
+    static let wheelLetters = 2
+
+    static func wheelPosition(of raw: String) -> Int? {
+        guard let cam = toCamelot(raw), let (n, letter) = camelotParts(cam) else { return nil }
+        return (n - 1) * wheelLetters + (letter == "A" ? 0 : 1)
+    }
+
     // Number and letter of a Camelot key ("1A" to "12B"); nil for anything else.
     private static func camelotParts(_ s: String) -> (Int, Character)? {
         guard s.count >= 2, s.count <= 3,
