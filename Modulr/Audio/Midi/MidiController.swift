@@ -50,8 +50,6 @@ final class MidiController: ObservableObject {
         // Lets go of a paused deck's platter once the wheel stops turning.
         var platterIdle: DispatchWorkItem?
         var nudgeReset: DispatchWorkItem?
-        // The track Load put on the deck, for its BPM when it is not in the shown list.
-        var loaded: Track?
         var loopAdjust: AudioPlayer.LoopEnd?
         var gridShiftTicks = 0
         var gridTempoTicks = 0
@@ -354,7 +352,6 @@ final class MidiController: ObservableObject {
         case .load:
             // In mixer view a playing deck keeps its track, as a CDJ's load lock does; the single deck is replaced.
             guard !(MixEngine.twoDecks && player.isPlaying), let track = library.selectedTrack else { return }
-            decks[deck, default: DeckState()].loaded = track
             player.loadCued(track.url)
             DeckScreens.shared.trackLoaded()
         case .hotCue(let pad):
@@ -492,19 +489,11 @@ final class MidiController: ObservableObject {
         decks[deck, default: DeckState()].awaitingPickup = true
         let player = mix.deck(deck)
         let other = mix.deck(deck.other)
-        guard let ownBPM = bpm(of: deck), let otherBPM = bpm(of: deck.other), ownBPM > 0 else {
+        guard let ownBPM = player.loadedBPM, let otherBPM = other.playedBPM else {
             player.resetTempoAndPitch()
             return
         }
-        player.tempoRate = Float(otherBPM * Double(other.tempoRate) / ownBPM)
-    }
-
-    // The loaded track's own BPM, from the shown list or the track Load put there.
-    private func bpm(of deck: Deck) -> Double? {
-        guard let url = mix?.deck(deck).currentURL else { return nil }
-        if let bpm = library?.track(at: url)?.bpm { return bpm }
-        let loaded = decks[deck]?.loaded
-        return loaded?.url == url ? loaded?.bpm : nil
+        player.tempoRate = Float(otherBPM / ownBPM)
     }
 
     /**

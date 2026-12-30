@@ -7,18 +7,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.metadata.tags import _MP4_BPM_ATOM, _MP4Backend
-
-
-class FakeMP4Backend(_MP4Backend):
-    def __init__(self):
-        self.audio = {}
-
-    def _open(self, path):
-        return self.audio
-
-    def _save(self, audio):
-        pass
+from modulr.metadata.tags import _MP4_BPM_ATOM
+from tests.fakes import FakeMP4Backend
 
 
 class Mp4BpmTests(unittest.TestCase):

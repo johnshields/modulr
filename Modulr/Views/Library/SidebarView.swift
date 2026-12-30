@@ -19,7 +19,7 @@ struct SidebarView: View {
     @AppStorage("modulr.sidebar.soulseek.open")    private var soulseekOpen    = true
 
     @State private var newPlaylistName = ""
-    @State private var showNewPlaylistAlert = false
+    @State private var showNewPlaylist = false
     @State private var showImport = false
     @StateObject private var sectionDrag = SectionDragWatch()
     @State private var renamingPlaylist: Playlist?
@@ -52,11 +52,11 @@ struct SidebarView: View {
         .sheet(isPresented: $showImport) {
             ImportPlaylistsSheet().environmentObject(library)
         }
+        .sheet(isPresented: $showNewPlaylist) { newPlaylistSheet }
         .sheet(isPresented: Binding(isPresent: $renamingPlaylist)) { renameSheet }
         .sheet(isPresented: Binding(isPresent: $folderPrompt)) { folderSheet }
         // Each alert sits on its own anchor: multiple .alert modifiers on one
         // view collapse to a single presentation, silently dropping the rest.
-        .background(newPlaylistAlertAnchor)
         .background(moveCompleteAlertAnchor)
         .background(rekordboxQuitAlertAnchor)
         .background(rekordboxResultAlertAnchor)
@@ -178,28 +178,27 @@ struct SidebarView: View {
             .messageAlert("rekordbox Sync", message: $rekordbox.summary)
     }
 
-    private var newPlaylistAlertAnchor: some View {
-        Color.clear
-            .alert("New Playlist", isPresented: $showNewPlaylistAlert) {
-                TextField("Name", text: $newPlaylistName)
-                Button("Create") {
-                    let p = library.createPlaylist(name: newPlaylistName)
-                    library.openPlaylist(p)
-                }
-                .disabled(newPlaylistName.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("Cancel", role: .cancel) {}
-            }
+    private var newPlaylistSheet: some View {
+        NameSheet(title: "New Playlist", confirm: "Create", confirmImage: "plus", name: $newPlaylistName,
+                  onGenerate: { generateName(into: $newPlaylistName) },
+                  onCancel: { showNewPlaylist = false },
+                  onConfirm: {
+                      library.openPlaylist(library.createPlaylist(name: newPlaylistName))
+                      showNewPlaylist = false
+                  })
     }
 
     private var renameSheet: some View {
         NameSheet(title: "Rename Playlist", confirm: "Save", name: $renamingName,
-                  onGenerate: {
-                      library.suggestPlaylistName { name in
-                          if let name { renamingName = name }
-                      }
-                  },
+                  onGenerate: { generateName(into: $renamingName) },
                   onCancel: { renamingPlaylist = nil },
                   onConfirm: saveRename)
+    }
+
+    private func generateName(into name: Binding<String>) {
+        library.suggestPlaylistName { suggestion in
+            if let suggestion { name.wrappedValue = suggestion }
+        }
     }
 
     private var folderSheet: some View {
@@ -216,8 +215,7 @@ struct SidebarView: View {
     }
 
     private func saveFolder() {
-        guard let prompt = folderPrompt,
-              !folderName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard let prompt = folderPrompt else { return }
         if let folder = prompt.renaming {
             library.renamePlaylistFolder(id: folder.id, to: folderName)
         } else {
@@ -258,7 +256,6 @@ struct SidebarView: View {
     }
 
     private func saveRename() {
-        guard !renamingName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         if let p = renamingPlaylist {
             library.renamePlaylist(id: p.id, to: renamingName)
         }
@@ -353,11 +350,7 @@ struct SidebarView: View {
                             MenuButton("Import from rekordbox…", systemImage: "square.and.arrow.down") { showImport = true }
                         }
                     } label: { plusIcon }
-                    // A plain button menu keeps the icon's own color.
-                    .menuStyle(.button)
-                    .buttonStyle(.plain)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
+                    .plainMenu()
                     .help(features.rekordboxEnabled ? "New playlist or folder, or import from rekordbox"
                                                     : "New playlist or folder")
                 }
@@ -438,11 +431,10 @@ struct SidebarView: View {
             .contentShape(Rectangle())
     }
 
-    // The New Playlist alert opens with a generated name ready to keep or type over.
     private func startNewPlaylist() {
         library.suggestPlaylistName { name in
             newPlaylistName = name ?? ""
-            showNewPlaylistAlert = true
+            showNewPlaylist = true
         }
     }
 
@@ -553,11 +545,14 @@ struct SidebarView: View {
     }
 
     private func favoriteToggle(_ playlist: Playlist) -> some View {
-        let starred = library.isFavoritePlaylist(playlist.id)
-        return MenuButton(starred ? "Remove from Favorites" : "Add to Favorites",
-                          systemImage: starred ? "star.slash" : "star") {
+        favoriteToggle(starred: library.isFavoritePlaylist(playlist.id)) {
             library.toggleFavoritePlaylist(playlist.id)
         }
+    }
+
+    private func favoriteToggle(starred: Bool, action: @escaping () -> Void) -> some View {
+        MenuButton(starred ? "Remove from Favorites" : "Add to Favorites",
+                   systemImage: starred ? "star.slash" : "star", action: action)
     }
 
     private func favoritePlaylistRow(_ playlist: Playlist) -> some View {
@@ -627,15 +622,7 @@ struct SidebarView: View {
         .buttonStyle(.plain)
         .help(url.path)
         .contextMenu {
-            if library.isFavoriteFolder(url) {
-                Button("Remove from favorites") {
-                    library.toggleFavoriteFolder(url)
-                }
-            } else {
-                Button("Add to favorites") {
-                    library.toggleFavoriteFolder(url)
-                }
-            }
+            favoriteToggle(starred: library.isFavoriteFolder(url)) { library.toggleFavoriteFolder(url) }
         }
     }
 
@@ -646,179 +633,7 @@ struct SidebarView: View {
     }
 }
 
-private struct UsbPlaylistRows: View {
-    @EnvironmentObject var library: Library
-    let playlists: [UsbPlaylist]
-
-    var body: some View {
-        ForEach(playlists) { playlist in
-            if playlist.isFolder {
-                TapDisclosure(remembered: nil) {
-                    UsbPlaylistRows(playlists: playlist.children)
-                } label: {
-                    SidebarRowLabel(icon: "folder", name: playlist.name)
-                }
-            } else {
-                row(playlist)
-            }
-        }
-    }
-
-    private func row(_ playlist: UsbPlaylist) -> some View {
-        let active = library.source == .usb && library.currentUsbPlaylist?.id == playlist.id
-        return Button {
-            library.openUsbPlaylist(playlist)
-        } label: {
-            SidebarRowLabel(icon: "music.note.list", name: playlist.name)
-                .foregroundStyle(active ? Theme.usb : .primary)
-        }
-        .buttonStyle(.plain)
-        .help("\(playlist.urls.count) tracks")
-    }
-}
-
-private struct RecordingFolderRows: View {
-    @EnvironmentObject var library: Library
-    @ObservedObject private var recorder = MixEngine.shared.recorder
-    let folders: [URL]
-
-    var body: some View {
-        ForEach(folders, id: \.self) { folder in
-            let inside = MixRecorder.subfolders(of: folder)
-            if inside.isEmpty {
-                row(folder)
-            } else {
-                DisclosureGroup {
-                    RecordingFolderRows(folders: inside)
-                } label: {
-                    row(folder)
-                }
-            }
-        }
-    }
-
-    private func row(_ folder: URL) -> some View {
-        let active = library.source == .recordings && library.currentRecordingsFolder == folder
-            && !library.showingSoulseek
-        return Button {
-            library.openRecordings(in: folder)
-        } label: {
-            SidebarRowLabel(icon: "folder", name: folder.lastPathComponent)
-                .foregroundStyle(active ? Theme.recordings : .primary)
-        }
-        .buttonStyle(.plain)
-        .help(folder.path)
-        .contextMenu {
-            MenuButton("Move to Trash", systemImage: "trash", role: .destructive) {
-                library.trashRecordingsFolder(folder)
-            }
-            .disabled(recorder.isRecording)
-        }
-    }
-}
-
 private struct FolderPrompt {
     var renaming: PlaylistFolder?
     var parent: String?
-}
-
-private struct SidebarRowLabel: View {
-    let icon: String
-    let name: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon)
-            Text(name)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-}
-
-/**
- * SectionDragWatch
- * True while a sidebar section is being dragged to a new place. The list's
- * own reorder drag tells no one that it has begun, so each press of the mouse
- * is followed until it is let go, looking for that drag on the drag pasteboard.
- */
-private final class SectionDragWatch: ObservableObject {
-    @Published private(set) var dragging = false
-
-    // The type SwiftUI puts on the drag pasteboard for a list row being moved.
-    private static let reorderType = NSPasteboard.PasteboardType("com.apple.SwiftUI.listReorder")
-    private static let interval: TimeInterval = 1.0 / 30
-    private static let dropGrace: TimeInterval = 0.5
-    private var monitor: Any?
-    private var timer: Timer?
-
-    init() {
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            self?.follow()
-            return event
-        }
-    }
-
-    deinit {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        timer?.invalidate()
-    }
-
-    func finish() {
-        if dragging { dragging = false }
-    }
-
-    private func follow() {
-        timer?.invalidate()
-        let pasteboard = NSPasteboard(name: .drag)
-        let before = pasteboard.changeCount
-        // Common modes, so it runs while the drag holds the run loop.
-        let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] timer in
-            guard let self else { return timer.invalidate() }
-            if NSEvent.pressedMouseButtons & 1 == 0 {
-                timer.invalidate()
-                if self.dragging {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.dropGrace) { [weak self] in self?.finish() }
-                }
-            } else if !self.dragging, pasteboard.changeCount != before,
-                      pasteboard.types?.contains(Self.reorderType) == true {
-                self.dragging = true
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
-    }
-}
-
-private struct TapDisclosure<Content: View, Label: View>: View {
-    private let key: String?
-    private let content: () -> Content
-    private let label: () -> Label
-    @State private var expanded: Bool
-
-    init(remembered key: String?, @ViewBuilder content: @escaping () -> Content, @ViewBuilder label: @escaping () -> Label) {
-        self.key = key
-        self.content = content
-        self.label = label
-        _expanded = State(initialValue: key.map(UserDefaults.standard.bool(forKey:)) ?? false)
-    }
-
-    var body: some View {
-        DisclosureGroup(isExpanded: $expanded, content: content) {
-            label().togglesOnTap($expanded)
-        }
-        .onChange(of: expanded) { _, open in
-            if let key { UserDefaults.standard.set(open, forKey: key) }
-        }
-    }
-}
-
-private extension View {
-    func togglesOnTap(_ expanded: Binding<Bool>) -> some View {
-        contentShape(Rectangle())
-            .onTapGesture { withAnimation { expanded.wrappedValue.toggle() } }
-    }
 }

@@ -19,6 +19,16 @@ enum Formatters {
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
+    // "-03:12" left to play.
+    static func remaining(of duration: TimeInterval, at time: TimeInterval) -> String {
+        "-" + mmss(max(0, duration - time))
+    }
+
+    // "+2.5%" for a deck playing at 1.025 times its speed.
+    static func tempoChange(_ rate: Double) -> String {
+        String(format: "%+.1f%%", (rate - 1) * 100)
+    }
+
     // Compact `M:SS` for axis labels and other tight contexts.
     static func mss(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }

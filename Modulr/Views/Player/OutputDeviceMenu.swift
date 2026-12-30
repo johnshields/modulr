@@ -65,11 +65,7 @@ struct OutputDeviceMenu: View {
             }
             .foregroundStyle(iconColor)
         }
-        // A plain button menu keeps the label's own color instead of the accent tint.
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .plainMenu()
         .help(currentDevice.map { "Output: \($0.name)" } ?? "Output device")
     }
 

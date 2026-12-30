@@ -66,3 +66,13 @@ struct MenuToggle: View {
         }
     }
 }
+
+extension View {
+    // A menu drawn as its own label: a plain button menu keeps the label's color instead of the accent tint.
+    func plainMenu() -> some View {
+        menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+    }
+}

@@ -81,11 +81,9 @@ struct BulkDownloadSheet: View {
                             .help("Change or remove the Spotify developer app")
                     }
                 } else {
-                    Text(client.hasSpotifyApp
-                         ? "Your saved Spotify app. Use the eye to check the values, or edit them and press Save."
-                         : "Reading Spotify needs your own Spotify developer app, owned by a Premium account. Create one at developer.spotify.com/dashboard and paste its Client ID and Client Secret.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    SheetNote(client.hasSpotifyApp
+                              ? "Your saved Spotify app. Use the eye to check the values, or edit them and press Save."
+                              : "Reading Spotify needs your own Spotify developer app, owned by a Premium account. Create one at developer.spotify.com/dashboard and paste its Client ID and Client Secret.")
                     HStack(spacing: 8) {
                         maskedField("Client ID", text: $spotifyID)
                         maskedField("Client Secret", text: $spotifySecret)
@@ -98,8 +96,8 @@ struct BulkDownloadSheet: View {
                             client.saveSpotifyApp(id: spotifyID, secret: spotifySecret)
                             closeSpotifyApp()
                         }
-                        .disabled(spotifyID.trimmingCharacters(in: .whitespaces).isEmpty
-                                  || spotifySecret.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(spotifyID.isBlank
+                                  || spotifySecret.isBlank)
                         if client.hasSpotifyApp {
                             AppButton(title: "Remove", systemImage: "trash", size: .small) {
                                 client.forgetSpotifyApp()
@@ -110,9 +108,7 @@ struct BulkDownloadSheet: View {
                     }
                 }
             }
-            .padding(10)
-            .background(Color.white.opacity(0.05))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .insetPanel(vertical: 10)
         }
     }
 
@@ -135,9 +131,7 @@ struct BulkDownloadSheet: View {
             TextEditor(text: $text)
                 .font(.system(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
-                .padding(6)
-                .background(Color.white.opacity(0.05))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .insetPanel(horizontal: 6, vertical: 6)
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
                         Text("Artist - Title\nArtist - Title")
@@ -148,13 +142,10 @@ struct BulkDownloadSheet: View {
                     }
                 }
             if let err = client.importError {
-                Label(err, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.red)
+                SheetErrorText(err, warningIcon: true)
                     .lineLimit(2)
             } else {
-                Text("Edit or delete lines before downloading. Sockseek fetches the list in one run, picking the best source for each track. Repeated lines are skipped.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                SheetNote("Edit or delete lines before downloading. Sockseek fetches the list in one run, picking the best source for each track. Repeated lines are skipped.")
             }
         }
     }
@@ -268,14 +259,10 @@ struct BulkDownloadSheet: View {
     // A CSV goes through Sockseek, which finds the artist and title columns;
     // any other text file is taken as one track per line.
     private func importFile() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.plainText, .commaSeparatedText]
-        panel.prompt = "Import"
-        panel.message = "Choose a text file with one track per line, or a CSV playlist export"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = FilePicker.choose(
+            types: [.plainText, .commaSeparatedText], prompt: "Import",
+            message: "Choose a text file with one track per line, or a CSV playlist export"
+        ) else { return }
         if url.pathExtension.lowercased() == "csv" {
             client.importTracks(from: url.path) { append($0) }
         } else if let contents = try? String(contentsOf: url, encoding: .utf8) {

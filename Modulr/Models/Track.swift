@@ -66,6 +66,11 @@ struct Track: Identifiable, Hashable {
         return KeyNormalizer.toMusical(k)
     }
     var keySort: String { key ?? "" }
+    var compatibleKeys: Set<String> { key.map(KeyNormalizer.compatibleMusicals) ?? [] }
+
+    func mixesInKey(with keys: Set<String>) -> Bool {
+        !keyDisplay.isEmpty && keys.contains(keyDisplay)
+    }
     var genreSort: String { genre ?? "" }
     var artistDisplay: String { artist ?? "" }
     var artistSort: String { artist ?? "" }

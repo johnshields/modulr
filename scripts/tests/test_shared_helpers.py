@@ -17,25 +17,13 @@ from modulr.metadata.tags import (
     _MP4_BPM_ATOM,
     _MP4_TRACKNUM_ATOM,
     TAG_EXTS,
-    _MP4Backend,
 )
+from tests.fakes import FakeMP4Backend
 
 
 class FixedRunner(FfmpegRunner):
     def binary(self):
         return "/opt/ff/bin/ffmpeg"
-
-
-class FakeMP4Backend(_MP4Backend):
-    def __init__(self, audio=None):
-        self.audio = {} if audio is None else audio
-        self.saves = 0
-
-    def _open(self, path):
-        return self.audio
-
-    def _save(self, audio):
-        self.saves += 1
 
 
 class FfmpegCommandTests(unittest.TestCase):

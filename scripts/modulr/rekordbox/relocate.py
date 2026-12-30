@@ -4,6 +4,7 @@ file: path updates, the new file's details, and cue and beatgrid shifts.
 import os
 from collections import Counter
 
+from .anlz import GRID2_TAG, GRID_TAG
 from .reader import fold
 
 
@@ -60,7 +61,7 @@ RELOCATED_FIELDS = ("FolderPath", "OrgFolderPath", "FileNameL")
 FILE_FIELDS = ("FileType", "FileSize", "BitRate", "SampleRate", "BitDepth")
 # rekordbox counts cue positions in frames of 1/150 s beside the milliseconds.
 CUE_FRAMES_PER_MS = 150 / 1000
-GRID_TAGS = ("PQTZ", "PQT2")
+GRID_TAGS = (GRID_TAG.decode(), GRID2_TAG.decode())
 CUE_TAGS = ("PCOB", "PCO2")
 
 

@@ -10,9 +10,9 @@ import os
 import struct
 
 from .backup import BACKUP_DIR, backup_analysis
-from .usb import ANLZ_MAGIC, TAG_HEADER, contents, grid, tags
+from .anlz import ANLZ_MAGIC, GRID2_TAG, GRID_TAG, contents, tag, tags
+from .usb import grid
 
-GRID_TAG, GRID2_TAG = b"PQTZ", b"PQT2"
 GRID_FLAGS = 0x80000
 BEATS_PER_BAR = 4
 TEMPO_SCALE = 100
@@ -25,11 +25,6 @@ FILE_LENGTH_AT = 8
 GRID2_ANCHOR_TIMES = (28, 36)
 GRID2_ANCHOR_TIME = ">I"
 DAT, EXT = "DAT", "EXT"
-
-
-def tag(kind, header, body=b""):
-    size = TAG_HEADER + len(header)
-    return kind + struct.pack(">II", size, size + len(body)) + header + body
 
 
 def beats(runs):

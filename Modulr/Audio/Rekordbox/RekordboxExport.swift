@@ -26,10 +26,7 @@ final class RekordboxExport: ObservableObject {
                 ["name": item.playlist.name, "folder": item.folder, "tracks": item.playlist.trackURLs.map(track)]
             },
         ]
-        let file = FileManager.default.temporaryDirectory
-            .appendingPathComponent("modulr-rekordbox-export-\(UUID().uuidString).json")
-        guard let data = try? JSONSerialization.data(withJSONObject: request),
-              (try? data.write(to: file)) != nil else {
+        guard let file = PythonRunner.writeRequest(request, named: "rekordbox-export") else {
             summary = "Could not write the export request."
             return
         }
@@ -75,7 +72,7 @@ final class RekordboxExport: ObservableObject {
     private func track(_ url: URL) -> [String: Any] {
         ["path": url.path,
          "marks": CueStore.shared.marks(for: url).map(mark),
-         "grid": RekordboxCues.shared.grid(for: url).map { [$0.start, $0.bpm, $0.count, $0.barBeat] as [Any] }]
+         "grid": RekordboxCues.shared.grid(for: url).map(\.row)]
     }
 
     private func mark(_ mark: RekordboxLibrary.Mark) -> [String: Any] {

@@ -73,6 +73,10 @@ final class MixEngine: ObservableObject {
         players[deck.rawValue]
     }
 
+    var freeDeck: AudioPlayer? {
+        players.first { $0.currentURL == nil } ?? players.first { !$0.isPlaying }
+    }
+
     // A controller turns the Mixer switch on as it connects.
     static var twoDecks: Bool { AppFeatures.shared.mixerMode }
 
@@ -280,12 +284,8 @@ final class MixEngine: ObservableObject {
         ) { [weak self] _ in
             self?.reconnect()
         }
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main) { [weak self] _, _ in
+        var address = AudioObjectID.address(kAudioHardwarePropertyDefaultOutputDevice)
+        AudioObjectAddPropertyListenerBlock(.system, &address, DispatchQueue.main) { [weak self] _, _ in
             self?.reconnect()
         }
     }

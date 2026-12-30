@@ -13,14 +13,17 @@ struct AnalyzeSheet: View {
     private var counts: Counts {
         var c = Counts()
         for line in analyzer.log {
-            if line.hasPrefix("RESULT:") { c.analyzed += 1 }
-            else if line.hasPrefix("SKIP:") { c.skipped += 1 }
-            else if line.hasPrefix("ERROR:") { c.errors += 1 }
-            else if line.hasPrefix("RENAMED:") { c.renamed += 1 }
-            else if line.hasPrefix("MEASURE:") { c.measured += 1 }
-            else if line.hasPrefix("PLAN:") { c.planned += 1 }
-            else if line.hasPrefix("APPLIED:") { c.applied += 1 }
-            else if line.hasPrefix("TRIMMED:") { c.trimmed += 1 }
+            switch AnalyzeOutput.tag(of: line) {
+            case .result: c.analyzed += 1
+            case .skip: c.skipped += 1
+            case .error: c.errors += 1
+            case .renamed: c.renamed += 1
+            case .measure: c.measured += 1
+            case .plan: c.planned += 1
+            case .applied: c.applied += 1
+            case .trimmed: c.trimmed += 1
+            default: break
+            }
         }
         return c
     }
@@ -110,7 +113,7 @@ struct AnalyzeSheet: View {
             Text("\(count)").font(.caption.bold()).foregroundStyle(color)
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(Color.white.opacity(0.05))
+        .background(Theme.panelFill)
         .cornerRadius(4)
     }
 
@@ -140,41 +143,29 @@ struct AnalyzeSheet: View {
     @ViewBuilder
     private func logLine(_ line: String) -> some View {
         HStack(alignment: .top, spacing: 6) {
-            Text(prefix(of: line))
+            Text(AnalyzeOutput.label(of: line))
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .foregroundStyle(color(of: line))
                 .frame(width: 64, alignment: .leading)
-            Text(body(of: line))
+            Text(AnalyzeOutput.text(of: line))
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.85))
                 .textSelection(.enabled)
         }
     }
 
-    private func prefix(of line: String) -> String {
-        guard let colon = line.firstIndex(of: ":") else { return "" }
-        return String(line[..<colon])
-    }
-
-    private func body(of line: String) -> String {
-        guard let colon = line.firstIndex(of: ":") else { return line }
-        return String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
-    }
-
     private func color(of line: String) -> Color {
-        if line.hasPrefix("RESULT:") { return Theme.accent }
-        if line.hasPrefix("RENAMED:") { return .blue }
-        if line.hasPrefix("SKIP:") { return .gray }
-        if line.hasPrefix("ERROR:") { return .red }
-        if line.hasPrefix("PROGRESS:") { return .yellow }
-        if line.hasPrefix("TOTAL:") || line.hasPrefix("DONE") { return .green }
-        if line.hasPrefix("ARTWORK_SET:") || line.hasPrefix("TITLE_SET:") || line.hasPrefix("TAG_SET:") { return .cyan }
-        if line.hasPrefix("MEASURE:") { return .gray }
-        if line.hasPrefix("PLAN:") { return Theme.accent }
-        if line.hasPrefix("APPLIED:") { return .green }
-        if line.hasPrefix("TRIMMED:") { return .green }
-        if line.hasPrefix("TARGET:") { return .orange }
-        return .secondary
+        switch AnalyzeOutput.tag(of: line) {
+        case .result, .plan: return Theme.accent
+        case .renamed: return .blue
+        case .skip, .measure: return .gray
+        case .error: return .red
+        case .progress: return .yellow
+        case .total, .applied, .trimmed: return .green
+        case .artworkSet, .titleSet, .tagSet: return .cyan
+        case .target: return .orange
+        case .boosted, nil: return line.hasPrefix("DONE") ? .green : .secondary
+        }
     }
 
     private var footer: some View {

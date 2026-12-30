@@ -579,8 +579,7 @@ class TagIO:
                 return stem[: -len(ed) - 1]
         return stem
 
-    _REMIX_KINDS = {"remix", "edit", "bootleg", "vip", "flip", "rework",
-                    "refix", "dub", "mix", "version", "remake"}
+    _REMIX_KINDS = {*naming.REMIX_KINDS, "version"}
 
     @classmethod
     def _extract_remix_phrase(cls, raw):

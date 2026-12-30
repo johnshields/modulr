@@ -167,10 +167,7 @@ struct MixerView: View {
             .foregroundStyle(lit ? AnyShapeStyle(Theme.beatFX) : AnyShapeStyle(.primary))
             .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .plainMenu()
     }
 
     private func knob(_ title: String, value: Binding<Float>, arcFrom: Float = Knob.center, rest: Float = Knob.center,
@@ -309,16 +306,11 @@ private struct TempoFader: View {
 
     private var label: String {
         let rate = Double(player.tempoRate)
-        return label(rate: rate, bpm: trackBPM.map { Formatters.bpm($0 * rate) })
-    }
-
-    private var trackBPM: Double? {
-        guard let url = player.currentURL, let bpm = player.trackBPM?(url), bpm > 0 else { return nil }
-        return bpm
+        return label(rate: rate, bpm: player.playedBPM.map(Formatters.bpm))
     }
 
     private func label(rate: Double, bpm: String?) -> String {
-        let change = String(format: "TEMPO %@  %+.1f%%", player.deck.label, (rate - 1) * 100)
+        let change = "TEMPO \(player.deck.label)  \(Formatters.tempoChange(rate))"
         guard let bpm else { return change }
         return "\(change)  \(bpm) BPM"
     }
@@ -326,7 +318,7 @@ private struct TempoFader: View {
     // The label at each end of the tempo range, with its BPM to two decimals.
     private var widestLabels: [String] {
         let amount = features.tempoRange.amount
-        let bpm = trackBPM.map { String(format: "%.2f", $0 * (1 + amount)) }
+        let bpm = player.loadedBPM.map { String(format: "%.2f", $0 * (1 + amount)) }
         return [label(rate: 1 + amount, bpm: bpm), label(rate: 1 - amount, bpm: bpm)]
     }
 

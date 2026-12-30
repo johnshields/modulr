@@ -73,7 +73,7 @@ struct SoulseekView: View {
         }
         // Emptying the search field returns to the downloads table.
         .onChange(of: query) { _, new in
-            if new.trimmingCharacters(in: .whitespaces).isEmpty { client.clearSearch() }
+            if new.isBlank { client.clearSearch() }
         }
     }
 
@@ -201,8 +201,7 @@ struct SoulseekView: View {
             }
 
             if let err = client.lastError {
-                Label(err, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.red)
+                SheetErrorText(err, warningIcon: true)
                     .lineLimit(1)
             }
 
@@ -228,11 +227,11 @@ struct SoulseekView: View {
         HStack(spacing: 6) {
             if activeCount > 0 {
                 Text("\(activeCount) downloading")
-                Text("|").foregroundStyle(.tertiary)
+                CaptionSeparator()
             }
             Text("\(client.history.count) downloaded")
             if !client.duplicates.isEmpty {
-                Text("|").foregroundStyle(.tertiary)
+                CaptionSeparator()
                 Text("\(client.duplicates.count) duplicated").foregroundStyle(.orange)
             }
         }
@@ -244,7 +243,7 @@ struct SoulseekView: View {
         HStack(spacing: 6) {
             if activeCount > 0 {
                 Text("\(activeCount) downloading")
-                Text("|").foregroundStyle(.tertiary)
+                CaptionSeparator()
             }
             if client.isSearching {
                 ProgressView().controlSize(.mini)
@@ -253,11 +252,11 @@ struct SoulseekView: View {
                 Text("\(visibleHits.count) results")
             }
             if let note = client.searchNote {
-                Text("|").foregroundStyle(.tertiary)
+                CaptionSeparator()
                 Text(note).lineLimit(1)
             }
             if hiddenCount > 0 {
-                Text("|").foregroundStyle(.tertiary)
+                CaptionSeparator()
                 Text("\(hiddenCount) hidden")
             }
         }
@@ -289,7 +288,7 @@ struct SoulseekView: View {
             AppButton(title: "Get Best", systemImage: "arrow.down.circle", kind: .primary, size: .small) {
                 client.getBest(query)
             }
-            .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
+            .disabled(query.isBlank)
             .help("Sockseek picks the best source for this search and falls back if it stalls")
         } else {
             AppButton(title: "Get \(selection.count)", systemImage: "arrow.down.circle", kind: .primary, size: .small) {
@@ -413,27 +412,29 @@ struct SoulseekView: View {
                     showAnalyze: $showAnalyze, onPlay: onPlay,
                     onChanged: { client.reloadHistory() }
                 )
-                Button { onOpenFolder(history.entry.url.deletingLastPathComponent()) } label: {
-                    MenuTitle("Open Folder in Library", systemImage: "folder.badge.gearshape")
+                MenuButton("Open Folder in Library", systemImage: "folder.badge.gearshape") {
+                    onOpenFolder(history.entry.url.deletingLastPathComponent())
                 }
-                Divider()
-                Button("Remove from History") { client.removeFromHistory([history.id]) }
             } else if let first = files.first {
-                Button("Play") { onPlay(first) }
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(files) }
-                Button("Open Folder in Library") { onOpenFolder(first.deletingLastPathComponent()) }
+                MenuButton("Play", systemImage: "play.fill") { onPlay(first) }
+                MenuButton("Show in Finder", systemImage: "folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(files)
+                }
+                MenuButton("Open Folder in Library", systemImage: "folder.badge.gearshape") {
+                    onOpenFolder(first.deletingLastPathComponent())
+                }
             }
             let active = rows.compactMap(\.download)
             if active.contains(where: \.canRetry) {
-                Button("Retry") { active.filter(\.canRetry).forEach(client.retry) }
+                MenuButton("Retry", systemImage: "arrow.clockwise") { active.filter(\.canRetry).forEach(client.retry) }
             }
             if active.contains(where: { !$0.isFinished }) {
-                Button("Cancel") { active.filter { !$0.isFinished }.forEach(client.cancel) }
+                MenuButton("Cancel", systemImage: "xmark") { active.filter { !$0.isFinished }.forEach(client.cancel) }
             }
             let saved = Set(rows.compactMap(\.history?.id))
             if !saved.isEmpty {
                 Divider()
-                Button("Remove from History") { client.removeFromHistory(saved) }
+                MenuButton("Remove from History", systemImage: "minus.circle") { client.removeFromHistory(saved) }
             }
         } primaryAction: { ids in
             guard let row = downloadRows.first(where: { ids.contains($0.id) }) else { return }

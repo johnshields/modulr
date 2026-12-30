@@ -10,19 +10,20 @@ the track. The drive's library is backed up first and nothing on it is
 removed.
 """
 import datetime
-import json
 import os
 import re
 import shutil
 import struct
 import zlib
 
+from ..logger import emit, load_request
+from .anlz import ANLZ_MAGIC, GRID_TAG, contents, tag, tags
 from .backup import backup
 from .cues import HOT_KINDS, MEMORY
-from .grids import GRID_TAG, grid_tag, tag
+from .grids import grid_tag
 from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, fold, open_copy
 from .relocate import file_type
-from .usb import ANLZ_MAGIC, LOOP, NO_TIME, contents, tags
+from .usb import LOOP, NO_TIME
 from .writer import FOLDER_ATTRIBUTE
 
 MARKER = "REKORDBOX_EXPORT: "
@@ -329,14 +330,11 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
 
 
 def export_from_file(request_path):
-    try:
-        with open(request_path, encoding="utf-8") as f:
-            request = json.load(f)
-    except (OSError, ValueError) as exc:
-        print(MARKER + json.dumps({"error": f"bad request file: {exc}"}), flush=True)
+    request = load_request(request_path, MARKER)
+    if request is None:
         return
 
     def progress(done, total, name):
-        print(PROGRESS_MARKER + json.dumps({"done": done, "total": total, "name": name}), flush=True)
+        emit(PROGRESS_MARKER, {"done": done, "total": total, "name": name})
 
-    print(MARKER + json.dumps(export(request, progress=progress)), flush=True)
+    emit(MARKER, export(request, progress=progress))

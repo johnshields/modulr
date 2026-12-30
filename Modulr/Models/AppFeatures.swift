@@ -72,6 +72,17 @@ final class AppFeatures: ObservableObject {
         case favorites, crates, playlists, usb, recordings, seek
         var id: String { rawValue }
 
+        var title: String {
+            switch self {
+            case .favorites: return "Favorites"
+            case .crates: return "Crates"
+            case .playlists: return "Playlists"
+            case .usb: return "USB"
+            case .recordings: return "Recordings"
+            case .seek: return "Seek"
+            }
+        }
+
         static func order(from saved: [String]) -> [SidebarSection] {
             var named: [SidebarSection] = []
             for section in saved.compactMap(SidebarSection.init) where !named.contains(section) { named.append(section) }
@@ -252,9 +263,11 @@ final class AppFeatures: ObservableObject {
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
         deckScreenKeepsAwake = d.object(forKey: Keys.deckScreenKeepsAwake) as? Bool ?? true
         blockNotifications = d.bool(forKey: Keys.blockNotifications)
-        let firstSection = d.string(forKey: Keys.deckScreenFirstSection).flatMap(DeckScreenSource.Section.init)
+        // An older build saved the deck screen's first section by its title.
+        let firstSection = d.string(forKey: Keys.deckScreenFirstSection)
+            .flatMap { saved in SidebarSection.allCases.first { $0.title == saved } }
         sectionOrder = SidebarSection.order(from: d.stringArray(forKey: Keys.sectionOrder)
-            ?? [firstSection?.sidebarSection.rawValue].compactMap { $0 })
+            ?? [firstSection?.rawValue].compactMap { $0 })
         crossfaderCurve = d.string(forKey: Keys.crossfaderCurve).flatMap(CrossfaderCurve.init) ?? .off
         tempoRange = d.string(forKey: Keys.tempoRange).flatMap(TempoRange.init) ?? .ten
         masterTempo = d.object(forKey: Keys.masterTempo) as? Bool ?? true

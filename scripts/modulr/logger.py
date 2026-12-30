@@ -1,6 +1,7 @@
 """Stdout protocol consumed by Swift PythonRunner streaming mode.
 PROGRESS i/n filename, DONE, ERROR x — see Modulr/Audio/Analysis/PythonRunner.swift onLine.
 """
+import json
 
 
 def log(msg: str) -> None:
@@ -25,3 +26,16 @@ def log_batch(paths, handler, **kwargs) -> None:
     for i, path in enumerate(paths, 1):
         handler(path, idx=i, total=len(paths), **kwargs)
     log_done()
+
+
+def emit(marker: str, payload) -> None:
+    log(marker + json.dumps(payload))
+
+
+def load_request(path: str, marker: str):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as exc:
+        emit(marker, {"error": f"bad request file: {exc}"})
+        return None

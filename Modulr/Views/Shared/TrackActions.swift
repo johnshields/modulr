@@ -41,20 +41,16 @@ struct TrackActionsMenu: View {
     // Set only where removing from the open playlist makes sense.
     var removeFromPlaylist: (() -> Void)?
 
-    var body: some View {
-        items.labelStyle(.titleAndIcon)
-    }
-
     @ViewBuilder
-    private var items: some View {
+    var body: some View {
         if tracks.count == 1, let t = tracks.first {
             single(t)
         } else if let first = tracks.first {
-            Button { onPlay(first.url) } label: { Label("Play First", systemImage: "play.fill") }
-            Button {
+            MenuButton("Play First", systemImage: "play.fill") { onPlay(first.url) }
+            MenuButton("Re-analyze \(tracks.count) Tracks", systemImage: "waveform.badge.magnifyingglass") {
                 analyzer.reanalyzeFiles(tracks.map(\.url)) { onChanged() }
                 showAnalyze = true
-            } label: { Label("Re-analyze \(tracks.count) Tracks", systemImage: "waveform.badge.magnifyingglass") }
+            }
             Divider()
             shared
         }
@@ -62,41 +58,31 @@ struct TrackActionsMenu: View {
 
     @ViewBuilder
     private func single(_ t: Track) -> some View {
-        Button { onPlay(t.url) } label: { Label("Play", systemImage: "play.fill") }
+        MenuButton("Play", systemImage: "play.fill") { onPlay(t.url) }
         if MixEngine.twoDecks {
             ForEach(Deck.allCases) { deck in
-                Button { MixEngine.shared.deck(deck).loadCued(t.url) } label: {
-                    Label("Load on Deck \(deck.label)", systemImage: "opticaldisc")
+                MenuButton("Load on Deck \(deck.label)", systemImage: "opticaldisc") {
+                    MixEngine.shared.deck(deck).loadCued(t.url)
                 }
                 // A playing deck keeps its track.
                 .disabled(MixEngine.shared.deck(deck).isPlaying)
             }
         }
-        Button { state.tagTrack = t } label: { Label("Edit Track Info…", systemImage: "info.circle") }
+        MenuButton("Edit Track Info…", systemImage: "info.circle") { state.tagTrack = t }
             .disabled(!TagService.supportsTags(t.url))
-        Button {
+        MenuButton("Re-analyze BPM/Key", systemImage: "waveform.badge.magnifyingglass") {
             analyzer.analyzeFile(t.url, rename: analyzer.renameAfter || t.isDJFormatted) { onChanged() }
             showAnalyze = true
-        } label: { Label("Re-analyze BPM/Key", systemImage: "waveform.badge.magnifyingglass") }
-            .disabled(!TagService.supportsTags(t.url))
-        Button { state.spectrumTrack = t } label: {
-            Label("Show Spectrum", systemImage: "waveform.path")
         }
-        Button { state.convertTrack = t } label: {
-            Label("Convert to MP3…", systemImage: "waveform.path.badge.plus")
-        }
-        .disabled(t.url.pathExtension.lowercased() == "mp3")
-        Button { state.brightenTrack = t } label: {
-            Label("Brighten Track…", systemImage: "sparkles")
-        }
-        Button { state.loudnessTrack = t } label: {
-            Label("Normalize Loudness…", systemImage: "speaker.wave.3.fill")
-        }
-        Button {
+        .disabled(!TagService.supportsTags(t.url))
+        MenuButton("Show Spectrum", systemImage: "waveform.path") { state.spectrumTrack = t }
+        MenuButton("Convert to MP3…", systemImage: "waveform.path.badge.plus") { state.convertTrack = t }
+            .disabled(t.url.pathExtension.lowercased() == "mp3")
+        MenuButton("Brighten Track…", systemImage: "sparkles") { state.brightenTrack = t }
+        MenuButton("Normalize Loudness…", systemImage: "speaker.wave.3.fill") { state.loudnessTrack = t }
+        MenuButton("Trim End Silence", systemImage: "scissors") {
             analyzer.trimSilenceFile(t.url) { onChanged() }
             showAnalyze = true
-        } label: {
-            Label("Trim End Silence", systemImage: "scissors")
         }
         Divider()
         shared
@@ -118,36 +104,34 @@ struct TrackActionsMenu: View {
                 library.addToPlaylist(p.id, trackURLs: urls)
             }
         } label: {
-            Label("Add to Playlist", systemImage: "text.badge.plus")
+            MenuTitle("Add to Playlist", systemImage: "text.badge.plus")
         }
-        Button {
+        MenuButton("Find Genre", systemImage: "wand.and.stars") {
             Task {
                 _ = await GenreFinder.fill(tracks)
                 onChanged()
             }
-        } label: { Label("Find Genre", systemImage: "wand.and.stars") }
-        .disabled(!tracks.contains(where: \.needsGenre))
-        Button { state.genre = TrashRequest(tracks: tracks) } label: {
-            Label("Set Genre…", systemImage: "tag")
         }
-        Button {
+        .disabled(!tracks.contains(where: \.needsGenre))
+        MenuButton("Set Genre…", systemImage: "tag") { state.genre = TrashRequest(tracks: tracks) }
+        MenuButton("Tidy Genre", systemImage: "wand.and.rays") {
             Task {
                 _ = await GenreTidy.apply(tracks)
                 onChanged()
             }
-        } label: { Label("Tidy Genre", systemImage: "wand.and.rays") }
+        }
         .disabled(!tracks.contains { GenreTidy.needsTidy($0.genre) })
         if let removeFromPlaylist {
-            Button(role: .destructive, action: removeFromPlaylist) {
-                Label("Remove from Playlist", systemImage: "text.badge.minus")
-            }
+            MenuButton("Remove from Playlist", systemImage: "text.badge.minus", role: .destructive,
+                       action: removeFromPlaylist)
         }
         Divider()
-        Button {
+        MenuButton("Show in Finder", systemImage: "folder") {
             NSWorkspace.shared.activateFileViewerSelecting(urls)
-        } label: { Label("Show in Finder", systemImage: "folder") }
-        Button(role: .destructive) { state.trash = TrashRequest(tracks: tracks) } label: {
-            Label(tracks.count == 1 ? "Move to Trash" : "Move \(tracks.count) to Trash", systemImage: "trash")
+        }
+        MenuButton(tracks.count == 1 ? "Move to Trash" : "Move \(tracks.count) to Trash", systemImage: "trash",
+                   role: .destructive) {
+            state.trash = TrashRequest(tracks: tracks)
         }
     }
 }

@@ -75,9 +75,7 @@ struct MoveSheet: View {
             Spacer()
             Text("\(count)").font(.callout.bold().monospacedDigit()).foregroundStyle(color)
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(Color.white.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .insetPanel(vertical: 6)
     }
 
     private func chooseFolder() {

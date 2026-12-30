@@ -35,8 +35,7 @@ struct ArtworkFinderSheet: View {
                 .padding(4)
             }
             .frame(minHeight: 360)
-            .background(Color.black.opacity(0.2))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .listWell()
             .overlay {
                 if loading { ProgressView().controlSize(.large) }
                 else if candidates.isEmpty && !query.isEmpty {
@@ -88,16 +87,9 @@ struct ArtworkFinderSheet: View {
             Task { await pick(c) }
         } label: {
             VStack(spacing: 4) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4))
-                    if let img = thumbCache[c.thumbURL] {
-                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                    } else {
-                        ProgressView().controlSize(.small)
-                    }
+                ArtworkTile(image: thumbCache[c.thumbURL], size: 100, cornerRadius: 6) {
+                    ProgressView().controlSize(.small)
                 }
-                .frame(width: 100, height: 100)
                 .task { await loadThumb(c.thumbURL) }
 
                 Text(c.title)

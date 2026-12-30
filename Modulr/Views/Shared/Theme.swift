@@ -30,12 +30,26 @@ enum Theme {
     static let pillFill = Color.white.opacity(0.08)
     // The fill behind a text field.
     static let fieldFill = Color.white.opacity(0.06)
+    static let panelFill = Color.white.opacity(0.05)
+    static let wellFill = Color.black.opacity(0.2)
+    static let panelRadius: CGFloat = 6
 
     // Sockseek's logo (github.com/fiso64/sockseek, AGPL-3.0), copied into
     // the app bundle by run.sh. Nil when running outside the bundle.
     static let sockseekLogo: NSImage? = Bundle.main
         .url(forResource: "sockseek-logo", withExtension: "svg")
         .flatMap { NSImage(contentsOf: $0) }
+
+    static func color(for section: AppFeatures.SidebarSection) -> Color {
+        switch section {
+        case .favorites: return favorites
+        case .crates: return folder
+        case .playlists: return playlist
+        case .usb: return usb
+        case .recordings: return recordings
+        case .seek: return soulseek
+        }
+    }
 
     static func color(for source: LibrarySource) -> Color {
         switch source {

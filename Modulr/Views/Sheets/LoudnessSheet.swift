@@ -22,9 +22,10 @@ struct LoudnessSheet: View {
     private var sourceURL: URL { track.url }
     private var targetURL: URL { sourceURL.sibling(suffix: "_loud") }
     private var lifecycle: SheetLifecycle {
-        .init(library: library, analyzer: analyzer, targetURL: targetURL, dismiss: dismiss)
+        .init(library: library, analyzer: analyzer, targetURL: targetURL, dismiss: dismiss,
+              phase: $phase, errorMessage: $errorMessage)
     }
-    private var targetExists: Bool { lifecycle.targetExists(in: phase) }
+    private var targetExists: Bool { lifecycle.targetExists }
 
     var body: some View {
         EnhancementSheetShell(
@@ -65,25 +66,17 @@ struct LoudnessSheet: View {
     private var doneButtons: some View {
         Group {
             KeepBothButton(action: { lifecycle.finish() })
-            AppButton(title: "Replace Original with Boosted", systemImage: "arrow.triangle.2.circlepath",
-                      kind: .destructive, fullWidth: true) {
-                lifecycle.replaceOriginal(sourceURL, quality: quality, onError: showError)
+            ReplaceOriginalButton(title: "Replace Original with Boosted") {
+                lifecycle.replaceOriginal(sourceURL, quality: quality)
             }
-            AppButton(title: "Preview Boosted", systemImage: "play.circle", fullWidth: true) {
-                lifecycle.preview(in: player)
-            }
+            PreviewResultButton(title: "Preview Boosted") { lifecycle.preview(in: player) }
         }
     }
 
     // Actions
 
-    private func showError(_ message: String) {
-        errorMessage = message
-        phase = .error
-    }
-
     private func startBoost() {
-        lifecycle.run(sourceURL, phase: $phase, errorMessage: $errorMessage,
+        lifecycle.run(sourceURL,
                       process: analyzer.boostFileSibling,
                       failure: {
                           analyzer.log.contains(where: { $0.contains("already loud") })
@@ -91,8 +84,8 @@ struct LoudnessSheet: View {
                               : "Boost failed. Check Console for ffmpeg output."
                       },
                       onSuccess: {
-                          gainSummary = analyzer.log.last(where: { $0.hasPrefix("BOOSTED:") })?
-                              .replacingOccurrences(of: "BOOSTED:", with: "Gain applied:")
+                          gainSummary = analyzer.log.last(where: { AnalyzeOutput.tag(of: $0) == .boosted })
+                              .map { "Gain applied: \(AnalyzeOutput.text(of: $0))" }
                       })
     }
 }

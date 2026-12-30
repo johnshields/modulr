@@ -13,59 +13,6 @@ enum DeckScreenRole: Equatable {
     func showsTrackList(inPlaceOf deck: Deck) -> Bool { self == .both || self == .deck(deck) }
 }
 
-enum DeckScreenSource: Hashable {
-    case favoriteTracks
-    case favoriteCrate(URL)
-    case favoritePlaylist(Playlist)
-    case crate(URL)
-    case playlist(Playlist)
-    case usbPlaylist(UsbPlaylist)
-
-    enum Section: String, CaseIterable, Identifiable {
-        case favorites = "Favorites"
-        case crates = "Crates"
-        case playlists = "Playlists"
-        case usb = "USB"
-
-        var id: String { rawValue }
-
-        var sidebarSection: AppFeatures.SidebarSection {
-            switch self {
-            case .favorites: return .favorites
-            case .crates: return .crates
-            case .playlists: return .playlists
-            case .usb: return .usb
-            }
-        }
-    }
-
-    var section: Section {
-        switch self {
-        case .favoriteTracks, .favoriteCrate, .favoritePlaylist: return .favorites
-        case .crate: return .crates
-        case .playlist: return .playlists
-        case .usbPlaylist: return .usb
-        }
-    }
-
-    var name: String {
-        switch self {
-        case .favoriteTracks: return "Tracks"
-        case .favoriteCrate(let url), .crate(let url): return url.lastPathComponent
-        case .favoritePlaylist(let playlist), .playlist(let playlist): return playlist.name
-        case .usbPlaylist(let playlist): return playlist.name
-        }
-    }
-
-    var trackCount: Int? {
-        switch self {
-        case .favoritePlaylist(let playlist), .playlist(let playlist): return playlist.trackURLs.count
-        case .usbPlaylist(let playlist): return playlist.urls.count
-        default: return nil
-        }
-    }
-}
-
 /**
  * DeckScreens
  * The deck screen windows on the displays chosen in Settings, and what they
@@ -79,8 +26,6 @@ final class DeckScreens: ObservableObject {
     enum Mode { case decks, tracks, sources }
     @Published private(set) var mode: Mode = .decks
     @Published private(set) var pickedSource: DeckScreenSource?
-    @Published private(set) var played: Set<URL> = []
-    @Published private var loadedTracks: [Deck: Track] = [:]
     // The deck whose own screen the track list takes.
     @Published private(set) var listDeck = Deck.a
     @Published private(set) var displayNames = NSScreen.screens.map(\.localizedName)
@@ -125,45 +70,10 @@ final class DeckScreens: ObservableObject {
         features.$blockNotifications.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateNotifications() }
             .store(in: &subscriptions)
-        for player in Deck.allCases.map(MixEngine.shared.deck) {
-            player.$isPlaying.filter { $0 }.receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in
-                    guard !player.cuePreviewing, let url = player.currentURL else { return }
-                    self?.played.insert(url)
-                }
-                .store(in: &subscriptions)
-            player.$currentURL.receive(on: DispatchQueue.main)
-                .sink { [weak self] url in self?.remember(url, on: player.deck) }
-                .store(in: &subscriptions)
-        }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.handle(event) else { return event }
             return nil
         }
-    }
-
-    private func remember(_ url: URL?, on deck: Deck) {
-        guard let url else {
-            loadedTracks[deck] = nil
-            return
-        }
-        if let track = library?.track(at: url) {
-            loadedTracks[deck] = track
-            return
-        }
-        Task { [weak self] in
-            let scanned = await LibraryScanner.scanURLs([url]).first
-            await MainActor.run { [weak self] in
-                guard MixEngine.shared.deck(deck).currentURL == url else { return }
-                self?.loadedTracks[deck] = scanned
-            }
-        }
-    }
-
-    func track(on player: AudioPlayer) -> Track? {
-        guard let url = player.currentURL else { return nil }
-        if let track = library?.track(at: url) { return track }
-        return loadedTracks[player.deck].flatMap { $0.url == url ? $0 : nil }
     }
 
     // Escape leaves a deck screen; on its track list the arrows browse and Return loads. False for a key left alone.
@@ -188,10 +98,10 @@ final class DeckScreens: ObservableObject {
         return true
     }
 
-    // Puts the selected track, cued, on the first deck that is not playing; the single deck is replaced.
+    // Puts the selected track, cued, on a free deck; the single deck is replaced.
     private func loadSelection() {
         let mix = MixEngine.shared
-        let free = MixEngine.twoDecks ? Deck.allCases.map(mix.deck).first { !$0.isPlaying } : mix.deck(.a)
+        let free = MixEngine.twoDecks ? mix.freeDeck : mix.deck(.a)
         guard let track = library?.selectedTrack, let player = free else { return }
         player.loadCued(track.url)
         trackLoaded()
@@ -245,7 +155,7 @@ final class DeckScreens: ObservableObject {
             + library.favoritePlaylists.map(DeckScreenSource.favoritePlaylist)
             + crates.map(DeckScreenSource.crate) + library.playlistsInTree().map(DeckScreenSource.playlist)
             + UsbDrives.shared.drives.flatMap(\.allPlaylists).map(DeckScreenSource.usbPlaylist)
-        return AppFeatures.shared.sectionOrder.flatMap { section in all.filter { $0.section.sidebarSection == section } }
+        return AppFeatures.shared.sectionOrder.flatMap { section in all.filter { $0.section == section } }
     }
 
     var openSource: DeckScreenSource? {

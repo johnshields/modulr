@@ -22,6 +22,21 @@ struct RekordboxLibrary {
         let count: Int
         // The first beat's place in its bar, 1 to 4.
         let barBeat: Int
+
+        // The run as analyze.py and the grids table carry it.
+        var row: [Double] { [start, bpm, Double(count), Double(barBeat)] }
+
+        init(start: Double, bpm: Double, count: Int, barBeat: Int) {
+            self.start = start
+            self.bpm = bpm
+            self.count = count
+            self.barBeat = barBeat
+        }
+
+        init?(row: [Double]) {
+            guard row.count == 4 else { return nil }
+            self.init(start: row[0], bpm: row[1], count: Int(row[2]), barBeat: Int(row[3]))
+        }
     }
 
     // One cue as rekordbox stores it: kind 0 is a memory cue, 1-3 and 5-9 are pads A-H.
@@ -88,9 +103,7 @@ struct RekordboxLibrary {
                             color: (m["color"] as? NSNumber)?.intValue)
             }
             let grid = (row["grid"] as? [[NSNumber]] ?? []).compactMap { run -> GridRun? in
-                guard run.count == 4, run[1].doubleValue > 0 else { return nil }
-                return GridRun(start: run[0].doubleValue, bpm: run[1].doubleValue,
-                               count: run[2].intValue, barBeat: run[3].intValue)
+                GridRun(row: run.map(\.doubleValue)).flatMap { $0.bpm > 0 ? $0 : nil }
             }
             let entry = Entry(cues: (row["cues"] as? NSNumber)?.intValue ?? 0,
                               playlists: (row["playlists"] as? NSNumber)?.intValue ?? 0,

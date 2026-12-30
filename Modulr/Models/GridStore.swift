@@ -110,7 +110,7 @@ final class GridStore: ObservableObject {
     func pendingEdits() -> (sent: [String: [Run]], request: [[String: Any]]) {
         let waiting = grids.filter { $0.value.pending }
         let request = waiting.values.map { held -> [String: Any] in
-            ["path": held.path, "grid": held.runs.map(Self.row)]
+            ["path": held.path, "grid": held.runs.map(\.row)]
         }
         return (waiting.mapValues(\.runs), request)
     }
@@ -168,12 +168,8 @@ final class GridStore: ObservableObject {
         ])
     }
 
-    private static func row(_ run: Run) -> [Double] {
-        [run.start, run.bpm, Double(run.count), Double(run.barBeat)]
-    }
-
     private static func text(_ runs: [Run]) -> String {
-        (try? JSONSerialization.data(withJSONObject: runs.map(row))).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        (try? JSONSerialization.data(withJSONObject: runs.map(\.row))).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 
     private static func map(_ text: String) -> GridEdit.TimeMap? {
@@ -184,6 +180,6 @@ final class GridStore: ObservableObject {
 
     private static func runs(_ text: String) -> [Run]? {
         guard let rows = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[Double]] else { return nil }
-        return rows.filter { $0.count == 4 }.map { Run(start: $0[0], bpm: $0[1], count: Int($0[2]), barBeat: Int($0[3])) }
+        return rows.compactMap(Run.init(row:))
     }
 }

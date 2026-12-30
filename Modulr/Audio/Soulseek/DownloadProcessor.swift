@@ -137,16 +137,20 @@ final class DownloadProcessor: ObservableObject {
             PythonRunner.shared.runStreaming(
                 args,
                 onLine: { line in
-                    if line.hasPrefix("RESULT: ") {
+                    switch AnalyzeOutput.tag(of: line) {
+                    case .result:
                         for part in line.split(separator: " ") {
                             if part.hasPrefix("key=") { result.key = String(part.dropFirst(4)) }
                             if part.hasPrefix("bpm=") { result.bpm = String(part.dropFirst(4)) }
                         }
-                    } else if line.hasPrefix("RENAMED: "),
-                              let arrow = line.range(of: " -> ", options: .backwards) {
-                        result.renamedTo = String(line[arrow.upperBound...]).trimmingCharacters(in: .whitespaces)
-                    } else if line.hasPrefix("ERROR: ") {
-                        result.error = String(line.dropFirst("ERROR: ".count))
+                    case .renamed:
+                        if let arrow = line.range(of: " -> ", options: .backwards) {
+                            result.renamedTo = String(line[arrow.upperBound...]).trimmingCharacters(in: .whitespaces)
+                        }
+                    case .error:
+                        result.error = AnalyzeOutput.text(of: line)
+                    default:
+                        break
                     }
                 },
                 onExit: {

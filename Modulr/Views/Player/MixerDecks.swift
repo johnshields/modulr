@@ -11,7 +11,7 @@ import SwiftUI
 struct MixerDecks: View {
     @ObservedObject var library: Library
     // On a deck screen each stacked waveform takes a fixed share of the height and the decks take the rest.
-    var fillsHeight = false
+    @Environment(\.onDeckScreen) private var onDeckScreen
     var decks = Deck.allCases
     @ObservedObject private var features = AppFeatures.shared
     @State private var zoom = CGFloat(AppFeatures.shared.mixerZoom)
@@ -22,7 +22,7 @@ struct MixerDecks: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if fillsHeight {
+            if onDeckScreen {
                 GeometryReader { geo in
                     VStack(spacing: 0) {
                         deckRow
@@ -48,8 +48,8 @@ struct MixerDecks: View {
     private func deckView(_ deck: Deck) -> some View {
         let player = MixEngine.shared.deck(deck)
         return VStack(spacing: 0) {
-            if fillsHeight { DeckName(player: player, library: library) }
-            WaveformView(monitor: player.monitor, sharedZoom: $zoom, fillsHeight: fillsHeight)
+            if onDeckScreen { DeckName(player: player, library: library) }
+            WaveformView(monitor: player.monitor, sharedZoom: $zoom)
                 .environmentObject(library)
                 .environmentObject(player)
                 .overlay(alignment: .topLeading) { badge(deck) }
@@ -94,14 +94,14 @@ extension View {
 struct DeckName: View {
     @ObservedObject var player: AudioPlayer
     @ObservedObject var library: Library
-    @ObservedObject private var screens = DeckScreens.shared
+    @ObservedObject private var deckTracks = DeckTracks.shared
 
     static func name(of track: Track?, at url: URL?) -> String? {
         guard let track else { return url?.deletingPathExtension().lastPathComponent }
-        return track.artistDisplay.isEmpty ? track.title : "\(track.artistDisplay) - \(track.title)"
+        return TrackText.artistTitle(artist: track.artist, title: track.title)
     }
 
-    private var name: String? { Self.name(of: screens.track(on: player), at: player.currentURL) }
+    private var name: String? { Self.name(of: deckTracks.track(on: player), at: player.currentURL) }
 
     var body: some View {
         Text(name ?? "Deck \(player.deck.label)")

@@ -144,8 +144,8 @@ tempo, from light to heavy.
 An external display can show the decks, the mixer and a track list. Set it up
 in Settings > Screens. Shift-Command-L switches between the decks and the
 track list. In full screen, the arrow keys browse the track list and Return loads
-the selected track on the first stopped deck. The display stays awake while a deck
-screen is shown, unless that is turned off in Settings.
+the selected track on an empty deck, or else the first stopped one. The display
+stays awake while a deck screen is shown, unless that is turned off in Settings.
 
 ## rekordbox
 

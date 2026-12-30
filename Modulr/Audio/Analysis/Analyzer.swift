@@ -203,17 +203,19 @@ final class Analyzer: ObservableObject {
             return
         }
         log.append(line)
-        if line.hasPrefix("TOTAL:") {
-            totalCount = Double(line.replacingOccurrences(of: "TOTAL:", with: "").trimmingCharacters(in: .whitespaces)) ?? 0
-        } else if line.hasPrefix("PROGRESS:") {
-            let body = line.replacingOccurrences(of: "PROGRESS:", with: "").trimmingCharacters(in: .whitespaces)
-            let parts = body.split(separator: " ", maxSplits: 1).map(String.init)
+        switch AnalyzeOutput.tag(of: line) {
+        case .total:
+            totalCount = Double(AnalyzeOutput.text(of: line)) ?? 0
+        case .progress:
+            let parts = AnalyzeOutput.text(of: line).split(separator: " ", maxSplits: 1).map(String.init)
             if let frac = parts.first,
                let done = Double(frac.split(separator: "/").first.map(String.init) ?? "0"),
                totalCount > 0 {
                 progress = done / totalCount
             }
             current = parts.count > 1 ? parts[1] : ""
+        default:
+            break
         }
     }
 }
