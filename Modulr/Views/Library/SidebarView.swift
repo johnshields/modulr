@@ -559,10 +559,7 @@ struct SidebarView: View {
         return Button {
             library.openPlaylist(playlist)
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "star.fill").foregroundStyle(Theme.favorites)
-                Text(playlist.name).foregroundStyle(active ? Theme.favorites : .primary)
-            }
+            rowLabel(playlist.name, icon: "star.fill", tint: Theme.favorites, active: active)
         }
         .buttonStyle(.plain)
         .help("\(playlist.trackURLs.count) tracks")
@@ -607,15 +604,19 @@ struct SidebarView: View {
         .foregroundStyle(library.source == .favorites ? Theme.favorites : .primary)
     }
 
+    private func rowLabel(_ title: String, icon: String, tint: Color, active: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).foregroundStyle(tint)
+            Text(title).foregroundStyle(active ? tint : .primary)
+        }
+    }
+
     private func folderRow(_ url: URL, icon: String, tint: Color) -> some View {
         Button {
             library.openFolder(url)
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon).foregroundStyle(tint)
-                Text(url.lastPathComponent)
-                    .foregroundStyle(library.source == .folder && library.currentFolder == url ? tint : .primary)
-            }
+            rowLabel(url.lastPathComponent, icon: icon, tint: tint,
+                     active: library.source == .folder && library.currentFolder == url)
         }
         .buttonStyle(.plain)
         .help(url.path)

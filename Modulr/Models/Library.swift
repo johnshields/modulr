@@ -535,11 +535,7 @@ final class Library: ObservableObject {
     }
 
     func toggleFavoriteFolder(_ url: URL) {
-        if let idx = favoriteFolders.firstIndex(of: url) {
-            favoriteFolders.remove(at: idx)
-        } else {
-            favoriteFolders.append(url)
-        }
+        favoriteFolders = Self.toggling(url, in: favoriteFolders)
         store.saveFavoriteFolders(favoriteFolders)
     }
 
@@ -552,12 +548,12 @@ final class Library: ObservableObject {
     }
 
     func toggleFavoritePlaylist(_ id: String) {
-        if let idx = favoritePlaylistIDs.firstIndex(of: id) {
-            favoritePlaylistIDs.remove(at: idx)
-        } else {
-            favoritePlaylistIDs.append(id)
-        }
+        favoritePlaylistIDs = Self.toggling(id, in: favoritePlaylistIDs)
         store.saveFavoritePlaylists(favoritePlaylistIDs)
+    }
+
+    private static func toggling<Item: Equatable>(_ item: Item, in list: [Item]) -> [Item] {
+        list.contains(item) ? list.filter { $0 != item } : list + [item]
     }
 
     func openFolder(_ url: URL) {

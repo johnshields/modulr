@@ -41,9 +41,7 @@ final class RecentsStore {
     func loadFavoriteTracks() -> [URL] { favorites("track") }
     func saveFavoriteTracks(_ urls: [URL]) { saveFavorites("track", urls.map(\.path)) }
     // A favorite playlist is kept by its id, in the column a folder's or track's path goes in.
-    func loadFavoritePlaylists() -> [String] {
-        db.fetchAll(LibraryQueries.favoritesByKind, [.text("playlist")]).compactMap { $0["path"] as? String }
-    }
+    func loadFavoritePlaylists() -> [String] { strings(LibraryQueries.favoritesByKind, [.text("playlist")]) }
     func saveFavoritePlaylists(_ ids: [String]) { saveFavorites("playlist", ids) }
 
     private func favorites(_ kind: String) -> [URL] {
@@ -60,10 +58,13 @@ final class RecentsStore {
     }
 
     private func paths(_ sql: String, _ params: [Database.Value]) -> [URL] {
-        db.fetchAll(sql, params)
-            .compactMap { $0["path"] as? String }
+        strings(sql, params)
             .map { URL(fileURLWithPath: $0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    private func strings(_ sql: String, _ params: [Database.Value]) -> [String] {
+        db.fetchAll(sql, params).compactMap { $0["path"] as? String }
     }
 
     private func migrateDefaults() {
