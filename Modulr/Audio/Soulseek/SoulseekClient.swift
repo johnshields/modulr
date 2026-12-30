@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Combine
 
 /**
@@ -89,8 +89,13 @@ final class SoulseekClient: ObservableObject {
     private let settings = SettingsStore()
     private let ignoredStore: IgnoredUsers
     private let spotify: SpotifyCredentials
+    private var quitting: NSObjectProtocol?
 
     init() {
+        quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            self?.running?.process?.terminate()
+        }
         ignoredStore = IgnoredUsers(settings: settings)
         spotify = SpotifyCredentials(settings: settings)
         username = UserDefaults.standard.string(forKey: kUsername) ?? ""
@@ -503,6 +508,15 @@ final class SoulseekClient: ObservableObject {
     private func prepareForJobs() -> Bool {
         loadSavedPassword()
         return accountReady && downloadFolder != nil
+    }
+
+    func cancelSideJobs() {
+        probes.removeAll()
+        fetches.removeAll()
+        switch running?.job {
+        case .probe, .fetch: running?.process?.terminate()
+        default: break
+        }
     }
 
     func probe(_ query: String, completion: @escaping (_ hits: [Hit], _ failure: String?) -> Void) {

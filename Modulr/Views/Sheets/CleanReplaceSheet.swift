@@ -181,6 +181,7 @@ struct CleanReplaceSheet: View {
     }
 
     private func close() {
+        client.cancelSideJobs()
         CleanReplace.discard(folder, player: player)
         dismiss()
     }
