@@ -49,9 +49,9 @@ enum Theme {
 extension View {
     // Takes the window's title out of the title bar, leaving the room to toolbar items; before macOS 15 it stays.
     @ViewBuilder
-    func toolbarTitleHidden(_ hidden: Bool) -> some View {
+    func toolbarTitleHidden() -> some View {
         if #available(macOS 15.0, *) {
-            toolbar(removing: hidden ? .title : nil)
+            toolbar(removing: .title)
         } else {
             self
         }

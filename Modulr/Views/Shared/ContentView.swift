@@ -34,8 +34,7 @@ struct ContentView: View {
 
     private var showsDeckB: Bool { MixEngine.twoDecks }
 
-    // "Now Playing" with one deck; in mixer view, "Now Mixing" with the loaded decks' tracks, A then B.
-    // In mixer view the title bar shows each deck's track on its own side instead; this still names the window.
+    // Names the window; the title bar shows the deck titles instead.
     var windowTitle: String {
         guard showsDeckB else { return nameA.map { "Now Playing: \($0)" } ?? "Modulr" }
         let names = [nameA, nameB].compactMap { $0 }
@@ -73,13 +72,17 @@ struct ContentView: View {
         }
     }
 
+    private var deckTitles: some View {
+        DeckTitles(layout: titleLayout, nameA: nameA, nameB: nameB, twoDecks: showsDeckB)
+    }
+
     @ToolbarContentBuilder
     private var deckTitlesItem: some ToolbarContent {
         if #available(macOS 26.0, *) {
-            ToolbarItem(placement: .principal) { DeckTitles(layout: titleLayout, nameA: nameA, nameB: nameB) }
+            ToolbarItem(placement: .principal) { deckTitles }
                 .sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .principal) { DeckTitles(layout: titleLayout, nameA: nameA, nameB: nameB) }
+            ToolbarItem(placement: .principal) { deckTitles }
         }
     }
 
@@ -144,12 +147,10 @@ struct ContentView: View {
             }
         }
         .navigationTitle(windowTitle)
-        .toolbarTitleHidden(showsDeckB)
+        .toolbarTitleHidden()
         .toolbar {
             if sidebarHidden { sidebarToggleItem(.navigation) }
-            if showsDeckB {
-                if titlesFlip { deckTitlesItem } else { deckTitlesItem }
-            }
+            if titlesFlip { deckTitlesItem } else { deckTitlesItem }
         }
         .onAppear {
             NowPlaying.shared.setup(player: player,
@@ -361,11 +362,12 @@ final class DeckTitleLayout: ObservableObject {
         .eraseToAnyPublisher()
 }
 
-// Mixer view's title bar: each deck's track.
+// The title bar: each deck's track.
 private struct DeckTitles: View {
     @ObservedObject var layout: DeckTitleLayout
     let nameA: String?
     let nameB: String?
+    let twoDecks: Bool
 
     // Room kept between the two names, and the height of their row.
     private static let titleGap: CGFloat = 16
@@ -378,12 +380,16 @@ private struct DeckTitles: View {
         GeometryReader { geo in
             // The item sits somewhere in the title bar; its own left edge places the names against the decks below.
             let itemLeft = geo.frame(in: .global).minX
-            let deckWidth = detailFrame.width / CGFloat(Deck.allCases.count)
-            ForEach([(Deck.a, nameA), (Deck.b, nameB)], id: \.0) { deck, name in
+            let shown = twoDecks ? [(Deck.a, nameA), (Deck.b, nameB)] : [(Deck.a, nameA)]
+            let deckWidth = detailFrame.width / CGFloat(shown.count)
+            ForEach(shown, id: \.0) { deck, name in
                 let playhead = detailFrame.minX + deckWidth * (CGFloat(deck.rawValue) + 0.5) + WaveformView.playheadOffset
                 let parts = name.map { TrackText.splitArtistTitle($0) }
-                VStack(spacing: 0) {
-                    Text(parts?.title ?? "Deck \(deck.label)")
+                let width = max(0, min(deckWidth - Self.titleGap, geo.size.width))
+                let leading = !twoDecks && detailFrame.minX > 0
+                let left = detailFrame.minX + Self.titleGap - itemLeft
+                VStack(alignment: leading ? .leading : .center, spacing: 0) {
+                    Text(parts?.title ?? (twoDecks ? "Deck \(deck.label)" : "Modulr"))
                         .font(.headline)
                         .foregroundStyle(name == nil ? .secondary : .primary)
                     if let artist = parts?.artist, !artist.isEmpty {
@@ -394,8 +400,9 @@ private struct DeckTitles: View {
                 }
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(maxWidth: max(0, deckWidth - Self.titleGap))
-                .position(x: playhead - itemLeft, y: geo.size.height / 2)
+                .frame(maxWidth: width, alignment: leading ? .leading : .center)
+                .position(x: leading ? left + width / 2 : playhead - itemLeft, y: geo.size.height / 2)
+                .animation(.default, value: leading)
             }
         }
         // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.
