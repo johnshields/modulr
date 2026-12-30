@@ -101,14 +101,11 @@ struct ConvertSheet: View {
 
     private func trashOriginalAndClose() {
         do {
-            try FileManager.default.trashItem(at: sourceURL, resultingItemURL: nil)
+            try library.replaceWithConverted(sourceURL, by: targetURL, offsetMs: analyzer.conversionOffsets[targetURL])
         } catch {
             lifecycle.fail("MP3 kept but Trash move failed: \(error.localizedDescription)")
             return
         }
-        // Playlists follow the new MP3; rekordbox cues follow too when the audio lines up.
-        library.trackConverted(from: sourceURL, to: targetURL,
-                               offsetMs: analyzer.conversionOffsets[targetURL])
         lifecycle.finish()
     }
 

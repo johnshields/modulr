@@ -246,9 +246,9 @@ final class MidiController: ObservableObject {
         case .browsePress(let down):
             browsePress(down)
         case .browseBack:
-            DeckScreens.shared.showSources()
+            DeckScreenState.shared.showSources()
         case .toggleDeckScreenShown:
-            DeckScreens.shared.toggleShown()
+            DeckScreenState.shared.toggleShown()
         case .toggleRecording:
             MixEngine.shared.recorder.toggle()
         case .toggleQuantize:
@@ -278,7 +278,7 @@ final class MidiController: ObservableObject {
     private func applyBrowse() {
         browseHeld = browseSteps != 0
         guard browseHeld else { return }
-        DeckScreens.shared.step(by: browseSteps)
+        DeckScreenState.shared.step(by: browseSteps)
         browseSteps = 0
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.browseInterval) { [weak self] in self?.applyBrowse() }
     }
@@ -288,7 +288,7 @@ final class MidiController: ObservableObject {
             if let hold = gridAdjustHold {
                 hold.cancel()
                 gridAdjustHold = nil
-                DeckScreens.shared.browsePress()
+                DeckScreenState.shared.browsePress()
             }
             return
         }
@@ -319,7 +319,7 @@ final class MidiController: ObservableObject {
         case .jogTouch, .jogSearch:
             break
         case .cue(let pressed):
-            if pressed, let url { grids.setBeat(url, at: player.cuePoint) }
+            if pressed { grids.setBeat(at: player.cuePoint, on: player) }
         case .trackStart:
             if let url { grids.reset(url) }
         default:
@@ -350,10 +350,7 @@ final class MidiController: ObservableObject {
             decks[deck, default: DeckState()].faderPosition = position
             applyFaderTempo(deck, moved: true)
         case .load:
-            // In mixer view a playing deck keeps its track, as a CDJ's load lock does; the single deck is replaced.
-            guard !(MixEngine.twoDecks && player.isPlaying), let track = library.selectedTrack else { return }
-            player.loadCued(track.url)
-            DeckScreens.shared.trackLoaded()
+            if let track = library.selectedTrack { mix?.load(track.url, on: deck) }
         case .hotCue(let pad):
             CueStore.shared.triggerHotCue(pad, on: player)
         case .clearHotCue(let pad):
@@ -462,7 +459,7 @@ final class MidiController: ObservableObject {
      */
     private func applyFaderTempo(_ deck: Deck, moved: Bool) {
         guard let position = decks[deck]?.faderPosition, let player = mix?.deck(deck) else { return }
-        let tempo = Float(1 + position * AppFeatures.shared.tempoRange.amount)
+        let tempo = AppFeatures.shared.tempoRange.rate(atOffset: position)
         let last = decks[deck]?.faderTempo
         decks[deck]?.faderTempo = tempo
         if moved, decks[deck]?.awaitingPickup == true {

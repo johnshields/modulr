@@ -10,41 +10,20 @@ import AppKit
 struct DeckScreenTrackList: View {
     @ObservedObject var library: Library
     let metrics: DeckScreenMetrics
-    @ObservedObject private var screens = DeckScreens.shared
+    @ObservedObject private var screens = DeckScreenState.shared
     @ObservedObject private var deckTracks = DeckTracks.shared
     @ObservedObject private var deckA = MixEngine.shared.deck(.a)
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
     @State private var artCache: [URL: NSImage] = [:]
 
-    private struct Reference {
-        let deck: Deck
-        let keys: Set<String>
-        let tempo: Double?
-    }
-
-    // The decks playing now, or with none playing, the decks with a track loaded.
-    private var referencePlayers: [AudioPlayer] {
-        let loaded = [deckA, deckB].filter { $0.currentURL != nil }
-        let playing = loaded.filter(\.isPlaying)
-        return playing.isEmpty ? loaded : playing
-    }
-
-    private var references: [Reference] {
-        referencePlayers.compactMap { player in
-            guard let track = deckTracks.track(on: player) else { return nil }
-            return Reference(deck: player.deck, keys: track.compatibleKeys, tempo: player.playedBPM)
-        }
-    }
+    private typealias Reference = DeckTracks.MixReference
 
     private func keyDecks(_ track: Track, in references: [Reference]) -> [Deck] {
         references.filter { track.mixesInKey(with: $0.keys) }.map(\.deck)
     }
 
     private func tempoDecks(_ track: Track, in references: [Reference]) -> [Deck] {
-        guard let bpm = track.bpm, bpm > 0 else { return [] }
-        return references.filter { reference in
-            reference.tempo.map { abs($0 - bpm) / bpm <= Self.mixTempoShare } ?? false
-        }.map(\.deck)
+        references.filter { track.mixesInTempo(with: $0.tempo) }.map(\.deck)
     }
 
     private func mixColor(_ decks: [Deck], selected: Bool) -> Color {
@@ -53,8 +32,8 @@ struct DeckScreenTrackList: View {
     }
 
     var body: some View {
-        let references = references
-        let players = referencePlayers
+        let references = deckTracks.mixReferences
+        let players = deckTracks.referencePlayers
         return VStack(spacing: DeckScreenMetrics.gap) {
             header
             if !players.isEmpty {
@@ -136,7 +115,6 @@ struct DeckScreenTrackList: View {
     }
 
     private static let playedOpacity: CGFloat = 0.4
-    private static let mixTempoShare = 0.03
     static let badgeUnits: CGFloat = 4.5
 
     // Count and how to load.
@@ -161,7 +139,7 @@ private struct DeckScreenPlaying: View {
     var body: some View {
         HStack(spacing: metrics.unit * 1.5) {
             DeckBadge(deck: player.deck, size: metrics.unit * DeckScreenTrackList.badgeUnits)
-            Text(DeckName.name(of: track, at: player.currentURL) ?? "")
+            Text(DeckTracks.name(of: track, at: player.currentURL) ?? "")
                 .lineLimit(1)
                 .minimumScaleFactor(Self.nameShrink)
                 .endWarningFlash(player)
@@ -183,7 +161,7 @@ private struct DeckScreenPlaying: View {
 struct DeckScreenSourceList: View {
     @ObservedObject var library: Library
     let metrics: DeckScreenMetrics
-    @ObservedObject private var screens = DeckScreens.shared
+    @ObservedObject private var screens = DeckScreenState.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var usb = UsbDrives.shared
 

@@ -5,28 +5,7 @@ struct AnalyzeSheet: View {
     @Environment(\.dismiss) private var dismiss
     var onDone: () -> Void
 
-    private struct Counts {
-        var analyzed = 0, skipped = 0, errors = 0, renamed = 0
-        var measured = 0, applied = 0, planned = 0, trimmed = 0
-    }
-
-    private var counts: Counts {
-        var c = Counts()
-        for line in analyzer.log {
-            switch AnalyzeOutput.tag(of: line) {
-            case .result: c.analyzed += 1
-            case .skip: c.skipped += 1
-            case .error: c.errors += 1
-            case .renamed: c.renamed += 1
-            case .measure: c.measured += 1
-            case .plan: c.planned += 1
-            case .applied: c.applied += 1
-            case .trimmed: c.trimmed += 1
-            default: break
-            }
-        }
-        return c
-    }
+    private var counts: AnalyzeOutput.Counts { AnalyzeOutput.Counts(log: analyzer.log) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

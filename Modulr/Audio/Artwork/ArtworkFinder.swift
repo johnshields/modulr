@@ -104,6 +104,34 @@ enum ArtworkFinder {
     /**
      * Download artwork data from URL.
      */
+    /**
+     * Strip NNN_ prefix, key/BPM blocks, replace separators with spaces.
+     */
+    static func searchTitle(_ raw: String) -> String {
+        var s = raw
+
+        // Drop leading NNN_
+        s = s.replacingOccurrences(of: #"^\d{2,4}[_-]"#, with: "", options: .regularExpression)
+
+        // Drop trailing key/BPM blocks in any naming format, then any slugged ones.
+        s = NamingSettings.stripDecorations(s)
+        while true {
+            let next = s.replacingOccurrences(
+                of: #"[_-][A-Za-z#]{1,6}[_-]\d{2,3}$"#,
+                with: "",
+                options: .regularExpression
+            )
+            if next == s { break }
+            s = next
+        }
+
+        // Separators -> spaces
+        s = s.replacingOccurrences(of: "_", with: " ")
+        s = s.replacingOccurrences(of: "-", with: " ")
+        s = s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespaces)
+    }
+
     static func download(_ url: URL) async -> Data? {
         try? await URLSession.shared.data(from: url).0
     }

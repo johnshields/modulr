@@ -41,30 +41,39 @@ final class Analyzer: ObservableObject {
     @Published var progress: Double = 0
     @Published var log: [String] = []
     @Published var mode: Mode = .idle
-    @Published var renameAfter: Bool {
-        didSet { defaults.set(renameAfter, forKey: kRename) }
-    }
-
     private var task: Process?
-    private let defaults = UserDefaults.standard
-    private let kRename = "modulr.renameAfter"
     private var totalCount: Double = 0
-    private var defaultsObserver: NSObjectProtocol?
 
-    init() {
-        self.renameAfter = UserDefaults.standard.bool(forKey: "modulr.renameAfter")
-        // The Settings window writes the same key; follow it here.
-        defaultsObserver = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            guard let self else { return }
-            let value = self.defaults.bool(forKey: self.kRename)
-            if value != self.renameAfter { self.renameAfter = value }
+    // Write a CSV of the current names + tags beside the tracks, before any rename.
+    static func writeReanalyzeBackup(_ items: [Track]) throws {
+        guard let dir = items.first?.url.deletingLastPathComponent() else { return }
+        let stamp = Formatters.fileStamp(Date())
+        let url = dir.appendingPathComponent("modulr-reanalyze-backup-\(stamp).csv")
+        var csv = "filename,key,bpm,title,artist,path\n"
+        for t in items {
+            let fields = [
+                t.url.lastPathComponent,
+                t.key ?? "",
+                t.bpm.map(Formatters.bpm) ?? "",
+                t.title,
+                t.artist ?? "",
+                t.url.path,
+            ]
+            csv += fields.map(CSV.escape).joined(separator: ",") + "\n"
         }
+        try csv.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    deinit {
-        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
+    var foundAlreadyLoud: Bool { log.contains { $0.contains("already loud") } }
+
+    var boostedGain: String? {
+        log.last { AnalyzeOutput.tag(of: $0) == .boosted }.map(AnalyzeOutput.text)
+    }
+
+    // A filename already in DJ format follows the new BPM and key even with the rename setting off.
+    func reanalyzeFile(_ url: URL, completion: @escaping () -> Void) {
+        let named = NamingSettings.isNamed(url.deletingPathExtension().lastPathComponent)
+        analyzeFile(url, rename: AppFeatures.shared.renameAfter || named, completion: completion)
     }
 
     func analyzeFile(_ url: URL, rename: Bool = false, completion: @escaping () -> Void) {

@@ -10,7 +10,7 @@ enum EnhancementPhase { case preview, working, done, error }
 /**
  * SheetLifecycle
  * Shared open/cancel/finish flow for the enhancement modals, which all reload
- * the folder on success and discard the in-progress sibling on cancel.
+ * the open list on success and discard the in-progress sibling on cancel.
  */
 struct SheetLifecycle {
     let library: Library
@@ -21,7 +21,7 @@ struct SheetLifecycle {
     let errorMessage: Binding<String?>
 
     func finish() {
-        if let folder = library.currentFolder { library.openFolder(folder) }
+        library.reloadCurrent()
         dismiss()
     }
 
@@ -102,8 +102,7 @@ struct SheetLifecycle {
     @MainActor
     func replaceOriginal(_ source: URL, quality: QualityCache) {
         do {
-            try FileManager.default.trashItem(at: source, resultingItemURL: nil)
-            try FileManager.default.moveItem(at: targetURL, to: source)
+            try library.replaceFile(at: source, with: targetURL)
         } catch {
             fail("Replace failed: \(error.localizedDescription)")
             return

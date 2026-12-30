@@ -34,3 +34,10 @@ enum FilePicker {
         return panel.url
     }
 }
+
+extension URL {
+    func showFolderInFinder(opened: Bool) {
+        try? FileManager.default.createDirectory(at: self, withIntermediateDirectories: true)
+        if opened { NSWorkspace.shared.open(self) } else { NSWorkspace.shared.activateFileViewerSelecting([self]) }
+    }
+}

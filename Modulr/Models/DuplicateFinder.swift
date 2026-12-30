@@ -120,4 +120,51 @@ enum DuplicateFinder {
         let isLossless = lossless.contains(track.url.pathExtension.lowercased())
         return (isLossless ? 1_000_000 : 0) + (track.bitrate ?? 0) * 10 + (verdictRank ?? 0)
     }
+
+    static func canMove(_ track: Track, in group: Group, moving: Set<URL>) -> Bool {
+        group.tracks.contains { $0.url != track.url && !moving.contains($0.url) }
+    }
+
+    /**
+     * Picks
+     * A copy in rekordbox always stays. With one or more of those in a group,
+     * every other copy is an extra. With none, the best quality copy stays.
+     * At least one copy of a group always remains.
+     */
+    struct Picks {
+        let inRekordbox: (URL) -> Bool
+        let verdictRank: (URL) -> Int?
+
+        func suggestedMoves(in groups: [Group]) -> Set<URL> {
+            var moves: Set<URL> = []
+            for group in groups {
+                let free = group.tracks.filter { !inRekordbox($0.url) }
+                if free.count < group.tracks.count {
+                    moves.formUnion(free.map(\.url))
+                } else if let keep = best(of: free) {
+                    moves.formUnion(free.filter { $0.url != keep.url }.map(\.url))
+                }
+            }
+            return moves
+        }
+
+        func moves(in groups: [Group], moving: Set<URL>) -> [(extra: URL, kept: URL)] {
+            groups.flatMap { group -> [(extra: URL, kept: URL)] in
+                guard let kept = keeper(in: group, moving: moving) else { return [] }
+                return group.tracks.filter { moving.contains($0.url) && !inRekordbox($0.url) }.map { ($0.url, kept.url) }
+            }
+        }
+
+        private func keeper(in group: Group, moving: Set<URL>) -> Track? {
+            let staying = group.tracks.filter { !moving.contains($0.url) }
+            return staying.first { inRekordbox($0.url) } ?? best(of: staying)
+        }
+
+        private func best(of tracks: [Track]) -> Track? {
+            tracks.max {
+                DuplicateFinder.qualityScore($0, verdictRank: verdictRank($0.url))
+                    < DuplicateFinder.qualityScore($1, verdictRank: verdictRank($1.url))
+            }
+        }
+    }
 }

@@ -89,6 +89,11 @@ final class CueStore: ObservableObject {
         clear(mark, for: url)
     }
 
+    func addMemoryCue(on player: AudioPlayer) {
+        guard let url = player.currentURL else { return }
+        addMemoryCue(at: player.quantized(player.currentTime), for: url)
+    }
+
     func addMemoryCue(at time: TimeInterval, for url: URL) {
         put(Mark(ms: Self.ms(time), kind: Mark.memoryKind, endMs: nil), for: url)
     }

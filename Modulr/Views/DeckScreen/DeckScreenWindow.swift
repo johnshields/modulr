@@ -15,21 +15,15 @@ enum DeckScreenRole: Equatable {
 
 /**
  * DeckScreens
- * The deck screen windows on the displays chosen in Settings, and what they
- * show: the decks and mixer, or the track list for browsing. The View
- * menu's shortcut and the controller's browse knob press switch between them.
- * Escape turns off a deck screen on the display being worked on.
+ * The deck screen windows on the displays chosen in Settings. Escape turns
+ * off a deck screen on the display being worked on.
  */
 final class DeckScreens: ObservableObject {
     static let shared = DeckScreens()
 
-    enum Mode { case decks, tracks, sources }
-    @Published private(set) var mode: Mode = .decks
-    @Published private(set) var pickedSource: DeckScreenSource?
-    // The deck whose own screen the track list takes.
-    @Published private(set) var listDeck = Deck.a
     @Published private(set) var displayNames = NSScreen.screens.map(\.localizedName)
 
+    private let state = DeckScreenState.shared
     private var windows: [DeckScreenWindow] = []
     // What the windows were last built for.
     private var placed: [Placement] = []
@@ -51,6 +45,12 @@ final class DeckScreens: ObservableObject {
     func start(library: Library) {
         guard self.library == nil else { return }
         self.library = library
+        state.start(library: library)
+        state.raiseWindows = { [weak self] in
+            guard let self, !self.windows.isEmpty, !self.windowsInFront else { return false }
+            self.windows.forEach { $0.bringForward() }
+            return true
+        }
         let features = AppFeatures.shared
         // Deferred a turn so the published settings have landed when the windows are rebuilt.
         features.$deckScreenLayout.map { _ in () }
@@ -78,155 +78,31 @@ final class DeckScreens: ObservableObject {
 
     // Escape leaves a deck screen; on its track list the arrows browse and Return loads. False for a key left alone.
     private func handle(_ event: NSEvent) -> Bool {
-        let browsing = mode != .decks && event.window is DeckScreenWindow
+        let browsing = state.mode != .decks && event.window is DeckScreenWindow
         switch Int(event.keyCode) {
         case kVK_Escape:
             return leaveScreen(of: event.window)
         case kVK_UpArrow where browsing:
-            step(by: -1)
+            state.step(by: -1)
         case kVK_DownArrow where browsing:
-            step(by: 1)
-        case kVK_LeftArrow where browsing && mode == .tracks:
-            showSources()
-        case kVK_Return where browsing && mode == .sources, kVK_RightArrow where browsing && mode == .sources:
-            openPickedSource()
+            state.step(by: 1)
+        case kVK_LeftArrow where browsing && state.mode == .tracks:
+            state.showSources()
+        case kVK_Return where browsing && state.mode == .sources, kVK_RightArrow where browsing && state.mode == .sources:
+            state.openPickedSource()
         case kVK_Return where browsing:
-            loadSelection()
+            state.loadSelection()
         default:
             return false
         }
         return true
     }
 
-    // Puts the selected track, cued, on a free deck; the single deck is replaced.
-    private func loadSelection() {
-        let mix = MixEngine.shared
-        let free = MixEngine.twoDecks ? mix.freeDeck : mix.deck(.a)
-        guard let track = library?.selectedTrack, let player = free else { return }
-        player.loadCued(track.url)
-        trackLoaded()
-    }
-
     // Turns off the deck screen sharing a display with the window that has the keyboard; false when there is none.
     private func leaveScreen(of keyWindow: NSWindow?) -> Bool {
         guard let screen = keyWindow?.screen ?? NSScreen.main, windows.contains(where: { $0.screen == screen }) else { return false }
-        leave(screen)
+        state.leave(displayNamed: screen.localizedName)
         return true
-    }
-
-    // Turns off the deck screen on one display, remembering where it was.
-    func leave(_ screen: NSScreen) {
-        let features = AppFeatures.shared
-        remember(features)
-        if features.deckScreenDisplay == screen.localizedName { features.deckScreenDisplay = "" }
-        if features.deckScreenSecondDisplay == screen.localizedName { features.deckScreenSecondDisplay = "" }
-    }
-
-    func toggle() {
-        if mode == .decks { placeList() }
-        mode = mode == .decks ? .tracks : .decks
-    }
-
-    // The list goes in place of the one deck that is not playing; otherwise deck A.
-    private func placeList() {
-        let idle = Deck.allCases.filter { !MixEngine.shared.deck($0).isPlaying }
-        listDeck = MixEngine.twoDecks && idle.count == 1 ? idle[0] : .a
-    }
-
-    func browsePress() {
-        if mode == .sources { openPickedSource() } else { toggle() }
-    }
-
-    func step(by steps: Int) {
-        guard mode == .sources else {
-            library?.stepSelection(by: steps)
-            return
-        }
-        let all = sources
-        guard !all.isEmpty else { return }
-        let current = pickedSource.flatMap { all.firstIndex(of: $0) }
-        pickedSource = all[current.map { max(0, min(all.count - 1, $0 + steps)) } ?? 0]
-    }
-
-    var sources: [DeckScreenSource] {
-        guard let library else { return [] }
-        let crates = [library.currentFolder].compactMap { $0 } + library.recents.filter { $0 != library.currentFolder }
-        let all: [DeckScreenSource] = [.favoriteTracks] + library.favoriteFolders.map(DeckScreenSource.favoriteCrate)
-            + library.favoritePlaylists.map(DeckScreenSource.favoritePlaylist)
-            + crates.map(DeckScreenSource.crate) + library.playlistsInTree().map(DeckScreenSource.playlist)
-            + UsbDrives.shared.drives.flatMap(\.allPlaylists).map(DeckScreenSource.usbPlaylist)
-        return AppFeatures.shared.sectionOrder.flatMap { section in all.filter { $0.section == section } }
-    }
-
-    var openSource: DeckScreenSource? {
-        guard let library else { return nil }
-        switch library.source {
-        case .favorites: return .favoriteTracks
-        case .folder: return library.currentFolder.map(DeckScreenSource.crate)
-        case .playlist: return library.currentPlaylist.map(DeckScreenSource.playlist)
-        case .usb: return library.currentUsbPlaylist.map(DeckScreenSource.usbPlaylist)
-        case .recordings: return nil
-        }
-    }
-
-    func showSources() {
-        guard mode != .sources else { return }
-        if mode == .decks { placeList() }
-        pickedSource = openSource
-        mode = .sources
-    }
-
-    func open(_ source: DeckScreenSource) {
-        guard let library else { return }
-        switch source {
-        case .favoriteTracks: library.openFavorites()
-        case .favoriteCrate(let url), .crate(let url): library.openFolder(url)
-        case .favoritePlaylist(let playlist), .playlist(let playlist): library.openPlaylist(playlist)
-        case .usbPlaylist(let playlist): library.openUsbPlaylist(playlist)
-        }
-        mode = .tracks
-    }
-
-    private func openPickedSource() {
-        if let pickedSource { open(pickedSource) }
-    }
-
-    private func remember(_ features: AppFeatures) {
-        features.deckScreenHiddenDisplays = [features.deckScreenDisplay, features.deckScreenSecondDisplay]
-    }
-
-    static func isShown(_ features: AppFeatures) -> Bool {
-        !features.deckScreenDisplay.isEmpty || !features.deckScreenSecondDisplay.isEmpty
-    }
-
-    /**
-     * Hides the deck screen, remembering its displays, or shows it on them
-     * again. With none remembered it goes on the display holding the main window.
-     * A deck screen that is on but minimized or behind another window is
-     * brought forward instead.
-     */
-    func toggleShown() {
-        let features = AppFeatures.shared
-        if Self.isShown(features) {
-            guard windows.isEmpty || windowsInFront else {
-                windows.forEach { $0.bringForward() }
-                return
-            }
-            hide()
-        } else {
-            let remembered = features.deckScreenHiddenDisplays
-            let first = remembered.first { !$0.isEmpty } ?? NSScreen.main?.localizedName ?? ""
-            features.deckScreenDisplay = first
-            features.deckScreenSecondDisplay = remembered.last.flatMap { $0 == first ? nil : $0 } ?? ""
-        }
-    }
-
-    // Turns the deck screen off on every display, remembering where it was.
-    func hide() {
-        let features = AppFeatures.shared
-        remember(features)
-        features.deckScreenDisplay = ""
-        features.deckScreenSecondDisplay = ""
     }
 
     // True while every deck screen window is on screen with none of the app's other windows over it.
@@ -241,11 +117,6 @@ final class DeckScreens: ObservableObject {
                     && $0.frame.intersects(deck.frame)
             }
         }
-    }
-
-    // A deck just loaded a track: back to the decks, unless Settings keeps the list up.
-    func trackLoaded() {
-        if mode == .tracks && AppFeatures.shared.decksAfterLoad { mode = .decks }
     }
 
     // Builds the windows again when the displays or what they show have changed; otherwise the ones up are kept.
@@ -422,7 +293,7 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
 
     // The close button turns the deck screen off in Settings, which closes the window.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if let screen { DeckScreens.shared.leave(screen) }
+        if let screen { DeckScreenState.shared.leave(displayNamed: screen.localizedName) }
         return false
     }
 }

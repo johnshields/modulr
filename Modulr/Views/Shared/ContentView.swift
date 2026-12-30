@@ -18,14 +18,11 @@ struct ContentView: View {
     @StateObject private var downloadProcessor = DownloadProcessor()
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
+    @ObservedObject private var deckTracks = DeckTracks.shared
     @State private var showAnalyze = false
     @State private var editingOrder = false
     // The track waiting on a choice of deck, in mixer view.
     @State private var deckChoice: URL?
-    // "Artist - Title" from the playing file's tags, read when it changes.
-    @State private var nowPlayingName: String?
-    // The same for deck B's track, for the window title in mixer view.
-    @State private var deckBName: String?
     @State private var titleLayout = DeckTitleLayout()
     // Flipped when the decks' width changes. A title bar item keeps the width it was made with, and one too
     // wide for a narrowed window is moved to the overflow menu for good, so each flip makes a new item.
@@ -41,13 +38,8 @@ struct ContentView: View {
         return names.isEmpty ? "Modulr" : "Now Mixing: \(names.joined(separator: " X "))"
     }
 
-    // "Artist - Title" for each deck's track, the filename until its tags are read; nil with no track.
-    private var nameA: String? {
-        player.currentURL.map { nowPlayingName ?? $0.deletingPathExtension().lastPathComponent }
-    }
-    private var nameB: String? {
-        deckB.currentURL.map { deckBName ?? $0.deletingPathExtension().lastPathComponent }
-    }
+    private var nameA: String? { deckTracks.name(on: player) }
+    private var nameB: String? { deckTracks.name(on: deckB) }
 
     private var columns: Binding<NavigationSplitViewVisibility> {
         Binding(get: { sidebarHidden ? .detailOnly : .all }, set: { sidebarHidden = $0 == .detailOnly })
@@ -167,122 +159,46 @@ struct ContentView: View {
             DeckTracks.shared.start(library: library)
             DeckScreens.shared.start(library: library)
             DeckSnap.shared.start(mix: MixEngine.shared)
-            Deck.allCases.forEach { deck in
-                let deckPlayer = MixEngine.shared.deck(deck)
-                CueStore.shared.attach(to: deckPlayer)
-                deckPlayer.trackBPM = { [weak deckPlayer] url in
-                    guard let deckPlayer, deckPlayer.currentURL == url else { return nil }
-                    return GridStore.shared.tempo(for: url) ?? DeckTracks.shared.track(on: deckPlayer)?.bpm
-                }
-            }
+            Deck.allCases.map(MixEngine.shared.deck).forEach(CueStore.shared.attach)
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
             analyzer.onReplaced = { library.trackConverted(from: $0, to: $1, offsetMs: $2) }
-            soulseek.onDownloadComplete = { id, file in
-                downloadProcessor.enqueue(id: id, file: file)
-            }
-            downloadProcessor.onFinished = { id, file in
-                // A skipped or failed post-download step stays visible in the tray.
-                let stage = downloadProcessor.stages[id]
-                let clean: Bool
-                switch stage {
-                case .none, .done: clean = true
-                default: clean = false
-                }
-                soulseek.placeInPlaylist(id: id, file: file)
-                soulseek.recordDownload(id: id, file: file, keepInTray: !clean)
-                refreshAfterDownload(file)
-            }
-            // Landed bulk tracks follow the playlist's other tracks, in list order.
-            soulseek.onPlaylistTracks = { pid, landed in
-                guard let playlist = library.playlists.first(where: { $0.id == pid }) else { return }
-                let landedPaths = Set(landed.map(\.path))
-                let others = playlist.trackURLs.filter { !landedPaths.contains($0.path) }
-                library.applySyncedPlaylist(id: pid, name: playlist.name, urls: others + landed)
-            }
-            downloadProcessor.applyArtwork = { url, data, mime in
-                library.setArtwork(url, imageData: data, mime: mime)
-            }
+            soulseek.attach(downloadProcessor, library: library)
             installKeyMonitor(player: player)
-            player.onPlaybackFinished = { [weak player = player] in
-                guard let player else { return }
-                // With AutoPlay off, cue the finished track again so Play restarts it.
-                // In mixer view a deck that ends waits for the next track to be loaded by hand.
-                if player.autoPlay && !MixEngine.twoDecks { player.playNext(in: library) } else { player.seek(to: 0) }
-            }
+            player.advances(through: library)
         }
         .onOpenURL { url in
             handleOpenedFile(url)
-        }
-        .task(id: deckB.currentURL) {
-            deckBName = nil
-            guard let url = deckB.currentURL else { return }
-            let (title, artist) = await trackName(url)
-            if deckB.currentURL == url { deckBName = TrackText.artistTitle(artist: artist, title: title) }
         }
         .confirmationDialog(
             "Load on which deck?",
             isPresented: Binding(get: { deckChoice != nil }, set: { if !$0 { deckChoice = nil } }),
             titleVisibility: .visible, presenting: deckChoice
         ) { url in
-            // A playing deck keeps its track, so it is not offered.
-            ForEach(Deck.allCases.filter { !MixEngine.shared.deck($0).isPlaying }) { deck in
-                Button("Deck \(deck.label)") { MixEngine.shared.deck(deck).loadCued(url) }
+            ForEach(MixEngine.shared.loadableDecks) { deck in
+                Button("Deck \(deck.label)") { MixEngine.shared.load(url, on: deck) }
             }
             Button("Cancel", role: .cancel) {}
         } message: { url in
             Text(deckChoiceNote(for: url))
-        }
-        // Back to the single deck: deck B is out of sight, so it stops playing.
-        .onChange(of: features.mixerMode) { _, on in
-            if !on { deckB.pause() }
-        }
-        .onChange(of: player.currentURL) { _, url in
-            updateNowPlaying(url: url)
         }
         .onChange(of: player.isPlaying) { _, _ in
             NowPlaying.shared.updatePlaybackState()
         }
     }
 
-    // A track chosen in the list plays at once on the single deck; in mixer view it asks which deck to load.
+    // Asking would bring the main window up over a deck screen, so with one up the track goes to a free deck.
     private func open(_ url: URL) {
-        guard showsDeckB else {
-            player.loadAndPlay(url)
-            return
-        }
-        // An empty deck A takes the track without asking.
-        if player.currentURL == nil {
-            player.loadCued(url)
-            return
-        }
-        guard DeckScreens.isShown(features) else {
-            deckChoice = url
-            return
-        }
-        // Asking would bring the main window up over a deck screen, so with one up the track goes to a free deck.
-        MixEngine.shared.freeDeck?.loadCued(url)
-        DeckScreens.shared.trackLoaded()
+        if !MixEngine.shared.open(url, asks: !DeckScreenState.isShown(features)) { deckChoice = url }
     }
 
     private func deckChoiceNote(for url: URL) -> String {
         let name = url.deletingPathExtension().lastPathComponent
-        let playing = Deck.allCases.filter { MixEngine.shared.deck($0).isPlaying }
+        let playing = Deck.allCases.filter { !MixEngine.shared.canLoad(on: $0) }
         switch playing.count {
         case 0: return name
         case Deck.allCases.count: return "\(name)\nBoth decks are playing. Stop one to load a track."
         default: return "\(name)\nDeck \(playing[0].label) is playing and keeps its track."
         }
-    }
-
-    /**
-     * Rescan the open folder when a finished download landed in it. Skipped
-     * while the Soulseek screen is up; reopening the folder rescans anyway.
-     */
-    private func refreshAfterDownload(_ file: URL) {
-        let folder = file.deletingLastPathComponent().standardizedFileURL
-        guard !library.showingSoulseek, library.source == .folder,
-              library.currentFolder?.standardizedFileURL == folder else { return }
-        library.openFolder(folder)
     }
 
     private func handleOpenedFile(_ url: URL) {
@@ -291,33 +207,6 @@ struct ContentView: View {
             library.openFolder(folder)
         }
         player.loadAndPlay(url)
-    }
-
-    // A track's title and artist: its tags beat the DJ-format filename.
-    private func trackName(_ url: URL) async -> (title: String, artist: String?) {
-        let track = library.tracks.first(where: { $0.url == url })
-        let stem = url.deletingPathExtension().lastPathComponent
-        let meta = await Task.detached { try? TagService.read(url) }.value
-        let title = meta.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? track?.title ?? stem
-        let artist = meta.map(\.artist).flatMap { $0.isEmpty ? nil : $0 } ?? track?.artist
-        return (title, artist)
-    }
-
-    private func updateNowPlaying(url: URL?) {
-        nowPlayingName = nil
-        guard let url else {
-            NowPlaying.shared.clear()
-            return
-        }
-        Task {
-            let (title, artist) = await trackName(url)
-            let art = await ArtworkLoader.load(url)
-            await MainActor.run {
-                guard player.currentURL == url else { return }
-                self.nowPlayingName = TrackText.artistTitle(artist: artist, title: title)
-                NowPlaying.shared.update(title: title, artist: artist, artwork: art)
-            }
-        }
     }
 
     /**

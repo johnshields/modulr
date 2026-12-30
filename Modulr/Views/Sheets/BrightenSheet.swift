@@ -79,44 +79,9 @@ struct BrightenSheet: View {
         }
     }
 
-    private enum Recommendation {
-        case replace, discard, neutral, harshnessWarning
+    private typealias Recommendation = QualityVerdict.BrightenAdvice
 
-        var label: String {
-            switch self {
-            case .replace:          return "Recommended: Replace Original"
-            case .discard:          return "Recommended: Discard Brightened"
-            case .neutral:          return "No clear improvement"
-            case .harshnessWarning: return "Top-end intact — preview first"
-            }
-        }
-        var icon: String {
-            switch self {
-            case .replace:          return "checkmark.seal.fill"
-            case .discard:          return "exclamationmark.triangle.fill"
-            case .neutral:          return "questionmark.circle"
-            case .harshnessWarning: return "ear.trianglebadge.exclamationmark"
-            }
-        }
-        var tint: Color {
-            switch self {
-            case .replace:          return .green
-            case .discard:          return .red
-            case .neutral:          return .yellow
-            case .harshnessWarning: return .orange
-            }
-        }
-    }
-
-    private var recommendation: Recommendation {
-        guard let orig = originalVerdict, let bright = brightVerdict,
-              orig.rank >= 0, bright.rank >= 0
-        else { return .neutral }
-        if bright.rank < orig.rank { return .discard }
-        if orig.hasHealthyTop { return .harshnessWarning }
-        if bright.rank > orig.rank { return .replace }
-        return .neutral
-    }
+    private var recommendation: Recommendation { Recommendation(original: originalVerdict, brightened: brightVerdict) }
 
     @ViewBuilder
     private var verdictPanel: some View {
@@ -156,5 +121,32 @@ struct BrightenSheet: View {
         lifecycle.run(sourceURL,
                       process: analyzer.brightenFile,
                       failure: { "Brighten failed. Check Console for ffmpeg output." })
+    }
+}
+
+private extension QualityVerdict.BrightenAdvice {
+    var label: String {
+        switch self {
+        case .replace:          return "Recommended: Replace Original"
+        case .discard:          return "Recommended: Discard Brightened"
+        case .neutral:          return "No clear improvement"
+        case .harshnessWarning: return "Top-end intact — preview first"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .replace:          return "checkmark.seal.fill"
+        case .discard:          return "exclamationmark.triangle.fill"
+        case .neutral:          return "questionmark.circle"
+        case .harshnessWarning: return "ear.trianglebadge.exclamationmark"
+        }
+    }
+    var tint: Color {
+        switch self {
+        case .replace:          return .green
+        case .discard:          return .red
+        case .neutral:          return .yellow
+        case .harshnessWarning: return .orange
+        }
     }
 }

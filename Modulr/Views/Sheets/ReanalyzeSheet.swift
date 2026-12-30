@@ -50,32 +50,12 @@ struct ReanalyzeSheet: View {
         let items = tracks.selected(by: selected)
         guard !items.isEmpty else { return }
         do {
-            try writeBackup(items)
+            try Analyzer.writeReanalyzeBackup(items)
         } catch {
             backupError = error.localizedDescription
             return
         }
         onConfirm(items)
         dismiss()
-    }
-
-    // Write a CSV of the current names + tags beside the tracks, before any rename.
-    private func writeBackup(_ items: [Track]) throws {
-        guard let dir = items.first?.url.deletingLastPathComponent() else { return }
-        let stamp = Formatters.fileStamp(Date())
-        let url = dir.appendingPathComponent("modulr-reanalyze-backup-\(stamp).csv")
-        var csv = "filename,key,bpm,title,artist,path\n"
-        for t in items {
-            let fields = [
-                t.url.lastPathComponent,
-                t.key ?? "",
-                t.bpm.map(Formatters.bpm) ?? "",
-                t.title,
-                t.artist ?? "",
-                t.url.path,
-            ]
-            csv += fields.map(CSV.escape).joined(separator: ",") + "\n"
-        }
-        try csv.write(to: url, atomically: true, encoding: .utf8)
     }
 }

@@ -77,8 +77,13 @@ final class GridStore: ObservableObject {
         edit(url) { GridEdit.scale($0, by: factor) }
     }
 
-    func setBeat(_ url: URL, at time: TimeInterval) {
-        edit(url) { GridEdit.setBeat($0, at: time) }
+    func setBeat(at time: TimeInterval, on player: AudioPlayer) {
+        guard let url = player.currentURL else { return }
+        edit(url) { grid in
+            grid.isEmpty
+                ? GridEdit.create(beatAt: time, bpm: player.loadedBPM ?? 0, duration: player.duration)
+                : GridEdit.setBeat(grid, at: time)
+        }
     }
 
     func reset(_ url: URL) {

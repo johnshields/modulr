@@ -9,11 +9,6 @@ struct SettingsView: View {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var sync = RekordboxSync.shared
     @StateObject private var outputs = OutputDeviceList()
-    @AppStorage("modulr.renameAfter") private var renameAfter = false
-
-    private var rekordboxInstalled: Bool {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: RekordboxApp.bundleID) != nil
-    }
 
     var body: some View {
         TabView {
@@ -24,7 +19,7 @@ struct SettingsView: View {
                 if features.analysisSource == .rekordbox {
                     SheetNote("Tracks rekordbox has analyzed use its BPM and key; the rest use Modulr's.")
                 }
-                Toggle("Rename file after analyze", isOn: $renameAfter)
+                Toggle("Rename file after analyze", isOn: $features.renameAfter)
                 NamingPickers()
             }
 
@@ -116,7 +111,7 @@ struct SettingsView: View {
                     Toggle("Show cues on the waveform", isOn: $features.showCues)
                     Toggle("Show beat grids on the waveform", isOn: $features.showGrid)
                 }
-                if !rekordboxInstalled {
+                if !RekordboxApp.isInstalled {
                     SheetNote("rekordbox is not installed on this Mac.")
                 } else if features.rekordboxEnabled {
                     HStack {
@@ -166,9 +161,7 @@ struct SettingsView: View {
     }
 
     private func showBackups() {
-        let dir = RekordboxRelocations.backupDirectory
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        NSWorkspace.shared.activateFileViewerSelecting([dir])
+        RekordboxRelocations.backupDirectory.showFolderInFinder(opened: false)
     }
 
     private func choiceSwitch<Choice: Hashable>(_ title: String, selection: Binding<Choice>, choices: [Choice],

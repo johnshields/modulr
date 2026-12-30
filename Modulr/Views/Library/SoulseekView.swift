@@ -41,7 +41,7 @@ struct SoulseekView: View {
     }
     private var hiddenCount: Int { client.hits.count - visibleHits.count }
     private var sortedHits: [SoulseekClient.Hit] { visibleHits.sorted(using: sortOrder) }
-    private var activeCount: Int { client.downloads.filter { !$0.isFinished }.count }
+    private var activeCount: Int { client.activeDownloadCount }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -577,9 +577,7 @@ struct SoulseekView: View {
 
     // Actions
     private func download(_ ids: Set<SoulseekClient.Hit.ID>) {
-        for hit in client.hits where ids.contains(hit.id) && !client.isQueued(hit) {
-            client.get(hit)
-        }
+        client.get(client.hits.filter { ids.contains($0.id) })
         selection = []
     }
 

@@ -62,22 +62,21 @@ struct TrackActionsMenu: View {
         if MixEngine.twoDecks {
             ForEach(Deck.allCases) { deck in
                 MenuButton("Load on Deck \(deck.label)", systemImage: "opticaldisc") {
-                    MixEngine.shared.deck(deck).loadCued(t.url)
+                    MixEngine.shared.load(t.url, on: deck)
                 }
-                // A playing deck keeps its track.
-                .disabled(MixEngine.shared.deck(deck).isPlaying)
+                .disabled(!MixEngine.shared.canLoad(on: deck))
             }
         }
         MenuButton("Edit Track Info…", systemImage: "info.circle") { state.tagTrack = t }
             .disabled(!TagService.supportsTags(t.url))
         MenuButton("Re-analyze BPM/Key", systemImage: "waveform.badge.magnifyingglass") {
-            analyzer.analyzeFile(t.url, rename: analyzer.renameAfter || t.isDJFormatted) { onChanged() }
+            analyzer.reanalyzeFile(t.url) { onChanged() }
             showAnalyze = true
         }
         .disabled(!TagService.supportsTags(t.url))
         MenuButton("Show Spectrum", systemImage: "waveform.path") { state.spectrumTrack = t }
         MenuButton("Convert to MP3…", systemImage: "waveform.path.badge.plus") { state.convertTrack = t }
-            .disabled(t.url.pathExtension.lowercased() == "mp3")
+            .disabled(TagService.isMP3(t.url))
         MenuButton("Brighten Track…", systemImage: "sparkles") { state.brightenTrack = t }
         MenuButton("Normalize Loudness…", systemImage: "speaker.wave.3.fill") { state.loudnessTrack = t }
         MenuButton("Trim End Silence", systemImage: "scissors") {
@@ -100,7 +99,7 @@ struct TrackActionsMenu: View {
             }
             if !library.playlists.isEmpty { Divider() }
             Button("New Playlist…") {
-                let p = library.createPlaylist(name: "New Playlist")
+                let p = library.createPlaylist()
                 library.addToPlaylist(p.id, trackURLs: urls)
             }
         } label: {
@@ -166,7 +165,7 @@ struct TrackActionSheets: ViewModifier {
             .sheet(item: $state.genre) { request in
                 GenreSheet(
                     tracks: request.tracks,
-                    suggestions: Array(Set(library.tracks.compactMap(\.genre))).sorted(),
+                    suggestions: library.genres,
                     onSet: { genre in
                         state.genre = nil
                         Task {

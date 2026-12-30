@@ -75,7 +75,7 @@ struct SoulseekAccountPanel: View {
     }
 
     private var canSave: Bool {
-        !client.username.isEmpty && !password.isEmpty && client.downloadFolder != nil
+        client.canSaveAccount(password: password)
     }
 
     private func saveAccount() {

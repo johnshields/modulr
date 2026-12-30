@@ -71,6 +71,13 @@ struct Track: Identifiable, Hashable {
     func mixesInKey(with keys: Set<String>) -> Bool {
         !keyDisplay.isEmpty && keys.contains(keyDisplay)
     }
+    // Tempos this close, as a share of the track's own, mix without a large pitch move.
+    private static let mixTempoShare = 0.03
+
+    func mixesInTempo(with tempo: Double?) -> Bool {
+        guard let bpm, bpm > 0, let tempo else { return false }
+        return abs(tempo - bpm) / bpm <= Self.mixTempoShare
+    }
     var genreSort: String { genre ?? "" }
     var artistDisplay: String { artist ?? "" }
     var artistSort: String { artist ?? "" }

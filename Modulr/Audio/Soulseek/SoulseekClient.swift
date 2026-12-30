@@ -453,6 +453,34 @@ final class SoulseekClient: ObservableObject {
         downloads.removeAll { $0.isFinished }
     }
 
+    /**
+     * A finished download goes through the post-download steps, then into
+     * its playlist and the history; one whose step was skipped or failed
+     * stays visible in the tray.
+     */
+    func attach(_ processor: DownloadProcessor, library: Library) {
+        onDownloadComplete = { [weak processor] id, file in processor?.enqueue(id: id, file: file) }
+        processor.onFinished = { [weak self, weak processor, weak library] id, file in
+            self?.placeInPlaylist(id: id, file: file)
+            self?.recordDownload(id: id, file: file, keepInTray: !(processor?.finishedCleanly(id) ?? true))
+            library?.refreshAfterDownload(file)
+        }
+        onPlaylistTracks = { [weak library] id, landed in library?.appendLanded(landed, toPlaylist: id) }
+        processor.applyArtwork = { [weak library] url, data, mime in
+            library?.setArtwork(url, imageData: data, mime: mime)
+        }
+    }
+
+    var activeDownloadCount: Int { downloads.filter { !$0.isFinished }.count }
+
+    func canSaveAccount(password: String) -> Bool {
+        !username.isEmpty && !password.isEmpty && downloadFolder != nil
+    }
+
+    func get(_ hits: [Hit]) {
+        hits.filter { !isQueued($0) }.forEach(get)
+    }
+
     func isQueued(_ hit: Hit) -> Bool {
         download(for: hit).map { !$0.isFinished } ?? false
     }

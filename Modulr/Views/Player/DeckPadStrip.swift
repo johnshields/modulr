@@ -13,8 +13,8 @@ struct DeckPadStrip: View {
     @ObservedObject var player: AudioPlayer
     var size = Size.regular
     @ObservedObject private var cues = CueStore.shared
-    // How far the jump buttons move, in beats.
-    @State private var jumpBeats = AppFeatures.shared.beatJumpSize
+    @ObservedObject private var features = AppFeatures.shared
+    private var jumpBeats: Double { features.beatJumpSize }
 
     private static let loopSizes: [Double] = [4, 8, 16]
     static let padHeight: CGFloat = 20
@@ -34,10 +34,7 @@ struct DeckPadStrip: View {
             HStack(spacing: padGap) {
                 pad("◀", lit: false, tint: Theme.accent) { cues.callMemoryCue(forward: false, on: player) }
                     .help("To the memory cue before the playhead")
-                pad("MEMORY", lit: false, tint: Theme.accent, wide: true) {
-                    guard let url = player.currentURL else { return }
-                    cues.addMemoryCue(at: player.quantized(player.currentTime), for: url)
-                }
+                pad("MEMORY", lit: false, tint: Theme.accent, wide: true) { cues.addMemoryCue(on: player) }
                 .help("Set a memory cue here")
                 pad("▶", lit: false, tint: Theme.accent) { cues.callMemoryCue(forward: true, on: player) }
                     .help("To the memory cue after the playhead")
@@ -63,7 +60,7 @@ struct DeckPadStrip: View {
                     .help("Back \(Self.label(jumpBeats)) beats")
                 Menu {
                     ForEach(AppFeatures.beatJumpSizes, id: \.self) { beats in
-                        Button("\(Self.label(beats)) beats") { jumpBeats = beats }
+                        Button("\(Self.label(beats)) beats") { features.beatJumpSize = beats }
                     }
                 } label: {
                     Text(Self.label(jumpBeats)).frame(minWidth: padWidth)

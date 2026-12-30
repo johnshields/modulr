@@ -104,7 +104,7 @@ cutoff frequency.
 ![Mixer view](img/modulr-mixer.png)
 
 - Turn on **Mixer** in the transport row for two decks side by side.
-- Drag a track onto a deck's waveform to load it, in single deck too.
+- Drag a track onto a deck's waveform to load it, in single deck too. In mixer view a playing deck keeps its track.
 - **Record** (the circle button) records the master mix to a WAV file and flashes while it runs.
 
 ## Cues, loops and jumps
@@ -132,7 +132,8 @@ A Pioneer DDJ-FLX4 or DDJ-800 plays Modulr as two CDJ-style decks.
 
 Hold the browse knob down for a second for grid adjust, and again to leave it.
 The jog ring shifts the grid, the jog top steps its BPM, **CUE** sets a beat at
-the CUE point and **SHIFT** + **CUE** resets the grid.
+the CUE point, making a grid when the track has a BPM but none, and
+**SHIFT** + **CUE** resets the grid.
 
 **Jog adjust** in Settings > Decks sets how far a turn of the jog wheel bends the
 tempo, from light to heavy.

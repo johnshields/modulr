@@ -73,8 +73,50 @@ final class MixEngine: ObservableObject {
         players[deck.rawValue]
     }
 
-    var freeDeck: AudioPlayer? {
-        players.first { $0.currentURL == nil } ?? players.first { !$0.isPlaying }
+    let trackLoaded = PassthroughSubject<Deck, Never>()
+
+    // In mixer view a playing deck keeps its track, as a CDJ's load lock does; the single deck is replaced.
+    func canLoad(on deck: Deck) -> Bool {
+        !(Self.twoDecks && self.deck(deck).isPlaying)
+    }
+
+    var loadableDecks: [Deck] { Deck.allCases.filter(canLoad) }
+
+    var freeDeck: Deck? {
+        guard Self.twoDecks else { return .a }
+        return (players.first { $0.currentURL == nil } ?? players.first { !$0.isPlaying })?.deck
+    }
+
+    @discardableResult
+    func load(_ url: URL, on deck: Deck) -> Bool {
+        guard canLoad(on: deck) else { return false }
+        self.deck(deck).loadCued(url)
+        trackLoaded.send(deck)
+        return true
+    }
+
+    @discardableResult
+    func loadOnFreeDeck(_ url: URL) -> Bool {
+        guard let deck = freeDeck else { return false }
+        return load(url, on: deck)
+    }
+
+    /**
+     * A track chosen in a list plays at once on the single deck. In mixer
+     * view an empty deck A takes it; otherwise the choice of deck is the
+     * caller's to ask for, which false reports, unless `asks` is off and it
+     * goes to a free deck.
+     */
+    func open(_ url: URL, asks: Bool) -> Bool {
+        guard Self.twoDecks else {
+            deck(.a).loadAndPlay(url)
+            trackLoaded.send(.a)
+            return true
+        }
+        if deck(.a).currentURL == nil { return load(url, on: .a) }
+        guard !asks else { return false }
+        loadOnFreeDeck(url)
+        return true
     }
 
     // A controller turns the Mixer switch on as it connects.
@@ -107,6 +149,11 @@ final class MixEngine: ObservableObject {
         Mixer.shared.objectWillChange.merge(with: AppFeatures.shared.objectWillChange)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.applyMixer() }
+            .store(in: &subscriptions)
+        // Back on the single deck, deck B is out of sight, so it stops playing.
+        AppFeatures.shared.$mixerMode.dropFirst().filter { !$0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.deck(.b).pause() }
             .store(in: &subscriptions)
         // A beat effect keeps time with its deck as the tempo moves or another track is loaded.
         for player in players {

@@ -9,7 +9,7 @@ import AppKit
  */
 struct DeckScreenCommands: Commands {
     @ObservedObject private var features = AppFeatures.shared
-    @ObservedObject private var screens = DeckScreens.shared
+    @ObservedObject private var screens = DeckScreenState.shared
     @ObservedObject private var recorder = MixEngine.shared.recorder
 
     var body: some Commands {
@@ -17,7 +17,7 @@ struct DeckScreenCommands: Commands {
             Toggle("Mixer", isOn: $features.mixerMode)
             Button(recorder.isRecording ? "Stop Recording" : "Start Recording") { recorder.toggle() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-            Button(DeckScreens.isShown(features) ? "Hide Deck Screen" : "Show Deck Screen") { screens.toggleShown() }
+            Button(DeckScreenState.isShown(features) ? "Hide Deck Screen" : "Show Deck Screen") { screens.toggleShown() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
             Menu("Deck Screen") {
                 Button(screens.mode == .decks ? "Show Track List" : "Show Decks") { screens.toggle() }

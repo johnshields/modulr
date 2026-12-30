@@ -28,7 +28,7 @@ enum GridEdit {
     static let halve = 0.5
     static let double = 2.0
     private static let slowest = 1.0
-    private static let beatsPerBar = WaveformRenderer.beatsPerBar
+    private static let beatsPerBar = BeatPhase.beatsInBar
     private static let tolerance = 1e-9
     private static let secondsPerMinute = 60.0
 
