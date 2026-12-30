@@ -97,7 +97,7 @@ struct DeckName: View {
             .truncationMode(.tail)
             .endWarningFlash(player)
             .foregroundStyle(.white.opacity(name == nil ? 0.5 : 1))
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, MixerDecks.badgeInset)
             .padding(.vertical, MixerDecks.badgeInset / 2)
             .background(Theme.playerBackground)
