@@ -32,7 +32,7 @@ struct SmartCuesSheet: View {
         ) {
             if canReplace {
                 Toggle("Replace existing hot cues", isOn: $replacing)
-                    .toggleStyle(.checkbox).controlSize(.small)
+                    .sheetCheckbox()
                     .help("Also list tracks that already have cues and clear their hot cue pads first")
                     .disabled(progress != nil)
             }

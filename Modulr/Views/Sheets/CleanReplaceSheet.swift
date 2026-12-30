@@ -18,7 +18,6 @@ struct CleanReplaceSheet: View {
     }
 
     @State private var phase: Phase = .searching
-    @State private var hits: [CleanReplace.Hit] = []
     @State private var found = SeekFilter.Results()
     @State private var folder: URL?
     @State private var type: String?
@@ -43,7 +42,7 @@ struct CleanReplaceSheet: View {
         case .searching:
             SheetBusyRow("Searching Soulseek for a clean copy of the same length…")
         case .picking:
-            if hits.isEmpty {
+            if found.hits.isEmpty {
                 SheetNote("No lossless or \(SeekFilter.minimumBitrate) kbps copy was found.")
                 searchAgain
             } else {
@@ -57,7 +56,7 @@ struct CleanReplaceSheet: View {
             SheetBusyRow("Converting to MP3 to match the original…")
         case .failed(let message):
             SheetNote(message)
-            if hits.isEmpty {
+            if found.hits.isEmpty {
                 searchAgain
             } else {
                 AppButton(title: "Back to Results", size: .small) { phase = .picking }
@@ -72,10 +71,10 @@ struct CleanReplaceSheet: View {
     @ViewBuilder
     private var results: some View {
         CautionList(cautions: found.cautions)
-        FileTypePicker(types: SeekFilter.types(in: hits), selection: $type)
+        FileTypePicker(types: SeekFilter.types(in: found.hits), selection: $type)
         ScrollView {
             VStack(spacing: 4) {
-                ForEach(SeekFilter.only(type, in: hits)) { hit in
+                ForEach(SeekFilter.only(type, in: found.hits)) { hit in
                     HStack(spacing: 10) {
                         Text(hit.name).lineLimit(1).truncationMode(.middle)
                         Spacer()
@@ -100,11 +99,11 @@ struct CleanReplaceSheet: View {
             }
             if CleanReplace.canMatchType(of: track.url, with: file) {
                 Toggle("Convert to MP3 to match the original", isOn: $matchesType)
-                    .toggleStyle(.checkbox).controlSize(.small)
+                    .sheetCheckbox()
                     .help("Keeps the same file name and type, so rekordbox never loses the track")
             }
             Toggle("Keep tags", isOn: $keepsTags)
-                .toggleStyle(.checkbox).controlSize(.small)
+                .sheetCheckbox()
                 .help("Copies the original's title, artist, album, genre, BPM, key, year and artwork onto the new file")
                 .disabled(!CleanReplace.canKeepTags(on: file, converting: converts(file)))
             if found.sameLength {
@@ -138,9 +137,8 @@ struct CleanReplaceSheet: View {
         phase = .searching
         type = nil
         CleanReplace.search(for: track, with: client) { found, failure in
-            hits = found.hits
             self.found = found
-            phase = (hits.isEmpty ? failure : nil).map(Phase.failed) ?? .picking
+            phase = (found.hits.isEmpty ? failure : nil).map(Phase.failed) ?? .picking
         }
     }
 
@@ -150,7 +148,7 @@ struct CleanReplaceSheet: View {
             folder = staging
             phase = .downloading(hit, 0)
             client.fetch(hit, into: staging, progress: { phase = .downloading(hit, $0) }) { file, failure in
-                if file == nil { hits = SeekFilter.dropping(user: hit.username, from: hits) }
+                if file == nil { found.hits = SeekFilter.dropping(user: hit.username, from: found.hits) }
                 phase = file.map(Phase.reviewing) ?? .failed(failure ?? "The download did not finish.")
             }
         } catch {

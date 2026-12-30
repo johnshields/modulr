@@ -98,7 +98,7 @@ cutoff frequency.
 - Reorder a playlist with **Edit Order**, or **Move…** its tracks into one folder.
 - In **Edit Order**, the **Sort** menu orders by **Key** around the Camelot wheel, so neighbors mix in key, or by **BPM up** or **down, keys matched**, which climbs or falls in tempo and keeps matching keys together.
 - **Re-analyze…** force-redetects BPM and key, writing a filename backup first.
-- Right-click a track and choose **Find Clean Version…** to search Soulseek for a lossless or 320 kbps copy of the same length. Play both to compare, then **Replace**; cues, the beat grid and playlists stay with the track.
+- Right-click a track and choose **Find Clean Version…** to search Soulseek for a lossless or 320 kbps copy of the same length; other lengths are offered with a warning when there is none. Play both to compare, then **Replace**; cues, the beat grid and playlists stay with the track, and **Keep tags** copies its tags and artwork across.
 - Playlists, favorites and recents are kept in a local SQLite database.
 
 ## Decks and mixer
@@ -159,4 +159,5 @@ while rekordbox is closed, and its library is backed up before each write.
 ## Sockseek
 
 Turn it on in Settings > Seek, then open **Sockseek** in the sidebar. Search
-as `Artist - Title` and click **Get Best**.
+as `Artist - Title` and click **Get Best**. **Best Only** keeps results to
+lossless or 320 kbps from users with a free slot; turn it off to see them all.

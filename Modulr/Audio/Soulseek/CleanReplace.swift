@@ -17,8 +17,9 @@ enum CleanReplace {
     static func search(for track: Track, with client: SoulseekClient,
                        completion: @escaping (_ found: SeekFilter.Results, _ failure: String?) -> Void) {
         let query = query(for: track)
+        let pick = { (hits: [Hit]) in SeekFilter.results(in: hits, length: track.duration) }
         client.probe(query) { hits, failure in
-            let found = SeekFilter.results(in: hits, length: track.duration)
+            let found = pick(hits)
             guard !found.isExact, failure == nil,
                   let title = SockseekRunner.titleOnly(query), let artist = SockseekRunner.artistPart(query) else {
                 completion(found, failure)
@@ -27,9 +28,9 @@ enum CleanReplace {
             client.probe(title) { more, failure in
                 let known = Set(hits.map(\.id))
                 let fresh = more.filter { !known.contains($0.id) }
-                let named = SeekFilter.results(in: hits + SeekFilter.named(by: artist, in: fresh), length: track.duration)
+                let named = pick(hits + SeekFilter.named(by: artist, in: fresh))
                 guard named.hits.isEmpty else { return completion(named, failure) }
-                var titled = SeekFilter.results(in: fresh, length: track.duration)
+                var titled = pick(fresh)
                 titled.namesArtist = false
                 completion(titled, failure)
             }

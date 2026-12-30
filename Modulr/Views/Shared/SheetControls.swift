@@ -59,6 +59,10 @@ extension View {
         }
     }
 
+    func sheetCheckbox() -> some View {
+        toggleStyle(.checkbox).controlSize(.small)
+    }
+
     func insetPanel(horizontal: CGFloat = 10, vertical: CGFloat = 8) -> some View {
         self.padding(.horizontal, horizontal).padding(.vertical, vertical)
             .background(Theme.panelFill)
