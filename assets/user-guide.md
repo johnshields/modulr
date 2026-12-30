@@ -94,9 +94,12 @@ cutoff frequency.
 ## Playlists and favorites
 
 - Click **+** beside **Playlists** in the sidebar, then drag tracks onto the new playlist, or use **Add Tracks…** to pick a crate or a folder and tick tracks in bulk.
+- Drag a playlist onto a playlist folder to file it, or onto the **Playlists** heading to take it back out.
 - Star a track to add it to **Favorites > Tracks**; star a folder to pin it.
 - Reorder a playlist with **Edit Order**, or **Move…** its tracks into one folder.
+- In **Edit Order**, the **Sort** menu orders by **Key** around the Camelot wheel, so neighbors mix in key, or by **BPM up** or **down, keys matched**, which climbs or falls in tempo and keeps matching keys together.
 - **Re-analyze…** force-redetects BPM and key, writing a filename backup first.
+- Right-click a track and choose **Find Clean Version…** to search Soulseek for a lossless or 320 kbps copy of the same length; other lengths are offered with a warning when there is none. Play both to compare, then **Replace**; cues, the beat grid and playlists stay with the track, and **Keep tags** copies its tags and artwork across.
 - Playlists, favorites and recents are kept in a local SQLite database.
 
 ## Decks and mixer
@@ -110,6 +113,7 @@ cutoff frequency.
 ## Cues, loops and jumps
 
 - Pads **A** to **H**: click to set a hot cue or play from it, Shift-click to clear it.
+- **Smart Cues…** above a track list, or in the track menu, sets hot cues in bulk on tracks that have no cues yet: **A** first beat, **B** intro end, **C** breakdown 1, **D** drop 1, **E** breakdown 2, **F** drop 2, **G** outro, **H** 8 bars before the end. Cues stay at least 8 bars apart, and a place it cannot find gets a cue on a phrase between its neighbors when there is room. In a playlist, or from the track menu, **Replace existing hot cues** also redoes tracks that already have cues.
 - **MEMORY** sets a memory cue; the arrows go to the one before or after on a stopped deck, or on a playing one when that is turned on in Settings.
 - **4**, **8** and **16** loop that many beats; **RELOOP** leaves or returns to the loop.
 - **CUE** (the circled button beside play): plays from the CUE point while held and jumps back to it when let go. On a stopped deck away from the CUE point, it sets the CUE point there first. Shift-click goes back to the start of the track.
@@ -156,4 +160,5 @@ while rekordbox is closed, and its library is backed up before each write.
 ## Sockseek
 
 Turn it on in Settings > Seek, then open **Sockseek** in the sidebar. Search
-as `Artist - Title` and click **Get Best**.
+as `Artist - Title` and click **Get Best**. **Best Only** keeps results to
+lossless or 320 kbps from users with a free slot; turn it off to see them all.

@@ -16,7 +16,7 @@ enum DuplicateFinder {
     static let durationTolerance: TimeInterval = 2
 
     // Lossless containers, preferred when nothing else decides.
-    private static let lossless: Set<String> = ["flac", "wav", "aif", "aiff"]
+    static let lossless: Set<String> = ["flac", "wav", "aif", "aiff"]
 
     static func groups(in tracks: [Track]) -> [Group] {
         var buckets: [String: [Track]] = [:]
@@ -121,19 +121,36 @@ enum DuplicateFinder {
         return (isLossless ? 1_000_000 : 0) + (track.bitrate ?? 0) * 10 + (verdictRank ?? 0)
     }
 
+    struct Move {
+        enum Follow { case none, keptCopy, movedFile }
+
+        let extra: URL
+        let kept: URL
+        let rekordbox: Follow
+    }
+
     static func canMove(_ track: Track, in group: Group, moving: Set<URL>) -> Bool {
         group.tracks.contains { $0.url != track.url && !moving.contains($0.url) }
     }
 
     /**
      * Picks
-     * A copy in rekordbox always stays. With one or more of those in a group,
-     * every other copy is an extra. With none, the best quality copy stays.
-     * At least one copy of a group always remains.
+     * A copy in rekordbox stays unless `unlocked`. With one or more of those
+     * in a group, every other copy is an extra. With none, the best quality
+     * copy stays. At least one copy of a group always remains.
      */
     struct Picks {
         let inRekordbox: (URL) -> Bool
         let verdictRank: (URL) -> Int?
+        var unlocked = false
+
+        func isLocked(_ url: URL) -> Bool {
+            !unlocked && inRekordbox(url)
+        }
+
+        func withoutLocked(_ moving: Set<URL>) -> Set<URL> {
+            moving.filter { !isLocked($0) }
+        }
 
         func suggestedMoves(in groups: [Group]) -> Set<URL> {
             var moves: Set<URL> = []
@@ -148,11 +165,18 @@ enum DuplicateFinder {
             return moves
         }
 
-        func moves(in groups: [Group], moving: Set<URL>) -> [(extra: URL, kept: URL)] {
-            groups.flatMap { group -> [(extra: URL, kept: URL)] in
+        func moves(in groups: [Group], moving: Set<URL>) -> [Move] {
+            groups.flatMap { group -> [Move] in
                 guard let kept = keeper(in: group, moving: moving) else { return [] }
-                return group.tracks.filter { moving.contains($0.url) && !inRekordbox($0.url) }.map { ($0.url, kept.url) }
+                return group.tracks.filter { moving.contains($0.url) && !isLocked($0.url) }.map {
+                    Move(extra: $0.url, kept: kept.url, rekordbox: follow(of: $0.url, keeping: kept.url))
+                }
             }
+        }
+
+        private func follow(of extra: URL, keeping kept: URL) -> Move.Follow {
+            guard inRekordbox(extra) else { return .none }
+            return inRekordbox(kept) ? .movedFile : .keptCopy
         }
 
         private func keeper(in group: Group, moving: Set<URL>) -> Track? {

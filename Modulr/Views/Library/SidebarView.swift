@@ -23,7 +23,7 @@ struct SidebarView: View {
     @State private var showImport = false
     @StateObject private var sectionDrag = SectionDragWatch()
     @State private var renamingPlaylist: Playlist?
-    // Playlist a drag is hovering over.
+    // Playlist, playlist folder or Playlists header a drag is hovering over.
     @State private var dropTarget: String?
     @State private var renamingName = ""
     @State private var folderPrompt: FolderPrompt?
@@ -239,8 +239,28 @@ struct SidebarView: View {
         })
     }
 
+    private func takingPlaylists(_ row: some View, into folder: String?) -> some View {
+        let key = folder ?? PlaylistDrag.rootKey
+        return row
+            .background(dropHighlight(key))
+            .dropDestination(for: String.self) { dropped, _ in
+                guard let id = PlaylistDrag.playlistID(in: dropped) else { return false }
+                library.movePlaylist(id: id, toFolder: folder)
+                return true
+            } isTargeted: { hover(key, $0) }
+    }
+
+    private func dropHighlight(_ key: String) -> some View {
+        RoundedRectangle(cornerRadius: 4)
+            .fill(Theme.playlist.opacity(dropTarget == key ? 0.25 : 0))
+    }
+
+    private func hover(_ key: String, _ over: Bool) {
+        if over { dropTarget = key } else if dropTarget == key { dropTarget = nil }
+    }
+
     private func playlistFolderLabel(_ folder: PlaylistFolder) -> some View {
-        SidebarRowLabel(icon: "folder", name: folder.name)
+        takingPlaylists(SidebarRowLabel(icon: "folder", name: folder.name), into: folder.id)
         .contextMenu {
             MenuButton("Rename…", systemImage: "pencil") {
                 folderName = folder.name
@@ -342,7 +362,7 @@ struct SidebarView: View {
                     playlistTree(in: nil)
                 }
             } label: {
-                sectionHeader("Playlists") {
+                takingPlaylists(sectionHeader("Playlists") {
                     Menu {
                         MenuButton("New Playlist", systemImage: "music.note.list", action: startNewPlaylist)
                         MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: nil) }
@@ -353,7 +373,7 @@ struct SidebarView: View {
                     .plainMenu()
                     .help(features.rekordboxEnabled ? "New playlist or folder, or import from rekordbox"
                                                     : "New playlist or folder")
-                }
+                }, into: nil)
                 .togglesOnTap(open($playlistsOpen))
             }
         case .usb:
@@ -470,34 +490,29 @@ struct SidebarView: View {
     @ViewBuilder
     private func playlistRow(_ playlist: Playlist) -> some View {
         let active = library.currentPlaylist?.id == playlist.id
-        Button {
-            library.openPlaylist(playlist)
-        } label: {
-            // HStack like the folder rows: a sidebar Label's icon takes the
-            // accent color on newer SDKs and ignores the foreground style.
-            HStack(spacing: 6) {
-                Image(systemName: "music.note.list")
-                Text(playlist.name)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(active ? Theme.playlist : .primary)
-            // The whole row takes the drop, not only the icon and name.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+        // HStack like the folder rows: a sidebar Label's icon takes the
+        // accent color on newer SDKs and ignores the foreground style.
+        // Not a Button: a button takes the mouse down, so the row could not be dragged.
+        HStack(spacing: 6) {
+            Image(systemName: "music.note.list")
+            Text(playlist.name)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .foregroundStyle(active ? Theme.playlist : .primary)
+        // The whole row takes the drop, not only the icon and name.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .draggable(PlaylistDrag.payload(for: playlist))
+        .moveDisabled(true)
+        .onTapGesture { library.openPlaylist(playlist) }
+        .accessibilityAddTraits(.isButton)
         .help("\(playlist.trackURLs.count) tracks")
-        .background(
-            RoundedRectangle(cornerRadius: 4)
-                .fill(Theme.playlist.opacity(dropTarget == playlist.id ? 0.25 : 0))
-        )
+        .background(dropHighlight(playlist.id))
         .dropDestination(for: URL.self) { urls, _ in
             let tracks = TrackDrag.take(urls)
             library.addToPlaylist(playlist.id, trackURLs: tracks)
             return !tracks.isEmpty
-        } isTargeted: { over in
-            if over { dropTarget = playlist.id } else if dropTarget == playlist.id { dropTarget = nil }
-        }
+        } isTargeted: { hover(playlist.id, $0) }
         .contextMenu {
             favoriteToggle(playlist)
             MenuButton("Rename…", systemImage: "pencil") {

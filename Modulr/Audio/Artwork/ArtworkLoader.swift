@@ -23,14 +23,28 @@ enum ArtworkLoader {
         return "\(url.path)|\(modified?.timeIntervalSince1970 ?? 0)" as NSString
     }
 
+    private static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47]
+
+    static func mime(of data: Data) -> String {
+        data.starts(with: pngSignature) ? "image/png" : "image/jpeg"
+    }
+
+    static func data(for url: URL) async -> Data? {
+        await embedded(in: url)?.data
+    }
+
     private static func read(_ url: URL) async -> NSImage? {
+        await embedded(in: url)?.image
+    }
+
+    private static func embedded(in url: URL) async -> (data: Data, image: NSImage)? {
         let asset = AVURLAsset(url: url)
         do {
             let metadata = try await asset.load(.commonMetadata)
             let artItems = AVMetadataItem.metadataItems(from: metadata, withKey: AVMetadataKey.commonKeyArtwork, keySpace: .common)
             for item in artItems {
                 if let data = try await item.load(.dataValue), let img = NSImage(data: data) {
-                    return img
+                    return (data, img)
                 }
             }
         } catch {

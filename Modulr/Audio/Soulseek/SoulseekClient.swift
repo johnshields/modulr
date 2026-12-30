@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Combine
 
 /**
@@ -18,6 +18,8 @@ final class SoulseekClient: ObservableObject {
         case verify(String)
         case bulk(String)
         case trackList(String)
+        case probe(String)
+        case fetch(String)
     }
 
     @Published private(set) var hits: [Hit] = []
@@ -48,6 +50,8 @@ final class SoulseekClient: ObservableObject {
     }
     // Why the results on screen are for a different search than the one typed.
     @Published private(set) var searchNote: String?
+    @Published private(set) var searchNamesArtist = true
+    private var fallbackArtist: String?
 
     // Called on the main queue with the download id and local file once a download completes.
     var onDownloadComplete: ((String, URL) -> Void)?
@@ -85,6 +89,7 @@ final class SoulseekClient: ObservableObject {
     private let settings = SettingsStore()
     private let ignoredStore: IgnoredUsers
     private let spotify: SpotifyCredentials
+    private var quitting: NSObjectProtocol?
 
     init() {
         ignoredStore = IgnoredUsers(settings: settings)
@@ -97,6 +102,10 @@ final class SoulseekClient: ObservableObject {
         reloadHistory()
         SockseekRunner.removeStaleConfigs()
         loadSpotifyApp()
+        quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            self?.running?.process?.terminate()
+        }
     }
 
     /**
@@ -200,6 +209,8 @@ final class SoulseekClient: ObservableObject {
         queue.removeAll(where: Self.isSearch)
         searching = nil
         searchNote = nil
+        searchNamesArtist = true
+        fallbackArtist = nil
         hits = []
     }
 
@@ -214,6 +225,8 @@ final class SoulseekClient: ObservableObject {
         remember(q)
         searching = q
         searchNote = nil
+        searchNamesArtist = true
+        fallbackArtist = nil
         hits = []
         queue.append(.search(q))
         next()
@@ -481,6 +494,54 @@ final class SoulseekClient: ObservableObject {
         hits.filter { !isQueued($0) }.forEach(get)
     }
 
+    private struct Fetch {
+        let hit: Hit
+        let folder: URL
+        let progress: (Int) -> Void
+        let done: (_ file: URL?, _ failure: String?) -> Void
+    }
+
+    private var probes: [String: (query: String, done: ([Hit], String?) -> Void)] = [:]
+    private var fetches: [String: Fetch] = [:]
+    static let accountNeeded = "Set up the Soulseek account and download folder in Seek first."
+
+    private func prepareForJobs() -> Bool {
+        loadSavedPassword()
+        return accountReady && downloadFolder != nil
+    }
+
+    func cancelSideJobs() {
+        probes.removeAll()
+        fetches.removeAll()
+        switch running?.job {
+        case .probe, .fetch: running?.process?.terminate()
+        default: break
+        }
+    }
+
+    func probe(_ query: String, completion: @escaping (_ hits: [Hit], _ failure: String?) -> Void) {
+        guard prepareForJobs() else {
+            completion([], Self.accountNeeded)
+            return
+        }
+        let id = UUID().uuidString
+        probes[id] = (query, completion)
+        queue.append(.probe(id))
+        next()
+    }
+
+    func fetch(_ hit: Hit, into folder: URL, progress: @escaping (Int) -> Void,
+               completion: @escaping (_ file: URL?, _ failure: String?) -> Void) {
+        guard prepareForJobs() else {
+            completion(nil, Self.accountNeeded)
+            return
+        }
+        let id = UUID().uuidString
+        fetches[id] = Fetch(hit: hit, folder: folder, progress: progress, done: completion)
+        queue.append(.fetch(id))
+        next()
+    }
+
     func isQueued(_ hit: Hit) -> Bool {
         download(for: hit).map { !$0.isFinished } ?? false
     }
@@ -523,9 +584,14 @@ final class SoulseekClient: ObservableObject {
                 onExit: { [weak self] status, error, _ in
                     guard let self else { return }
                     if self.searching == q {
-                        self.hits = SockseekRunner.parseResults(output).map(Hit.init)
+                        let found = SockseekRunner.parseResults(output).map(Hit.init)
+                        let named = self.fallbackArtist.map { SeekFilter.named(by: $0, in: found) } ?? found
+                        self.searchNamesArtist = !named.isEmpty || found.isEmpty
+                        self.hits = named.isEmpty ? found : named
+                        self.fallbackArtist = nil
                         // Nothing found with the artist in the search: try the title alone.
                         if self.hits.isEmpty, error == nil, let title = SockseekRunner.titleOnly(q) {
+                            self.fallbackArtist = SockseekRunner.artistPart(q)
                             self.searching = title
                             self.searchNote = "No results for \u{201C}\(q)\u{201D}; searched the title only"
                             self.queue.insert(.search(title), at: 0)
@@ -603,6 +669,45 @@ final class SoulseekClient: ObservableObject {
                         self.tryNextAttempt(id)
                     }
                     self.finishJob(status: status, error: error)
+                }
+            )
+
+        case .probe(let id):
+            guard let request = probes.removeValue(forKey: id) else { next(); return }
+            var output = Data()
+            start(
+                job,
+                input: request.query, flags: jobFlags + SockseekRunner.printResultsFlags,
+                credentials: creds, outputDir: folder, ignoredUsers: ignoredUsers,
+                onLine: { line in output.append(Data((line + "\n").utf8)) },
+                onExit: { [weak self] status, error, _ in
+                    request.done(SockseekRunner.parseResults(output).map(Hit.init), error)
+                    self?.finishJob(status: status, error: error)
+                }
+            )
+
+        case .fetch(let id):
+            guard let request = fetches.removeValue(forKey: id) else { next(); return }
+            var landed: URL?
+            var failure: String?
+            start(
+                job,
+                input: SockseekRunner.link(username: request.hit.username, path: request.hit.path), flags: getFlags,
+                credentials: creds, outputDir: request.folder, ignoredUsers: ignoredUsers,
+                onLine: { line in
+                    switch SockseekRunner.parseEvent(line) {
+                    case .progress(let percent):
+                        request.progress(percent)
+                    case .finished(let succeeded, let path, let outcome, let reason, _):
+                        landed = succeeded ? path.map { URL(fileURLWithPath: $0) } : nil
+                        failure = succeeded ? nil : SockseekRunner.humanise(reason ?? outcome)
+                    default:
+                        break
+                    }
+                },
+                onExit: { [weak self] status, error, detail in
+                    request.done(landed, landed == nil ? detail ?? failure ?? error ?? "Sockseek exited (\(status))" : nil)
+                    self?.finishJob(status: status, error: error)
                 }
             )
 
@@ -778,6 +883,8 @@ final class SoulseekClient: ObservableObject {
             }
             if succeeded, let path {
                 onDownloadComplete?(id, URL(fileURLWithPath: path))
+            } else if let user = downloads.first(where: { $0.id == id })?.username {
+                hits = SeekFilter.dropping(user: user, from: hits)
             }
         }
     }

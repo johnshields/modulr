@@ -8,7 +8,24 @@ import Foundation
  */
 @MainActor
 final class QualityCache: ObservableObject {
-    @Published private(set) var verdicts: [URL: QualityVerdict] = [:]
+    @Published private(set) var verdicts: [URL: QualityVerdict] = [:] {
+        didSet { Self.ranks.replace(with: verdicts.mapValues(\.rank)) }
+    }
+
+    private final class Ranks: @unchecked Sendable {
+        private let lock = NSLock()
+        private var held: [URL: Int] = [:]
+
+        func replace(with ranks: [URL: Int]) { lock.withLock { held = ranks } }
+        subscript(url: URL) -> Int? { lock.withLock { held[url] } }
+    }
+
+    nonisolated private static let ranks = Ranks()
+    nonisolated static let unknownRank = -1
+
+    nonisolated static func rank(of url: URL) -> Int { ranks[url] ?? unknownRank }
+
+    func requestVerdicts(_ urls: [URL]) { urls.forEach(requestVerdict) }
 
     private var pending: Set<URL> = []
     private let queue: OperationQueue = {

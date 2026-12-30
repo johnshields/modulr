@@ -135,6 +135,10 @@ enum TagService {
         setTag(url, frame: "genre", value: genre)
     }
 
+    static func setKey(_ url: URL, key: String) {
+        setTag(url, frame: "key", value: key)
+    }
+
     static func setTitle(_ url: URL, title: String) {
         PythonRunner.shared.runSync(["--set-title", url.path, title])
     }

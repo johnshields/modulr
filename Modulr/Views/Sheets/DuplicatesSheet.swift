@@ -3,8 +3,8 @@ import SwiftUI
 /**
  * DuplicatesSheet
  * Reviews duplicate tracks in the open crate. Copies rekordbox uses are
- * locked: rekordbox links a track to its exact path, so those are never
- * moved. Ticked extras go to a `_duplicates` folder inside the crate and
+ * locked until unlocked: rekordbox links a track to its exact path.
+ * Ticked extras go to a `_duplicates` folder inside the crate and
  * playlists are repointed at the copy that stays. Nothing is deleted.
  */
 struct DuplicatesSheet: View {
@@ -19,6 +19,7 @@ struct DuplicatesSheet: View {
     @State private var rekordbox: RekordboxLibrary?
     @State private var toMove: Set<URL> = []
     @State private var result: String?
+    @State private var unlocked = false
 
     @State private var moved: Set<URL> = []
 
@@ -65,9 +66,17 @@ struct DuplicatesSheet: View {
                     .font(.caption).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Label("rekordbox read. Copies it uses are locked and stay where they are.",
-                      systemImage: "lock.fill")
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Label(unlocked ? "rekordbox read. Copies it uses can be moved; rekordbox follows the copy that stays."
+                                   : "rekordbox read. Copies it uses are locked and stay where they are.",
+                          systemImage: unlocked ? "lock.open.fill" : "lock.fill")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Toggle("Unlock rekordbox copies", isOn: $unlocked)
+                        .sheetCheckbox()
+                        .help("Let copies rekordbox uses be moved. Its cues may sit slightly off on the copy that stays.")
+                        .onChange(of: unlocked) { _, _ in toMove = picks.withoutLocked(toMove) }
+                }
             }
         } else {
             HStack(spacing: 6) {
@@ -125,7 +134,7 @@ struct DuplicatesSheet: View {
         let moving = toMove.contains(track.url)
         return HStack(spacing: 8) {
             Group {
-                if entry != nil {
+                if picks.isLocked(track.url) {
                     Image(systemName: "lock.fill")
                         .foregroundStyle(.secondary)
                         .help("rekordbox uses this file, so it stays")
@@ -190,7 +199,7 @@ struct DuplicatesSheet: View {
 
     private var picks: DuplicateFinder.Picks {
         DuplicateFinder.Picks(inRekordbox: { rekordbox?.entry(for: $0) != nil },
-                              verdictRank: { quality.verdicts[$0]?.rank })
+                              verdictRank: { quality.verdicts[$0]?.rank }, unlocked: unlocked)
     }
 
     private func move() {

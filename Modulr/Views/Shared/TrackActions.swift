@@ -16,12 +16,20 @@ final class TrackActionState: ObservableObject {
     @Published var loudnessTrack: Track?
     @Published var trash: TrashRequest?
     @Published var genre: TrashRequest?
+    @Published var smartCues: SmartCuesRequest?
+    @Published var cleanTrack: Track?
 }
 
 // The tracks a confirmation sheet (Move to Trash, Set Genre) acts on.
 struct TrashRequest: Identifiable {
     let id = UUID()
     let tracks: [Track]
+}
+
+struct SmartCuesRequest: Identifiable {
+    let id = UUID()
+    let tracks: [Track]
+    let picked: Bool
 }
 
 /**
@@ -75,6 +83,9 @@ struct TrackActionsMenu: View {
         }
         .disabled(!TagService.supportsTags(t.url))
         MenuButton("Show Spectrum", systemImage: "waveform.path") { state.spectrumTrack = t }
+        if AppFeatures.shared.sockseekEnabled {
+            MenuButton(CleanReplace.title + "…", systemImage: CleanReplace.systemImage) { state.cleanTrack = t }
+        }
         MenuButton("Convert to MP3…", systemImage: "waveform.path.badge.plus") { state.convertTrack = t }
             .disabled(TagService.isMP3(t.url))
         MenuButton("Brighten Track…", systemImage: "sparkles") { state.brightenTrack = t }
@@ -120,6 +131,9 @@ struct TrackActionsMenu: View {
             }
         }
         .disabled(!tracks.contains { GenreTidy.needsTidy($0.genre) })
+        MenuButton(SmartCues.title + "…", systemImage: SmartCues.systemImage) {
+            state.smartCues = SmartCuesRequest(tracks: tracks, picked: true)
+        }
         if let removeFromPlaylist {
             MenuButton("Remove from Playlist", systemImage: "text.badge.minus", role: .destructive,
                        action: removeFromPlaylist)
@@ -142,6 +156,7 @@ struct TrackActionSheets: ViewModifier {
     @ObservedObject var analyzer: Analyzer
     @ObservedObject var player: AudioPlayer
     @ObservedObject var quality: QualityCache
+    @EnvironmentObject private var soulseek: SoulseekClient
     // Moves the track to the Trash once confirmed.
     let onTrash: (Track) -> Void
 
@@ -161,6 +176,11 @@ struct TrackActionSheets: ViewModifier {
                     },
                     onCancel: { state.trash = nil }
                 )
+            }
+            .sheet(item: $state.cleanTrack) { t in withObjects(CleanReplaceSheet(track: t, client: soulseek)) }
+            .sheet(item: $state.smartCues) { request in
+                SmartCuesSheet(tracks: request.tracks, listsCued: request.picked,
+                               canReplace: request.picked || SmartCues.canReplace(in: library.source))
             }
             .sheet(item: $state.genre) { request in
                 GenreSheet(

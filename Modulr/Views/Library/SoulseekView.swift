@@ -22,6 +22,8 @@ struct SoulseekView: View {
     let onOpenFolder: (URL) -> Void
 
     @AppStorage("modulr.soulseek.audioOnly") private var audioOnly = true
+    @AppStorage("modulr.soulseek.bestOnly") private var bestOnly = true
+    @State private var type: String?
 
     @State private var password = ""
     @State private var query = ""
@@ -35,10 +37,17 @@ struct SoulseekView: View {
     @State private var sortOrder: [KeyPathComparator<SoulseekClient.Hit>] = [.init(\.rank)]
 
     // Audio-only keeps the formats the library itself lists.
-    private var visibleHits: [SoulseekClient.Hit] {
+    private var audibleHits: [SoulseekClient.Hit] {
         guard audioOnly else { return client.hits }
         return client.hits.filter { LibraryScanner.supportedExtensions.contains($0.ext) }
     }
+    private var found: SeekFilter.Results {
+        var found = bestOnly ? SeekFilter.results(in: audibleHits, relaxingQuality: true)
+                             : SeekFilter.Results(hits: audibleHits)
+        found.namesArtist = client.searchNamesArtist
+        return found
+    }
+    private var visibleHits: [SoulseekClient.Hit] { SeekFilter.only(type, in: found.hits) }
     private var hiddenCount: Int { client.hits.count - visibleHits.count }
     private var sortedHits: [SoulseekClient.Hit] { visibleHits.sorted(using: sortOrder) }
     private var activeCount: Int { client.activeDownloadCount }
@@ -50,7 +59,13 @@ struct SoulseekView: View {
                 SoulseekAccountPanel(client: client, password: $password)
             } else {
                 header
-                if showingResults { resultsTable } else { downloadsTable }
+                if showingResults {
+                    VStack(alignment: .leading, spacing: 4) { CautionList(cautions: found.cautions) }
+                        .padding(.horizontal, 12)
+                    resultsTable
+                } else {
+                    downloadsTable
+                }
             }
         }
         .tint(Theme.soulseek)
@@ -208,6 +223,8 @@ struct SoulseekView: View {
             Spacer()
 
             if showingResults {
+                FileTypePicker(types: SeekFilter.types(in: found.hits), selection: $type)
+                bestOnlyButton
                 audioOnlyButton
             } else {
                 retryFailedButton
@@ -331,14 +348,21 @@ struct SoulseekView: View {
      * A plain button in two styles: a button-style Toggle draws its on state
      * in the system accent color and ignores the Sockseek tint.
      */
-    @ViewBuilder
     private var audioOnlyButton: some View {
-        let help = "Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))"
-        AppButton(title: "Audio Only", systemImage: "waveform", kind: audioOnly ? .primary : .secondary, size: .small,
+        filterButton("Audio Only", systemImage: "waveform", isOn: $audioOnly)
+            .help("Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))")
+    }
+
+    private var bestOnlyButton: some View {
+        filterButton("Best Only", systemImage: "sparkles", isOn: $bestOnly)
+            .help("Show only lossless or \(SeekFilter.minimumBitrate) kbps results from users with a free slot, when there are any")
+    }
+
+    private func filterButton(_ title: String, systemImage: String, isOn: Binding<Bool>) -> some View {
+        AppButton(title: title, systemImage: systemImage, kind: isOn.wrappedValue ? .primary : .secondary, size: .small,
                   tint: Theme.soulseek) {
-            audioOnly.toggle()
+            isOn.wrappedValue.toggle()
         }
-        .help(help)
     }
 
     private var statusLine: String {
@@ -531,7 +555,10 @@ struct SoulseekView: View {
             .width(min: 56, ideal: 64, max: 80)
         }
         // Each new search starts in Sockseek's ranked order.
-        .onChange(of: client.searching) { _, _ in sortOrder = [.init(\.rank)] }
+        .onChange(of: client.searching) { _, _ in
+            sortOrder = [.init(\.rank)]
+            type = nil
+        }
         .contextMenu(forSelectionType: SoulseekClient.Hit.ID.self) { ids in
             Button("Get") { download(ids) }
         } primaryAction: { ids in

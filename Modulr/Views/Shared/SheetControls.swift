@@ -59,6 +59,10 @@ extension View {
         }
     }
 
+    func sheetCheckbox() -> some View {
+        toggleStyle(.checkbox).controlSize(.small)
+    }
+
     func insetPanel(horizontal: CGFloat = 10, vertical: CGFloat = 8) -> some View {
         self.padding(.horizontal, horizontal).padding(.vertical, vertical)
             .background(Theme.panelFill)
@@ -121,10 +125,12 @@ struct FolderChooserRow: View {
 struct SheetErrorText: View {
     let message: String
     let warningIcon: Bool
+    let tint: Color
 
-    init(_ message: String, warningIcon: Bool = false) {
+    init(_ message: String, warningIcon: Bool = false, tint: Color = .red) {
         self.message = message
         self.warningIcon = warningIcon
+        self.tint = tint
     }
 
     var body: some View {
@@ -135,7 +141,7 @@ struct SheetErrorText: View {
                 Text(message)
             }
         }
-        .font(.caption).foregroundStyle(.red)
+        .font(.caption).foregroundStyle(tint)
     }
 }
 
@@ -148,6 +154,31 @@ struct SheetNote: View {
 
     var body: some View {
         Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct CautionList: View {
+    let cautions: [String]
+
+    var body: some View {
+        ForEach(cautions, id: \.self) { caution in
+            SheetErrorText(caution, warningIcon: true, tint: Theme.caution)
+        }
+    }
+}
+
+struct FileTypePicker: View {
+    let types: [String]
+    @Binding var selection: String?
+
+    var body: some View {
+        if types.count > 1 {
+            Picker("File type", selection: $selection) {
+                Text("All").tag(String?.none)
+                ForEach(types, id: \.self) { Text($0.uppercased()).tag(String?.some($0)) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+        }
     }
 }
 

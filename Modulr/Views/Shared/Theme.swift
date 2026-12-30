@@ -25,6 +25,7 @@ enum Theme {
     // The red of the waveform playhead, and of the deck screens' first beat and closing seconds.
     static let playhead = Color(red: 1.0, green: 0.25, blue: 0.32)
     static let endWarning = playhead
+    static let caution = Color.orange
     static let beatFX = folder
     // The fill behind a transport row pill that is off.
     static let pillFill = Color.white.opacity(0.08)

@@ -46,7 +46,8 @@ final class SectionDragWatch: ObservableObject {
                     DispatchQueue.main.asyncAfter(deadline: .now() + Self.dropGrace) { [weak self] in self?.finish() }
                 }
             } else if !self.dragging, pasteboard.changeCount != before,
-                      pasteboard.types?.contains(Self.reorderType) == true {
+                      pasteboard.types?.contains(Self.reorderType) == true,
+                      !PlaylistDrag.carries(pasteboard.string(forType: .string)) {
                 self.dragging = true
             }
         }
