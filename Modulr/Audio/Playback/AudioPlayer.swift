@@ -561,6 +561,13 @@ final class AudioPlayer: ObservableObject {
         // Until the track is decoded the source has no playhead of its own.
         return source.hasTrack ? shownPlayhead() : pendingStart
     }
+
+    func endWarning(at time: TimeInterval) -> EndWarning? {
+        guard isPlaying, loop == nil else { return nil }
+        let rate = Double(max(tempoRate, .leastNonzeroMagnitude))
+        return EndWarning(remaining: (duration - time) / rate, length: duration / rate)
+    }
+
     // How close to its end a playing track counts as finished, in seconds.
     private static let endMargin: TimeInterval = 0.15
 

@@ -103,7 +103,7 @@ struct MixerView: View {
 
     /**
      * Beat FX
-     * The effect's decks, length in beats, name over its LEVEL/DEPTH knob, and ON.
+     * The effect's decks, length in beats, name over its LEVEL/DEPTH knob; the name flashes while it is on.
      */
     private var beatFX: some View {
         HStack(alignment: .bottom, spacing: 6) {
@@ -125,19 +125,17 @@ struct MixerView: View {
                 }
             }
             VStack(spacing: 2) {
-                nameMenu(mixer.beatFX.effect.label, among: BeatEffect.allCases.map(\.label)) {
-                    ForEach(BeatEffect.allCases) { effect in
-                        Button(effect.label) { mixer.beatFX.effect = effect }
-                    }
-                }
-                Knob(value: $mixer.beatFX.depth, arcFrom: 0, rest: 0, arcColor: Theme.folder).frame(width: Self.knobSize, height: Self.knobSize)
+                nameMenu(mixer.beatFX.effect, lit: mixer.beatFX.on) { mixer.beatFX.effect = $0 }
+                .flashing(mixer.beatFX.on)
+                Knob(value: beatFXDepth, arcFrom: 0, rest: 0, arcColor: Theme.beatFX).frame(width: Self.knobSize, height: Self.knobSize)
             }
             .frame(minWidth: Self.knobWidth)
-            .help("Beat FX level and depth: drag up or down, double-click for none")
-            pill("FX", on: mixer.beatFX.on, tint: Theme.folder) { mixer.beatFX.on.toggle() }
-                .flashing(mixer.beatFX.on)
-                .help("Beat FX on or off; what is ringing dies away once it is off")
+            .help("Beat FX level and depth: drag up to turn it on, double-click for off")
         }
+    }
+
+    private var beatFXDepth: Binding<Float> {
+        Binding(get: { mixer.beatFX.depth }, set: { mixer.beatFX.dial($0) })
     }
 
     private func beatStep(_ systemImage: String, by steps: Int) -> some View {
@@ -153,25 +151,27 @@ struct MixerView: View {
     // The channel's color effect: off at the knob's center.
     private func color(_ deck: Deck) -> some View {
         VStack(spacing: 2) {
-            nameMenu(mixer.channel(deck).colorEffect.label, among: ColorEffect.allCases.map(\.label)) {
-                ForEach(ColorEffect.allCases) { effect in
-                    Button(effect.label) { mixer.update(deck) { $0.colorEffect = effect } }
-                }
-            }
+            nameMenu(mixer.channel(deck).colorEffect) { effect in mixer.update(deck) { $0.colorEffect = effect } }
             Knob(value: binding(deck, \.color)).frame(width: Self.knobSize, height: Self.knobSize)
         }
         .help("Color effect on deck \(deck.label): off at the center; drag up or down, double-click to center")
     }
 
-    private func nameMenu<Items: View>(_ title: String, among titles: [String], @ViewBuilder items: () -> Items) -> some View {
-        Menu(content: items) {
+    private func nameMenu<Effect: EffectChoice>(_ chosen: Effect, lit: Bool = false,
+                                                choose: @escaping (Effect) -> Void) -> some View {
+        Menu {
+            ForEach(Effect.allCases) { effect in
+                Button(effect.label) { choose(effect) }
+            }
+        } label: {
             HStack(spacing: 2) {
                 ZStack {
-                    ForEach(titles, id: \.self) { Text($0).lineLimit(1).hidden() }
-                    Text(title).lineLimit(1)
+                    ForEach(Effect.allCases) { Text($0.label).lineLimit(1).hidden() }
+                    Text(chosen.label).lineLimit(1)
                 }
                 Image(systemName: "chevron.down").font(.system(size: Self.menuArrowSize, weight: .bold))
             }
+            .foregroundStyle(lit ? AnyShapeStyle(Theme.beatFX) : AnyShapeStyle(.primary))
             .contentShape(Rectangle())
         }
         .menuStyle(.button)

@@ -21,8 +21,12 @@ enum EQBand: CaseIterable {
     }
 }
 
+protocol EffectChoice: CaseIterable, Identifiable where AllCases: RandomAccessCollection {
+    var label: String { get }
+}
+
 // As a DJM's Sound Color FX: one knob, off at its center.
-enum ColorEffect: CaseIterable, Identifiable {
+enum ColorEffect: EffectChoice {
     // Low-pass turning left, high-pass turning right.
     case filter
     case dubEcho, space, crush
@@ -39,7 +43,7 @@ enum ColorEffect: CaseIterable, Identifiable {
 }
 
 // As a controller's Beat FX: one effect for the mixer, timed in beats of its deck.
-enum BeatEffect: CaseIterable, Identifiable {
+enum BeatEffect: EffectChoice {
     case echo
     case delay
     case pingPong
@@ -86,7 +90,7 @@ struct BeatFXState: Equatable {
     var decks = Set(Deck.allCases)
     private(set) var length = oneBeat
     // LEVEL/DEPTH, 0 to 1.
-    var depth = ChannelState.center
+    var depth: Float = 0
     var on = false
 
     var beats: Double { Self.lengths[length].beats }
@@ -100,6 +104,11 @@ struct BeatFXState: Equatable {
 
     mutating func stepLength(by steps: Int) {
         length = max(0, min(Self.lengths.count - 1, length + steps))
+    }
+
+    mutating func dial(_ depth: Float) {
+        self.depth = depth
+        on = depth > 0
     }
 }
 

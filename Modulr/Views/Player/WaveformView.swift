@@ -44,6 +44,8 @@ struct WaveformView: View {
     private static let deckSpace = "deck"
     // How far right of the view's center its waveform's center sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
+    private static let endFlashesPerSecond = 1.0
+    private static let endFlashOpacity = 0.5
 
     // Zoomed in, a drag jogs the track; this far before a press counts as a drag, in points.
     private static let jogSlop: CGFloat = 2
@@ -305,6 +307,11 @@ struct WaveformView: View {
             )
             // The scroll wheel and a pinch zoom smoothly about the playhead; the buttons step through the set zooms.
             .onZoom { zoomTo(zoom * $0) }
+
+            if let warning = player.endWarning(at: player.duration * Double(progress)) {
+                Color.white.opacity(Self.endFlashOpacity * warning.pulse(perSecond: Self.endFlashesPerSecond) * warning.urgency)
+                    .allowsHitTesting(false)
+            }
 
             if let hx = hoverX {
                 Text(Formatters.mmss(time(at: hx, origin: origin)))

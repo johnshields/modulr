@@ -166,6 +166,7 @@ private struct DeckScreenPlaying: View {
             Text(DeckName.name(of: track, at: player.currentURL) ?? "")
                 .lineLimit(1)
                 .minimumScaleFactor(Self.nameShrink)
+                .endWarningFlash(player)
             Spacer(minLength: 0)
             if let track {
                 Text(track.keyDisplay)
