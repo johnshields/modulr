@@ -4,6 +4,7 @@ struct CleanReplaceSheet: View {
     let track: Track
     @ObservedObject var client: SoulseekClient
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var analyzer: Analyzer
     @EnvironmentObject private var player: AudioPlayer
     @EnvironmentObject private var quality: QualityCache
     @Environment(\.dismiss) private var dismiss
@@ -12,6 +13,7 @@ struct CleanReplaceSheet: View {
         case searching, picking
         case downloading(CleanReplace.Hit, Int)
         case reviewing(URL)
+        case converting
         case failed(String)
     }
 
@@ -19,6 +21,7 @@ struct CleanReplaceSheet: View {
     @State private var hits: [CleanReplace.Hit] = []
     @State private var folder: URL?
     @State private var type: String?
+    @State private var matchesType = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -48,6 +51,8 @@ struct CleanReplaceSheet: View {
             SheetBusyRow("Downloading \(hit.name)… \(percent)%")
         case .reviewing(let file):
             review(file)
+        case .converting:
+            SheetBusyRow("Converting to MP3 to match the original…")
         case .failed(let message):
             SheetNote(message)
             if hits.isEmpty {
@@ -96,6 +101,11 @@ struct CleanReplaceSheet: View {
             if !CleanReplace.canPreview {
                 SheetNote("Deck A is playing, so preview is off until it stops.")
             }
+            if CleanReplace.canMatchType(of: track.url, with: file) {
+                Toggle("Convert to MP3 to match the original", isOn: $matchesType)
+                    .toggleStyle(.checkbox).controlSize(.small)
+                    .help("Keeps the same file name and type, so rekordbox never loses the track")
+            }
             SheetNote("Cues and the beat grid stay with the track. A different rip can sit a few milliseconds off.")
             SheetFooter {
                 AppButton(title: "Discard", systemImage: "trash") { close() }
@@ -142,6 +152,14 @@ struct CleanReplaceSheet: View {
     }
 
     private func replace(with file: URL) {
+        guard matchesType, CleanReplace.canMatchType(of: track.url, with: file) else { return place(file) }
+        phase = .converting
+        CleanReplace.matched(file, using: analyzer) { converted in
+            if let converted { place(converted) } else { phase = .failed("The MP3 conversion did not finish.") }
+        }
+    }
+
+    private func place(_ file: URL) {
         do {
             try CleanReplace.replace(track, with: file, in: library, player: player, quality: quality)
             close()

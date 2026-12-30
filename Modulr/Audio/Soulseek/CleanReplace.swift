@@ -59,6 +59,17 @@ enum CleanReplace {
         }
     }
 
+    static func canMatchType(of original: URL, with staged: URL) -> Bool {
+        TagService.isMP3(original) && !TagService.isMP3(staged)
+    }
+
+    static func matched(_ staged: URL, using analyzer: Analyzer, completion: @escaping (URL?) -> Void) {
+        let target = staged.changingExtension(to: "mp3")
+        analyzer.convertToMP3(staged) {
+            completion(FileManager.default.fileExists(atPath: target.path) ? target : nil)
+        }
+    }
+
     static func stagingFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent(stagingName).appendingPathComponent(UUID().uuidString)
