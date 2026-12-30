@@ -176,7 +176,7 @@ struct SettingsView: View {
         LabeledContent(title) {
             HStack(spacing: 8) {
                 Text(selection.wrappedValue[keyPath: label]).foregroundStyle(.secondary)
-                ChoiceSwitch(selection: selection, choices: choices)
+                ChoiceSwitch(selection: selection, choices: choices, stopSpacing: SlideSwitch.settingsSpacing)
             }
         }
     }

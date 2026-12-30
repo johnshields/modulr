@@ -110,14 +110,11 @@ struct MixerView: View {
                     .help("Beat FX length in beats of the deck it is on")
                 HStack(spacing: 4) {
                     beatFXDeckLabel(.a)
-                    ChoiceSwitch(selection: $mixer.beatFX.decks, choices: Self.beatFXDeckChoices)
-                        .disabled(single)
+                    ChoiceSwitch(selection: beatFXDecks, choices: Self.beatFXDeckChoices)
+                        .disabled(single && mixer.beatFX.decks == [.a])
                     beatFXDeckLabel(.b)
                 }
-                .help(single ? "Beat FX on deck A" : "Beat FX on deck A, deck B or both")
-                .onChange(of: single, initial: true) { _, single in
-                    if single { mixer.beatFX.decks = [.a] }
-                }
+                .help("Beat FX on deck A, deck B or both")
             }
             VStack(spacing: 2) {
                 nameMenu(mixer.beatFX.effect, lit: mixer.beatFX.on) { mixer.beatFX.effect = $0 }
@@ -130,6 +127,10 @@ struct MixerView: View {
     }
 
     private static let beatFXDeckChoices: [Set<Deck>] = [[.a], [.b], [.a, .b]]
+
+    private var beatFXDecks: Binding<Set<Deck>> {
+        Binding(get: { mixer.beatFX.decks }, set: { if !single || $0 == [.a] { mixer.beatFX.decks = $0 } })
+    }
 
     private func beatFXDeckLabel(_ deck: Deck) -> some View {
         Text(deck.label)
@@ -157,7 +158,7 @@ struct MixerView: View {
             }
         } label: {
             HStack(spacing: 2) {
-                ZStack {
+                ZStack(alignment: .trailing) {
                     ForEach(Effect.allCases) { Text($0.label).lineLimit(1).hidden() }
                     Text(chosen.label).lineLimit(1)
                 }
