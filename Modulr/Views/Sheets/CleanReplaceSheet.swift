@@ -73,7 +73,7 @@ struct CleanReplaceSheet: View {
         let types = CleanReplace.types(in: hits)
         if !sameLength {
             SheetErrorText("No copy of the same length was found. These may be a different mix or edit.",
-                           warningIcon: true, tint: .orange)
+                           warningIcon: true, tint: Theme.caution)
         }
         if types.count > 1 {
             Picker("File type", selection: $type) {
@@ -91,7 +91,7 @@ struct CleanReplaceSheet: View {
                         Text(hit.ext.uppercased()).font(.caption.monospaced())
                         Text(hit.quality).font(.caption.monospaced()).foregroundStyle(.secondary)
                         Text(Formatters.mmss(TimeInterval(hit.durationSort))).font(.caption.monospaced())
-                            .foregroundStyle(CleanReplace.matchesLength(hit, of: track) ? Color.primary : .orange)
+                            .foregroundStyle(CleanReplace.matchesLength(hit, of: track) ? Color.primary : Theme.caution)
                         AppButton(title: "Get", systemImage: "arrow.down.circle", size: .small) { download(hit) }
                     }
                     .insetPanel()
@@ -116,7 +116,7 @@ struct CleanReplaceSheet: View {
                 SheetNote("Cues and the beat grid stay with the track. A different rip can sit a few milliseconds off.")
             } else {
                 SheetErrorText("This copy is a different length, so its cues and beat grid may not line up.",
-                               warningIcon: true, tint: .orange)
+                               warningIcon: true, tint: Theme.caution)
             }
             SheetFooter {
                 AppButton(title: "Discard", systemImage: "trash") { close() }
@@ -145,7 +145,7 @@ struct CleanReplaceSheet: View {
         CleanReplace.search(for: track, with: client) { found, failure in
             hits = found.hits
             sameLength = found.sameLength
-            phase = hits.isEmpty ? failure.map(Phase.failed) ?? .picking : .picking
+            phase = (hits.isEmpty ? failure : nil).map(Phase.failed) ?? .picking
         }
     }
 
@@ -172,11 +172,13 @@ struct CleanReplaceSheet: View {
     }
 
     private func place(_ file: URL) {
-        do {
-            try CleanReplace.replace(track, with: file, in: library, player: player, quality: quality)
-            close()
-        } catch {
-            phase = .failed(error.localizedDescription)
+        Task {
+            do {
+                try await CleanReplace.replace(track, with: file, in: library, player: player, quality: quality)
+                close()
+            } catch {
+                phase = .failed(error.localizedDescription)
+            }
         }
     }
 

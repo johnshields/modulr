@@ -65,7 +65,7 @@ enum CleanReplace {
         let query = query(for: track)
         client.probe(query) { hits, failure in
             let found = candidates(for: track, in: hits)
-            guard !found.sameLength || found.hits.isEmpty, failure == nil,
+            guard !found.sameLength, failure == nil,
                   let title = SockseekRunner.titleOnly(query), let artist = SockseekRunner.artistPart(query) else {
                 completion(found, failure)
                 return
@@ -104,10 +104,16 @@ enum CleanReplace {
 
     @MainActor
     static func replace(_ track: Track, with staged: URL, in library: Library,
-                        player: AudioPlayer, quality: QualityCache) throws {
+                        player: AudioPlayer, quality: QualityCache) async throws {
+        let artwork = await ArtworkLoader.data(for: track.url)
+        let tags = try? TagService.read(track.url)
         let loaded = player.currentURL == staged || player.currentURL == track.url
         if loaded { player.pause() }
         let placed = try place(staged, over: track.url, in: library)
+        if TagService.supportsTags(placed) {
+            if let tags { await Task.detached { try? TagService.write(tags, to: placed) }.value }
+            if let artwork { library.setArtwork(placed, imageData: artwork, mime: ArtworkLoader.mime(of: artwork)) }
+        }
         quality.invalidate(track.url)
         if loaded { player.load(placed) }
         library.reloadCurrent()

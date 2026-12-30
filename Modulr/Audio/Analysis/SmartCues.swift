@@ -89,11 +89,12 @@ enum SmartCues {
         let duration = Double(slices.count) / WaveformLoader.slicesPerSecond
         let beatsInBar = BeatPhase.beatsInBar
         guard grid.isEmpty else {
-            return grid.flatMap { run -> [TimeInterval] in
+            return grid.enumerated().flatMap { index, run -> [TimeInterval] in
                 guard run.bpm > 0 else { return [] }
                 let beat = secondsPerMinute / run.bpm
                 let firstDownbeat = (beatsInBar - (run.barBeat - 1)) % beatsInBar
-                return stride(from: firstDownbeat, to: run.count, by: beatsInBar).map { run.start + Double($0) * beat }
+                let beats = index == grid.count - 1 ? max(run.count, Int((duration - run.start) / beat)) : run.count
+                return stride(from: firstDownbeat, to: beats, by: beatsInBar).map { run.start + Double($0) * beat }
             }.filter { $0 >= 0 && $0 < duration }
         }
         guard let bpm, bpm > 0, let loudest = slices.map(\.peak).max(), loudest > 0,
