@@ -10,6 +10,7 @@ import wave
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.rekordbox.export import (
+    LAST_PLAYLIST,
     analysis_files,
     analysis_path,
     compose,
@@ -232,6 +233,17 @@ class ExportTests(unittest.TestCase):
         solo = db.query(models.Playlist).filter_by(name="Solo").one()
         self.assertEqual(db.query(models.Playlist).filter_by(playlist_id=solo.playlist_id_parent).one().name, "Sets")
         self.assertEqual(db.query(models.Playlist).filter_by(name="Other").count(), 2)
+
+    def test_the_cue_analysis_playlist_stays_at_the_bottom(self):
+        db = OneLibrary(self.library, unlock=False)
+        db.add_playlist(LAST_PLAYLIST)
+        db.commit()
+        db.close()
+        self.run_export([self.playlist("Solo", self.tracks[:1]), self.playlist("Other", self.tracks)])
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        top = db.query(models.Playlist).filter_by(playlist_id_parent=0).order_by(models.Playlist.sequenceNo)
+        self.assertEqual([p.name for p in top], ["Solo", "Other", LAST_PLAYLIST])
 
     def test_bpm_and_key_fall_back_to_the_file_tags(self):
         self.run_export([{"name": "Bare", "tracks": [{"path": self.tracks[0]}]}])

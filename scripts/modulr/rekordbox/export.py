@@ -52,6 +52,8 @@ ARTWORK_DIR, ARTWORK_PREFIX, ARTWORK_PER_FOLDER = "Artwork", "c", 20
 # rekordbox keeps each cover in three sizes; the device takes the small and medium ones.
 ARTWORK_SMALL, ARTWORK_MEDIUM = "_s", "_m"
 DEFAULT_BIT_DEPTH = 16
+# rekordbox's own list on a device, kept under the exported playlists.
+LAST_PLAYLIST = "CUE Analysis Playlist"
 
 
 def library_path(drive):
@@ -230,6 +232,13 @@ def move_playlist(db, models, playlist, parent):
     playlist.playlist_id_parent = parent
 
 
+def send_last(db, models, name):
+    for playlist in db.query(models.Playlist).filter_by(attribute=PLAYLIST_ATTRIBUTE, name=name).all():
+        close_gap(db, models, playlist)
+        playlist.sequenceNo = db.query(models.Playlist).filter_by(playlist_id_parent=playlist.playlist_id_parent).count()
+        db.flush()
+
+
 def drop_copies(db, models, written):
     removed = 0
     for name, content_ids in written.values():
@@ -377,6 +386,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             placed = put_playlist(db, models, playlist["name"], folder_id(db, models, playlist.get("folder") or []), wanted)
             written[placed] = (playlist["name"], wanted)
         removed = drop_copies(db, models, written)
+        send_last(db, models, LAST_PLAYLIST)
         db.update_content_count()
         db.commit()
         return {"playlists": len(playlists), "tracks": len(ids), "copied": copied, "missing": missing,
