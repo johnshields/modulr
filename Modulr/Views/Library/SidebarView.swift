@@ -244,11 +244,14 @@ struct SidebarView: View {
         })
     }
 
-    private func takingPlaylists(_ row: some View, key: String, drop: @escaping (CGFloat) -> PlaylistDrop) -> some View {
+    private func takingPlaylists(_ row: some View, key: String, tracks: (([URL]) -> Bool)? = nil,
+                                 drop: @escaping (CGFloat) -> PlaylistDrop) -> some View {
         row
             .background(dropHighlight(key))
-            .dropDestination(for: String.self) { dropped, location in
-                guard let id = PlaylistDrag.itemID(in: dropped) else { return false }
+            .dropDestination(for: SidebarDrop.self) { dropped, location in
+                guard let id = PlaylistDrag.itemID(in: dropped.compactMap(\.text)) else {
+                    return tracks?(dropped.compactMap(\.url)) ?? false
+                }
                 library.place(id, drop(location.y))
                 return true
             } isTargeted: { hover(key, $0) }
@@ -503,9 +506,11 @@ struct SidebarView: View {
     }
 
     private func playlistRow(_ playlist: Playlist) -> some View {
-        takingPlaylists(playlistRowBody(playlist), key: playlist.id) {
-            .onPlaylist(playlist.id, atY: $0, ofHeight: rowHeight)
-        }
+        takingPlaylists(playlistRowBody(playlist), key: playlist.id, tracks: { urls in
+            let tracks = TrackDrag.take(urls)
+            library.addToPlaylist(playlist.id, trackURLs: tracks)
+            return !tracks.isEmpty
+        }, drop: { .onPlaylist(playlist.id, atY: $0, ofHeight: rowHeight) })
     }
 
     @ViewBuilder
@@ -529,11 +534,6 @@ struct SidebarView: View {
         .accessibilityAddTraits(.isButton)
         .help("\(playlist.trackURLs.count) tracks")
         .background(measuringRowHeight)
-        .dropDestination(for: URL.self) { urls, _ in
-            let tracks = TrackDrag.take(urls)
-            library.addToPlaylist(playlist.id, trackURLs: tracks)
-            return !tracks.isEmpty
-        } isTargeted: { hover(playlist.id, $0) }
         .contextMenu {
             favoriteToggle(playlist)
             MenuButton("Rename…", systemImage: "pencil") {

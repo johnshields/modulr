@@ -215,6 +215,24 @@ class ExportTests(unittest.TestCase):
         top = db.query(models.Playlist).filter_by(playlist_id_parent=0).order_by(models.Playlist.sequenceNo)
         self.assertEqual([(p.name, p.sequenceNo) for p in top], [("Other", 1), ("Sets", 2)])
 
+    def test_stray_copies_of_an_exported_playlist_are_removed(self):
+        self.run_export([self.playlist("Solo", self.tracks), self.playlist("Other", self.tracks[:1])])
+        db = OneLibrary(self.library, unlock=False)
+        folder = db.add_playlist_folder("Old")
+        copy = db.add_playlist("Solo", parent_id=folder.playlist_id)
+        for number, content in enumerate(db.get_content(), 1):
+            db.add_playlist_content(copy.playlist_id, content.content_id, seq=number)
+        db.add_playlist("Other", parent_id=folder.playlist_id)
+        db.commit()
+        db.close()
+        out = self.run_export([self.playlist("Solo", self.tracks, ["Sets"]), self.playlist("Other", self.tracks[:1])])
+        self.assertEqual(out["removed"], 2)
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        solo = db.query(models.Playlist).filter_by(name="Solo").one()
+        self.assertEqual(db.query(models.Playlist).filter_by(playlist_id=solo.playlist_id_parent).one().name, "Sets")
+        self.assertEqual(db.query(models.Playlist).filter_by(name="Other").count(), 2)
+
     def test_bpm_and_key_fall_back_to_the_file_tags(self):
         self.run_export([{"name": "Bare", "tracks": [{"path": self.tracks[0]}]}])
         db = OneLibrary(self.library, unlock=False)

@@ -6,8 +6,8 @@ Reads a JSON request file and prints REKORDBOX_EXPORT_PROGRESS lines, then
 one REKORDBOX_EXPORT line, for RekordboxExport.swift. Each track's audio is
 copied under /Contents and gets analysis files holding Modulr's cues and beat
 grid; waveforms are carried over from rekordbox's own analysis when it has
-the track. The drive's library is backed up first and nothing on it is
-removed.
+the track. The drive's library is backed up first, and nothing on it is
+removed but stray copies of a playlist being exported.
 """
 import datetime
 import os
@@ -224,14 +224,34 @@ def folder_id(db, models, names):
     return parent
 
 
-def move_playlist(db, models, playlist, parent):
-    left, place = playlist.playlist_id_parent, playlist.sequenceNo
-    later = db.query(models.Playlist).filter(models.Playlist.playlist_id_parent == left,
-                                             models.Playlist.sequenceNo > place)
+def close_gap(db, models, playlist):
+    later = db.query(models.Playlist).filter(models.Playlist.playlist_id_parent == playlist.playlist_id_parent,
+                                             models.Playlist.sequenceNo > playlist.sequenceNo)
     for sibling in later:
         sibling.sequenceNo -= 1
+
+
+def move_playlist(db, models, playlist, parent):
+    close_gap(db, models, playlist)
     playlist.sequenceNo = db.query(models.Playlist).filter_by(playlist_id_parent=parent).count() + 1
     playlist.playlist_id_parent = parent
+
+
+def drop_copies(db, models, written):
+    """Removes the playlists that share a name and its tracks with one just written.
+    `written` is {playlist_id: (name, content_ids)}; returns how many went."""
+    removed = 0
+    for name, content_ids in written.values():
+        for other in db.query(models.Playlist).filter_by(attribute=PLAYLIST_ATTRIBUTE, name=name).all():
+            held = db.query(models.PlaylistContent).filter_by(playlist_id=other.playlist_id)
+            if other.playlist_id in written or {row.content_id for row in held} != set(content_ids):
+                continue
+            held.delete()
+            close_gap(db, models, other)
+            db.delete(other)
+            db.flush()
+            removed += 1
+    return removed
 
 
 def put_playlist(db, models, name, parent, content_ids):
@@ -246,6 +266,8 @@ def put_playlist(db, models, name, parent, content_ids):
         db.query(models.PlaylistContent).filter_by(playlist_id=playlist.playlist_id).delete()
     for number, content_id in enumerate(content_ids, 1):
         db.add_playlist_content(playlist.playlist_id, content_id, seq=number)
+    db.flush()
+    return playlist.playlist_id
 
 
 def free_space(drive):
@@ -358,13 +380,16 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
                 db.session.execute(text("UPDATE content SET dateCreated = :day, dateAdded = :day, releaseDate = '' "
                                         "WHERE content_id = :id"), {"day": day, "id": content.content_id})
             ids[key] = content.content_id
+        written = {}
         for playlist in playlists:
             wanted = [ids[k] for k in dict.fromkeys(fold(t["path"]) for t in playlist.get("tracks") or []) if k in ids]
-            put_playlist(db, models, playlist["name"], folder_id(db, models, playlist.get("folder") or []), wanted)
+            placed = put_playlist(db, models, playlist["name"], folder_id(db, models, playlist.get("folder") or []), wanted)
+            written[placed] = (playlist["name"], wanted)
+        removed = drop_copies(db, models, written)
         db.update_content_count()
         db.commit()
         return {"playlists": len(playlists), "tracks": len(ids), "copied": copied, "missing": missing,
-                "backup": saved}
+                "removed": removed, "backup": saved}
     except Exception as exc:  # reported to the UI; the backup stays in place
         db.rollback()
         return {"error": str(exc), "backup": saved}
