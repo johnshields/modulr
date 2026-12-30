@@ -391,8 +391,8 @@ private struct DeckTitles: View {
                 VStack(alignment: leading ? .leading : .center, spacing: 0) {
                     Text(parts?.title ?? (twoDecks ? "Deck \(deck.label)" : "Modulr"))
                         .font(.headline)
-                        .foregroundStyle(name == nil ? .secondary : .primary)
                         .endWarningFlash(MixEngine.shared.deck(deck))
+                        .foregroundStyle(name == nil ? .secondary : .primary)
                     if let artist = parts?.artist, !artist.isEmpty {
                         Text(artist)
                             .font(.caption)
