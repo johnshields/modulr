@@ -7,7 +7,6 @@ import Combine
  * Kept separate so 50ms updates and a moving tempo fader don't re-render the whole app
  */
 final class PlaybackMonitor: ObservableObject {
-    // The level meters, apart from the playhead so a meter moving redraws no waveform.
     final class Levels: ObservableObject {
         @Published var levelL: Float = PlaybackMonitor.floor
         @Published var levelR: Float = PlaybackMonitor.floor
@@ -535,8 +534,6 @@ final class AudioPlayer: ObservableObject {
      * do not come evenly, so read as it is the waveform moves in jerks. The
      * shown playhead instead runs on at the deck's speed between reads and is
      * drawn gently towards the source's, which keeps it even and in step.
-     * It is read by the tick and by each frame a waveform draws, so the pull
-     * goes by the time since the last read, not by the number of reads.
      */
     private func shownPlayhead() -> TimeInterval {
         let read = source.playhead
@@ -559,7 +556,6 @@ final class AudioPlayer: ObservableObject {
         return shownTime
     }
 
-    // The playhead to draw at this moment, between the ticks that publish `currentTime`. Main thread only.
     func playheadNow() -> TimeInterval {
         guard audioFile != nil else { return currentTime }
         // Until the track is decoded the source has no playhead of its own.

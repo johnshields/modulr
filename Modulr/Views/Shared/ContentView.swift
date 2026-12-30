@@ -26,8 +26,6 @@ struct ContentView: View {
     @State private var nowPlayingName: String?
     // The same for deck B's track, for the window title in mixer view.
     @State private var deckBName: String?
-    // Where the area the decks sit in lies in the window. Held apart from this view's state, so the sidebar
-    // sliding redraws the title bar's deck names and not the whole window.
     @State private var titleLayout = DeckTitleLayout()
     // Flipped when the decks' width changes. A title bar item keeps the width it was made with, and one too
     // wide for a narrowed window is moved to the overflow menu for good, so each flip makes a new item.
@@ -136,7 +134,6 @@ struct ContentView: View {
                     Color.clear
                         .onAppear { titleLayout.frame = geo.frame(in: .global) }
                         .onChange(of: geo.frame(in: .global)) { _, frame in titleLayout.frame = frame }
-                        // One new item once the width has settled, not one for each frame of the sidebar sliding.
                         .onReceive(titleLayout.settledWidth) { _ in titlesFlip.toggle() }
                 }
             }
@@ -354,14 +351,9 @@ struct ContentView: View {
 }
 
 
-/**
- * DeckTitleLayout
- * Where the decks sit in the window, for the title bar's deck names.
- */
 final class DeckTitleLayout: ObservableObject {
     @Published var frame: CGRect = .zero
 
-    // How long the decks' width holds still before it counts as settled.
     private static let settle: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(150)
 
     private(set) lazy var settledWidth: AnyPublisher<CGFloat, Never> = $frame.map(\.width).removeDuplicates()

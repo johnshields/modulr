@@ -21,7 +21,6 @@ struct SidebarView: View {
     @State private var newPlaylistName = ""
     @State private var showNewPlaylistAlert = false
     @State private var showImport = false
-    // While a section is dragged to a new place every section shows shut, so it can only land between sections.
     @StateObject private var sectionDrag = SectionDragWatch()
     @State private var renamingPlaylist: Playlist?
     // Playlist a drag is hovering over.
@@ -745,7 +744,6 @@ private final class SectionDragWatch: ObservableObject {
     // The type SwiftUI puts on the drag pasteboard for a list row being moved.
     private static let reorderType = NSPasteboard.PasteboardType("com.apple.SwiftUI.listReorder")
     private static let interval: TimeInterval = 1.0 / 30
-    // How long after the mouse is let go the sections stay shut, for the drop to land before the rows change.
     private static let dropGrace: TimeInterval = 0.5
     private var monitor: Any?
     private var timer: Timer?

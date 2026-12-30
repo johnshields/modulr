@@ -410,12 +410,10 @@ struct WaveformView: View {
         }
     }
 
-    // The set zooms this track is long enough for.
     private var zoomSteps: [CGFloat] {
         AppFeatures.zoomChoices.map { CGFloat($0) }.filter { $0 <= maxZoom }
     }
 
-    // Moves through the set zooms; from a zoom between two of them, to the nearest one that way.
     private func stepZoom(by steps: Int) {
         let choices = zoomSteps
         guard steps != 0, !choices.isEmpty else { return }
@@ -437,11 +435,6 @@ struct WaveformView: View {
     }
 }
 
-/**
- * PlayheadTimeline
- * Gives its content the deck's playhead: on every frame of the display while
- * the deck plays, and whenever the playhead is moved while it does not.
- */
 private struct PlayheadTimeline<Content: View>: View {
     @ObservedObject var player: AudioPlayer
     @ObservedObject var monitor: PlaybackMonitor
@@ -462,7 +455,6 @@ private struct PlayheadTimeline<Content: View>: View {
     }
 }
 
-// Time played and time left, apart from the waveform so each tick of the clock redraws only these.
 private struct DeckTimeLabels: View {
     @ObservedObject var monitor: PlaybackMonitor
     let duration: TimeInterval

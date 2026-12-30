@@ -37,8 +37,6 @@ struct TrackListView: View {
 
     private var sorted: [Track] { library.tracks.sorted(using: sortOrder) }
 
-    // The rows shown and the filters' counts are held, not worked out on each pass of the view: a selection
-    // moving under the browse knob redraws it many times a second.
     @State private var visible: [Track] = []
     @State private var unanalyzedCount = 0
     @State private var noGenreCount = 0

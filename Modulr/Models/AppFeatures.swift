@@ -68,12 +68,10 @@ final class AppFeatures: ObservableObject {
         }
     }
 
-    // The sidebar's sections, in the order they come until they are dragged into another.
     enum SidebarSection: String, CaseIterable, Identifiable {
         case favorites, crates, playlists, usb, recordings, seek
         var id: String { rawValue }
 
-        // A saved order made whole: sections it does not name follow in their usual order.
         static func order(from saved: [String]) -> [SidebarSection] {
             var named: [SidebarSection] = []
             for section in saved.compactMap(SidebarSection.init) where !named.contains(section) { named.append(section) }
@@ -81,7 +79,6 @@ final class AppFeatures: ObservableObject {
         }
     }
 
-    // How often a playing waveform is drawn.
     enum WaveformRate: String, CaseIterable, Identifiable {
         case thirty, sixty, display
         var id: String { rawValue }
@@ -92,7 +89,6 @@ final class AppFeatures: ObservableObject {
             case .display: return "Display rate"
             }
         }
-        // Nil draws as often as the display refreshes.
         var framesPerSecond: Double? {
             switch self {
             case .thirty: return 30
@@ -151,7 +147,6 @@ final class AppFeatures: ObservableObject {
     @Published var deckScreenKeepsAwake: Bool {
         didSet { defaults.set(deckScreenKeepsAwake, forKey: Keys.deckScreenKeepsAwake) }
     }
-    // The order of the sidebar's sections, which the deck screen's list of crates and playlists follows.
     @Published var sectionOrder: [SidebarSection] {
         didSet { defaults.set(sectionOrder.map(\.rawValue), forKey: Keys.sectionOrder) }
     }

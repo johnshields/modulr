@@ -20,7 +20,6 @@ struct WaveformRenderer {
     var hoverX: CGFloat?
     // The loop the deck is going round, in seconds.
     var loop: ClosedRange<TimeInterval>?
-    // Each slice's color from `colors(for:)`, worked out once for a track; without them each bar's is worked out as it is drawn.
     var colors: [Color] = []
 
     // Fallbacks when neither the cue nor rekordbox's pad scheme gives a color.

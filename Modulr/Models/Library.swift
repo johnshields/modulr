@@ -19,7 +19,6 @@ final class Library: ObservableObject {
     @Published var favoriteTracks: Set<URL> = []
     @Published var recents: [URL] = []
     @Published var favoriteFolders: [URL] = []
-    // Ids of the favorite playlists, in the order they were starred.
     @Published private(set) var favoritePlaylistIDs: [String] = []
     @Published var currentFolder: URL?
 
