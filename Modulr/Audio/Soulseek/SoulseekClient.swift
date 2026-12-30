@@ -680,8 +680,8 @@ final class SoulseekClient: ObservableObject {
                         break
                     }
                 },
-                onExit: { [weak self] status, error, _ in
-                    request.done(landed, landed == nil ? failure ?? error ?? "Sockseek exited (\(status))" : nil)
+                onExit: { [weak self] status, error, detail in
+                    request.done(landed, landed == nil ? detail ?? failure ?? error ?? "Sockseek exited (\(status))" : nil)
                     self?.finishJob(status: status, error: error)
                 }
             )
