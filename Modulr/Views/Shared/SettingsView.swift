@@ -18,8 +18,9 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             tab("Analysis", systemImage: "waveform") {
-                choiceSwitch("BPM and key from", selection: $features.analysisSource,
-                             choices: AppFeatures.AnalysisSource.allCases, label: \.label)
+                Picker("BPM and key from", selection: $features.analysisSource) {
+                    ForEach(AppFeatures.AnalysisSource.allCases) { Text($0.label).tag($0) }
+                }
                 if features.analysisSource == .rekordbox {
                     note("Tracks rekordbox has analyzed use its BPM and key; the rest use Modulr's.")
                 }
@@ -27,7 +28,7 @@ struct SettingsView: View {
                 NamingPickers()
             }
 
-            tab("Decks", systemImage: "opticaldisc") {
+            tab("Decks", systemImage: "opticaldisc", hardwareSwitches: true) {
                 Toggle("Play a track as soon as Load is pressed", isOn: $features.playOnLoad)
                 note("Off, a loaded track waits cued.")
                 Toggle("Keep each track's CUE point", isOn: $features.keepCuePoints)
@@ -68,17 +69,19 @@ struct SettingsView: View {
                 note("Shift-Command-L or the browse knob press switches to the track list.")
             }
 
-            tab("Mixer", systemImage: "slider.vertical.3") {
+            tab("Mixer", systemImage: "slider.vertical.3", hardwareSwitches: true) {
                 Toggle("Mixer view", isOn: $features.mixerMode)
                 note("Shows deck B and the mixer.")
                 Picker("Waveform zoom in mixer view", selection: $features.mixerZoom) { zoomChoices }
                 Picker("Waveform zoom on the single deck", selection: $features.singleDeckZoom) { zoomChoices }
                 note("The zoom a track opens at.")
-                choiceSwitch("Waveform frame rate", selection: $features.waveformRate,
-                             choices: AppFeatures.WaveformRate.allCases, label: \.label)
+                Picker("Waveform frame rate", selection: $features.waveformRate) {
+                    ForEach(AppFeatures.WaveformRate.allCases) { Text($0.label).tag($0) }
+                }
                 note("How often a playing waveform is drawn. Lower is lighter on the Mac.")
-                choiceSwitch("Track list text", selection: $features.mixerListTextSize,
-                             choices: AppFeatures.ListTextSize.allCases, label: \.label)
+                Picker("Track list text", selection: $features.mixerListTextSize) {
+                    ForEach(AppFeatures.ListTextSize.allCases) { Text($0.label).tag($0) }
+                }
                 choiceSwitch("Crossfader", selection: $features.crossfaderCurve,
                              choices: [.off, .smooth, .sharp], label: \.label)
                 LabeledContent("Recordings folder") {
@@ -138,13 +141,18 @@ struct SettingsView: View {
     }
 
     // One tab of the window: a grouped form.
-    private func tab<Content: View>(_ title: String, systemImage: String,
+    private func tab<Content: View>(_ title: String, systemImage: String, hardwareSwitches: Bool = false,
                                     @ViewBuilder content: () -> Content) -> some View {
-        Form(content: content)
-            .formStyle(.grouped)
-            .toggleStyle(SlideSwitchToggleStyle())
-            .fixedSize(horizontal: false, vertical: true)
-            .tabItem { Label(title, systemImage: systemImage) }
+        Group {
+            if hardwareSwitches {
+                Form(content: content).toggleStyle(SlideSwitchToggleStyle())
+            } else {
+                Form(content: content)
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+        .tabItem { Label(title, systemImage: systemImage) }
     }
 
     private var zoomChoices: some View {

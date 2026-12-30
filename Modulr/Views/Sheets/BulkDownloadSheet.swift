@@ -162,7 +162,8 @@ struct BulkDownloadSheet: View {
     private var footer: some View {
         SheetFooter(note: lines.count == 1 ? "1 track" : "\(lines.count) tracks") {
             Toggle("Prefer extended mixes", isOn: $client.preferExtended)
-                .toggleStyle(SlideSwitchToggleStyle())
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
                 .help("Ask for the extended mix of each track first, then any version if none is found")
             AppButton(title: "Get \(toGet.count)", systemImage: "arrow.down.circle", kind: .primary,
                       tint: Theme.soulseek, shortcut: .defaultAction) {
