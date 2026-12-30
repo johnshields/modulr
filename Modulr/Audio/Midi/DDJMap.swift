@@ -139,7 +139,6 @@ struct DDJMap {
     static let nudgeRatePerTick: Float = 0.015
     static let nudgeRateLimit: Float = 0.10
     static let nudgeHold: TimeInterval = 0.1
-    // The lightest jog adjust bends this many times as far as the middle setting; the heaviest, that share of it.
     static let jogAdjustRange: Float = 2
 
     private static let searchSpeed = 20.0

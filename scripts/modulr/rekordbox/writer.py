@@ -365,7 +365,6 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         if saved:
             db.commit()
             notes = save_analysis(db, moves, relocated)
-        # After the relocations' own grid shifts, so a converted file's edited grid is not moved twice.
         grids_written, grid_notes = grids.write(grid_jobs, share_dir, backup_dir)
         # File tags change only after rekordbox's own write has gone through.
         for path, name in genres_out:

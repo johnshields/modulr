@@ -4,21 +4,12 @@ import Combine
 struct SavedGrid: Equatable {
     var path: String
     var runs: [RekordboxLibrary.GridRun]
-    // What a reset goes back to; empty when the track had no grid.
     var original: [RekordboxLibrary.GridRun]
     var pending: Bool
-    // rekordbox holds an edit of this grid, so a reset has to be synced too.
     var sent: Bool
-    // From the original grid to this one; its inverse puts the cues back on a reset.
     var moved = GridEdit.TimeMap.identity
 }
 
-/**
- * GridStore
- * Beat grids edited in Modulr, saved in the library database. An edit stays
- * pending until a rekordbox sync writes it into rekordbox's analysis of the
- * track; a track rekordbox does not hold keeps its grid here.
- */
 final class GridStore: ObservableObject {
     typealias Run = RekordboxLibrary.GridRun
 
@@ -28,7 +19,6 @@ final class GridStore: ObservableObject {
     let edited = PassthroughSubject<Void, Never>()
 
     private let db = Database.shared
-    // Written by the last sync; shown from here until rekordbox's library has been read again.
     private var awaitingRead: Set<String> = []
     private var subscriptions: Set<AnyCancellable> = []
 
@@ -120,12 +110,11 @@ final class GridStore: ObservableObject {
     func pendingEdits() -> (sent: [String: [Run]], request: [[String: Any]]) {
         let waiting = grids.filter { $0.value.pending }
         let request = waiting.values.map { held -> [String: Any] in
-            ["path": held.path, "grid": held.runs.map { [$0.start, $0.bpm, Double($0.count), Double($0.barBeat)] }]
+            ["path": held.path, "grid": held.runs.map(Self.row)]
         }
         return (waiting.mapValues(\.runs), request)
     }
 
-    // A grid changed since it was sent keeps waiting.
     func markSynced(_ sent: [String: [Run]], written paths: [String]) {
         var all = grids
         db.transaction {
@@ -141,7 +130,6 @@ final class GridStore: ObservableObject {
         publish(all)
     }
 
-    // rekordbox has been read since the last write, so it holds the edits; a grid back at its original is done with.
     private func settle() {
         awaitingRead = []
         var all = grids
@@ -180,9 +168,12 @@ final class GridStore: ObservableObject {
         ])
     }
 
+    private static func row(_ run: Run) -> [Double] {
+        [run.start, run.bpm, Double(run.count), Double(run.barBeat)]
+    }
+
     private static func text(_ runs: [Run]) -> String {
-        let rows = runs.map { [$0.start, $0.bpm, Double($0.count), Double($0.barBeat)] }
-        return (try? JSONSerialization.data(withJSONObject: rows)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        (try? JSONSerialization.data(withJSONObject: runs.map(row))).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 
     private static func map(_ text: String) -> GridEdit.TimeMap? {

@@ -173,6 +173,13 @@ final class AppFeatures: ObservableObject {
     // Each deck's hot cue, loop and jump pads in the bottom bar in mixer view, and the jump size they start at.
     @Published var showPads: Bool { didSet { defaults.set(showPads, forKey: Keys.showPads) } }
     @Published var beatJumpSize: Double { didSet { defaults.set(beatJumpSize, forKey: Keys.beatJumpSize) } }
+
+    func stepBeatJump(by steps: Int) {
+        let sizes = Self.beatJumpSizes
+        let index = sizes.firstIndex { $0 >= beatJumpSize } ?? sizes.count - 1
+        beatJumpSize = sizes[min(sizes.count - 1, max(0, index + steps))]
+    }
+
     // 0 is lightest, 1 heaviest.
     static let jogAdjustMiddle: Float = 0.5
     @Published var jogAdjust: Float { didSet { defaults.set(jogAdjust, forKey: Keys.jogAdjust) } }

@@ -19,8 +19,6 @@ struct MixerView: View {
     private static let outputMenuHeight: CGFloat = 18
     private static let outputMenuGap: CGFloat = 6
     private static let menuArrowSize: CGFloat = 7
-    private static let beatArrowSize: CGFloat = 8
-    private static let beatLabelWidth: CGFloat = 22
     private static let crossfaderWidth: CGFloat = 150
     // Millimetres of travel on a CDJ tempo slider and a DJM channel fader.
     private static let faderTravel: [CGFloat] = [100, 45]
@@ -108,13 +106,8 @@ struct MixerView: View {
     private var beatFX: some View {
         HStack(alignment: .bottom, spacing: 6) {
             VStack(spacing: 4) {
-                HStack(spacing: 2) {
-                    beatStep("chevron.left", by: -1)
-                    Text(mixer.beatFX.beatsLabel).monospacedDigit().lineLimit(1).fixedSize()
-                        .frame(minWidth: Self.beatLabelWidth)
-                    beatStep("chevron.right", by: 1)
-                }
-                .help("Beat FX length in beats of the deck it is on")
+                ArrowStepper(label: mixer.beatFX.beatsLabel) { mixer.beatFX.stepLength(by: $0) }
+                    .help("Beat FX length in beats of the deck it is on")
                 if single {
                     pill(Deck.a.label, on: mixer.beatFX.decks.contains(.a), tint: Deck.a.color) {
                         mixer.beatFX.decks.formSymmetricDifference([.a])
@@ -148,16 +141,6 @@ struct MixerView: View {
 
     private var beatFXDepth: Binding<Float> {
         Binding(get: { mixer.beatFX.depth }, set: { mixer.beatFX.dial($0) })
-    }
-
-    private func beatStep(_ systemImage: String, by steps: Int) -> some View {
-        Button {
-            mixer.beatFX.stepLength(by: steps)
-        } label: {
-            Image(systemName: systemImage).font(.system(size: Self.beatArrowSize, weight: .bold))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     // The channel's color effect: off at the knob's center.

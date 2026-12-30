@@ -73,7 +73,6 @@ private struct DeckDropTarget: ViewModifier {
         content
             .overlay { if targeted { Rectangle().strokeBorder(Theme.accent, lineWidth: Self.outlineWidth) } }
             .dropDestination(for: URL.self) { urls, _ in
-                // A playing deck keeps its track.
                 guard !player.isPlaying, let url = TrackDrag.take(urls).first else { return false }
                 player.loadCued(url)
                 return true

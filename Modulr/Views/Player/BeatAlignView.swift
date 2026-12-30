@@ -147,7 +147,6 @@ struct PhaseMeter: View {
     @ObservedObject private var monitor: PlaybackMonitor
     @ObservedObject private var otherMonitor: PlaybackMonitor
     @ObservedObject private var cues = RekordboxCues.shared
-    @ObservedObject private var features = AppFeatures.shared
 
     // Bars across the meter, and the gap between blocks as a share of a beat.
     private static let barsShown = 2

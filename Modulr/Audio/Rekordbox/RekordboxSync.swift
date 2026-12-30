@@ -177,9 +177,9 @@ final class RekordboxSync: ObservableObject {
                 self.relocations.clear(moves)
                 let written = (obj?["cues"] as? [String: Any])?["written"] as? [String] ?? []
                 CueStore.shared.markSynced(cues.uids, written: written)
-                let gridsWritten = (obj?["grids"] as? [String: Any])?["written"] as? [String] ?? []
-                GridStore.shared.markSynced(grids.sent, written: gridsWritten)
-                for note in (obj?["grids"] as? [String: Any])?["notes"] as? [[String: String]] ?? [] {
+                let gridResult = obj?["grids"] as? [String: Any]
+                GridStore.shared.markSynced(grids.sent, written: gridResult?["written"] as? [String] ?? [])
+                for note in gridResult?["notes"] as? [[String: String]] ?? [] {
                     Self.log.write("beat grid: \(note["path"] ?? "") \(note["note"] ?? "")")
                 }
             }

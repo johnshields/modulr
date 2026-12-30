@@ -43,8 +43,9 @@ struct SettingsView: View {
                 Toggle("Quantize", isOn: $features.quantize)
                 note("New cues and loop ends land on the nearest beat.")
                 Toggle("Hot cue, loop and jump pads in the bottom bar", isOn: $features.showPads)
-                Picker("Beat jump", selection: $features.beatJumpSize) {
-                    ForEach(AppFeatures.beatJumpSizes, id: \.self) { Text("\(Int($0)) beats").tag($0) }
+                LabeledContent("Beat jump") {
+                    ArrowStepper(label: "\(Int(features.beatJumpSize))") { features.stepBeatJump(by: $0) }
+                        .help("Beats a jump pad moves by")
                 }
                 LabeledContent("Jog adjust") {
                     HStack(spacing: 6) {

@@ -17,9 +17,13 @@ GRID_FLAGS = 0x80000
 BEATS_PER_BAR = 4
 TEMPO_SCALE = 100
 MS_PER_SECOND = 1000
+MS_DIGITS = 3
+SECONDS_PER_MINUTE = 60
+RUN_FIELDS = 4
 FILE_LENGTH_AT = 8
 # Where the two anchor beats' times sit in the extended grid tag.
 GRID2_ANCHOR_TIMES = (28, 36)
+GRID2_ANCHOR_TIME = ">I"
 DAT, EXT = "DAT", "EXT"
 
 
@@ -33,7 +37,7 @@ def beats(runs):
     for start, bpm, count, bar_beat in runs:
         for i in range(int(count)):
             yield ((int(bar_beat) - 1 + i) % BEATS_PER_BAR + 1, round(bpm * TEMPO_SCALE),
-                   round((start + i * 60 / bpm) * MS_PER_SECOND))
+                   round((start + i * SECONDS_PER_MINUTE / bpm) * MS_PER_SECOND))
 
 
 def grid_tag(runs):
@@ -43,10 +47,9 @@ def grid_tag(runs):
 
 
 def valid(runs):
-    """The grid's well-formed runs, or [] when any run is not."""
     out = []
     for run in runs or []:
-        if not isinstance(run, (list, tuple)) or len(run) != 4:
+        if not isinstance(run, (list, tuple)) or len(run) != RUN_FIELDS:
             return []
         start, bpm, count, bar_beat = run
         if not all(isinstance(v, (int, float)) for v in run):
@@ -58,8 +61,6 @@ def valid(runs):
 
 
 def plan(edits, known, fold, share_dir, exists=os.path.exists):
-    """(jobs, waiting). A job is (path, rekordbox entry, runs, the entry's .DAT
-    file); waiting lists the files rekordbox has no analysis for."""
     jobs, waiting = [], []
     for edit in edits or []:
         path, runs = edit.get("path"), valid(edit.get("grid"))
@@ -76,7 +77,6 @@ def plan(edits, known, fold, share_dir, exists=os.path.exists):
 
 
 def retimed(jobs):
-    """(entry, tempo x100) for each job whose one-tempo grid differs from the entry's BPM."""
     out = []
     for _, content, runs, _ in jobs:
         tempo = round(runs[0][1] * TEMPO_SCALE)
@@ -86,8 +86,6 @@ def retimed(jobs):
 
 
 def with_tag(data, kind, new):
-    """The analysis file with its first `kind` tag replaced by `new`, or `new`
-    added when it has none; None when the file cannot be read."""
     found = list(tags(data))
     if not found:
         return None
@@ -108,7 +106,6 @@ def with_tag(data, kind, new):
 
 
 def moved_by(old, new):
-    """Milliseconds the grid moved by when that is all that changed, else None."""
     if len(old) != len(new) or not old:
         return None
     shifts = {round((n[0] - o[0]) * MS_PER_SECOND) for o, n in zip(old, new)}
@@ -117,20 +114,18 @@ def moved_by(old, new):
 
 
 def with_anchors_moved(data, shift_ms):
-    """The .EXT file with its extended grid's anchor beats moved, or None when it has none."""
     for kind, start, _, end in tags(data):
-        if kind != GRID2_TAG or end - start < max(GRID2_ANCHOR_TIMES) + 4:
+        if kind != GRID2_TAG or end - start < max(GRID2_ANCHOR_TIMES) + struct.calcsize(GRID2_ANCHOR_TIME):
             continue
         out = bytearray(data)
         for at in GRID2_ANCHOR_TIMES:
-            time, = struct.unpack_from(">I", out, start + at)
-            struct.pack_into(">I", out, start + at, max(0, time + shift_ms))
+            time, = struct.unpack_from(GRID2_ANCHOR_TIME, out, start + at)
+            struct.pack_into(GRID2_ANCHOR_TIME, out, start + at, max(0, time + shift_ms))
         return bytes(out)
     return None
 
 
 def replace(path, data):
-    """Writes the file whole, so a failed write never leaves half a grid."""
     partial = path + ".modulr"
     with open(partial, "wb") as f:
         f.write(data)
@@ -138,11 +133,9 @@ def replace(path, data):
 
 
 def files(dat, runs):
-    """{path: new bytes} for one track's analysis files, and a note when the
-    extended grid could not follow."""
     data = contents(dat)
     out = {}
-    fresh = with_tag(data, GRID_TAG, grid_tag(runs)) if data[:4] == ANLZ_MAGIC else None
+    fresh = with_tag(data, GRID_TAG, grid_tag(runs)) if data.startswith(ANLZ_MAGIC) else None
     if fresh is None:
         return out, "analysis file could not be read"
     out[dat] = fresh
@@ -150,7 +143,7 @@ def files(dat, runs):
     extended = contents(ext)
     if not any(kind == GRID2_TAG for kind, *_ in tags(extended)):
         return out, None
-    shift = moved_by(grid(data), [[round(r[0], 3)] + r[1:] for r in runs])
+    shift = moved_by(grid(data), [[round(r[0], MS_DIGITS)] + r[1:] for r in runs])
     if shift is None:
         return out, "extended grid left as rekordbox made it"
     moved = with_anchors_moved(extended, shift)
@@ -160,8 +153,6 @@ def files(dat, runs):
 
 
 def write(jobs, share_dir, backup_dir=BACKUP_DIR):
-    """Writes each job's grid, backing the files up first. Returns the paths
-    written and a note for each grid that could not go in whole."""
     written, notes, planned = [], [], []
     for path, _, runs, dat in jobs:
         changed, note = files(dat, runs)

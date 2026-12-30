@@ -46,13 +46,10 @@ def backup(db_path, backup_dir=BACKUP_DIR):
 
 
 def backup_analysis(paths, share_dir, backup_dir=BACKUP_DIR):
-    """Copies analysis files into one dated folder, each at its place under
-    rekordbox's share folder, and drops the stale folders."""
     folder = os.path.join(backup_dir, f"{ANALYSIS_PREFIX}{time.strftime('%Y%m%d-%H%M%S')}")
     for path in paths:
         target = os.path.join(folder, os.path.relpath(path, share_dir))
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        # Two writes in one second: the earlier copy is the state worth keeping.
         if not os.path.exists(target):
             shutil.copy2(path, target)
     for old in stale_backups(os.listdir(backup_dir), prefix=ANALYSIS_PREFIX, suffix=""):

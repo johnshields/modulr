@@ -65,7 +65,6 @@ final class MidiController: ObservableObject {
     // Browse knob clicks not yet applied, and whether a move of the selection is being held back for them.
     private var browseSteps = 0
     private var browseHeld = false
-    // Nil once the hold has fired, so the release that follows is not taken as a short press.
     private var gridAdjustHold: DispatchWorkItem?
     // Universal MIDI Packet message types, and the SysEx bytes one packet carries.
     private static let channelVoiceType: UInt32 = 0x2

@@ -30,6 +30,7 @@ enum GridEdit {
     private static let slowest = 1.0
     private static let beatsPerBar = WaveformRenderer.beatsPerBar
     private static let tolerance = 1e-9
+    private static let secondsPerMinute = 60.0
 
     static func shift(_ grid: [Run], by offset: TimeInterval) -> Change {
         Change(runs: moved(grid, by: offset), map: TimeMap(offset: offset))
@@ -42,7 +43,7 @@ enum GridEdit {
 
     static func create(beatAt time: TimeInterval, bpm: Double, duration: TimeInterval) -> Change {
         guard bpm > 0, duration > 0 else { return Change(runs: []) }
-        let length = 60 / bpm
+        let length = secondsPerMinute / bpm
         let before = Int(((time + tolerance) / length).rounded(.down))
         let start = max(0, time - Double(before) * length)
         let count = Int(((duration - start) / length).rounded(.down)) + 1
@@ -53,13 +54,12 @@ enum GridEdit {
         guard let first = grid.first, let lastBeat = end(grid), let old = tempo(grid) else { return Change(runs: grid) }
         let bpm = rounded(old + Double(steps) * bpmStep)
         guard bpm >= slowest else { return Change(runs: grid) }
-        let count = Int(((lastBeat - first.start) * bpm / 60 + tolerance).rounded(.down)) + 1
+        let count = Int(((lastBeat - first.start) * bpm / secondsPerMinute + tolerance).rounded(.down)) + 1
         let stretch = old / bpm
         return Change(runs: [Run(start: first.start, bpm: bpm, count: count, barBeat: first.barBeat)],
                       map: TimeMap(scale: stretch, offset: first.start * (1 - stretch)))
     }
 
-    // Halving or doubling keeps every beat that stays where it was, so nothing moves.
     static func scale(_ grid: [Run], by factor: Double) -> Change {
         Change(runs: grid.map { run in
             Run(start: run.start, bpm: run.bpm * factor,
@@ -71,8 +71,7 @@ enum GridEdit {
     static func moved(_ grid: [Run], by offset: TimeInterval) -> [Run] {
         var out = grid.map { Run(start: $0.start + offset, bpm: $0.bpm, count: $0.count, barBeat: $0.barBeat) }
         guard let first = out.first, first.bpm > 0 else { return out }
-        // Whole beats join or leave the front, so the first beat is the earliest the track can hold.
-        let length = 60 / first.bpm
+        let length = secondsPerMinute / first.bpm
         let added = Int(((first.start + tolerance) / length).rounded(.down))
         guard first.count + added > 0 else { return Array(out.dropFirst()) }
         out[0] = Run(start: max(0, first.start - Double(added) * length), bpm: first.bpm,
@@ -84,12 +83,12 @@ enum GridEdit {
         guard let first = grid.first, let lastBeat = end(grid) else { return nil }
         let beats = grid.reduce(0) { $0 + $1.count } - 1
         guard beats > 0, lastBeat > first.start else { return first.bpm }
-        return rounded(Double(beats) * 60 / (lastBeat - first.start))
+        return rounded(Double(beats) * secondsPerMinute / (lastBeat - first.start))
     }
 
     private static func end(_ grid: [Run]) -> TimeInterval? {
         guard let last = grid.last, last.bpm > 0 else { return nil }
-        return last.start + Double(last.count - 1) * 60 / last.bpm
+        return last.start + Double(last.count - 1) * secondsPerMinute / last.bpm
     }
 
     private static func rounded(_ bpm: Double) -> Double {

@@ -542,7 +542,6 @@ struct WaveformView: View {
     }
 }
 
-// The tempo is published by the deck's monitor, which the waveform view itself does not follow.
 private struct FollowingTempo<Content: View>: View {
     @ObservedObject var monitor: PlaybackMonitor
     @ViewBuilder let content: () -> Content

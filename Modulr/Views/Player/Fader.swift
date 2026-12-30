@@ -13,9 +13,6 @@ struct Fader: View {
     var showsLevel = false
 
     static let height: CGFloat = 20
-    private static let capWidth: CGFloat = 11
-    private static let capCorner: CGFloat = 2
-    private static let slotHeight: CGFloat = 4
     // Scale marks along the slot.
     private static let marks = 11
     private static let markLength: (long: CGFloat, short: CGFloat) = (5, 3)
@@ -23,11 +20,11 @@ struct Fader: View {
     var body: some View {
         GeometryReader { geo in
             // The cap's center travels the width less half a cap at each end.
-            let travel = max(1, geo.size.width - Self.capWidth)
+            let travel = max(1, geo.size.width - FaderParts.capWidth)
             Canvas { ctx, size in
                 let middle = size.height / 2
                 for mark in 0..<Self.marks {
-                    let x = Self.capWidth / 2 + travel * CGFloat(mark) / CGFloat(Self.marks - 1)
+                    let x = FaderParts.capWidth / 2 + travel * CGFloat(mark) / CGFloat(Self.marks - 1)
                     let long = mark == 0 || mark == Self.marks - 1 || mark == Self.marks / 2
                     let length = long ? Self.markLength.long : Self.markLength.short
                     for edge in [0, size.height - length] {
@@ -35,32 +32,53 @@ struct Fader: View {
                                  with: .color(.white.opacity(long ? 0.45 : 0.25)))
                     }
                 }
-                let slot = CGRect(x: Self.capWidth / 2, y: middle - Self.slotHeight / 2, width: travel, height: Self.slotHeight)
-                ctx.fill(Path(roundedRect: slot, cornerRadius: Self.slotHeight / 2), with: .color(.black))
-                ctx.stroke(Path(roundedRect: slot, cornerRadius: Self.slotHeight / 2), with: .color(.white.opacity(0.2)), lineWidth: 0.5)
+                let slot = CGRect(x: FaderParts.capWidth / 2, y: middle - FaderParts.slotHeight / 2, width: travel, height: FaderParts.slotHeight)
+                FaderParts.drawSlot(in: ctx, slot, edge: .white)
 
-                let center = Self.capWidth / 2 + travel * CGFloat(min(1, max(0, value)))
+                let center = FaderParts.capWidth / 2 + travel * CGFloat(min(1, max(0, value)))
                 if showsLevel {
                     let lit = CGRect(x: slot.minX, y: slot.minY, width: center - slot.minX, height: slot.height)
-                    ctx.fill(Path(roundedRect: lit, cornerRadius: Self.slotHeight / 2),
+                    ctx.fill(Path(roundedRect: lit, cornerRadius: FaderParts.slotHeight / 2),
                              with: .linearGradient(Gradient(colors: Theme.meter),
                                                    startPoint: CGPoint(x: slot.minX, y: middle), endPoint: CGPoint(x: slot.maxX, y: middle)))
                 }
-                let cap = CGRect(x: center - Self.capWidth / 2, y: 0, width: Self.capWidth, height: size.height)
-                ctx.fill(Path(roundedRect: cap, cornerRadius: Self.capCorner),
-                         with: .linearGradient(Gradient(colors: [Color(white: 0.85), Color(white: 0.55)]),
-                                               startPoint: CGPoint(x: center, y: 0), endPoint: CGPoint(x: center, y: size.height)))
-                ctx.fill(Path(CGRect(x: center - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(.black.opacity(0.8)))
+                FaderParts.drawCap(in: ctx, at: center, height: size.height)
             }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
-                        value = Float(max(0, min(1, (drag.location.x - Self.capWidth / 2) / travel)))
+                        value = Float(max(0, min(1, (drag.location.x - FaderParts.capWidth / 2) / travel)))
                     }
             )
             .simultaneousGesture(TapGesture(count: 2).onEnded { if let rest { value = rest } })
         }
         .frame(height: Self.height)
+    }
+}
+
+enum FaderParts {
+    static let capWidth: CGFloat = 11
+    static let slotHeight: CGFloat = 4
+    private static let capCorner: CGFloat = 2
+    private static let capShades = [Color(white: 0.85), Color(white: 0.55)]
+    private static let seamWidth: CGFloat = 1.5
+    private static let seamOpacity = 0.8
+    private static let edgeOpacity = 0.2
+    private static let edgeWidth: CGFloat = 0.5
+
+    static func drawSlot(in ctx: GraphicsContext, _ slot: CGRect, edge: Color) {
+        let path = Path(roundedRect: slot, cornerRadius: slotHeight / 2)
+        ctx.fill(path, with: .color(.black))
+        ctx.stroke(path, with: .color(edge.opacity(edgeOpacity)), lineWidth: edgeWidth)
+    }
+
+    static func drawCap(in ctx: GraphicsContext, at center: CGFloat, height: CGFloat) {
+        let cap = CGRect(x: center - capWidth / 2, y: 0, width: capWidth, height: height)
+        ctx.fill(Path(roundedRect: cap, cornerRadius: capCorner),
+                 with: .linearGradient(Gradient(colors: capShades),
+                                       startPoint: CGPoint(x: center, y: 0), endPoint: CGPoint(x: center, y: height)))
+        ctx.fill(Path(CGRect(x: center - seamWidth / 2, y: 0, width: seamWidth, height: height)),
+                 with: .color(.black.opacity(seamOpacity)))
     }
 }
