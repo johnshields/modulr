@@ -19,7 +19,7 @@ struct CleanReplaceSheet: View {
 
     @State private var phase: Phase = .searching
     @State private var hits: [CleanReplace.Hit] = []
-    @State private var sameLength = true
+    @State private var found = CleanReplace.Results()
     @State private var folder: URL?
     @State private var type: String?
     @State private var matchesType = true
@@ -44,7 +44,7 @@ struct CleanReplaceSheet: View {
             SheetBusyRow("Searching Soulseek for a clean copy of the same length…")
         case .picking:
             if hits.isEmpty {
-                SheetNote("No lossless or \(CleanReplace.minimumBitrate) kbps copy is free to download right now.")
+                SheetNote("No lossless or \(CleanReplace.minimumBitrate) kbps copy was found.")
                 searchAgain
             } else {
                 results
@@ -72,9 +72,8 @@ struct CleanReplaceSheet: View {
     @ViewBuilder
     private var results: some View {
         let types = CleanReplace.types(in: hits)
-        if !sameLength {
-            SheetErrorText("No copy of the same length was found. These may be a different mix or edit.",
-                           warningIcon: true, tint: Theme.caution)
+        ForEach(found.cautions, id: \.self) { caution in
+            SheetErrorText(caution, warningIcon: true, tint: Theme.caution)
         }
         if types.count > 1 {
             Picker("File type", selection: $type) {
@@ -117,7 +116,7 @@ struct CleanReplaceSheet: View {
                 .toggleStyle(.checkbox).controlSize(.small)
                 .help("Copies the original's title, artist, album, genre, BPM, key, year and artwork onto the new file")
                 .disabled(!CleanReplace.canKeepTags(on: file, converting: converts(file)))
-            if sameLength {
+            if found.sameLength {
                 SheetNote("Cues and the beat grid stay with the track. A different rip can sit a few milliseconds off.")
             } else {
                 SheetErrorText("This copy is a different length, so its cues and beat grid may not line up.",
@@ -149,7 +148,7 @@ struct CleanReplaceSheet: View {
         type = nil
         CleanReplace.search(for: track, with: client) { found, failure in
             hits = found.hits
-            sameLength = found.sameLength
+            self.found = found
             phase = (hits.isEmpty ? failure : nil).map(Phase.failed) ?? .picking
         }
     }
