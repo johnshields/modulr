@@ -98,7 +98,7 @@ cutoff frequency.
 - Reorder a playlist with **Edit Order**, or **Move…** its tracks into one folder.
 - In **Edit Order**, the **Sort** menu orders by **Key** around the Camelot wheel, so neighbors mix in key, or by **BPM up** or **down, keys matched**, which climbs or falls in tempo and keeps matching keys together.
 - **Re-analyze…** force-redetects BPM and key, writing a filename backup first.
-- Right-click a **MUDDY** or **COOKED** track and choose **Find Clean Version…** to search Soulseek for a lossless or 320 kbps copy of the same length. Play both to compare, then **Replace**; cues, the beat grid and playlists stay with the track.
+- Right-click a track and choose **Find Clean Version…** to search Soulseek for a lossless or 320 kbps copy of the same length. Play both to compare, then **Replace**; cues, the beat grid and playlists stay with the track.
 - Playlists, favorites and recents are kept in a local SQLite database.
 
 ## Decks and mixer

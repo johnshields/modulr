@@ -43,6 +43,7 @@ enum SmartCues {
     static let barsBeforeEnd = 8
     private static let fillSteps = [16, 8, 4, 1]
     private static let changeRatio: Float = 1.5
+    private static let tailLimit = 16
 
     static let title = "Smart Cues"
     static let systemImage = "mappin.and.ellipse"
@@ -140,8 +141,10 @@ enum SmartCues {
             if stretch.start != found[.introEnd] { found[points.0] = stretch.start }
             found[points.1] = stretch.drop
         }
-        if let end = bars.lastIndex(where: { $0.level >= loudLevel * soundShare }), end + 1 - barsBeforeEnd > first {
-            let lastBars = end + 1 - barsBeforeEnd
+        if let lastSound = bars.lastIndex(where: { $0.level >= loudLevel * soundShare }) {
+            let end = tailStart(in: bars.map(\.level), after: first, lastSound: lastSound, loud: loudLevel) ?? lastSound + 1
+            let lastBars = end - barsBeforeEnd
+            guard lastBars > first else { return filled(inOrder(found), from: first).mapValues { barStarts[$0] } }
             found[.lastBars] = lastBars
             if let last = sections.last, !last.full, last.firstBar < lastBars, sections.dropLast().contains(where: \.full) {
                 found[.outro] = last.firstBar
@@ -150,19 +153,34 @@ enum SmartCues {
         return filled(inOrder(found), from: first).mapValues { barStarts[$0] }
     }
 
+    private static func fall(in values: [Float], at bar: Int, loud: Float, ahead: Int = shortestSection) -> Float {
+        let before = values[max(0, bar - shortestSection)..<bar]
+        let after = values[bar..<min(values.count, bar + ahead)]
+        guard !before.isEmpty, !after.isEmpty else { return 1 }
+        let floor = loud * soundShare
+        return (before.reduce(0, +) / Float(before.count) + floor) / (after.reduce(0, +) / Float(after.count) + floor)
+    }
+
     private static func bassDropOut(in bass: [Float], from first: Int, to limit: Int, loud: Float) -> Int? {
         let span = shortestSection
         let end = min(limit, bass.count - span + 1)
         guard first + span < end else { return nil }
         let candidates = first + span..<end
-        func mean(_ range: Range<Int>) -> Float { bass[range].reduce(0, +) / Float(range.count) }
-        func fall(at bar: Int) -> Float {
-            let floor = loud * soundShare
-            return (mean(bar - span..<bar) + floor) / (mean(bar..<bar + span) + floor)
-        }
-        guard let start = candidates.first(where: { mean($0 - span..<$0) >= loud * fullShare && fall(at: $0) >= changeRatio })
+        let running = { (bar: Int) in bass[bar - span..<bar].reduce(0, +) / Float(span) >= loud * fullShare }
+        guard let start = candidates.first(where: { running($0) && fall(in: bass, at: $0, loud: loud) >= changeRatio })
         else { return nil }
-        return (start..<min(start + span, candidates.upperBound)).max { fall(at: $0) < fall(at: $1) }
+        return (start..<min(start + span, end)).max { fall(in: bass, at: $0, loud: loud) < fall(in: bass, at: $1, loud: loud) }
+    }
+
+    private static func tailStart(in level: [Float], after first: Int, lastSound: Int, loud: Float) -> Int? {
+        let sounding = Array(level[...lastSound])
+        let earliest = max(first + shortestSection, lastSound + 1 - tailLimit)
+        guard earliest <= lastSound else { return nil }
+        let toEnd = { (bar: Int) in fall(in: sounding, at: bar, loud: loud, ahead: tailLimit) }
+        let quiet = { (bar: Int) in sounding[bar...].reduce(0, +) / Float(sounding.count - bar) < loud * fullShare }
+        return (earliest...lastSound)
+            .filter { quiet($0) && toEnd($0) >= changeRatio }
+            .max { toEnd($0) < toEnd($1) }
     }
 
     private static func inOrder(_ found: [Point: Int]) -> [Point: Int] {
