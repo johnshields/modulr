@@ -2,7 +2,7 @@ import SwiftUI
 
 /**
  * AddToPlaylistSheet
- * Bulk-add modal: choose a source folder, pick tracks, add the picks to the playlist.
+ * Bulk-add modal: choose a crate or a source folder, pick tracks, add the picks to the playlist.
  * Tracks already in the playlist are hidden.
  */
 struct AddToPlaylistSheet: View {
@@ -29,23 +29,24 @@ struct AddToPlaylistSheet: View {
             TrackSelectList(
                 tracks: candidates, selected: $selected, tint: Theme.playlist,
                 scanning: scanning,
-                emptyText: source == nil ? "Choose a folder to add tracks from."
+                emptyText: source == nil ? "Choose a crate or folder to add tracks from."
                                          : "No new tracks in this folder."
             )
         }
     }
 
     private var sourceSection: some View {
-        FolderChooserRow(label: "SOURCE FOLDER", folder: source, tint: Theme.playlist) { chooseFolder() }
+        FolderChooserRow(label: "SOURCE FOLDER", folder: source, tint: Theme.playlist,
+                         crates: library.crates, pick: scan) { chooseFolder() }
     }
 
     private func chooseFolder() {
         guard let url = FolderPicker.choose(prompt: "Choose", message: "Choose a folder to add tracks from") else { return }
-        source = url
         scan(url)
     }
 
     private func scan(_ folder: URL) {
+        source = folder
         scanning = true
         candidates = []
         selected = []

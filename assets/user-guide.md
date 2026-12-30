@@ -93,7 +93,7 @@ cutoff frequency.
 
 ## Playlists and favorites
 
-- Click **+** beside **Playlists** in the sidebar, then drag tracks onto the new playlist, or use **Add Tracks…** to pick a folder and tick tracks in bulk.
+- Click **+** beside **Playlists** in the sidebar, then drag tracks onto the new playlist, or use **Add Tracks…** to pick a crate or a folder and tick tracks in bulk.
 - Star a track to add it to **Favorites > Tracks**; star a folder to pin it.
 - Reorder a playlist with **Edit Order**, or **Move…** its tracks into one folder.
 - **Re-analyze…** force-redetects BPM and key, writing a filename backup first.
