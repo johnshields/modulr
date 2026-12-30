@@ -1,8 +1,9 @@
 """Read-only view of a rekordbox USB export, as a CDJ reads it: the drive's
 playlists and folders with each track's BPM and key (REKORDBOX_USB line),
 then the tracks' cues and beat grids (REKORDBOX_USB_CUES line), both for
-RekordboxUsb.swift. The layout of export.pdb follows Deep Symmetry's
-crate-digger analysis.
+RekordboxUsb.swift. exportLibrary.db is read when the drive has one, as that
+is the library Modulr's export writes; export.pdb otherwise. The layout of
+export.pdb follows Deep Symmetry's crate-digger analysis.
 """
 import os
 import struct
@@ -10,12 +11,13 @@ import struct
 from ..logger import emit
 from .anlz import BEAT_SIZE, GRID_TAG, contents, entries, tags
 from .cues import HOT_KINDS, MEMORY
-from .reader import PALETTE_SIZE, grid_runs
+from .reader import PALETTE_SIZE, PLAYLIST_ATTRIBUTE, grid_runs
 
 MARKER = "REKORDBOX_USB: "
 CUES_MARKER = "REKORDBOX_USB_CUES: "
 # FAT32 and exFAT drives, then HFS+ ones.
 PDB_PATHS = ("PIONEER/rekordbox/export.pdb", ".PIONEER/rekordbox/export.pdb")
+LIBRARY_PATHS = ("PIONEER/rekordbox/exportLibrary.db", ".PIONEER/rekordbox/exportLibrary.db")
 
 TRACKS, KEYS, PLAYLIST_TREE, PLAYLIST_ENTRIES = 0, 5, 7, 8
 TABLES_START = 0x1C
@@ -40,8 +42,16 @@ class Unreadable(Exception):
     """The drive holds no export that can be read; the message says why."""
 
 
+def first_on(drive, paths):
+    return next((p for p in (os.path.join(drive, rel) for rel in paths) if os.path.exists(p)), None)
+
+
 def pdb_path(drive):
-    return next((p for p in (os.path.join(drive, rel) for rel in PDB_PATHS) if os.path.exists(p)), None)
+    return first_on(drive, PDB_PATHS)
+
+
+def library_path(drive):
+    return first_on(drive, LIBRARY_PATHS)
 
 
 def text(data, pos):
@@ -229,7 +239,40 @@ def cue_rows(drive, tracks):
     return out
 
 
-def read_export(drive):
+def read_library(path, unlock=True):
+    """exportLibrary.db in the shape parse gives, or None when it cannot be read."""
+    try:
+        from pyrekordbox.onelibrary import OneLibrary, models
+        from sqlalchemy.exc import SQLAlchemyError
+    except ImportError:
+        return None
+    try:
+        db = OneLibrary(path, unlock=unlock)
+    except (SQLAlchemyError, OSError):
+        return None
+    try:
+        keys = {key.key_id: key.name for key in db.query(models.Key)}
+        tracks = {c.content_id: {"path": c.path, "anlz": c.analysisDataFilePath,
+                                 "bpm": c.bpmx100 / 100 if c.bpmx100 else None, "key": keys.get(c.key_id) or None}
+                  for c in db.query(models.Content)}
+        held = {}
+        for row in db.query(models.PlaylistContent).order_by(models.PlaylistContent.sequenceNo):
+            held.setdefault(row.playlist_id, []).append(row.content_id)
+        nodes = [{"id": p.playlist_id, "parent": p.playlist_id_parent, "order": p.sequenceNo,
+                  "folder": p.attribute != PLAYLIST_ATTRIBUTE, "name": p.name, "tracks": held.get(p.playlist_id, [])}
+                 for p in db.query(models.Playlist)]
+        return tracks, nodes
+    except SQLAlchemyError:
+        return None
+    finally:
+        db.close()
+
+
+def read_export(drive, unlock=True):
+    library = library_path(drive)
+    found = read_library(library, unlock) if library else None
+    if found:
+        return found
     path = pdb_path(drive)
     if path is None:
         raise Unreadable("no rekordbox export on this drive")

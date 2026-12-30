@@ -121,9 +121,19 @@ final class UsbDrives: ObservableObject {
         }
     }
 
+    func reload(_ volume: URL) {
+        guard drives.contains(where: { $0.url == volume }) else { return }
+        update(volume) { $0.loading = true }
+        load(volume)
+    }
+
     private func add(_ volume: URL) {
         drives.append(UsbDrive(url: volume))
         drives.sort { $0.name.sortsBefore($1.name) }
+        load(volume)
+    }
+
+    private func load(_ volume: URL) {
         var answered = false
         let task = PythonRunner.shared.runStreaming(
             ["--rekordbox-usb", volume.path],

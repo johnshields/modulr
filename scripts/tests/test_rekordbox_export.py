@@ -20,7 +20,7 @@ from modulr.rekordbox.export import (
 )
 from modulr.rekordbox.grids import beats, tag
 from modulr.rekordbox.reader import fold
-from modulr.rekordbox.usb import analysis, tags
+from modulr.rekordbox.usb import analysis, playlist_rows, read_export, tags
 
 try:
     from pyrekordbox.onelibrary import OneLibrary, models
@@ -270,6 +270,16 @@ class ExportTests(unittest.TestCase):
         self.addCleanup(db.close)
         top = db.query(models.Playlist).filter_by(playlist_id_parent=0).order_by(models.Playlist.sequenceNo)
         self.assertEqual([p.name for p in top], ["Solo", "Other", LAST_PLAYLIST])
+
+    def test_the_usb_reader_lists_what_the_export_wrote(self):
+        self.run_export([self.playlist("Warm Up", self.tracks, ["Sets"]), self.playlist("Solo", self.tracks[:1])])
+        tracks, nodes = read_export(self.drive, unlock=False)
+        rows = playlist_rows(self.drive, tracks, nodes)
+        self.assertEqual([(r["name"], r["folder"], len(r["paths"])) for r in rows],
+                         [("Sets", True, 0), ("Warm Up", False, 2), ("Solo", False, 1)])
+        self.assertEqual(rows[1]["parent"], rows[0]["id"])
+        self.assertTrue(all(os.path.exists(path) for path in rows[1]["paths"]))
+        self.assertEqual({(t["bpm"], t["key"]) for t in tracks.values()}, {(128.5, "Am")})
 
     def test_bpm_and_key_fall_back_to_the_file_tags(self):
         self.run_export([{"name": "Bare", "tracks": [{"path": self.tracks[0]}]}])

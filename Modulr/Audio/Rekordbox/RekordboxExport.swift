@@ -48,6 +48,7 @@ final class RekordboxExport: ObservableObject {
                 self?.exporting = nil
                 self?.progress = nil
                 self?.summary = Self.summary(of: result, drive: drive.name)
+                UsbDrives.shared.reload(drive.url)
             }
         )
         if task == nil {

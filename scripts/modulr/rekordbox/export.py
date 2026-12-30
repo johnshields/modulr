@@ -17,13 +17,11 @@ from .cues import HOT_KINDS, MEMORY
 from .grids import grid_tag
 from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, fold, open_copy
 from .relocate import file_type
-from .usb import LOOP, NO_TIME
+from .usb import LOOP, NO_TIME, library_path
 from .writer import FOLDER_ATTRIBUTE
 
 MARKER = "REKORDBOX_EXPORT: "
 PROGRESS_MARKER = "REKORDBOX_EXPORT_PROGRESS: "
-# FAT32 and exFAT drives, then HFS+ ones.
-LIBRARY_PATHS = ("PIONEER/rekordbox/exportLibrary.db", ".PIONEER/rekordbox/exportLibrary.db")
 BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/usb-backups")
 CONTENTS_DIR = "Contents"
 ANLZ_DIR = "USBANLZ"
@@ -54,10 +52,6 @@ ARTWORK_SMALL, ARTWORK_MEDIUM = "_s", "_m"
 DEFAULT_BIT_DEPTH = 16
 # rekordbox's own list on a device, kept under the exported playlists.
 LAST_PLAYLIST = "CUE Analysis Playlist"
-
-
-def library_path(drive):
-    return next((p for p in (os.path.join(drive, rel) for rel in LIBRARY_PATHS) if os.path.exists(p)), None)
 
 
 def safe_name(name, fallback):
