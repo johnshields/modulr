@@ -108,18 +108,15 @@ struct MixerView: View {
             VStack(spacing: 4) {
                 ArrowStepper(label: mixer.beatFX.beatsLabel) { mixer.beatFX.stepLength(by: $0) }
                     .help("Beat FX length in beats of the deck it is on")
-                if single {
-                    pill(Deck.a.label, on: mixer.beatFX.decks.contains(.a), tint: Deck.a.color) {
-                        mixer.beatFX.decks.formSymmetricDifference([.a])
-                    }
-                    .help("Beat FX on deck \(Deck.a.label)")
-                } else {
-                    HStack(spacing: 4) {
-                        beatFXDeckLabel(.a)
-                        ChoiceSwitch(selection: $mixer.beatFX.decks, choices: Self.beatFXDeckChoices)
-                        beatFXDeckLabel(.b)
-                    }
-                    .help("Beat FX on deck A, deck B or both")
+                HStack(spacing: 4) {
+                    beatFXDeckLabel(.a)
+                    ChoiceSwitch(selection: $mixer.beatFX.decks, choices: Self.beatFXDeckChoices)
+                        .disabled(single)
+                    beatFXDeckLabel(.b)
+                }
+                .help(single ? "Beat FX on deck A" : "Beat FX on deck A, deck B or both")
+                .onChange(of: single, initial: true) { _, single in
+                    if single { mixer.beatFX.decks = [.a] }
                 }
             }
             VStack(spacing: 2) {
@@ -206,17 +203,6 @@ struct MixerView: View {
         }
         .buttonStyle(.borderless)
         .help(engine.headphonesRouted || !features.headphoneCue ? "Send deck \(deck.label) to the headphones" : "Hear deck \(deck.label) whatever its fader")
-    }
-
-    private func pill(_ title: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(on ? .white : .white.opacity(0.7))
-                .pillBacked(on ? tint.opacity(0.85) : Theme.pillFill)
-        }
-        .buttonStyle(.borderless)
     }
 
     static func snappingToCenter(_ position: Binding<Float>) -> Binding<Float> {
