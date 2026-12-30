@@ -17,6 +17,7 @@ from modulr.rekordbox.export import (
     device_path,
     export,
     path_tag,
+    remove_playlists,
 )
 from modulr.rekordbox.grids import beats, tag
 from modulr.rekordbox.reader import fold
@@ -280,6 +281,21 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(rows[1]["parent"], rows[0]["id"])
         self.assertTrue(all(os.path.exists(path) for path in rows[1]["paths"]))
         self.assertEqual({(t["bpm"], t["key"]) for t in tracks.values()}, {(128.5, "Am")})
+
+    def test_a_playlist_is_removed_from_its_folder_only(self):
+        self.run_export([self.playlist("Solo", self.tracks, ["Sets"]), self.playlist("Other", self.tracks[:1], ["Sets"]),
+                         self.playlist("Top", self.tracks)])
+        backups = os.path.join(self.work.name, "backups")
+        out = remove_playlists({"drive": self.drive, "remove": [{"name": "Solo", "folder": ["Sets"]},
+                                                                {"name": "Top", "folder": ["Nowhere"]}]},
+                               backup_dir=backups, unlock=False)
+        self.assertEqual(out["gone"], 1)
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        left = db.query(models.Playlist).filter_by(attribute=0).order_by(models.Playlist.name)
+        self.assertEqual([(p.name, p.sequenceNo) for p in left], [("Other", 1), ("Top", 2)])
+        self.assertEqual(db.query(models.Content).count(), 2)
+        self.assertFalse(os.path.exists(os.path.join(self.drive, "Nowhere")))
 
     def test_bpm_and_key_fall_back_to_the_file_tags(self):
         self.run_export([{"name": "Bare", "tracks": [{"path": self.tracks[0]}]}])

@@ -96,6 +96,7 @@ cutoff frequency.
 - Click **+** beside **Playlists** in the sidebar, then drag tracks onto the new playlist, or use **Add Tracks…** to pick a crate or a folder and tick tracks in bulk.
 - Drag a playlist or folder in the sidebar to put them in any order: drop on the top or bottom half of a playlist to go before or after it, on a folder to go inside it, or on the **Playlists** heading to move to the top level.
 - **+** beside **Playlists** also has **Export All to USB**, which sends every playlist to a rekordbox USB in sidebar order.
+- Right-click a playlist on a USB and choose **Remove from USB** to take it off the drive; its tracks stay there.
 - Star a track to add it to **Favorites > Tracks**; star a folder to pin it.
 - Reorder a playlist with **Edit Order**, or **Move…** its tracks into one folder.
 - In **Edit Order**, the **Sort** menu orders by **Key** around the Camelot wheel, so neighbors mix in key, or by **BPM up** or **down, keys matched**, which climbs or falls in tempo and keeps matching keys together.

@@ -30,6 +30,8 @@ UNKNOWN_ARTIST, UNKNOWN_ALBUM = "UnknownArtist", "UnknownAlbum"
 UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 TOP_LEVEL = 0
+NO_LIBRARY = "This drive has no rekordbox library. Export to it once from rekordbox first."
+NO_PYREKORDBOX = "pyrekordbox is not installed; run scripts/setup.sh"
 ANLZ_HEADER = struct.pack(">IIII", 1, 0x10000, 0x10000, 0)
 ANLZ_HEADER_SIZE = 28
 PATH_TAG, CUES_TAG, CUES2_TAG = b"PPTH", b"PCOB", b"PCO2"
@@ -205,10 +207,12 @@ def audio_details(path):
             "bitDepth": int(getattr(info, "bits_per_sample", 0) or DEFAULT_BIT_DEPTH)}
 
 
-def folder_id(db, models, names):
+def folder_id(db, models, names, create=True):
     parent = TOP_LEVEL
     for name in names:
         found = db.query(models.Playlist).filter_by(playlist_id_parent=parent, attribute=FOLDER_ATTRIBUTE, name=name).first()
+        if found is None and not create:
+            return None
         parent = (found or db.add_playlist_folder(name, parent_id=parent)).playlist_id
     return parent
 
@@ -231,6 +235,13 @@ def send_last(db, models, name):
         close_gap(db, models, playlist)
         playlist.sequenceNo = db.query(models.Playlist).filter_by(playlist_id_parent=playlist.playlist_id_parent).count()
         db.flush()
+
+
+def delete_playlist(db, models, playlist):
+    db.query(models.PlaylistContent).filter_by(playlist_id=playlist.playlist_id).delete()
+    close_gap(db, models, playlist)
+    db.delete(playlist)
+    db.flush()
 
 
 def titles_in(db, models, playlist):
@@ -264,10 +275,7 @@ def drop_copies(db, models, written):
         else:
             stray = repeats(db, models, group)
         for playlist in stray:
-            db.query(models.PlaylistContent).filter_by(playlist_id=playlist.playlist_id).delete()
-            close_gap(db, models, playlist)
-            db.delete(playlist)
-            db.flush()
+            delete_playlist(db, models, playlist)
             removed += 1
     return removed
 
@@ -318,12 +326,12 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
     drive = request.get("drive") or ""
     library = library_path(drive)
     if library is None:
-        return {"error": "This drive has no rekordbox library. Export to it once from rekordbox first."}
+        return {"error": NO_LIBRARY}
     try:
         from pyrekordbox.onelibrary import OneLibrary, models
         from sqlalchemy import text
     except ImportError:
-        return {"error": "pyrekordbox is not installed; run scripts/setup.sh"}
+        return {"error": NO_PYREKORDBOX}
     if tags_io is None:
         from ..metadata.tags import TagIO
         tags_io = TagIO()
@@ -416,6 +424,35 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         db.close()
 
 
+def remove_playlists(request, backup_dir=BACKUP_DIR, unlock=True):
+    library = library_path(request.get("drive") or "")
+    if library is None:
+        return {"error": NO_LIBRARY}
+    try:
+        from pyrekordbox.onelibrary import OneLibrary, models
+        from sqlalchemy.exc import SQLAlchemyError
+    except ImportError:
+        return {"error": NO_PYREKORDBOX}
+    saved = backup(library, backup_dir)
+    db = OneLibrary(library, unlock=unlock)
+    try:
+        gone = 0
+        for item in request["remove"]:
+            parent = folder_id(db, models, item.get("folder") or [], create=False)
+            found = parent is not None and db.query(models.Playlist).filter_by(
+                playlist_id_parent=parent, attribute=PLAYLIST_ATTRIBUTE, name=item["name"]).first()
+            if found:
+                delete_playlist(db, models, found)
+                gone += 1
+        db.commit()
+        return {"gone": gone, "backup": saved}
+    except SQLAlchemyError as exc:
+        db.rollback()
+        return {"error": str(exc), "backup": saved}
+    finally:
+        db.close()
+
+
 def export_from_file(request_path):
     request = load_request(request_path, MARKER)
     if request is None:
@@ -424,4 +461,4 @@ def export_from_file(request_path):
     def progress(done, total, name):
         emit(PROGRESS_MARKER, {"done": done, "total": total, "name": name})
 
-    emit(MARKER, export(request, progress=progress))
+    emit(MARKER, remove_playlists(request) if "remove" in request else export(request, progress=progress))

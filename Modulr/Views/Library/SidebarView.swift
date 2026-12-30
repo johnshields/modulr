@@ -249,7 +249,7 @@ struct SidebarView: View {
         row
             .background(dropHighlight(key))
             .dropDestination(for: SidebarDrop.self) { dropped, location in
-                guard let id = PlaylistDrag.itemID(in: dropped.compactMap(\.text)) else {
+                guard let id = PlaylistDrag.itemID(in: dropped.map(\.string)) else {
                     return tracks?(dropped.compactMap(\.url)) ?? false
                 }
                 library.place(id, drop(location.y))

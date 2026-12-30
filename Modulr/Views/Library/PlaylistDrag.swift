@@ -14,8 +14,11 @@ enum SidebarDrop: Transferable {
         if case .url(let url) = self { return url } else { return nil }
     }
 
-    var text: String? {
-        if case .text(let text) = self { return text } else { return nil }
+    var string: String {
+        switch self {
+        case .url(let url): return url.absoluteString
+        case .text(let text): return text
+        }
     }
 }
 
