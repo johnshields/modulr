@@ -8,6 +8,10 @@ enum PlaylistDrag {
         prefix + playlist.id
     }
 
+    static func carries(_ text: String?) -> Bool {
+        text?.hasPrefix(prefix) ?? false
+    }
+
     static func playlistID(in dropped: [String]) -> String? {
         dropped.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
     }

@@ -503,6 +503,7 @@ struct SidebarView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .draggable(PlaylistDrag.payload(for: playlist))
+        .moveDisabled(true)
         .onTapGesture { library.openPlaylist(playlist) }
         .accessibilityAddTraits(.isButton)
         .help("\(playlist.trackURLs.count) tracks")
