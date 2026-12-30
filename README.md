@@ -3,7 +3,7 @@
 Open-source DJ companion for macOS, built with Swift and SwiftUI, that detects BPM and key, tags and renames tracks in DJ format, manages playlists and favorites, and plays two decks through a software mixer.
 Audio analysis runs through a Python toolkit invoked as a subprocess; playlists, favorites and recents are persisted to a local SQLite database.
 
-![Modulr](assets/img/modulr_v_2.png)
+![Modulr](assets/img/modulr_v1.0.14.png)
 
 Latest release: [Modulr 1.0.14](https://github.com/johnshields/modulr/releases/tag/v1.0.14)
 
@@ -36,11 +36,13 @@ Latest release: [Modulr 1.0.14](https://github.com/johnshields/modulr/releases/t
 - Hot cues, memory cues and a saved CUE point set in Modulr: keys 1-8, right-click on the waveform, or controller pads
 - Hot and memory cues shown on the waveform in their colors, toggled on or off
 - Beat loops and beat jumps, with quantize to the beat grid
+- Beat grids edited on the waveform or from the controller; cues follow the grid
 
 ### rekordbox
 
 - Playlists, cues and genres sync both ways with rekordbox while it is closed
 - rekordbox playlists can be imported
+- Edited beat grids are written back to rekordbox
 - Renamed, moved or converted files keep their rekordbox entry and cues
 - The rekordbox library is backed up before each write; files rekordbox uses are never moved
 
@@ -144,6 +146,8 @@ brew install --cask modulr
 ## User guide
 
 See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screenshots.
+
+See [assets/history.md](assets/history.md) for the main window at each release.
 
 ## License
 

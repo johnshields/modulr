@@ -4,7 +4,24 @@ Modulr is a native macOS companion for DJs. It analyzes, tags, and organizes a
 music library for harmonic mixing, with rekordbox-style RGB waveforms and
 spectrograms, and plays it on two decks through a software mixer.
 
-![Modulr main window](img/modulr_v_2.png)
+![Modulr main window](img/modulr_v1.0.14.png)
+
+## Contents
+
+- [The main window](#the-main-window)
+- [Getting started](#getting-started)
+- [Analyzing tracks](#analyzing-tracks)
+- [Harmonic mixing](#harmonic-mixing)
+- [Per-track actions](#per-track-actions)
+- [Quality and the spectrum](#quality-and-the-spectrum)
+- [Playlists and favorites](#playlists-and-favorites)
+- [Decks and mixer](#decks-and-mixer)
+- [Cues, loops and jumps](#cues-loops-and-jumps)
+- [Beat grids](#beat-grids)
+- [Controller](#controller)
+- [Deck screens](#deck-screens)
+- [rekordbox](#rekordbox)
+- [Sockseek](#sockseek)
 
 ## The main window
 
@@ -87,7 +104,7 @@ cutoff frequency.
 ![Mixer view](img/modulr-mixer.png)
 
 - Turn on **Mixer** in the transport row for two decks side by side.
-- Drag a track onto a deck to load it.
+- Drag a track onto a deck's waveform to load it, in single deck too.
 - **Record** (the circle button) records the master mix to a WAV file and flashes while it runs.
 
 ## Cues, loops and jumps
@@ -98,10 +115,27 @@ cutoff frequency.
 - **CUE** (the circled button beside play): plays from the CUE point while held and jumps back to it when let go. On a stopped deck away from the CUE point, it sets the CUE point there first. Shift-click goes back to the start of the track.
 - **Quantize** (the metronome button) lands new cues and loop ends on the nearest beat.
 
+## Beat grids
+
+![Beat grid controls](img/modulr-beat-grid.png)
+
+- Right-click the waveform and choose **Set Beat Here** to put a beat at that point. On a track with a BPM but no grid, this makes one.
+- The same menu has **Shift Earlier**, **Shift Later**, **BPM Down**, **BPM Up**, **Halve BPM**, **Double BPM** and **Reset Grid**.
+- The sliders button on the waveform opens the same shift and BPM controls, beside the cue and grid toggles.
+- Cues move with the grid and go back when it is reset.
+- With rekordbox sync on, edited grids are written to rekordbox, which is backed up first.
+
 ## Controller
 
 A Pioneer DDJ-FLX4 or DDJ-800 plays Modulr as two CDJ-style decks.
 **SHIFT** + **CUE** goes back to the start of the track.
+
+Hold the browse knob down for a second for grid adjust, and again to leave it.
+The jog ring shifts the grid, the jog top steps its BPM, **CUE** sets a beat at
+the CUE point and **SHIFT** + **CUE** resets the grid.
+
+**Jog adjust** in Settings > Decks sets how far a turn of the jog wheel bends the
+tempo, from light to heavy.
 
 ## Deck screens
 
