@@ -86,7 +86,7 @@ struct BeatFXState: Equatable {
     var decks = Set(Deck.allCases)
     private(set) var length = oneBeat
     // LEVEL/DEPTH, 0 to 1.
-    var depth = ChannelState.center
+    var depth: Float = 0
     var on = false
 
     var beats: Double { Self.lengths[length].beats }
