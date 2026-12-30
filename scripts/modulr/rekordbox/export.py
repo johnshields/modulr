@@ -171,7 +171,6 @@ def rekordbox_analysis(paths):
 
 
 def put_artwork(db, drive, pioneer, content, artwork):
-    """Copies a track's rekordbox cover onto the drive and links it, once."""
     from sqlalchemy import text
     if not artwork or content.image_id:
         return

@@ -131,19 +131,21 @@ struct SidebarView: View {
             HStack(spacing: 6) {
                 Image(systemName: "externaldrive.fill")
                     .foregroundStyle(Theme.usb)
-                Text(drive.name)
-                    .fontWeight(.semibold)
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(drive.name)
+                        .fontWeight(.semibold)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if exporter.exporting == drive.url, let progress = exporter.progress {
+                        Text("Exporting \(progress.done)/\(progress.total)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
             .help(drive.url.path)
             Spacer(minLength: 0)
             if drive.loading || exporter.exporting == drive.url {
                 ProgressView().controlSize(.mini)
-            }
-            if exporter.exporting == drive.url, let progress = exporter.progress {
-                Text("\(progress.done)/\(progress.total)")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Button {
                 usb.eject(drive)
