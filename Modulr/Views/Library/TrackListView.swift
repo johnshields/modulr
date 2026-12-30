@@ -444,7 +444,8 @@ struct TrackListView: View {
                         ? library.currentPlaylist.map { p in {
                             picked.forEach { library.removeFromPlaylist(p.id, trackURL: $0.url) }
                         } }
-                        : nil
+                        : nil,
+                    quality: quality
                 )
             }
         } primaryAction: { ids in

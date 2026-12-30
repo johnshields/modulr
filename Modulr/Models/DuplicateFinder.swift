@@ -16,7 +16,7 @@ enum DuplicateFinder {
     static let durationTolerance: TimeInterval = 2
 
     // Lossless containers, preferred when nothing else decides.
-    private static let lossless: Set<String> = ["flac", "wav", "aif", "aiff"]
+    static let lossless: Set<String> = ["flac", "wav", "aif", "aiff"]
 
     static func groups(in tracks: [Track]) -> [Group] {
         var buckets: [String: [Track]] = [:]

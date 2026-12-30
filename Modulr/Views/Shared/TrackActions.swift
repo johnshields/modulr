@@ -17,6 +17,7 @@ final class TrackActionState: ObservableObject {
     @Published var trash: TrashRequest?
     @Published var genre: TrashRequest?
     @Published var smartCues: TrashRequest?
+    @Published var cleanTrack: Track?
 }
 
 // The tracks a confirmation sheet (Move to Trash, Set Genre) acts on.
@@ -41,6 +42,7 @@ struct TrackActionsMenu: View {
     let onChanged: () -> Void
     // Set only where removing from the open playlist makes sense.
     var removeFromPlaylist: (() -> Void)?
+    var quality: QualityCache?
 
     @ViewBuilder
     var body: some View {
@@ -76,6 +78,10 @@ struct TrackActionsMenu: View {
         }
         .disabled(!TagService.supportsTags(t.url))
         MenuButton("Show Spectrum", systemImage: "waveform.path") { state.spectrumTrack = t }
+        if let quality, AppFeatures.shared.sockseekEnabled {
+            MenuButton(CleanReplace.title + "…", systemImage: CleanReplace.systemImage) { state.cleanTrack = t }
+                .disabled(!CleanReplace.isEligible(quality.verdict(for: t.url)))
+        }
         MenuButton("Convert to MP3…", systemImage: "waveform.path.badge.plus") { state.convertTrack = t }
             .disabled(TagService.isMP3(t.url))
         MenuButton("Brighten Track…", systemImage: "sparkles") { state.brightenTrack = t }
@@ -145,6 +151,7 @@ struct TrackActionSheets: ViewModifier {
     @ObservedObject var analyzer: Analyzer
     @ObservedObject var player: AudioPlayer
     @ObservedObject var quality: QualityCache
+    @EnvironmentObject private var soulseek: SoulseekClient
     // Moves the track to the Trash once confirmed.
     let onTrash: (Track) -> Void
 
@@ -165,6 +172,7 @@ struct TrackActionSheets: ViewModifier {
                     onCancel: { state.trash = nil }
                 )
             }
+            .sheet(item: $state.cleanTrack) { t in withObjects(CleanReplaceSheet(track: t, client: soulseek)) }
             .sheet(item: $state.smartCues) { request in SmartCuesSheet(tracks: request.tracks, canReplace: SmartCues.canReplace(in: library.source)) }
             .sheet(item: $state.genre) { request in
                 GenreSheet(

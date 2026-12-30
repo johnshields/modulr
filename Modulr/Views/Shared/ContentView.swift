@@ -129,6 +129,7 @@ struct ContentView: View {
                         .environmentObject(quality)
                 }
             }
+            .environmentObject(soulseek)
             .background {
                 GeometryReader { geo in
                     Color.clear

@@ -18,6 +18,8 @@ final class SoulseekClient: ObservableObject {
         case verify(String)
         case bulk(String)
         case trackList(String)
+        case probe(String)
+        case fetch(String)
     }
 
     @Published private(set) var hits: [Hit] = []
@@ -481,6 +483,39 @@ final class SoulseekClient: ObservableObject {
         hits.filter { !isQueued($0) }.forEach(get)
     }
 
+    private struct Fetch {
+        let hit: Hit
+        let folder: URL
+        let progress: (Int) -> Void
+        let done: (_ file: URL?, _ failure: String?) -> Void
+    }
+
+    private var probes: [String: (query: String, done: ([Hit]) -> Void)] = [:]
+    private var fetches: [String: Fetch] = [:]
+
+    func probe(_ query: String, completion: @escaping ([Hit]) -> Void) {
+        guard accountReady, downloadFolder != nil else {
+            completion([])
+            return
+        }
+        let id = UUID().uuidString
+        probes[id] = (query, completion)
+        queue.append(.probe(id))
+        next()
+    }
+
+    func fetch(_ hit: Hit, into folder: URL, progress: @escaping (Int) -> Void,
+               completion: @escaping (_ file: URL?, _ failure: String?) -> Void) {
+        guard accountReady, downloadFolder != nil else {
+            completion(nil, "Set up the Soulseek account and download folder first.")
+            return
+        }
+        let id = UUID().uuidString
+        fetches[id] = Fetch(hit: hit, folder: folder, progress: progress, done: completion)
+        queue.append(.fetch(id))
+        next()
+    }
+
     func isQueued(_ hit: Hit) -> Bool {
         download(for: hit).map { !$0.isFinished } ?? false
     }
@@ -603,6 +638,45 @@ final class SoulseekClient: ObservableObject {
                         self.tryNextAttempt(id)
                     }
                     self.finishJob(status: status, error: error)
+                }
+            )
+
+        case .probe(let id):
+            guard let request = probes.removeValue(forKey: id) else { next(); return }
+            var output = Data()
+            start(
+                job,
+                input: request.query, flags: jobFlags + SockseekRunner.printResultsFlags,
+                credentials: creds, outputDir: folder, ignoredUsers: ignoredUsers,
+                onLine: { line in output.append(Data((line + "\n").utf8)) },
+                onExit: { [weak self] status, error, _ in
+                    request.done(SockseekRunner.parseResults(output).map(Hit.init))
+                    self?.finishJob(status: status, error: error)
+                }
+            )
+
+        case .fetch(let id):
+            guard let request = fetches.removeValue(forKey: id) else { next(); return }
+            var landed: URL?
+            var failure: String?
+            start(
+                job,
+                input: SockseekRunner.link(username: request.hit.username, path: request.hit.path), flags: getFlags,
+                credentials: creds, outputDir: request.folder, ignoredUsers: ignoredUsers,
+                onLine: { line in
+                    switch SockseekRunner.parseEvent(line) {
+                    case .progress(let percent):
+                        request.progress(percent)
+                    case .finished(let succeeded, let path, let outcome, let reason, _):
+                        landed = succeeded ? path.map { URL(fileURLWithPath: $0) } : nil
+                        failure = succeeded ? nil : SockseekRunner.humanise(reason ?? outcome)
+                    default:
+                        break
+                    }
+                },
+                onExit: { [weak self] status, error, _ in
+                    request.done(landed, landed == nil ? failure ?? error ?? "Sockseek exited (\(status))" : nil)
+                    self?.finishJob(status: status, error: error)
                 }
             )
 
