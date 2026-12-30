@@ -17,6 +17,8 @@ struct SheetLifecycle {
     let analyzer: Analyzer
     let targetURL: URL
     let dismiss: DismissAction
+    let phase: Binding<EnhancementPhase>
+    let errorMessage: Binding<String?>
 
     func finish() {
         if let folder = library.currentFolder { library.openFolder(folder) }
@@ -34,28 +36,33 @@ struct SheetLifecycle {
         finish()
     }
 
-    func closeFromX(phase: EnhancementPhase) {
-        switch phase {
+    func closeFromX() {
+        switch phase.wrappedValue {
         case .preview, .error: dismiss()
         case .working: cancel()
         case .done: discard()
         }
     }
 
-    // Reloads the folder, then reports via `onError` and returns false when
-    // the source is no longer on disk.
-    func sourceStillPresent(_ source: URL, onError: (String) -> Void) -> Bool {
+    func fail(_ message: String) {
+        errorMessage.wrappedValue = message
+        phase.wrappedValue = .error
+    }
+
+    // Reloads the folder, then fails and returns false when the source is no
+    // longer on disk.
+    func sourceStillPresent(_ source: URL) -> Bool {
         library.reloadCurrent()
         guard FileManager.default.fileExists(atPath: source.path) else {
-            onError("Source file is no longer at \(source.lastPathComponent). Refresh and try again.")
+            fail("Source file is no longer at \(source.lastPathComponent). Refresh and try again.")
             return false
         }
         return true
     }
 
     // True while previewing and the target file is already on disk.
-    func targetExists(in phase: EnhancementPhase) -> Bool {
-        phase == .preview && FileManager.default.fileExists(atPath: targetURL.path)
+    var targetExists: Bool {
+        phase.wrappedValue == .preview && FileManager.default.fileExists(atPath: targetURL.path)
     }
 
     /**
@@ -64,15 +71,11 @@ struct SheetLifecycle {
      * the target was written (after `onSuccess`), else to error with
      * `failure()`.
      */
-    func run(_ source: URL, phase: Binding<EnhancementPhase>, errorMessage: Binding<String?>,
+    func run(_ source: URL,
              process: (URL, @escaping () -> Void) -> Void,
              failure: @escaping () -> String,
              onSuccess: @escaping () -> Void = {}) {
-        let fail = { (message: String) in
-            errorMessage.wrappedValue = message
-            phase.wrappedValue = .error
-        }
-        guard sourceStillPresent(source, onError: fail) else { return }
+        guard sourceStillPresent(source) else { return }
         phase.wrappedValue = .working
         errorMessage.wrappedValue = nil
         let target = targetURL
@@ -94,15 +97,15 @@ struct SheetLifecycle {
 
     /**
      * Trashes the original, moves the processed sibling into its place, drops
-     * the stale verdict and finishes. Reports via `onError` on failure.
+     * the stale verdict and finishes, or fails with the reason.
      */
     @MainActor
-    func replaceOriginal(_ source: URL, quality: QualityCache, onError: (String) -> Void) {
+    func replaceOriginal(_ source: URL, quality: QualityCache) {
         do {
             try FileManager.default.trashItem(at: source, resultingItemURL: nil)
             try FileManager.default.moveItem(at: targetURL, to: source)
         } catch {
-            onError("Replace failed: \(error.localizedDescription)")
+            fail("Replace failed: \(error.localizedDescription)")
             return
         }
         quality.invalidate(source)
@@ -202,7 +205,19 @@ struct EnhancementSheetShell<Details: View, PreviewButtons: View, DoneButtons: V
                 }
             }
         }
-        .sheetFrame(width: 380) { lifecycle.closeFromX(phase: phase) }
+        .sheetFrame(width: 380) { lifecycle.closeFromX() }
         .task { lifecycle.library.reloadCurrent() }
+    }
+}
+
+extension View {
+    func scoresResult(at target: URL, phase: EnhancementPhase, quality: QualityCache,
+                      showSpectrum: Binding<Bool>) -> some View {
+        onChange(of: phase) { _, new in
+            if new == .done { quality.requestVerdict(target) }
+        }
+        .sheet(isPresented: showSpectrum) {
+            SpectrumSheet(trackURL: target)
+        }
     }
 }

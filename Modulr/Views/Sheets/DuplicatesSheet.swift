@@ -114,9 +114,7 @@ struct DuplicatesSheet: View {
                     VStack(spacing: 2) {
                         ForEach(group.tracks) { track in row(track, in: group) }
                     }
-                    .padding(6)
-                    .background(Color.white.opacity(0.05))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .insetPanel(horizontal: 6, vertical: 6)
                 }
             }
         }

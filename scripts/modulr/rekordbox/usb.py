@@ -4,12 +4,13 @@ then the tracks' cues and beat grids (REKORDBOX_USB_CUES line), both for
 RekordboxUsb.swift. The layout of export.pdb follows Deep Symmetry's
 crate-digger analysis.
 """
-import json
 import os
 import struct
 
+from ..logger import emit
+from .anlz import BEAT_SIZE, GRID_TAG, contents, entries, tags
 from .cues import HOT_KINDS, MEMORY
-from .reader import GRID_TAG, PALETTE_SIZE, grid_runs
+from .reader import PALETTE_SIZE, grid_runs
 
 MARKER = "REKORDBOX_USB: "
 CUES_MARKER = "REKORDBOX_USB_CUES: "
@@ -31,9 +32,6 @@ TRACK_STRINGS_AT = 0x5E
 ANALYZE_PATH, FILE_PATH = 14, 20
 ROOT = 0
 
-ANLZ_MAGIC = b"PMAI"
-TAG_HEADER = 12
-BEAT_SIZE = 8
 LOOP = 2
 NO_TIME = 0xFFFFFFFF
 
@@ -162,31 +160,6 @@ def mark(pad, loop, ms, end, color=0):
     return out
 
 
-def tags(data):
-    """(type, start, header length, end) of each tag in an analysis file."""
-    if data[:4] != ANLZ_MAGIC:
-        return
-    pos = struct.unpack_from(">I", data, 4)[0]
-    while pos + TAG_HEADER <= len(data):
-        kind = data[pos:pos + 4]
-        header, length = struct.unpack_from(">II", data, pos + 4)
-        if length < TAG_HEADER:
-            return
-        yield kind, pos, header, min(pos + length, len(data))
-        pos += length
-
-
-def entries(data, start, end, magic):
-    """Where each cue entry of a cue list starts."""
-    pos = start
-    while pos + TAG_HEADER <= end and data[pos:pos + 4] == magic:
-        yield pos
-        length = struct.unpack_from(">I", data, pos + 8)[0]
-        if length < TAG_HEADER:
-            return
-        pos += length
-
-
 def old_cue(data, pos):
     pad, = struct.unpack_from(">I", data, pos + 12)
     ms, end = struct.unpack_from(">II", data, pos + 32)
@@ -224,21 +197,13 @@ def marks(data):
 def grid(data):
     """The beat grid tag as runs of one tempo."""
     for kind, start, header, end in tags(data):
-        if kind != GRID_TAG.encode():
+        if kind != GRID_TAG:
             continue
         count = min(struct.unpack_from(">I", data, start + 20)[0], (end - start - header) // BEAT_SIZE)
         beats = [struct.unpack_from(">HHI", data, start + header + i * BEAT_SIZE) for i in range(count)]
         return grid_runs([ms / 1000 for _, _, ms in beats], [tempo / 100 for _, tempo, _ in beats],
                          [beat for beat, _, _ in beats])
     return []
-
-
-def contents(path):
-    try:
-        with open(path, "rb") as f:
-            return f.read()
-    except OSError:
-        return b""
 
 
 def analysis(dat_path):
@@ -279,8 +244,7 @@ def print_drive(drive):
     try:
         tracks, nodes = read_export(drive)
     except Unreadable as exc:
-        print(MARKER + json.dumps({"playlists": [], "tracks": [], "error": str(exc)}), flush=True)
+        emit(MARKER, {"playlists": [], "tracks": [], "error": str(exc)})
         return
-    print(MARKER + json.dumps({"playlists": playlist_rows(drive, tracks, nodes),
-                               "tracks": track_rows(drive, tracks)}), flush=True)
-    print(CUES_MARKER + json.dumps({"tracks": cue_rows(drive, tracks)}), flush=True)
+    emit(MARKER, {"playlists": playlist_rows(drive, tracks, nodes), "tracks": track_rows(drive, tracks)})
+    emit(CUES_MARKER, {"tracks": cue_rows(drive, tracks)})

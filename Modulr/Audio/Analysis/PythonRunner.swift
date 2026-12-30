@@ -134,17 +134,31 @@ final class PythonRunner {
         }
     }
 
+    // runStreaming never calls `onExit` when analyze.py is missing; this calls it at once.
+    private func runToExit(_ args: [String], onLine: @escaping (String) -> Void, onExit: @escaping () -> Void) {
+        let task = runStreaming(args, onLine: onLine, onExit: onExit)
+        if task == nil && scriptURL() == nil { onExit() }
+    }
+
+    // A request for analyze.py as a JSON file in the temporary folder, removed by the caller; nil when it cannot be written.
+    static func writeRequest(_ request: [String: Any], named name: String) -> URL? {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("modulr-\(name)-\(UUID().uuidString).json")
+        guard let data = try? JSONSerialization.data(withJSONObject: request),
+              (try? data.write(to: file)) != nil else { return nil }
+        return file
+    }
+
     // A generated adjective and music noun ("daring_bassoon"), on the main queue; nil when the generator cannot run.
     func generatedName(completion: @escaping (String?) -> Void) {
         var found: String?
-        let task = runStreaming(
+        runToExit(
             ["--playlist-name"],
             onLine: { line in
                 if let name = AnalyzeOutput.fields(line, AnalyzeOutput.playlistName)?.first { found = name }
             },
             onExit: { completion(found) }
         )
-        if task == nil && scriptURL() == nil { completion(nil) }
     }
 
     /**
@@ -155,14 +169,13 @@ final class PythonRunner {
      */
     func runJSON(_ args: [String], marker: String, completion: @escaping ([String: Any]?) -> Void) {
         var payload: String?
-        let task = runStreaming(
+        runToExit(
             args,
             onLine: { line in
                 if line.hasPrefix(marker) { payload = String(line.dropFirst(marker.count)) }
             },
             onExit: { completion(Self.decodeObject(payload)) }
         )
-        if task == nil && scriptURL() == nil { completion(nil) }
     }
 
     static func decodeObject(_ payload: String?) -> [String: Any]? {

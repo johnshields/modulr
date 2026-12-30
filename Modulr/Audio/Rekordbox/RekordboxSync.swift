@@ -157,10 +157,7 @@ final class RekordboxSync: ObservableObject {
         }
         request["cues"] = cues.request
         request["grids"] = grids.request
-        let file = FileManager.default.temporaryDirectory
-            .appendingPathComponent("modulr-rekordbox-sync-\(UUID().uuidString).json")
-        guard let data = try? JSONSerialization.data(withJSONObject: request),
-              (try? data.write(to: file)) != nil else {
+        guard let file = PythonRunner.writeRequest(request, named: "rekordbox-sync") else {
             status = .failed("could not write the request")
             completion?([:], "Could not write the request file.")
             return
@@ -296,13 +293,10 @@ final class RekordboxSync: ObservableObject {
     }
 
     private func linked(_ uid: String) -> Linked? {
-        settings.read(Self.statePrefix + uid)
-            .flatMap { try? JSONDecoder().decode(Linked.self, from: Data($0.utf8)) }
+        settings.readJSON(Linked.self, Self.statePrefix + uid)
     }
 
     private func save(_ linked: Linked, for uid: String) {
-        guard let data = try? JSONEncoder().encode(linked),
-              let text = String(data: data, encoding: .utf8) else { return }
-        settings.save(text, for: Self.statePrefix + uid)
+        settings.saveJSON(linked, for: Self.statePrefix + uid)
     }
 }

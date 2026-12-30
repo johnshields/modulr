@@ -19,7 +19,7 @@ struct WaveformView: View {
     // In mixer view both decks share one zoom.
     var sharedZoom: Binding<CGFloat>?
     // On a deck screen the waveform runs behind the artwork, sized as a share of its height.
-    var fillsHeight = false
+    @Environment(\.onDeckScreen) private var onDeckScreen
     private var zoom: CGFloat {
         get { sharedZoom?.wrappedValue ?? ownZoom }
         nonmutating set {
@@ -36,7 +36,7 @@ struct WaveformView: View {
     private let gridStore = GridStore.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var midi = MidiController.shared
-    @ObservedObject private var screens = DeckScreens.shared
+    @ObservedObject private var deckTracks = DeckTracks.shared
 
     // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
@@ -106,7 +106,7 @@ struct WaveformView: View {
                 .padding(.trailing, 6)
                 .background(Theme.playerBackground)
         }
-        .frame(minHeight: Self.height, maxHeight: fillsHeight ? .infinity : Self.height)
+        .frame(minHeight: Self.height, maxHeight: onDeckScreen ? .infinity : Self.height)
         .overlay(alignment: .bottom) {
             HStack(spacing: 14) {
                 Button { player.playPrevious(in: library) } label: { Image(systemName: "backward.end.fill") }
@@ -166,7 +166,7 @@ struct WaveformView: View {
 
     @ViewBuilder
     private var artworkAndWaveform: some View {
-        if fillsHeight {
+        if onDeckScreen {
             GeometryReader { geo in
                 ZStack(alignment: .bottomLeading) {
                     waveformArea
@@ -187,7 +187,7 @@ struct WaveformView: View {
                                    progress: player.duration > 0 ? CGFloat(now / player.duration) : 0)
                 }
                 DeckTimeLabels(monitor: monitor, duration: player.duration)
-                    .padding(.leading, fillsHeight ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
+                    .padding(.leading, onDeckScreen ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
                 zoomControls
             }
             .cursor(.iBeam)
@@ -220,10 +220,8 @@ struct WaveformView: View {
      * Live BPM, key and tempo offset of the loaded track.
      */
     private var deckReadout: some View {
-        let track = screens.track(on: player)
-        let shownBPM = player.currentURL.flatMap { gridStore.tempo(for: $0) } ?? track?.bpm
-        let bpm = shownBPM.map { Formatters.bpm($0 * Double(player.tempoRate)) + (fillsHeight ? "" : " BPM") }
-        let key = track?.keyDisplay ?? ""
+        let bpm = player.playedBPM.map { Formatters.bpm($0) + (onDeckScreen ? "" : " BPM") }
+        let key = deckTracks.track(on: player)?.keyDisplay ?? ""
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
                 if let bpm { Text(bpm) }
@@ -232,7 +230,7 @@ struct WaveformView: View {
             }
             .font(.system(size: 13, weight: .semibold, design: .monospaced))
             .minimumScaleFactor(Self.readoutShrink)
-            Text(String(format: "%+.1f%%", (Double(player.tempoRate) - 1) * 100))
+            Text(Formatters.tempoChange(Double(player.tempoRate)))
                 .font(.system(.caption, design: .monospaced))
                 .opacity(0.85)
         }
@@ -577,7 +575,7 @@ private struct DeckTimeLabels: View {
         HStack {
             Text(Formatters.mmss(monitor.currentTime))
             Spacer()
-            Text("-" + Formatters.mmss(max(0, duration - monitor.currentTime)))
+            Text(Formatters.remaining(of: duration, at: monitor.currentTime))
         }
         .font(.system(.caption, design: .monospaced))
         .foregroundStyle(.white.opacity(0.85))

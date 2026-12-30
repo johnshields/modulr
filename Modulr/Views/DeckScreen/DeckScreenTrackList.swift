@@ -11,6 +11,7 @@ struct DeckScreenTrackList: View {
     @ObservedObject var library: Library
     let metrics: DeckScreenMetrics
     @ObservedObject private var screens = DeckScreens.shared
+    @ObservedObject private var deckTracks = DeckTracks.shared
     @ObservedObject private var deckA = MixEngine.shared.deck(.a)
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
     @State private var artCache: [URL: NSImage] = [:]
@@ -30,16 +31,13 @@ struct DeckScreenTrackList: View {
 
     private var references: [Reference] {
         referencePlayers.compactMap { player in
-            guard let track = screens.track(on: player) else { return nil }
-            return Reference(deck: player.deck,
-                             keys: track.key.map(KeyNormalizer.compatibleMusicals) ?? [],
-                             tempo: track.bpm.map { $0 * Double(player.tempoRate) })
+            guard let track = deckTracks.track(on: player) else { return nil }
+            return Reference(deck: player.deck, keys: track.compatibleKeys, tempo: player.playedBPM)
         }
     }
 
     private func keyDecks(_ track: Track, in references: [Reference]) -> [Deck] {
-        guard !track.keyDisplay.isEmpty else { return [] }
-        return references.filter { $0.keys.contains(track.keyDisplay) }.map(\.deck)
+        references.filter { track.mixesInKey(with: $0.keys) }.map(\.deck)
     }
 
     private func tempoDecks(_ track: Track, in references: [Reference]) -> [Deck] {
@@ -62,7 +60,7 @@ struct DeckScreenTrackList: View {
             if !players.isEmpty {
                 VStack(spacing: metrics.unit * 0.4) {
                     ForEach(players, id: \.deck) { player in
-                        DeckScreenPlaying(player: player, monitor: player.monitor, track: screens.track(on: player), metrics: metrics)
+                        DeckScreenPlaying(player: player, monitor: player.monitor, track: deckTracks.track(on: player), metrics: metrics)
                     }
                 }
             }
@@ -89,7 +87,7 @@ struct DeckScreenTrackList: View {
     private func row(_ track: Track, references: [Reference]) -> some View {
         let selected = library.selection.contains(track.id)
         let loaded = [deckA, deckB].filter { $0.currentURL == track.url }
-        let dimmed = !selected && (!loaded.isEmpty || screens.played.contains(track.url))
+        let dimmed = !selected && (!loaded.isEmpty || deckTracks.played.contains(track.url))
         let opacity = dimmed ? Self.playedOpacity : 1
         return HStack(spacing: metrics.unit * 3) {
             ArtworkThumb(url: track.url, cache: $artCache, size: metrics.unit * 9, placeholderSize: metrics.unit * 4)
@@ -170,12 +168,12 @@ private struct DeckScreenPlaying: View {
             Spacer(minLength: 0)
             if let track {
                 Text(track.keyDisplay)
-                if let bpm = track.bpm {
-                    Text(Formatters.bpm(bpm * Double(player.tempoRate)))
+                if let bpm = player.playedBPM {
+                    Text(Formatters.bpm(bpm))
                         .font(metrics.font(3.8, weight: .bold, mono: true))
                 }
             }
-            Text("-" + Formatters.mmss(max(0, player.duration - monitor.currentTime)))
+            Text(Formatters.remaining(of: player.duration, at: monitor.currentTime))
                 .font(metrics.font(3.8, weight: .bold, mono: true))
         }
         .font(metrics.font(3.8, weight: .bold))
@@ -197,7 +195,7 @@ struct DeckScreenSourceList: View {
                     LazyVStack(alignment: .leading, spacing: metrics.unit * 0.4) {
                         ForEach(Array(sources.enumerated()), id: \.element) { index, source in
                             if index == 0 || sources[index - 1].section != source.section {
-                                Text(source.section.rawValue)
+                                Text(source.section.title)
                                     .font(metrics.font(3.8))
                                     .foregroundStyle(.white.opacity(0.6))
                                     .padding(.top, metrics.unit)
@@ -231,7 +229,7 @@ struct DeckScreenSourceList: View {
         let picked = screens.pickedSource == source
         return HStack(spacing: metrics.unit * 2) {
             Image(systemName: icon(for: source))
-                .foregroundStyle(picked ? .white : tint(for: source))
+                .foregroundStyle(picked ? .white : Theme.color(for: source.section))
                 .frame(width: metrics.unit * 6)
             Text(source.name).lineLimit(1)
             Spacer(minLength: 0)
@@ -266,15 +264,6 @@ struct DeckScreenSourceList: View {
         case .crate: return "folder.fill"
         case .playlist: return "music.note.list"
         case .usbPlaylist: return "externaldrive.fill"
-        }
-    }
-
-    private func tint(for source: DeckScreenSource) -> Color {
-        switch source.section {
-        case .favorites: return Theme.favorites
-        case .crates: return Theme.folder
-        case .playlists: return Theme.playlist
-        case .usb: return Theme.usb
         }
     }
 }

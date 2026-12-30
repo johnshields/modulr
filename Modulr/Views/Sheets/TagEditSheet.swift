@@ -22,19 +22,11 @@ struct TagEditSheet: View {
 
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 8) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.black.opacity(0.4))
-                        if let art = artwork {
-                            Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                        } else {
-                            Image(systemName: "photo")
-                                .font(.system(size: 32))
-                                .foregroundStyle(.secondary)
-                        }
+                    ArtworkTile(image: artwork, size: 120, cornerRadius: 8) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.secondary)
                     }
-                    .frame(width: 120, height: 120)
                     HStack(spacing: 6) {
                         AppButton(title: "Replace…", systemImage: "photo", size: .small) { pickArtwork() }
                         AppButton(title: "Find", systemImage: "magnifyingglass", size: .small) { showFinder = true }
@@ -74,7 +66,7 @@ struct TagEditSheet: View {
             loaded = true
             do {
                 meta = try TagService.read(track.url)
-                if meta.title.trimmingCharacters(in: .whitespaces).isEmpty {
+                if meta.title.isBlank {
                     meta.title = track.url.deletingPathExtension().lastPathComponent
                 }
                 bpmText = meta.bpm.map(Formatters.bpm) ?? ""
@@ -87,12 +79,7 @@ struct TagEditSheet: View {
     }
 
     private func pickArtwork() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowedContentTypes = [.jpeg, .png]
-        panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url,
+        guard let url = FilePicker.choose(types: [.jpeg, .png]),
               let data = try? Data(contentsOf: url) else { return }
         let mime = url.pathExtension.lowercased() == "png" ? "image/png" : "image/jpeg"
         library.setArtwork(track.url, imageData: data, mime: mime)

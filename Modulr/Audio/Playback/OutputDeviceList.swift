@@ -67,82 +67,39 @@ final class OutputDeviceList: ObservableObject {
 
     static func setDefault(_ id: AudioDeviceID) {
         var deviceID = id
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
+        var address = AudioObjectID.address(kAudioHardwarePropertyDefaultOutputDevice)
         let size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        let status = AudioObjectSetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address, 0, nil, size, &deviceID
-        )
+        let status = AudioObjectSetPropertyData(.system, &address, 0, nil, size, &deviceID)
         if status != noErr {
             print("OutputDeviceList: setDefault failed status=\(status)")
         }
     }
 
     private func installListener() {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDevices,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        AudioObjectAddPropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address,
-            DispatchQueue.main
-        ) { [weak self] _, _ in
+        var address = AudioObjectID.address(kAudioHardwarePropertyDevices)
+        AudioObjectAddPropertyListenerBlock(.system, &address, DispatchQueue.main) { [weak self] _, _ in
             self?.refresh()
         }
 
-        var defaultAddr = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        AudioObjectAddPropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject),
-            &defaultAddr,
-            DispatchQueue.main
-        ) { [weak self] _, _ in
+        var defaultAddr = AudioObjectID.address(kAudioHardwarePropertyDefaultOutputDevice)
+        AudioObjectAddPropertyListenerBlock(.system, &defaultAddr, DispatchQueue.main) { [weak self] _, _ in
             self?.currentDeviceID = Self.defaultOutputDeviceID()
         }
     }
 
     static func defaultOutputDeviceID() -> AudioDeviceID? {
-        var id: AudioDeviceID = 0
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address, 0, nil, &size, &id
-        )
-        return status == noErr && id != 0 ? id : nil
+        AudioObjectID.system.value(kAudioHardwarePropertyDefaultOutputDevice, initial: AudioDeviceID(0))
+            .flatMap { $0 == 0 ? nil : $0 }
     }
 
     private static func fetchOutputDevices() -> [OutputDevice] {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDevices,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
+        var address = AudioObjectID.address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address, 0, nil, &size
-        ) == noErr else { return [] }
+        guard AudioObjectGetPropertyDataSize(.system, &address, 0, nil, &size) == noErr else { return [] }
 
         let count = Int(size) / MemoryLayout<AudioDeviceID>.size
         var ids = [AudioDeviceID](repeating: 0, count: count)
-        guard AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address, 0, nil, &size, &ids
-        ) == noErr else { return [] }
+        guard AudioObjectGetPropertyData(.system, &address, 0, nil, &size, &ids) == noErr else { return [] }
 
         return ids.compactMap(Self.describeIfOutput)
     }
@@ -166,17 +123,7 @@ final class OutputDeviceList: ObservableObject {
 
     // Skip devices CoreAudio marks as hidden (HAL plugins, helper aggregates).
     private static func isHidden(_ id: AudioDeviceID) -> Bool {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyIsHidden,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var value: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else {
-            return false
-        }
-        return value != 0
+        id.value(kAudioDevicePropertyIsHidden, initial: UInt32(0)).map { $0 != 0 } ?? false
     }
 
     // Drop pure-software transports (aggregates, virtual drivers, unknown).
@@ -194,27 +141,10 @@ final class OutputDeviceList: ObservableObject {
     }
 
     private static func deviceName(_ id: AudioDeviceID) -> String? {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceNameCFString,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var size = UInt32(MemoryLayout<CFString?>.size)
-        var cfName: Unmanaged<CFString>?
-        let status = AudioObjectGetPropertyData(id, &address, 0, nil, &size, &cfName)
-        guard status == noErr, let value = cfName?.takeRetainedValue() else { return nil }
-        return value as String
+        id.string(kAudioDevicePropertyDeviceNameCFString)
     }
 
     private static func transportType(_ id: AudioDeviceID) -> UInt32 {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyTransportType,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var value: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value)
-        return value
+        id.value(kAudioDevicePropertyTransportType, initial: UInt32(0)) ?? 0
     }
 }

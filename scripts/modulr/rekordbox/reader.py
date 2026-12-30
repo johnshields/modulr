@@ -10,7 +10,9 @@ import tempfile
 from collections import Counter
 from contextlib import contextmanager
 
+from ..logger import emit
 from ..metadata.naming import bpm_value
+from .anlz import GRID_TAG
 
 MARKER = "REKORDBOX: "
 PLAYLISTS_MARKER = "REKORDBOX_PLAYLISTS: "
@@ -60,9 +62,8 @@ def marks(cues):
     return out
 
 
-# rekordbox keeps its analysis files in "share" beside the database; the beat grid is their PQTZ tag.
+# rekordbox keeps its analysis files in "share" beside the database.
 SHARE_DIR = "share"
-GRID_TAG = "PQTZ"
 # How far a beat may sit from where its run's tempo puts it before a new run starts.
 GRID_DRIFT_S = 0.005
 
@@ -95,7 +96,7 @@ def grids(contents, share_dir):
         if not relative or not os.path.exists(path):
             continue
         try:
-            tag = next((t for t in AnlzFile.parse_file(path).tags if t.type == GRID_TAG), None)
+            tag = next((t for t in AnlzFile.parse_file(path).tags if t.type == GRID_TAG.decode()), None)
         except Exception:  # an unreadable analysis file only costs that track its grid
             continue
         runs = grid_runs(tag.get_times(), tag.get_bpms(), tag.get_beats()) if tag is not None else []
@@ -252,8 +253,8 @@ def read_playlists(db_path=DEFAULT_DB):
 
 
 def print_tracks():
-    print(MARKER + json.dumps(read()), flush=True)
+    emit(MARKER, read())
 
 
 def print_playlists():
-    print(PLAYLISTS_MARKER + json.dumps(read_playlists()), flush=True)
+    emit(PLAYLISTS_MARKER, read_playlists())

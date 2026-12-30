@@ -16,6 +16,15 @@ final class SettingsStore {
         db.exec(LibraryQueries.setSetting, [.text(UID.gen("STG")), .text(key), .text(value)])
     }
 
+    func readJSON<Value: Decodable>(_ type: Value.Type, _ key: String) -> Value? {
+        read(key).flatMap { try? JSONDecoder().decode(type, from: Data($0.utf8)) }
+    }
+
+    func saveJSON<Value: Encodable>(_ value: Value, for key: String) {
+        guard let data = try? JSONEncoder().encode(value), let text = String(data: data, encoding: .utf8) else { return }
+        save(text, for: key)
+    }
+
     func delete(_ key: String) {
         db.exec(LibraryQueries.deleteSetting, [.text(key)])
     }

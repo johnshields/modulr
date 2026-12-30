@@ -59,10 +59,15 @@ extension View {
         }
     }
 
-    func insetPanel() -> some View {
-        self.padding(.horizontal, 10).padding(.vertical, 8)
-            .background(Color.white.opacity(0.05))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+    func insetPanel(horizontal: CGFloat = 10, vertical: CGFloat = 8) -> some View {
+        self.padding(.horizontal, horizontal).padding(.vertical, vertical)
+            .background(Theme.panelFill)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius))
+    }
+
+    func listWell() -> some View {
+        self.background(Theme.wellFill)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius))
     }
 }
 
@@ -99,13 +104,34 @@ struct FolderChooserRow: View {
 
 struct SheetErrorText: View {
     let message: String
+    let warningIcon: Bool
 
-    init(_ message: String) {
+    init(_ message: String, warningIcon: Bool = false) {
         self.message = message
+        self.warningIcon = warningIcon
     }
 
     var body: some View {
-        Text(message).font(.caption).foregroundStyle(.red)
+        Group {
+            if warningIcon {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+            } else {
+                Text(message)
+            }
+        }
+        .font(.caption).foregroundStyle(.red)
+    }
+}
+
+struct SheetNote: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -195,5 +221,45 @@ struct RetryButton: View {
 
     var body: some View {
         AppButton(title: "Retry", systemImage: "arrow.clockwise", kind: .primary, fullWidth: true, action: action)
+    }
+}
+
+struct ReplaceOriginalButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        AppButton(title: title, systemImage: "arrow.triangle.2.circlepath", kind: .destructive,
+                  fullWidth: true, action: action)
+    }
+}
+
+struct PreviewResultButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        AppButton(title: title, systemImage: "play.circle", fullWidth: true, action: action)
+    }
+}
+
+struct ShowSpectrumButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        AppButton(title: "Show Spectrum", systemImage: "waveform.path", fullWidth: true, action: action)
+    }
+}
+
+struct SheetBusyRow: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(text).font(.caption).foregroundStyle(.secondary)
+        }
     }
 }

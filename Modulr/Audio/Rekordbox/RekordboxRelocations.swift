@@ -26,8 +26,7 @@ final class RekordboxRelocations {
     private(set) var pending: [Move] = []
 
     private init() {
-        pending = settings.read(Self.key)
-            .flatMap { try? JSONDecoder().decode([Move].self, from: Data($0.utf8)) } ?? []
+        pending = settings.readJSON([Move].self, Self.key) ?? []
     }
 
     // Folder of the rekordbox library backups the writer keeps (writer.py BACKUP_DIR).
@@ -96,8 +95,6 @@ final class RekordboxRelocations {
 
     private func persist() {
         if pending.isEmpty { settings.delete(Self.key); return }
-        guard let data = try? JSONEncoder().encode(pending),
-              let text = String(data: data, encoding: .utf8) else { return }
-        settings.save(text, for: Self.key)
+        settings.saveJSON(pending, for: Self.key)
     }
 }

@@ -44,40 +44,24 @@ final class SecondOutput {
     }
 
     static func uid(of id: AudioDeviceID) -> String? {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceUID,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var size = UInt32(MemoryLayout<CFString?>.size)
-        var value: Unmanaged<CFString>?
-        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else { return nil }
-        return value?.takeRetainedValue() as String?
+        id.string(kAudioDevicePropertyDeviceUID)
     }
 
     static func device(withUID uid: String) -> AudioDeviceID? {
         guard !uid.isEmpty else { return nil }
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
+        var address = AudioObjectID.address(kAudioHardwarePropertyTranslateUIDToDevice)
         var id: AudioDeviceID = 0
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         var qualifier = uid as CFString
         let status = withUnsafeMutablePointer(to: &qualifier) {
-            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
+            AudioObjectGetPropertyData(.system, &address,
                                        UInt32(MemoryLayout<CFString>.size), $0, &size, &id)
         }
         return status == noErr && id != 0 ? id : nil
     }
 
     static func outputChannels(of id: AudioDeviceID) -> UInt32 {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyStreamConfiguration,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain
-        )
+        var address = AudioObjectID.address(kAudioDevicePropertyStreamConfiguration, scope: kAudioDevicePropertyScopeOutput)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr, size > 0 else { return 0 }
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)

@@ -15,9 +15,7 @@ struct TrackListView: View {
     @State private var search = ""
     @FocusState private var searching: Bool
     @FocusState private var listFocused: Bool
-    @State private var unanalyzedOnly = false
-    @State private var unformattedOnly = false
-    @State private var noGenreOnly = false
+    @State private var filters: Set<TrackFilter> = []
     // (done, total) while Find Genres runs; nil when idle.
     @State private var genreProgress: (done: Int, total: Int)?
     @State private var showMove = false
@@ -38,31 +36,23 @@ struct TrackListView: View {
     private var sorted: [Track] { library.tracks.sorted(using: sortOrder) }
 
     @State private var visible: [Track] = []
-    @State private var unanalyzedCount = 0
-    @State private var noGenreCount = 0
-    @State private var unformattedCount = 0
+    @State private var filterCounts: [TrackFilter: Int] = [:]
+
+    private func count(_ filter: TrackFilter) -> Int { filterCounts[filter, default: 0] }
 
     private func refreshRows() {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         var pool = sorted
-        if unanalyzedOnly {
-            pool = pool.filter(\.isUnanalyzed)
-        }
-        if unformattedOnly {
-            pool = pool.filter { !$0.isDJFormatted }
-        }
-        if noGenreOnly {
-            pool = pool.filter(\.needsGenre)
-        }
+        for filter in filters { pool = pool.filter(filter.matches) }
         if !q.isEmpty { pool = pool.filter { $0.matches(q) } }
         visible = pool
         library.browseOrder = pool
     }
 
     private func refreshCounts() {
-        unanalyzedCount = library.tracks.filter(\.isUnanalyzed).count
-        noGenreCount = library.tracks.filter(\.needsGenre).count
-        unformattedCount = library.tracks.filter { !$0.isDJFormatted }.count
+        filterCounts = Dictionary(uniqueKeysWithValues: TrackFilter.allCases.map { filter in
+            (filter, library.tracks.filter(filter.matches).count)
+        })
     }
 
     // Folder view defaults to newest-added first; playlist to its # order.
@@ -73,25 +63,17 @@ struct TrackListView: View {
     // Drag-to-reorder only when rows show the playlist's own order, unfiltered.
     private var canReorder: Bool {
         library.source == .playlist && sortOrder == Self.defaultSort(for: .playlist)
-            && search.trimmingCharacters(in: .whitespaces).isEmpty && !unanalyzedOnly && !unformattedOnly
-            && !noGenreOnly
-    }
-
-    private var currentKey: String? {
-        guard let url = player.currentURL,
-              let t = library.tracks.first(where: { $0.url == url }),
-              let k = t.key else { return nil }
-        return k
+            && search.isBlank && filters.isEmpty
     }
 
     private var compatKeys: Set<String> {
-        guard let k = currentKey else { return [] }
-        return KeyNormalizer.compatibleMusicals(of: k)
+        guard let url = player.currentURL else { return [] }
+        return library.tracks.first { $0.url == url }?.compatibleKeys ?? []
     }
 
     // A musical key that mixes with the playing track: bold and green, else `base`.
-    private func keyText(_ text: Text, musical: String, base: Color) -> Text {
-        let isCompat = !musical.isEmpty && compatKeys.contains(musical)
+    private func keyText(_ text: Text, of track: Track, base: Color) -> Text {
+        let isCompat = track.mixesInKey(with: compatKeys)
         return text
             .foregroundStyle(isCompat ? Theme.keyMatch : base)
             .fontWeight(isCompat ? .semibold : .regular)
@@ -119,9 +101,7 @@ struct TrackListView: View {
         }
         .onChange(of: sortOrder) { _, _ in refreshRows() }
         .onChange(of: search) { _, _ in refreshRows() }
-        .onChange(of: unanalyzedOnly) { _, _ in refreshRows() }
-        .onChange(of: unformattedOnly) { _, _ in refreshRows() }
-        .onChange(of: noGenreOnly) { _, _ in refreshRows() }
+        .onChange(of: filters) { _, _ in refreshRows() }
         // A turn later, once the new format is saved where a track's name is checked against it.
         .onReceive(NamingSettings.shared.$format.dropFirst().receive(on: DispatchQueue.main)) { _ in
             refreshCounts()
@@ -132,17 +112,14 @@ struct TrackListView: View {
         .onChange(of: library.source) { _, new in sortOrder = Self.defaultSort(for: new) }
         .onChange(of: library.selection) { _, _ in searching = false }
         .onChange(of: deckScreens.mode) { _, _ in searching = false }
-        .onChange(of: unanalyzedCount) { _, count in
-            if unanalyzedOnly && count == 0 { unanalyzedOnly = false }
-        }
-        .onChange(of: unformattedCount) { _, count in
-            if unformattedOnly && count == 0 { unformattedOnly = false }
-        }
-        .onChange(of: noGenreCount) { _, count in
-            if noGenreOnly && count == 0 && genreProgress == nil { noGenreOnly = false }
+        .onChange(of: filterCounts) { old, new in
+            for filter in filters where new[filter] == 0 && old[filter] != 0 {
+                if filter == .noGenre && genreProgress != nil { continue }
+                filters.remove(filter)
+            }
         }
         // The No Genre filter belongs to the open folder or playlist, not every view after it.
-        .onChange(of: viewKey) { _, _ in noGenreOnly = false }
+        .onChange(of: viewKey) { _, _ in filters.remove(.noGenre) }
         .modifier(TrackActionSheets(
             state: actions, library: library, analyzer: analyzer, player: player, quality: quality,
             onTrash: { try? library.deleteTrack($0.id) }
@@ -206,7 +183,7 @@ struct TrackListView: View {
         HStack(spacing: 6) {
             Text("\(library.tracks.count) tracks")
             if library.source == .playlist && !library.tracks.isEmpty {
-                Text("|").foregroundStyle(.tertiary)
+                CaptionSeparator()
                 Text(totalDurationDisplay)
             }
         }
@@ -309,35 +286,32 @@ struct TrackListView: View {
             }
         }
 
-        filterToggle($unanalyzedOnly, title: "Un-analyzed", systemImage: "waveform.badge.exclamationmark",
-                     count: unanalyzedCount, help: "Show only tracks missing BPM or key")
+        filterToggle(.unanalyzed)
 
-        if unanalyzedOnly && unanalyzedCount > 0 {
-            filterAction("Analyze \(unanalyzedCount)", systemImage: "waveform.badge.magnifyingglass",
+        if filters.contains(.unanalyzed) && count(.unanalyzed) > 0 {
+            filterAction("Analyze \(count(.unanalyzed))", systemImage: "waveform.badge.magnifyingglass",
                          help: "Detect BPM and key for these tracks, then rename to DJ format.",
-                         matching: \.isUnanalyzed)
+                         for: .unanalyzed)
         }
 
-        filterToggle($unformattedOnly, title: "Unformatted", systemImage: "textformat.abc",
-                     count: unformattedCount, help: "Show only tracks not in DJ format")
+        filterToggle(.unformatted)
 
-        if unformattedOnly && unformattedCount > 0 {
-            filterAction("Format \(unformattedCount)", systemImage: "wand.and.stars",
+        if filters.contains(.unformatted) && count(.unformatted) > 0 {
+            filterAction("Format \(count(.unformatted))", systemImage: "wand.and.stars",
                          help: "Rename to DJ format. Untagged tracks are analyzed first; existing BPM and key are kept.",
-                         matching: { !$0.isDJFormatted })
+                         for: .unformatted)
         }
 
-        filterToggle($noGenreOnly, title: "No Genre", systemImage: "tag.slash",
-                     count: noGenreCount, help: "Show only tracks without a genre")
+        filterToggle(.noGenre)
 
-        if noGenreOnly && (noGenreCount > 0 || genreProgress != nil) {
+        if filters.contains(.noGenre) && (count(.noGenre) > 0 || genreProgress != nil) {
             findGenresButton
         }
     }
 
     // Fills empty genres for the whole open list from the iTunes lookup, no re-analysis needed.
     private var findGenresButton: some View {
-        AppButton(title: genreProgress.map { "Finding \($0.done)/\($0.total)" } ?? "Find Genres \(noGenreCount)",
+        AppButton(title: genreProgress.map { "Finding \($0.done)/\($0.total)" } ?? "Find Genres \(count(.noGenre))",
                   systemImage: "wand.and.stars", kind: .primary, size: .small,
                   tint: Theme.color(for: library.source)) {
             let pending = library.tracks.filter(\.needsGenre)
@@ -354,19 +328,24 @@ struct TrackListView: View {
         .help("Look up a genre online for each track without one. Existing genres are never changed.")
     }
 
-    private func filterToggle(_ isOn: Binding<Bool>, title: String, systemImage: String,
-                              count: Int, help: String) -> some View {
-        AppToggle(title: "\(title)\(count > 0 ? " (\(count))" : "")", systemImage: systemImage,
-                  size: .small, isOn: isOn)
-            .help(help)
+    private func filterToggle(_ filter: TrackFilter) -> some View {
+        let matching = count(filter)
+        let isOn = Binding(
+            get: { filters.contains(filter) },
+            set: { on in
+                if on { filters.insert(filter) } else { filters.remove(filter) }
+            })
+        return AppToggle(title: "\(filter.title)\(matching > 0 ? " (\(matching))" : "")", systemImage: filter.systemImage,
+                         size: .small, isOn: isOn)
+            .help(filter.help)
     }
 
-    // Prepares every track in the open list that passes `matching`.
+    // Prepares every track in the open list that passes `filter`.
     private func filterAction(_ title: String, systemImage: String, help: String,
-                              matching: @escaping (Track) -> Bool) -> some View {
+                              for filter: TrackFilter) -> some View {
         AppButton(title: title, systemImage: systemImage, kind: .primary, size: .small,
                   tint: Theme.color(for: library.source)) {
-            analyzer.prepareFiles(library.tracks.filter(matching).map(\.url)) { library.reloadCurrent() }
+            analyzer.prepareFiles(library.tracks.filter(filter.matches).map(\.url)) { library.reloadCurrent() }
             showAnalyze = true
         }
         .help(help)
@@ -429,8 +408,7 @@ struct TrackListView: View {
                 .width(min: 50, ideal: 60, max: 80)
 
             TableColumn("Key", value: \.keySort) { t in
-                let musical = t.key.map { KeyNormalizer.toMusical($0) } ?? ""
-                keyText(Text(t.keyDisplay), musical: musical, base: .primary)
+                keyText(Text(t.keyDisplay), of: t, base: .primary)
             }
             .width(min: 50, ideal: 60, max: 80)
 
@@ -504,7 +482,7 @@ struct TrackListView: View {
                 }
                 .padding(8)
             }
-            .background(Color.black.opacity(0.2))
+            .background(Theme.wellFill)
             .disabled(applying)
             .opacity(applying ? 0.4 : 1)
 
@@ -542,9 +520,8 @@ struct TrackListView: View {
             }
             HStack(spacing: 8) {
                 if let bpm = t.bpm { Text(Formatters.bpm(bpm)).font(.caption).foregroundStyle(.secondary) }
-                if let k = t.key {
-                    let musical = KeyNormalizer.toMusical(k)
-                    keyText(Text(musical).font(.caption), musical: musical, base: .secondary)
+                if t.key != nil {
+                    keyText(Text(t.keyDisplay).font(.caption), of: t, base: .secondary)
                 }
             }
             .padding(.leading, 12)

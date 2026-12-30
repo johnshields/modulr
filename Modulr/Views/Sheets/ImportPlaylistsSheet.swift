@@ -24,62 +24,23 @@ struct ImportPlaylistsSheet: View {
                                     disabled: selected.isEmpty) { importSelected() },
             onClose: { dismiss() }
         ) {
-            toolbar
-            list
+            SelectList(playlists, selected: $selected, tint: Theme.playlist, loading: loading,
+                       emptyText: error ?? "No rekordbox playlists left to import.") {
+                EmptyView()
+            } row: { playlist in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(playlist.name).lineLimit(1)
+                    if !playlist.folder.isEmpty {
+                        Text(playlist.folder)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer()
+                Text("\(playlist.paths.count) track\(playlist.paths.count == 1 ? "" : "s")")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .onAppear(perform: load)
-    }
-
-    private var toolbar: some View {
-        HStack(spacing: 8) {
-            Text("\(selected.count) of \(playlists.count) selected")
-                .font(.caption).foregroundStyle(.secondary)
-            Spacer()
-            AppButton(title: "All", systemImage: "checkmark.circle", size: .small) { selected = Set(playlists.map(\.id)) }
-                .disabled(playlists.isEmpty || selected.count == playlists.count)
-            AppButton(title: "None", systemImage: "circle", size: .small) { selected.removeAll() }
-                .disabled(selected.isEmpty)
-        }
-    }
-
-    private var list: some View {
-        ScrollView {
-            if loading {
-                HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
-                    .padding(.top, 40)
-            } else if playlists.isEmpty {
-                Text(error ?? "No rekordbox playlists left to import.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 40)
-            } else {
-                LazyVStack(spacing: 2) {
-                    ForEach(playlists) { row($0) }
-                }
-                .padding(8)
-            }
-        }
-        .background(Color.black.opacity(0.2))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .frame(maxHeight: .infinity)
-    }
-
-    private func row(_ playlist: RekordboxPlaylist) -> some View {
-        let isOn = selected.contains(playlist.id)
-        return SelectableRow(isOn: isOn, tint: Theme.playlist, toggle: {
-            if isOn { selected.remove(playlist.id) } else { selected.insert(playlist.id) }
-        }) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(playlist.name).lineLimit(1)
-                if !playlist.folder.isEmpty {
-                    Text(playlist.folder)
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            Spacer()
-            Text("\(playlist.paths.count) track\(playlist.paths.count == 1 ? "" : "s")")
-                .font(.caption).foregroundStyle(.secondary)
-        }
     }
 
     private func load() {

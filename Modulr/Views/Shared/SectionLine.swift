@@ -13,3 +13,9 @@ struct SectionLine: View {
             .frame(width: Self.width, height: height)
     }
 }
+
+struct CaptionSeparator: View {
+    var body: some View {
+        Text("|").foregroundStyle(.tertiary)
+    }
+}

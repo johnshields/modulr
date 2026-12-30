@@ -164,6 +164,7 @@ struct ContentView: View {
                                     onPrev: { player.playPrevious(in: library) })
             RekordboxSync.shared.start(library: library)
             MidiController.shared.start(mix: MixEngine.shared, library: library)
+            DeckTracks.shared.start(library: library)
             DeckScreens.shared.start(library: library)
             DeckSnap.shared.start(mix: MixEngine.shared)
             Deck.allCases.forEach { deck in
@@ -171,7 +172,7 @@ struct ContentView: View {
                 CueStore.shared.attach(to: deckPlayer)
                 deckPlayer.trackBPM = { [weak deckPlayer] url in
                     guard let deckPlayer, deckPlayer.currentURL == url else { return nil }
-                    return GridStore.shared.tempo(for: url) ?? DeckScreens.shared.track(on: deckPlayer)?.bpm
+                    return GridStore.shared.tempo(for: url) ?? DeckTracks.shared.track(on: deckPlayer)?.bpm
                 }
             }
             analyzer.onMoved = { library.trackMoved(from: $0, to: $1) }
@@ -216,7 +217,7 @@ struct ContentView: View {
             deckBName = nil
             guard let url = deckB.currentURL else { return }
             let (title, artist) = await trackName(url)
-            if deckB.currentURL == url { deckBName = artist.map { "\($0) - \(title)" } ?? title }
+            if deckB.currentURL == url { deckBName = TrackText.artistTitle(artist: artist, title: title) }
         }
         .confirmationDialog(
             "Load on which deck?",
@@ -258,11 +259,8 @@ struct ContentView: View {
             deckChoice = url
             return
         }
-        // Asking would bring the main window up over a deck screen, so with one up the track goes
-        // to the first deck with nothing on it, else the first that is not playing.
-        let decks = Deck.allCases.map { MixEngine.shared.deck($0) }
-        let free = decks.first { $0.currentURL == nil } ?? decks.first { !$0.isPlaying }
-        free?.loadCued(url)
+        // Asking would bring the main window up over a deck screen, so with one up the track goes to a free deck.
+        MixEngine.shared.freeDeck?.loadCued(url)
         DeckScreens.shared.trackLoaded()
     }
 
@@ -316,7 +314,7 @@ struct ContentView: View {
             let art = await ArtworkLoader.load(url)
             await MainActor.run {
                 guard player.currentURL == url else { return }
-                self.nowPlayingName = artist.map { "\($0) - \(title)" } ?? title
+                self.nowPlayingName = TrackText.artistTitle(artist: artist, title: title)
                 NowPlaying.shared.update(title: title, artist: artist, artwork: art)
             }
         }

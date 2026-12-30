@@ -7,10 +7,10 @@ Cues set or cleared in Modulr are written last, onto entries rekordbox has,
 then the beat grids edited in Modulr, into those entries' analysis files.
 Nothing is written while rekordbox runs or when it already matches.
 """
-import json
 import os
 import unicodedata
 
+from ..logger import emit, load_request
 from ..metadata.naming import EDITION_WORDS, drop_trailing, strip_decorations
 from . import cues, grids
 from .backup import BACKUP_DIR, backup
@@ -386,10 +386,6 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
 
 
 def sync_from_file(request_path):
-    try:
-        with open(request_path, encoding="utf-8") as f:
-            request = json.load(f)
-    except (OSError, ValueError) as exc:
-        print(MARKER + json.dumps({"error": f"bad request file: {exc}"}), flush=True)
-        return
-    print(MARKER + json.dumps(sync(request)), flush=True)
+    request = load_request(request_path, MARKER)
+    if request is not None:
+        emit(MARKER, sync(request))

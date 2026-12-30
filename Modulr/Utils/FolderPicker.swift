@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /**
  * FolderPicker
@@ -13,6 +14,20 @@ enum FolderPicker {
         panel.canChooseDirectories = true
         if canCreateDirectories { panel.canCreateDirectories = true }
         panel.allowsMultipleSelection = false
+        if let prompt { panel.prompt = prompt }
+        if let message { panel.message = message }
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
+    }
+}
+
+enum FilePicker {
+    static func choose(types: [UTType], prompt: String? = nil, message: String? = nil) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = types
         if let prompt { panel.prompt = prompt }
         if let message { panel.message = message }
         guard panel.runModal() == .OK else { return nil }

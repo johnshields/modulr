@@ -24,6 +24,6 @@ struct IgnoredUsers {
     // `users` with `user` added in name order, or nil when blank or already there.
     static func adding(_ user: String, to users: [String]) -> [String]? {
         guard !user.isEmpty, !users.contains(user) else { return nil }
-        return (users + [user]).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        return (users + [user]).sorted { $0.sortsBefore($1) }
     }
 }

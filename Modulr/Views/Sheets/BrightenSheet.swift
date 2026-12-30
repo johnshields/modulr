@@ -22,9 +22,10 @@ struct BrightenSheet: View {
     private var sourceURL: URL { track.url }
     private var targetURL: URL { sourceURL.sibling(suffix: "_bright") }
     private var lifecycle: SheetLifecycle {
-        .init(library: library, analyzer: analyzer, targetURL: targetURL, dismiss: dismiss)
+        .init(library: library, analyzer: analyzer, targetURL: targetURL, dismiss: dismiss,
+              phase: $phase, errorMessage: $errorMessage)
     }
-    private var targetExists: Bool { lifecycle.targetExists(in: phase) }
+    private var targetExists: Bool { lifecycle.targetExists }
     private var brightVerdict: QualityVerdict? {
         guard phase == .done else { return nil }
         return quality.verdict(for: targetURL)
@@ -48,12 +49,7 @@ struct BrightenSheet: View {
         } doneButtons: {
             doneButtons
         }
-        .onChange(of: phase) { _, new in
-            if new == .done { quality.requestVerdict(targetURL) }
-        }
-        .sheet(isPresented: $showSpectrum) {
-            SpectrumSheet(trackURL: targetURL)
-        }
+        .scoresResult(at: targetURL, phase: phase, quality: quality, showSpectrum: $showSpectrum)
     }
 
     private var previewButtons: some View {
@@ -75,16 +71,11 @@ struct BrightenSheet: View {
     private var doneButtons: some View {
         Group {
             KeepBothButton(action: { lifecycle.finish() })
-            AppButton(title: "Replace Original with Brightened", systemImage: "arrow.triangle.2.circlepath",
-                      kind: .destructive, fullWidth: true) {
-                lifecycle.replaceOriginal(sourceURL, quality: quality, onError: showError)
+            ReplaceOriginalButton(title: "Replace Original with Brightened") {
+                lifecycle.replaceOriginal(sourceURL, quality: quality)
             }
-            AppButton(title: "Preview Brightened", systemImage: "play.circle", fullWidth: true) {
-                lifecycle.preview(in: player)
-            }
-            AppButton(title: "Show Spectrum", systemImage: "waveform.path", fullWidth: true) {
-                showSpectrum = true
-            }
+            PreviewResultButton(title: "Preview Brightened") { lifecycle.preview(in: player) }
+            ShowSpectrumButton { showSpectrum = true }
         }
     }
 
@@ -155,23 +146,14 @@ struct BrightenSheet: View {
                 }
             }
         } else {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Scoring brightened version…")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            SheetBusyRow("Scoring brightened version…")
         }
     }
 
     // Actions
 
-    private func showError(_ message: String) {
-        errorMessage = message
-        phase = .error
-    }
-
     private func startBrighten() {
-        lifecycle.run(sourceURL, phase: $phase, errorMessage: $errorMessage,
+        lifecycle.run(sourceURL,
                       process: analyzer.brightenFile,
                       failure: { "Brighten failed. Check Console for ffmpeg output." })
     }

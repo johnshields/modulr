@@ -53,15 +53,27 @@ struct DeckScreenView: View {
     // for one deck holds that deck's half of it.
     private var decks: some View {
         VStack(spacing: 0) {
-            MixerDecks(library: library, fillsHeight: true, decks: shownDecks)
-            TransportView(showAnalyze: .constant(false), onDeckScreen: true, decks: shownDecks)
+            MixerDecks(library: library, decks: shownDecks)
+            TransportView(showAnalyze: .constant(false), decks: shownDecks)
                 .environmentObject(library)
                 .environmentObject(MixEngine.shared.deck(.a))
         }
+        .environment(\.onDeckScreen, true)
     }
 
     private var shownDecks: [Deck] {
         if case .deck(let deck) = role { return [deck] }
         return Deck.allCases
+    }
+}
+
+private struct OnDeckScreenKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var onDeckScreen: Bool {
+        get { self[OnDeckScreenKey.self] }
+        set { self[OnDeckScreenKey.self] = newValue }
     }
 }

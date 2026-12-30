@@ -22,7 +22,7 @@ struct SettingsView: View {
                     ForEach(AppFeatures.AnalysisSource.allCases) { Text($0.label).tag($0) }
                 }
                 if features.analysisSource == .rekordbox {
-                    note("Tracks rekordbox has analyzed use its BPM and key; the rest use Modulr's.")
+                    SheetNote("Tracks rekordbox has analyzed use its BPM and key; the rest use Modulr's.")
                 }
                 Toggle("Rename file after analyze", isOn: $renameAfter)
                 NamingPickers()
@@ -30,14 +30,14 @@ struct SettingsView: View {
 
             tab("Mixer", systemImage: "slider.vertical.3", hardwareSwitches: true) {
                 Toggle("Mixer view", isOn: $features.mixerMode)
-                note("Shows deck B and the mixer.")
+                SheetNote("Shows deck B and the mixer.")
                 Picker("Waveform zoom in mixer view", selection: $features.mixerZoom) { zoomChoices }
                 Picker("Waveform zoom on the single deck", selection: $features.singleDeckZoom) { zoomChoices }
-                note("The zoom a track opens at.")
+                SheetNote("The zoom a track opens at.")
                 Picker("Waveform frame rate", selection: $features.waveformRate) {
                     ForEach(AppFeatures.WaveformRate.allCases) { Text($0.label).tag($0) }
                 }
-                note("How often a playing waveform is drawn. Lower is lighter on the Mac.")
+                SheetNote("How often a playing waveform is drawn. Lower is lighter on the Mac.")
                 Picker("Track list text", selection: $features.mixerListTextSize) {
                     ForEach(AppFeatures.ListTextSize.allCases) { Text($0.label).tag($0) }
                 }
@@ -57,33 +57,33 @@ struct SettingsView: View {
                         }
                     }
                 }
-                note("Record saves the master mix here.")
+                SheetNote("Record saves the master mix here.")
                 Toggle("Headphone cue", isOn: $features.headphoneCue)
-                note("Plays cued decks on outputs 3-4, a controller's headphone socket.")
+                SheetNote("Plays cued decks on outputs 3-4, a controller's headphone socket.")
                 Picker("Also play the master on", selection: $features.secondOutput) {
                     Text("Off").tag("")
                     ForEach(outputs.devices) { device in
                         if let uid = SecondOutput.uid(of: device.id) { Text(device.name).tag(uid) }
                     }
                 }
-                note("Plays the mix on a second output as well, such as the Mac or a display.")
+                SheetNote("Plays the mix on a second output as well, such as the Mac or a display.")
             }
 
             tab("Decks", systemImage: "opticaldisc", hardwareSwitches: true) {
                 Toggle("Play a track as soon as Load is pressed", isOn: $features.playOnLoad)
-                note("Off, a loaded track waits cued.")
+                SheetNote("Off, a loaded track waits cued.")
                 Toggle("Keep each track's CUE point", isOn: $features.keepCuePoints)
-                note("Off, CUE points reset to the start.")
+                SheetNote("Off, CUE points reset to the start.")
                 Toggle("Hot cues start the deck playing", isOn: $features.hotCuesPlay)
-                note("Off, a stopped deck jumps and waits.")
+                SheetNote("Off, a stopped deck jumps and waits.")
                 Toggle("Memory cue arrows work on a playing deck", isOn: $features.memoryCuesWhilePlaying)
-                note("Off, the arrows only move a stopped deck.")
+                SheetNote("Off, the arrows only move a stopped deck.")
                 choiceSwitch("Tempo fader range", selection: $features.tempoRange,
                              choices: AppFeatures.TempoRange.allCases, label: \.label)
                 Toggle("Master Tempo", isOn: $features.masterTempo)
-                note("Keeps the key when the tempo changes.")
+                SheetNote("Keeps the key when the tempo changes.")
                 Toggle("Quantize", isOn: $features.quantize)
-                note("New cues and loop ends land on the nearest beat.")
+                SheetNote("New cues and loop ends land on the nearest beat.")
                 Toggle("Hot cue, loop and jump pads in the bottom bar", isOn: $features.showPads)
                 LabeledContent("Beat jump") {
                     ArrowStepper(label: "\(Int(features.beatJumpSize))") { features.stepBeatJump(by: $0) }
@@ -98,7 +98,7 @@ struct SettingsView: View {
                         Text("Heavy").font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                note("Light, a turn of the jog wheel bends the tempo further; heavy, less.")
+                SheetNote("Light, a turn of the jog wheel bends the tempo further; heavy, less.")
             }
 
             tab("Screens", systemImage: "display.2") {
@@ -106,8 +106,8 @@ struct SettingsView: View {
                 Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
                 Toggle("Keep the display awake", isOn: $features.deckScreenKeepsAwake)
                 Toggle("Block notifications", isOn: $features.blockNotifications)
-                note("Runs the shortcuts \"\(DoNotDisturb.onShortcut)\" and \"\(DoNotDisturb.offShortcut)\".")
-                note("Shift-Command-L or the browse knob press switches to the track list.")
+                SheetNote("Runs the shortcuts \"\(DoNotDisturb.onShortcut)\" and \"\(DoNotDisturb.offShortcut)\".")
+                SheetNote("Shift-Command-L or the browse knob press switches to the track list.")
             }
 
             tab("rekordbox", systemImage: "arrow.triangle.2.circlepath") {
@@ -117,16 +117,16 @@ struct SettingsView: View {
                     Toggle("Show beat grids on the waveform", isOn: $features.showGrid)
                 }
                 if !rekordboxInstalled {
-                    note("rekordbox is not installed on this Mac.")
+                    SheetNote("rekordbox is not installed on this Mac.")
                 } else if features.rekordboxEnabled {
                     HStack {
-                        note(sync.status.label.isEmpty ? "Syncs by itself while rekordbox is closed." : sync.status.label)
+                        SheetNote(sync.status.label.isEmpty ? "Syncs by itself while rekordbox is closed." : sync.status.label)
                         Spacer()
                         AppButton(title: "Sync Now", systemImage: "arrow.triangle.2.circlepath", size: .small) { sync.sync() }
                     }
                 }
                 HStack {
-                    note("rekordbox's library is backed up before every change.")
+                    SheetNote("rekordbox's library is backed up before every change.")
                     Spacer()
                     AppButton(title: "Show Backups", systemImage: "clock.arrow.circlepath", size: .small) { showBackups() }
                 }
@@ -134,7 +134,7 @@ struct SettingsView: View {
 
             tab("Seek", systemImage: "arrow.down.circle") {
                 Toggle("Seek screen and Soulseek downloads", isOn: $features.sockseekEnabled)
-                note(SockseekRunner.binaryPath.map { "Using \($0)" } ?? "Sockseek is not installed. Run just install to add it.")
+                SheetNote(SockseekRunner.binaryPath.map { "Using \($0)" } ?? "Sockseek is not installed. Run just install to add it.")
             }
         }
         .frame(width: 480)
@@ -179,9 +179,5 @@ struct SettingsView: View {
                 ChoiceSwitch(selection: selection, choices: choices, stopSpacing: SlideSwitch.settingsSpacing)
             }
         }
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

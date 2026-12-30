@@ -21,7 +21,7 @@ struct NameSheet: View {
     private static let buttonGap: CGFloat = 8
 
     private var isEmpty: Bool {
-        name.trimmingCharacters(in: .whitespaces).isEmpty
+        name.isBlank
     }
 
     var body: some View {

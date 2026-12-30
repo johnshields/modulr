@@ -23,71 +23,16 @@ struct TrackSelectList: View {
     private var sortedTracks: [Track] {
         switch sortKey {
         case .added:  return tracks.sorted { $0.dateAddedSort > $1.dateAddedSort }
-        case .title:  return tracks.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-        case .artist: return tracks.sorted { $0.artistSort.localizedCaseInsensitiveCompare($1.artistSort) == .orderedAscending }
+        case .title:  return tracks.sorted { $0.title.sortsBefore($1.title) }
+        case .artist: return tracks.sorted { $0.artistSort.sortsBefore($1.artistSort) }
         case .bpm:    return tracks.sorted { $0.bpmSort < $1.bpmSort }
         }
     }
 
     var body: some View {
-        VStack(spacing: 10) {
-            toolbar
-            list
-        }
-    }
-
-    private var toolbar: some View {
-        HStack(spacing: 8) {
-            Text("\(selected.count) of \(tracks.count) selected")
-                .font(.caption).foregroundStyle(.secondary)
-            Spacer()
-            Menu {
-                ForEach(SortKey.allCases, id: \.self) { key in
-                    Button {
-                        sortKey = key
-                    } label: {
-                        if sortKey == key { Label(key.rawValue, systemImage: "checkmark") }
-                        else { Text(key.rawValue) }
-                    }
-                }
-            } label: {
-                Label("Sort", systemImage: "arrow.up.arrow.down")
-            }
-            .menuStyle(.borderlessButton)
-            .controlSize(.small)
-            .fixedSize()
-            .disabled(tracks.isEmpty)
-            AppButton(title: "All", systemImage: "checkmark.circle", size: .small) { selected = Set(tracks.map(\.id)) }
-                .disabled(tracks.isEmpty || selected.count == tracks.count)
-            AppButton(title: "None", systemImage: "circle", size: .small) { selected.removeAll() }
-                .disabled(selected.isEmpty)
-        }
-    }
-
-    private var list: some View {
-        ScrollView {
-            if scanning {
-                HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
-                    .padding(.top, 40)
-            } else if tracks.isEmpty {
-                Text(emptyText)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 40)
-            } else {
-                LazyVStack(spacing: 2) {
-                    ForEach(sortedTracks) { row($0) }
-                }
-                .padding(8)
-            }
-        }
-        .background(Color.black.opacity(0.2))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .frame(maxHeight: .infinity)
-    }
-
-    private func row(_ t: Track) -> some View {
-        SelectableRow(isOn: selected.contains(t.id), tint: tint, toggle: { toggle(t.id) }) {
+        SelectList(sortedTracks, selected: $selected, tint: tint, loading: scanning, emptyText: emptyText) {
+            sortMenu
+        } row: { t in
             ArtworkThumb(url: t.url, cache: $artCache, size: 32, placeholderSize: 12)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.title).lineLimit(1)
@@ -100,7 +45,92 @@ struct TrackSelectList: View {
         }
     }
 
-    private func toggle(_ id: Track.ID) {
+    private var sortMenu: some View {
+        Menu {
+            ForEach(SortKey.allCases, id: \.self) { key in
+                Button {
+                    sortKey = key
+                } label: {
+                    if sortKey == key { Label(key.rawValue, systemImage: "checkmark") }
+                    else { Text(key.rawValue) }
+                }
+            }
+        } label: {
+            Label("Sort", systemImage: "arrow.up.arrow.down")
+        }
+        .menuStyle(.borderlessButton)
+        .controlSize(.small)
+        .fixedSize()
+        .disabled(tracks.isEmpty)
+    }
+}
+
+struct SelectList<Item: Identifiable, Tools: View, Row: View>: View {
+    private let items: [Item]
+    @Binding private var selected: Set<Item.ID>
+    private let tint: Color
+    private let loading: Bool
+    private let emptyText: String
+    private let tools: Tools
+    private let row: (Item) -> Row
+
+    init(_ items: [Item], selected: Binding<Set<Item.ID>>, tint: Color, loading: Bool, emptyText: String,
+         @ViewBuilder tools: () -> Tools, @ViewBuilder row: @escaping (Item) -> Row) {
+        self.items = items
+        _selected = selected
+        self.tint = tint
+        self.loading = loading
+        self.emptyText = emptyText
+        self.tools = tools()
+        self.row = row
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            toolbar
+            list
+        }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            Text("\(selected.count) of \(items.count) selected")
+                .font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            tools
+            AppButton(title: "All", systemImage: "checkmark.circle", size: .small) { selected = Set(items.map(\.id)) }
+                .disabled(items.isEmpty || selected.count == items.count)
+            AppButton(title: "None", systemImage: "circle", size: .small) { selected.removeAll() }
+                .disabled(selected.isEmpty)
+        }
+    }
+
+    private var list: some View {
+        ScrollView {
+            if loading {
+                HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
+                    .padding(.top, 40)
+            } else if items.isEmpty {
+                Text(emptyText)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 40)
+            } else {
+                LazyVStack(spacing: 2) {
+                    ForEach(items) { item in
+                        SelectableRow(isOn: selected.contains(item.id), tint: tint, toggle: { toggle(item.id) }) {
+                            row(item)
+                        }
+                    }
+                }
+                .padding(8)
+            }
+        }
+        .listWell()
+        .frame(maxHeight: .infinity)
+    }
+
+    private func toggle(_ id: Item.ID) {
         if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
     }
 }

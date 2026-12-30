@@ -107,7 +107,7 @@ final class AudioPlayer: ObservableObject {
     // The cue point saved for a file, asked for on load, and the place to save a moved one.
     var savedCuePoint: ((URL) -> TimeInterval?)?
     var onCuePointMoved: ((URL, TimeInterval) -> Void)?
-    // A track's BPM from its tags, for loops and beat jumps on a track with no beat grid.
+    // A track's BPM, for loops and beat jumps on a track with no beat grid.
     var trackBPM: ((URL) -> Double?)?
     // The loop last set, which RELOOP brings back, and where LOOP IN was pressed.
     private var lastLoop: Loop?
@@ -380,9 +380,16 @@ final class AudioPlayer: ObservableObject {
 
     private var beatLength: TimeInterval? {
         if let length = BeatPhase.beatLength(at: liveTime, in: grid) { return length }
-        guard let url = currentURL, let bpm = trackBPM?(url), bpm > 0 else { return nil }
-        return 60 / bpm
+        return loadedBPM.map { 60 / $0 }
     }
+
+    // The loaded track's BPM: an edited grid's tempo, else its tags.
+    var loadedBPM: Double? {
+        guard let url = currentURL, let bpm = trackBPM?(url), bpm > 0 else { return nil }
+        return bpm
+    }
+
+    var playedBPM: Double? { loadedBPM.map { $0 * Double(tempoRate) } }
 
     // A beat's length as heard at the deck's tempo, for an effect timed in beats.
     var playedBeatLength: TimeInterval? {

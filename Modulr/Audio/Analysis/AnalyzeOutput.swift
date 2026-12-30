@@ -19,6 +19,27 @@ enum AnalyzeOutput {
     static let rekordboxExportProgress = "REKORDBOX_EXPORT_PROGRESS: "
     static let playlistName = "PLAYLIST_NAME: "
 
+    enum Tag: String {
+        case result = "RESULT", skip = "SKIP", error = "ERROR", renamed = "RENAMED"
+        case measure = "MEASURE", plan = "PLAN", applied = "APPLIED", trimmed = "TRIMMED"
+        case total = "TOTAL", progress = "PROGRESS", target = "TARGET", boosted = "BOOSTED"
+        case artworkSet = "ARTWORK_SET", titleSet = "TITLE_SET", tagSet = "TAG_SET"
+    }
+
+    static func label(of line: String) -> String {
+        guard let colon = line.firstIndex(of: ":") else { return "" }
+        return String(line[..<colon])
+    }
+
+    static func tag(of line: String) -> Tag? {
+        Tag(rawValue: label(of: line))
+    }
+
+    static func text(of line: String) -> String {
+        guard let colon = line.firstIndex(of: ":") else { return line }
+        return String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+    }
+
     // Tab-separated fields after `marker`, or nil when the line is not one.
     static func fields(_ line: String, _ marker: String) -> [String]? {
         guard line.hasPrefix(marker) else { return nil }

@@ -22,6 +22,11 @@ enum TrackText {
         return (artist.trimmingCharacters(in: .whitespaces), title.trimmingCharacters(in: .whitespaces))
     }
 
+    static func artistTitle(artist: String?, title: String) -> String {
+        guard let artist, !artist.isEmpty else { return title }
+        return artist + artistTitleSeparator + title
+    }
+
     // Diacritic-folded words split on anything not alphanumeric. Case is kept.
     static func words(_ text: String) -> [String] {
         text.folding(options: .diacriticInsensitive, locale: nil)

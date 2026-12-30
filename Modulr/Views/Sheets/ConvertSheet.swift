@@ -21,9 +21,10 @@ struct ConvertSheet: View {
     private var sourceURL: URL { track.url }
     private var targetURL: URL { sourceURL.changingExtension(to: "mp3") }
     private var lifecycle: SheetLifecycle {
-        .init(library: library, analyzer: analyzer, targetURL: targetURL, dismiss: dismiss)
+        .init(library: library, analyzer: analyzer, targetURL: targetURL, dismiss: dismiss,
+              phase: $phase, errorMessage: $errorMessage)
     }
-    private var targetExists: Bool { lifecycle.targetExists(in: phase) }
+    private var targetExists: Bool { lifecycle.targetExists }
     private var convertedVerdict: QualityVerdict? {
         guard phase == .done else { return nil }
         return quality.verdict(for: targetURL)
@@ -50,12 +51,7 @@ struct ConvertSheet: View {
         } doneButtons: {
             doneButtons
         }
-        .onChange(of: phase) { _, new in
-            if new == .done { quality.requestVerdict(targetURL) }
-        }
-        .sheet(isPresented: $showSpectrum) {
-            SpectrumSheet(trackURL: targetURL)
-        }
+        .scoresResult(at: targetURL, phase: phase, quality: quality, showSpectrum: $showSpectrum)
     }
 
     private var previewButtons: some View {
@@ -69,22 +65,16 @@ struct ConvertSheet: View {
             KeepBothButton(action: keepBothAndClose)
             AppButton(title: "Move Original to Trash", systemImage: "trash", kind: .destructive,
                       fullWidth: true, action: trashOriginalAndClose)
-            AppButton(title: "Preview MP3", systemImage: "play.circle", fullWidth: true) {
-                lifecycle.preview(in: player)
-            }
-            AppButton(title: "Show Spectrum", systemImage: "waveform.path", fullWidth: true) {
-                showSpectrum = true
-            }
+            PreviewResultButton(title: "Preview MP3") { lifecycle.preview(in: player) }
+            ShowSpectrumButton { showSpectrum = true }
         }
     }
 
     // Whether rekordbox's cues can follow the MP3, from the offset measured after converting.
     private var cueTransferNote: some View {
         let offset = analyzer.conversionOffsets[targetURL]
-        return Text(offset.map { String(format: "Same audio, %.1f ms later: rekordbox cues and beatgrid follow the MP3 if the original is trashed.", $0) }
-                    ?? "Not a sample match with the original: rekordbox cues stay with it, so Keep Both if they matter.")
-            .font(.caption).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        return SheetNote(offset.map { String(format: "Same audio, %.1f ms later: rekordbox cues and beatgrid follow the MP3 if the original is trashed.", $0) }
+                         ?? "Not a sample match with the original: rekordbox cues stay with it, so Keep Both if they matter.")
     }
 
     @ViewBuilder
@@ -97,23 +87,14 @@ struct ConvertSheet: View {
                     .lineLimit(2)
             }
         } else {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Scoring quality of new MP3…")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            SheetBusyRow("Scoring quality of new MP3…")
         }
     }
 
     // Actions
 
-    private func showError(_ message: String) {
-        errorMessage = message
-        phase = .error
-    }
-
     private func startConvert() {
-        lifecycle.run(sourceURL, phase: $phase, errorMessage: $errorMessage,
+        lifecycle.run(sourceURL,
                       process: analyzer.convertToMP3,
                       failure: { "Convert failed. Check Console for ffmpeg output." })
     }
@@ -122,7 +103,7 @@ struct ConvertSheet: View {
         do {
             try FileManager.default.trashItem(at: sourceURL, resultingItemURL: nil)
         } catch {
-            showError("MP3 kept but Trash move failed: \(error.localizedDescription)")
+            lifecycle.fail("MP3 kept but Trash move failed: \(error.localizedDescription)")
             return
         }
         // Playlists follow the new MP3; rekordbox cues follow too when the audio lines up.

@@ -41,7 +41,7 @@ enum DuplicateFinder {
                 out.append(Group(id: "\(key)#\(n)", tracks: cluster.sorted { $0.url.path < $1.url.path }))
             }
         }
-        return out.sorted { $0.tracks[0].title.localizedCaseInsensitiveCompare($1.tracks[0].title) == .orderedAscending }
+        return out.sorted { $0.tracks[0].title.sortsBefore($1.tracks[0].title) }
     }
 
     private static func same(_ a: Track, _ b: Track) -> Bool {

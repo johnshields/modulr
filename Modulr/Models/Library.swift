@@ -323,7 +323,7 @@ final class Library: ObservableObject {
     }
 
     private func sortPlaylists() {
-        playlists.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        playlists.sort { $0.name.sortsBefore($1.name) }
     }
 
     static let duplicatesFolderName = "_duplicates"

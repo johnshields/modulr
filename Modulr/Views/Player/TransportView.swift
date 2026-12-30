@@ -9,7 +9,7 @@ struct TransportView: View {
     @ObservedObject private var recorder = MixEngine.shared.recorder
     @Binding var showAnalyze: Bool
     // On a deck screen the row is laid out as in mixer view whatever the main window shows.
-    var onDeckScreen = false
+    @Environment(\.onDeckScreen) private var onDeckScreen
     // The decks whose pads the row holds in mixer view; the buttons between them go with deck A.
     var decks = Deck.allCases
     static let height: CGFloat = 44

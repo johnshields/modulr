@@ -14,11 +14,9 @@ struct SoulseekAccountPanel: View {
             Spacer()
             VStack(alignment: .leading, spacing: 10) {
                 panelHeading(client.sockseekPath == nil ? "Sockseek not found" : "Sockseek account")
-                Text(client.sockseekPath == nil
-                     ? "Install the sockseek binary to /usr/local/bin or /opt/homebrew/bin, then reopen this screen."
-                     : "Sockseek logs in with this account for each search and download.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                SheetNote(client.sockseekPath == nil
+                          ? "Install the sockseek binary to /usr/local/bin or /opt/homebrew/bin, then reopen this screen."
+                          : "Sockseek logs in with this account for each search and download.")
                 if client.sockseekPath != nil { signInFields }
             }
             .padding(16)
@@ -26,8 +24,7 @@ struct SoulseekAccountPanel: View {
             .overlay(Rectangle().stroke(Theme.soulseek.opacity(0.25), lineWidth: 1))
 
             if let err = client.lastError {
-                Label(err, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.red)
+                SheetErrorText(err, warningIcon: true)
                     .lineLimit(2)
                     .frame(maxWidth: 360)
             }
@@ -37,7 +34,7 @@ struct SoulseekAccountPanel: View {
                      ? "Choose a download folder first."
                      : "New usernames are registered on first login.")
                 if client.hasSavedPassword {
-                    Text("|").foregroundStyle(.tertiary)
+                    CaptionSeparator()
                     Button("Forget Password") {
                         client.forgetPassword()
                         password = ""

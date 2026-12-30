@@ -306,10 +306,6 @@ class SyncTests(unittest.TestCase):
         self.assertIn("not found", out["error"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FakeRows(list):
     def count(self):
         return len(self)
@@ -372,3 +368,7 @@ class FolderTests(unittest.TestCase):
                       row("5", "Kept", folder=True), row("6", "Mix", "5"))
         drop_emptied(db, ["2", "5", "6"])
         self.assertEqual([r.ID for r in db.rows], ["5", "6"])
+
+
+if __name__ == "__main__":
+    unittest.main()
