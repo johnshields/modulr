@@ -153,6 +153,31 @@ struct SheetNote: View {
     }
 }
 
+struct CautionList: View {
+    let cautions: [String]
+
+    var body: some View {
+        ForEach(cautions, id: \.self) { caution in
+            SheetErrorText(caution, warningIcon: true, tint: Theme.caution)
+        }
+    }
+}
+
+struct FileTypePicker: View {
+    let types: [String]
+    @Binding var selection: String?
+
+    var body: some View {
+        if types.count > 1 {
+            Picker("File type", selection: $selection) {
+                Text("All").tag(String?.none)
+                ForEach(types, id: \.self) { Text($0.uppercased()).tag(String?.some($0)) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+        }
+    }
+}
+
 struct SheetFooter<Trailing: View>: View {
     var note = ""
     @ViewBuilder let trailing: Trailing

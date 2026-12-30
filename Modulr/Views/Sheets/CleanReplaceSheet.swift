@@ -19,7 +19,7 @@ struct CleanReplaceSheet: View {
 
     @State private var phase: Phase = .searching
     @State private var hits: [CleanReplace.Hit] = []
-    @State private var found = CleanReplace.Results()
+    @State private var found = SeekFilter.Results()
     @State private var folder: URL?
     @State private var type: String?
     @State private var matchesType = true
@@ -44,7 +44,7 @@ struct CleanReplaceSheet: View {
             SheetBusyRow("Searching Soulseek for a clean copy of the same length…")
         case .picking:
             if hits.isEmpty {
-                SheetNote("No lossless or \(CleanReplace.minimumBitrate) kbps copy was found.")
+                SheetNote("No lossless or \(SeekFilter.minimumBitrate) kbps copy was found.")
                 searchAgain
             } else {
                 results
@@ -71,27 +71,18 @@ struct CleanReplaceSheet: View {
 
     @ViewBuilder
     private var results: some View {
-        let types = CleanReplace.types(in: hits)
-        ForEach(found.cautions, id: \.self) { caution in
-            SheetErrorText(caution, warningIcon: true, tint: Theme.caution)
-        }
-        if types.count > 1 {
-            Picker("File type", selection: $type) {
-                Text("All").tag(String?.none)
-                ForEach(types, id: \.self) { Text($0.uppercased()).tag(String?.some($0)) }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-        }
+        CautionList(cautions: found.cautions)
+        FileTypePicker(types: SeekFilter.types(in: hits), selection: $type)
         ScrollView {
             VStack(spacing: 4) {
-                ForEach(CleanReplace.only(type, in: hits)) { hit in
+                ForEach(SeekFilter.only(type, in: hits)) { hit in
                     HStack(spacing: 10) {
                         Text(hit.name).lineLimit(1).truncationMode(.middle)
                         Spacer()
                         Text(hit.ext.uppercased()).font(.caption.monospaced())
                         Text(hit.quality).font(.caption.monospaced()).foregroundStyle(.secondary)
                         Text(Formatters.mmss(TimeInterval(hit.durationSort))).font(.caption.monospaced())
-                            .foregroundStyle(CleanReplace.matchesLength(hit, of: track) ? Color.primary : Theme.caution)
+                            .foregroundStyle(SeekFilter.matchesLength(hit, track.duration) ? Color.primary : Theme.caution)
                         AppButton(title: "Get", systemImage: "arrow.down.circle", size: .small) { download(hit) }
                     }
                     .insetPanel()
@@ -159,7 +150,7 @@ struct CleanReplaceSheet: View {
             folder = staging
             phase = .downloading(hit, 0)
             client.fetch(hit, into: staging, progress: { phase = .downloading(hit, $0) }) { file, failure in
-                if file == nil { hits = CleanReplace.dropping(hit, from: hits) }
+                if file == nil { hits = SeekFilter.dropping(user: hit.username, from: hits) }
                 phase = file.map(Phase.reviewing) ?? .failed(failure ?? "The download did not finish.")
             }
         } catch {

@@ -5,8 +5,6 @@ enum CleanReplace {
 
     static let title = "Find Clean Version"
     static let systemImage = "sparkles"
-    static let lengthTolerance = 2
-    static let minimumBitrate = 320
     private static let stagingName = "ModulrCleanReplace"
 
     static var canPreview: Bool { MixEngine.shared.canLoad(on: .a) }
@@ -16,69 +14,11 @@ enum CleanReplace {
         return [track.artist ?? "", title].filter { !$0.isEmpty }.joined(separator: " - ")
     }
 
-    struct Results {
-        var hits: [Hit] = []
-        var sameLength = true
-        var freeSlots = true
-        var namesArtist = true
-
-        var isExact: Bool { !hits.isEmpty && sameLength && freeSlots && namesArtist }
-
-        var cautions: [String] {
-            var notes: [String] = []
-            if !namesArtist { notes.append("No copy names the artist. These match the title only.") }
-            if !sameLength { notes.append("No copy of the same length was found. These may be a different mix or edit.") }
-            if !freeSlots { notes.append("None of these users has a free slot, so a download may queue or stall.") }
-            return notes
-        }
-    }
-
-    static func candidates(for track: Track, in hits: [Hit]) -> Results {
-        let good = hits.filter { isLossless($0) || $0.bitrateSort >= minimumBitrate }
-        let free = good.filter(\.freeSlot)
-        let usable = free.isEmpty ? good : free
-        let same = usable.filter { matchesLength($0, of: track) }.sorted { rank($0) > rank($1) }
-        guard same.isEmpty else { return Results(hits: same, freeSlots: !free.isEmpty) }
-        let nearest = usable.sorted {
-            let gap = lengthGap($0, from: track), other = lengthGap($1, from: track)
-            return gap == other ? rank($0) > rank($1) : gap < other
-        }
-        return Results(hits: nearest, sameLength: false, freeSlots: !free.isEmpty)
-    }
-
-    static func matchesLength(_ hit: Hit, of track: Track) -> Bool {
-        lengthGap(hit, from: track) <= lengthTolerance
-    }
-
-    private static func lengthGap(_ hit: Hit, from track: Track) -> Int {
-        hit.duration.map { abs($0 - Int(track.duration.rounded())) } ?? .max
-    }
-
-    static func types(in hits: [Hit]) -> [String] {
-        Array(Set(hits.map(\.ext))).sorted()
-    }
-
-    static func only(_ type: String?, in hits: [Hit]) -> [Hit] {
-        type.map { type in hits.filter { $0.ext == type } } ?? hits
-    }
-
-    static func dropping(_ failed: Hit, from hits: [Hit]) -> [Hit] {
-        hits.filter { $0.username != failed.username }
-    }
-
-    static func isLossless(_ hit: Hit) -> Bool {
-        DuplicateFinder.lossless.contains(hit.ext)
-    }
-
-    private static func rank(_ hit: Hit) -> (Int, Int, Int, Int) {
-        (isLossless(hit) ? 1 : 0, hit.bitrateSort, Int(hit.uploadSpeed.rounded()), -hit.rank)
-    }
-
     static func search(for track: Track, with client: SoulseekClient,
-                       completion: @escaping (_ found: Results, _ failure: String?) -> Void) {
+                       completion: @escaping (_ found: SeekFilter.Results, _ failure: String?) -> Void) {
         let query = query(for: track)
         client.probe(query) { hits, failure in
-            let found = candidates(for: track, in: hits)
+            let found = SeekFilter.results(in: hits, length: track.duration)
             guard !found.isExact, failure == nil,
                   let title = SockseekRunner.titleOnly(query), let artist = SockseekRunner.artistPart(query) else {
                 completion(found, failure)
@@ -87,10 +27,9 @@ enum CleanReplace {
             client.probe(title) { more, failure in
                 let known = Set(hits.map(\.id))
                 let fresh = more.filter { !known.contains($0.id) }
-                let byArtist = fresh.filter { SockseekRunner.pathHasArtist($0.path, artist: artist) }
-                let named = candidates(for: track, in: hits + byArtist)
+                let named = SeekFilter.results(in: hits + SeekFilter.named(by: artist, in: fresh), length: track.duration)
                 guard named.hits.isEmpty else { return completion(named, failure) }
-                var titled = candidates(for: track, in: fresh)
+                var titled = SeekFilter.results(in: fresh, length: track.duration)
                 titled.namesArtist = false
                 completion(titled, failure)
             }

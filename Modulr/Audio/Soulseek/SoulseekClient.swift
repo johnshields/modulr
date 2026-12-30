@@ -50,6 +50,8 @@ final class SoulseekClient: ObservableObject {
     }
     // Why the results on screen are for a different search than the one typed.
     @Published private(set) var searchNote: String?
+    @Published private(set) var searchNamesArtist = true
+    private var fallbackArtist: String?
 
     // Called on the main queue with the download id and local file once a download completes.
     var onDownloadComplete: ((String, URL) -> Void)?
@@ -202,6 +204,8 @@ final class SoulseekClient: ObservableObject {
         queue.removeAll(where: Self.isSearch)
         searching = nil
         searchNote = nil
+        searchNamesArtist = true
+        fallbackArtist = nil
         hits = []
     }
 
@@ -216,6 +220,8 @@ final class SoulseekClient: ObservableObject {
         remember(q)
         searching = q
         searchNote = nil
+        searchNamesArtist = true
+        fallbackArtist = nil
         hits = []
         queue.append(.search(q))
         next()
@@ -564,9 +570,14 @@ final class SoulseekClient: ObservableObject {
                 onExit: { [weak self] status, error, _ in
                     guard let self else { return }
                     if self.searching == q {
-                        self.hits = SockseekRunner.parseResults(output).map(Hit.init)
+                        let found = SockseekRunner.parseResults(output).map(Hit.init)
+                        let named = self.fallbackArtist.map { SeekFilter.named(by: $0, in: found) } ?? found
+                        self.searchNamesArtist = !named.isEmpty || found.isEmpty
+                        self.hits = named.isEmpty ? found : named
+                        self.fallbackArtist = nil
                         // Nothing found with the artist in the search: try the title alone.
                         if self.hits.isEmpty, error == nil, let title = SockseekRunner.titleOnly(q) {
+                            self.fallbackArtist = SockseekRunner.artistPart(q)
                             self.searching = title
                             self.searchNote = "No results for \u{201C}\(q)\u{201D}; searched the title only"
                             self.queue.insert(.search(title), at: 0)
@@ -858,6 +869,8 @@ final class SoulseekClient: ObservableObject {
             }
             if succeeded, let path {
                 onDownloadComplete?(id, URL(fileURLWithPath: path))
+            } else if let user = downloads.first(where: { $0.id == id })?.username {
+                hits = SeekFilter.dropping(user: user, from: hits)
             }
         }
     }
