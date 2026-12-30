@@ -430,10 +430,12 @@ final class Library: ObservableObject {
     /**
      * Moves each extra copy into `_duplicates` inside its own folder and
      * repoints playlists and favourites at the copy that stays. Nothing is
-     * deleted, and the kept copy is never moved or renamed.
+     * deleted, and the kept copy is never moved or renamed. An extra that
+     * rekordbox uses takes its entry to the kept copy, or along with the
+     * file when rekordbox already uses the kept copy.
      */
     @discardableResult
-    func moveDuplicates(_ moves: [(extra: URL, kept: URL)]) -> (moved: Int, failed: [String]) {
+    func moveDuplicates(_ moves: [DuplicateFinder.Move]) -> (moved: Int, failed: [String]) {
         let fm = FileManager.default
         var moved = 0
         var failed: [String] = []
@@ -447,7 +449,17 @@ final class Library: ObservableObject {
                     folder.appendingPathComponent("\(stem)-\(n).\(move.extra.pathExtension)")
                 }
                 try fm.moveItem(at: move.extra, to: target)
-                updatePlaylistURL(from: move.extra, to: move.kept)
+                switch move.rekordbox {
+                case .none:
+                    updatePlaylistURL(from: move.extra, to: move.kept)
+                case .keptCopy:
+                    trackMoved(from: move.extra, to: move.kept)
+                case .movedFile:
+                    updatePlaylistURL(from: move.extra, to: move.kept)
+                    CueStore.shared.move(from: move.extra, to: target)
+                    GridStore.shared.move(from: move.extra, to: target)
+                    RekordboxRelocations.shared.record(from: move.extra, to: target)
+                }
                 tracks.removeAll { $0.url == move.extra }
                 moved += 1
             } catch {
