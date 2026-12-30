@@ -106,6 +106,7 @@ struct ContentView: View {
                     } else {
                         WaveformView(monitor: player.monitor)
                             .environmentObject(library)
+                            .takesDroppedTrack(player)
                         MixerView(single: true)
                     }
                     TransportView(showAnalyze: $showAnalyze)

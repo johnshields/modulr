@@ -14,7 +14,6 @@ struct MixerDecks: View {
     var fillsHeight = false
     var decks = Deck.allCases
     @ObservedObject private var features = AppFeatures.shared
-    @State private var dropDeck: Deck?
     @State private var zoom = CGFloat(AppFeatures.shared.mixerZoom)
 
     // The deck's letter in the corner of its waveform, and its distance from the edges.
@@ -55,21 +54,36 @@ struct MixerDecks: View {
                 .environmentObject(player)
                 .overlay(alignment: .topLeading) { badge(deck) }
         }
-        .overlay { if dropDeck == deck { Rectangle().strokeBorder(Theme.accent, lineWidth: 3) } }
-        .dropDestination(for: URL.self) { urls, _ in
-            // A playing deck keeps its track.
-            guard !player.isPlaying, let url = TrackDrag.take(urls).first else { return false }
-            player.loadCued(url)
-            return true
-        } isTargeted: { over in
-            if over { dropDeck = deck } else if dropDeck == deck { dropDeck = nil }
-        }
+        .takesDroppedTrack(player)
     }
 
     private func badge(_ deck: Deck) -> some View {
         DeckBadge(deck: deck, size: Self.badgeSize)
             .padding(Self.badgeInset)
             .allowsHitTesting(false)
+    }
+}
+
+private struct DeckDropTarget: ViewModifier {
+    let player: AudioPlayer
+    @State private var targeted = false
+    private static let outlineWidth: CGFloat = 3
+
+    func body(content: Content) -> some View {
+        content
+            .overlay { if targeted { Rectangle().strokeBorder(Theme.accent, lineWidth: Self.outlineWidth) } }
+            .dropDestination(for: URL.self) { urls, _ in
+                // A playing deck keeps its track.
+                guard !player.isPlaying, let url = TrackDrag.take(urls).first else { return false }
+                player.loadCued(url)
+                return true
+            } isTargeted: { targeted = $0 }
+    }
+}
+
+extension View {
+    func takesDroppedTrack(_ player: AudioPlayer) -> some View {
+        modifier(DeckDropTarget(player: player))
     }
 }
 

@@ -126,7 +126,7 @@ struct MixerView: View {
                         ChoiceSwitch(selection: $mixer.beatFX.decks, choices: Self.beatFXDeckChoices)
                         beatFXDeckLabel(.b)
                     }
-                    .help("Beat FX on deck A, both decks or deck B")
+                    .help("Beat FX on deck A, deck B or both")
                 }
             }
             VStack(spacing: 2) {
@@ -139,7 +139,7 @@ struct MixerView: View {
         }
     }
 
-    private static let beatFXDeckChoices: [Set<Deck>] = [[.a], [.a, .b], [.b]]
+    private static let beatFXDeckChoices: [Set<Deck>] = [[.a], [.b], [.a, .b]]
 
     private func beatFXDeckLabel(_ deck: Deck) -> some View {
         Text(deck.label)

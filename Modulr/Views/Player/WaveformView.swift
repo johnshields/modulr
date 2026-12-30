@@ -190,7 +190,7 @@ struct WaveformView: View {
                     .padding(.leading, fillsHeight ? MixerDecks.badgeSize + MixerDecks.badgeInset : 0)
                 zoomControls
             }
-            .cursor(fillsHeight ? .arrow : .iBeam)
+            .cursor(.iBeam)
         }
         .background(Theme.playerBackground)
     }
@@ -210,7 +210,7 @@ struct WaveformView: View {
         }
         .frame(width: size, height: size)
         .overlay(alignment: .bottom) {
-            if player.currentURL != nil { deckReadout }
+            if player.currentURL != nil { FollowingTempo(monitor: monitor) { deckReadout } }
         }
         .clipped()
     }
@@ -548,6 +548,14 @@ struct WaveformView: View {
     private func skip(_ delta: TimeInterval) {
         player.seek(to: player.currentTime + delta)
     }
+}
+
+// The tempo is published by the deck's monitor, which the waveform view itself does not follow.
+private struct FollowingTempo<Content: View>: View {
+    @ObservedObject var monitor: PlaybackMonitor
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
 }
 
 private struct PlayheadTimeline<Content: View>: View {
