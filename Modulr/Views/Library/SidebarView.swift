@@ -23,7 +23,7 @@ struct SidebarView: View {
     @State private var showImport = false
     @StateObject private var sectionDrag = SectionDragWatch()
     @State private var renamingPlaylist: Playlist?
-    // Playlist a drag is hovering over.
+    // Playlist, playlist folder or Playlists header a drag is hovering over.
     @State private var dropTarget: String?
     @State private var renamingName = ""
     @State private var folderPrompt: FolderPrompt?
@@ -239,8 +239,24 @@ struct SidebarView: View {
         })
     }
 
+    private func takingPlaylists(_ row: some View, into folder: String?) -> some View {
+        let key = folder ?? PlaylistDrag.rootKey
+        return row
+            .background(
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Theme.playlist.opacity(dropTarget == key ? 0.25 : 0))
+            )
+            .dropDestination(for: String.self) { dropped, _ in
+                guard let id = PlaylistDrag.playlistID(in: dropped) else { return false }
+                library.movePlaylist(id: id, toFolder: folder)
+                return true
+            } isTargeted: { over in
+                if over { dropTarget = key } else if dropTarget == key { dropTarget = nil }
+            }
+    }
+
     private func playlistFolderLabel(_ folder: PlaylistFolder) -> some View {
-        SidebarRowLabel(icon: "folder", name: folder.name)
+        takingPlaylists(SidebarRowLabel(icon: "folder", name: folder.name), into: folder.id)
         .contextMenu {
             MenuButton("Rename…", systemImage: "pencil") {
                 folderName = folder.name
@@ -342,7 +358,7 @@ struct SidebarView: View {
                     playlistTree(in: nil)
                 }
             } label: {
-                sectionHeader("Playlists") {
+                takingPlaylists(sectionHeader("Playlists") {
                     Menu {
                         MenuButton("New Playlist", systemImage: "music.note.list", action: startNewPlaylist)
                         MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: nil) }
@@ -353,7 +369,7 @@ struct SidebarView: View {
                     .plainMenu()
                     .help(features.rekordboxEnabled ? "New playlist or folder, or import from rekordbox"
                                                     : "New playlist or folder")
-                }
+                }, into: nil)
                 .togglesOnTap(open($playlistsOpen))
             }
         case .usb:
@@ -498,6 +514,7 @@ struct SidebarView: View {
         } isTargeted: { over in
             if over { dropTarget = playlist.id } else if dropTarget == playlist.id { dropTarget = nil }
         }
+        .draggable(PlaylistDrag.payload(for: playlist))
         .contextMenu {
             favoriteToggle(playlist)
             MenuButton("Rename…", systemImage: "pencil") {
