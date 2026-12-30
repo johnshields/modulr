@@ -203,6 +203,18 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(db.get_playlist().count(), 1)
         self.assertEqual(db.get_playlist_content().count(), 1)
 
+    def test_a_playlist_filed_in_a_folder_moves_instead_of_doubling(self):
+        self.run_export([self.playlist("Solo", self.tracks[:1]), self.playlist("Other", self.tracks)])
+        self.run_export([self.playlist("Solo", self.tracks, ["Sets"])])
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        by_name = {p.name: p for p in db.get_playlist()}
+        self.assertEqual(db.query(models.Playlist).filter_by(name="Solo").count(), 1)
+        self.assertEqual(by_name["Solo"].playlist_id_parent, by_name["Sets"].playlist_id)
+        self.assertEqual(db.query(models.PlaylistContent).filter_by(playlist_id=by_name["Solo"].playlist_id).count(), 2)
+        top = db.query(models.Playlist).filter_by(playlist_id_parent=0).order_by(models.Playlist.sequenceNo)
+        self.assertEqual([(p.name, p.sequenceNo) for p in top], [("Other", 1), ("Sets", 2)])
+
     def test_bpm_and_key_fall_back_to_the_file_tags(self):
         self.run_export([{"name": "Bare", "tracks": [{"path": self.tracks[0]}]}])
         db = OneLibrary(self.library, unlock=False)

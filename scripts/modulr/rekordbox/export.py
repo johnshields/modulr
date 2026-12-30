@@ -224,8 +224,22 @@ def folder_id(db, models, names):
     return parent
 
 
+def move_playlist(db, models, playlist, parent):
+    left, place = playlist.playlist_id_parent, playlist.sequenceNo
+    later = db.query(models.Playlist).filter(models.Playlist.playlist_id_parent == left,
+                                             models.Playlist.sequenceNo > place)
+    for sibling in later:
+        sibling.sequenceNo -= 1
+    playlist.sequenceNo = db.query(models.Playlist).filter_by(playlist_id_parent=parent).count() + 1
+    playlist.playlist_id_parent = parent
+
+
 def put_playlist(db, models, name, parent, content_ids):
-    playlist = db.query(models.Playlist).filter_by(playlist_id_parent=parent, attribute=PLAYLIST_ATTRIBUTE, name=name).first()
+    named = db.query(models.Playlist).filter_by(attribute=PLAYLIST_ATTRIBUTE, name=name)
+    playlist = named.filter_by(playlist_id_parent=parent).first()
+    if playlist is None and named.count() == 1:
+        playlist = named.one()
+        move_playlist(db, models, playlist, parent)
     if playlist is None:
         playlist = db.add_playlist(name, parent_id=parent)
     else:
