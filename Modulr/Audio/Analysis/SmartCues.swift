@@ -152,8 +152,9 @@ enum SmartCues {
 
     private static func bassDropOut(in bass: [Float], from first: Int, to limit: Int, loud: Float) -> Int? {
         let span = shortestSection
-        let candidates = first + span..<min(limit, bass.count - span + 1)
-        guard !candidates.isEmpty else { return nil }
+        let end = min(limit, bass.count - span + 1)
+        guard first + span < end else { return nil }
+        let candidates = first + span..<end
         func mean(_ range: Range<Int>) -> Float { bass[range].reduce(0, +) / Float(range.count) }
         func fall(at bar: Int) -> Float {
             let floor = loud * soundShare
