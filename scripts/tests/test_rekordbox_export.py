@@ -10,15 +10,18 @@ import wave
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.rekordbox.export import (
+    LAST_PLAYLIST,
     analysis_files,
     analysis_path,
     compose,
     device_path,
     export,
     path_tag,
+    remove_playlists,
 )
 from modulr.rekordbox.grids import beats, tag
-from modulr.rekordbox.usb import analysis, tags
+from modulr.rekordbox.reader import fold
+from modulr.rekordbox.usb import analysis, playlist_rows, read_export, tags
 
 try:
     from pyrekordbox.onelibrary import OneLibrary, models
@@ -148,6 +151,27 @@ class ExportTests(unittest.TestCase):
         return {"name": name, "folder": list(folder),
                 "tracks": [{"path": p, "bpm": 128.5, "key": "Am", "marks": MARKS, "grid": GRID} for p in paths]}
 
+    def test_a_rekordbox_track_takes_its_id_and_artwork(self):
+        from sqlalchemy import text
+        artwork = os.path.join(self.work.name, "artwork.jpg")
+        for size in ("", "_s", "_m"):
+            with open(os.path.join(self.work.name, f"artwork{size}.jpg"), "wb") as f:
+                f.write(size.encode())
+        source = dict(analysis_files("/old", [], GRID), id=4242, artwork=artwork)
+        export({"drive": self.drive, "rekordbox": True, "playlists": [self.playlist("Solo", self.tracks[:1])]},
+               backup_dir=os.path.join(self.work.name, "backups"), tags_io=FakeTags(), unlock=False,
+               analysis_of=lambda paths: {fold(self.tracks[0]): source})
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        content = db.query(models.Content).first()
+        self.assertEqual(content.masterContentId, 4242)
+        path = db.session.execute(text("SELECT path FROM image WHERE image_id = :id"), {"id": content.image_id}).scalar()
+        small = os.path.join(self.drive, path.lstrip("/"))
+        with open(small, "rb") as f:
+            self.assertEqual(f.read(), b"_s")
+        with open(small[:-4] + "_m.jpg", "rb") as f:
+            self.assertEqual(f.read(), b"_m")
+
     def test_tracks_playlists_and_folders_land_on_the_drive(self):
         out = self.run_export([self.playlist("Warm Up", self.tracks, ["Sets", "2026"]),
                                self.playlist("Solo", self.tracks[:1])])
@@ -180,6 +204,98 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(db.get_content().count(), 2)
         self.assertEqual(db.get_playlist().count(), 1)
         self.assertEqual(db.get_playlist_content().count(), 1)
+
+    def test_a_playlist_filed_in_a_folder_moves_instead_of_doubling(self):
+        self.run_export([self.playlist("Solo", self.tracks[:1]), self.playlist("Other", self.tracks)])
+        self.run_export([self.playlist("Solo", self.tracks, ["Sets"])])
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        by_name = {p.name: p for p in db.get_playlist()}
+        self.assertEqual(db.query(models.Playlist).filter_by(name="Solo").count(), 1)
+        self.assertEqual(by_name["Solo"].playlist_id_parent, by_name["Sets"].playlist_id)
+        self.assertEqual(db.query(models.PlaylistContent).filter_by(playlist_id=by_name["Solo"].playlist_id).count(), 2)
+        top = db.query(models.Playlist).filter_by(playlist_id_parent=0).order_by(models.Playlist.sequenceNo)
+        self.assertEqual([(p.name, p.sequenceNo) for p in top], [("Other", 1), ("Sets", 2)])
+
+    def test_stray_copies_of_an_exported_playlist_are_removed(self):
+        self.run_export([self.playlist("Solo", self.tracks), self.playlist("Other", self.tracks[:1])])
+        db = OneLibrary(self.library, unlock=False)
+        folder = db.add_playlist_folder("Old")
+        copy = db.add_playlist("Solo", parent_id=folder.playlist_id)
+        for number, content in enumerate(db.get_content(), 1):
+            db.add_playlist_content(copy.playlist_id, content.content_id, seq=number)
+        db.add_playlist("Other", parent_id=folder.playlist_id)
+        db.commit()
+        db.close()
+        out = self.run_export([self.playlist("Solo", self.tracks, ["Sets"]), self.playlist("Other", self.tracks[:1])])
+        self.assertEqual(out["removed"], 3)
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        solo = db.query(models.Playlist).filter_by(name="Solo").one()
+        self.assertEqual(db.query(models.Playlist).filter_by(playlist_id=solo.playlist_id_parent).one().name, "Sets")
+        self.assertEqual(db.query(models.Playlist).filter_by(name="Other").count(), 1)
+
+    def test_repeats_of_a_playlist_that_is_not_exported_are_removed(self):
+        class TitledByFile(FakeTags):
+            def read_title(self, path):
+                return os.path.basename(path)
+
+        def run():
+            return export({"drive": self.drive, "playlists": [self.playlist("Solo", self.tracks)]},
+                          backup_dir=os.path.join(self.work.name, "backups"), tags_io=TitledByFile(), unlock=False)
+
+        run()
+        db = OneLibrary(self.library, unlock=False)
+        first, second = [c.content_id for c in db.get_content()][:2]
+        folder = db.add_playlist_folder("Old").playlist_id
+        for name, parent, held in (("Same", 0, [first]), ("Same", folder, [first]), ("Same", folder, []),
+                                   ("Apart", 0, [first]), ("Apart", folder, [second])):
+            playlist = db.add_playlist(name, parent_id=parent)
+            for number, content_id in enumerate(held, 1):
+                db.add_playlist_content(playlist.playlist_id, content_id, seq=number)
+        db.commit()
+        db.close()
+        self.assertEqual(run()["removed"], 2)
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        self.assertEqual(db.query(models.Playlist).filter_by(name="Same").count(), 1)
+        self.assertEqual(db.query(models.Playlist).filter_by(name="Apart").count(), 2)
+
+    def test_the_cue_analysis_playlist_stays_at_the_bottom(self):
+        db = OneLibrary(self.library, unlock=False)
+        db.add_playlist(LAST_PLAYLIST)
+        db.commit()
+        db.close()
+        self.run_export([self.playlist("Solo", self.tracks[:1]), self.playlist("Other", self.tracks)])
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        top = db.query(models.Playlist).filter_by(playlist_id_parent=0).order_by(models.Playlist.sequenceNo)
+        self.assertEqual([p.name for p in top], ["Solo", "Other", LAST_PLAYLIST])
+
+    def test_the_usb_reader_lists_what_the_export_wrote(self):
+        self.run_export([self.playlist("Warm Up", self.tracks, ["Sets"]), self.playlist("Solo", self.tracks[:1])])
+        tracks, nodes = read_export(self.drive, unlock=False)
+        rows = playlist_rows(self.drive, tracks, nodes)
+        self.assertEqual([(r["name"], r["folder"], len(r["paths"])) for r in rows],
+                         [("Sets", True, 0), ("Warm Up", False, 2), ("Solo", False, 1)])
+        self.assertEqual(rows[1]["parent"], rows[0]["id"])
+        self.assertTrue(all(os.path.exists(path) for path in rows[1]["paths"]))
+        self.assertEqual({(t["bpm"], t["key"]) for t in tracks.values()}, {(128.5, "Am")})
+
+    def test_a_playlist_is_removed_from_its_folder_only(self):
+        self.run_export([self.playlist("Solo", self.tracks, ["Sets"]), self.playlist("Other", self.tracks[:1], ["Sets"]),
+                         self.playlist("Top", self.tracks)])
+        backups = os.path.join(self.work.name, "backups")
+        out = remove_playlists({"drive": self.drive, "remove": [{"name": "Solo", "folder": ["Sets"]},
+                                                                {"name": "Top", "folder": ["Nowhere"]}]},
+                               backup_dir=backups, unlock=False)
+        self.assertEqual(out["gone"], 1)
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        left = db.query(models.Playlist).filter_by(attribute=0).order_by(models.Playlist.name)
+        self.assertEqual([(p.name, p.sequenceNo) for p in left], [("Other", 1), ("Top", 2)])
+        self.assertEqual(db.query(models.Content).count(), 2)
+        self.assertFalse(os.path.exists(os.path.join(self.drive, "Nowhere")))
 
     def test_bpm_and_key_fall_back_to_the_file_tags(self):
         self.run_export([{"name": "Bare", "tracks": [{"path": self.tracks[0]}]}])

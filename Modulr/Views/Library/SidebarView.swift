@@ -25,6 +25,7 @@ struct SidebarView: View {
     @State private var renamingPlaylist: Playlist?
     // Playlist, playlist folder or Playlists header a drag is hovering over.
     @State private var dropTarget: String?
+    @State private var rowHeight: CGFloat = 0
     @State private var renamingName = ""
     @State private var folderPrompt: FolderPrompt?
     @State private var folderName = ""
@@ -90,7 +91,7 @@ struct SidebarView: View {
     }
 
     @ViewBuilder
-    private func exportMenu(_ playlists: [Playlist]) -> some View {
+    private func exportMenu(_ playlists: [Playlist], title: String = "Export to USB") -> some View {
         if !usb.drives.isEmpty {
             Menu {
                 ForEach(usb.drives) { drive in
@@ -102,7 +103,7 @@ struct SidebarView: View {
                     }
                 }
             } label: {
-                MenuTitle("Export to USB", systemImage: "square.and.arrow.up")
+                MenuTitle(title, systemImage: "square.and.arrow.up")
             }
             .disabled(exporter.exporting != nil || playlists.allSatisfy { $0.trackURLs.isEmpty })
         }
@@ -130,19 +131,21 @@ struct SidebarView: View {
             HStack(spacing: 6) {
                 Image(systemName: "externaldrive.fill")
                     .foregroundStyle(Theme.usb)
-                Text(drive.name)
-                    .fontWeight(.semibold)
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(drive.name)
+                        .fontWeight(.semibold)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if exporter.exporting == drive.url, let progress = exporter.progress {
+                        Text("Exporting \(progress.done)/\(progress.total)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
             .help(drive.url.path)
             Spacer(minLength: 0)
             if drive.loading || exporter.exporting == drive.url {
                 ProgressView().controlSize(.mini)
-            }
-            if exporter.exporting == drive.url, let progress = exporter.progress {
-                Text("\(progress.done)/\(progress.total)")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Button {
                 usb.eject(drive)
@@ -226,28 +229,38 @@ struct SidebarView: View {
 
     private func playlistTree(in folder: String?) -> AnyView {
         AnyView(Group {
-            ForEach(library.childFolders(of: folder)) { child in
-                DisclosureGroup {
-                    playlistTree(in: child.id)
-                } label: {
-                    playlistFolderLabel(child)
+            ForEach(library.nodes(in: folder)) { node in
+                switch node {
+                case .folder(let child):
+                    DisclosureGroup {
+                        playlistTree(in: child.id)
+                    } label: {
+                        playlistFolderLabel(child)
+                    }
+                case .playlist(let playlist):
+                    playlistRow(playlist)
                 }
-            }
-            ForEach(library.playlists(inFolder: folder)) { playlist in
-                playlistRow(playlist)
             }
         })
     }
 
-    private func takingPlaylists(_ row: some View, into folder: String?) -> some View {
-        let key = folder ?? PlaylistDrag.rootKey
-        return row
+    private func takingPlaylists(_ row: some View, key: String, tracks: (([URL]) -> Bool)? = nil,
+                                 drop: @escaping (CGFloat) -> PlaylistDrop) -> some View {
+        row
             .background(dropHighlight(key))
-            .dropDestination(for: String.self) { dropped, _ in
-                guard let id = PlaylistDrag.playlistID(in: dropped) else { return false }
-                library.movePlaylist(id: id, toFolder: folder)
+            .dropDestination(for: SidebarDrop.self) { dropped, location in
+                guard let id = PlaylistDrag.itemID(in: dropped.map(\.string)) else {
+                    return tracks?(dropped.compactMap(\.url)) ?? false
+                }
+                library.place(id, drop(location.y))
                 return true
             } isTargeted: { hover(key, $0) }
+    }
+
+    private var measuringRowHeight: some View {
+        GeometryReader { row in
+            Color.clear.onAppear { rowHeight = row.size.height }
+        }
     }
 
     private func dropHighlight(_ key: String) -> some View {
@@ -260,7 +273,11 @@ struct SidebarView: View {
     }
 
     private func playlistFolderLabel(_ folder: PlaylistFolder) -> some View {
-        takingPlaylists(SidebarRowLabel(icon: "folder", name: folder.name), into: folder.id)
+        takingPlaylists(SidebarRowLabel(icon: "folder", name: folder.name), key: folder.id) {
+            .onFolder(folder.id, atY: $0, ofHeight: rowHeight)
+        }
+        .draggable(PlaylistDrag.payload(id: folder.id))
+        .moveDisabled(true)
         .contextMenu {
             MenuButton("Rename…", systemImage: "pencil") {
                 folderName = folder.name
@@ -369,11 +386,12 @@ struct SidebarView: View {
                         if features.rekordboxEnabled {
                             MenuButton("Import from rekordbox…", systemImage: "square.and.arrow.down") { showImport = true }
                         }
+                        exportMenu(library.playlistsInTree(), title: "Export All to USB")
                     } label: { plusIcon }
                     .plainMenu()
                     .help(features.rekordboxEnabled ? "New playlist or folder, or import from rekordbox"
                                                     : "New playlist or folder")
-                }, into: nil)
+                }, key: PlaylistDrag.rootKey) { _ in .into(nil) }
                 .togglesOnTap(open($playlistsOpen))
             }
         case .usb:
@@ -487,8 +505,16 @@ struct SidebarView: View {
         }
     }
 
-    @ViewBuilder
     private func playlistRow(_ playlist: Playlist) -> some View {
+        takingPlaylists(playlistRowBody(playlist), key: playlist.id, tracks: { urls in
+            let tracks = TrackDrag.take(urls)
+            library.addToPlaylist(playlist.id, trackURLs: tracks)
+            return !tracks.isEmpty
+        }, drop: { .onPlaylist(playlist.id, atY: $0, ofHeight: rowHeight) })
+    }
+
+    @ViewBuilder
+    private func playlistRowBody(_ playlist: Playlist) -> some View {
         let active = library.currentPlaylist?.id == playlist.id
         // HStack like the folder rows: a sidebar Label's icon takes the
         // accent color on newer SDKs and ignores the foreground style.
@@ -502,17 +528,12 @@ struct SidebarView: View {
         // The whole row takes the drop, not only the icon and name.
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .draggable(PlaylistDrag.payload(for: playlist))
+        .draggable(PlaylistDrag.payload(id: playlist.id))
         .moveDisabled(true)
         .onTapGesture { library.openPlaylist(playlist) }
         .accessibilityAddTraits(.isButton)
         .help("\(playlist.trackURLs.count) tracks")
-        .background(dropHighlight(playlist.id))
-        .dropDestination(for: URL.self) { urls, _ in
-            let tracks = TrackDrag.take(urls)
-            library.addToPlaylist(playlist.id, trackURLs: tracks)
-            return !tracks.isEmpty
-        } isTargeted: { hover(playlist.id, $0) }
+        .background(measuringRowHeight)
         .contextMenu {
             favoriteToggle(playlist)
             MenuButton("Rename…", systemImage: "pencil") {
@@ -526,13 +547,13 @@ struct SidebarView: View {
                 Menu {
                     if library.folderOfPlaylist[playlist.id] != nil {
                         MenuButton("Top Level", systemImage: "arrow.up.to.line") {
-                            library.movePlaylist(id: playlist.id, toFolder: nil)
+                            library.place(playlist.id, .into(nil))
                         }
                         Divider()
                     }
                     ForEach(library.playlistFolders) { folder in
                         MenuButton(library.playlistFolderPath(folder.id), systemImage: "folder") {
-                            library.movePlaylist(id: playlist.id, toFolder: folder.id)
+                            library.place(playlist.id, .into(folder.id))
                         }
                         .disabled(library.folderOfPlaylist[playlist.id] == folder.id)
                     }

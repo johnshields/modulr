@@ -2,6 +2,7 @@ import SwiftUI
 
 struct UsbPlaylistRows: View {
     @EnvironmentObject var library: Library
+    @ObservedObject private var exporter = RekordboxExport.shared
     let playlists: [UsbPlaylist]
 
     var body: some View {
@@ -28,6 +29,12 @@ struct UsbPlaylistRows: View {
         }
         .buttonStyle(.plain)
         .help("\(playlist.urls.count) tracks")
+        .contextMenu {
+            MenuButton("Remove from USB", systemImage: "trash", role: .destructive) {
+                exporter.remove(playlist)
+            }
+            .disabled(exporter.exporting != nil)
+        }
     }
 }
 

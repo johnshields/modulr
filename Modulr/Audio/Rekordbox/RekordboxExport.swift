@@ -26,11 +26,21 @@ final class RekordboxExport: ObservableObject {
                 ["name": item.playlist.name, "folder": item.folder, "tracks": item.playlist.trackURLs.map(track)]
             },
         ]
+        run(request, on: drive.url)
+    }
+
+    func remove(_ playlist: UsbPlaylist) {
+        guard exporting == nil else { return }
+        run(["drive": playlist.drive.path, "remove": [["name": playlist.name, "folder": playlist.folders]]],
+            on: playlist.drive)
+    }
+
+    private func run(_ request: [String: Any], on drive: URL) {
         guard let file = PythonRunner.writeRequest(request, named: "rekordbox-export") else {
             summary = "Could not write the export request."
             return
         }
-        exporting = drive.url
+        exporting = drive
         progress = nil
         var result: [String: Any]?
         let task = PythonRunner.shared.runStreaming(
@@ -47,7 +57,8 @@ final class RekordboxExport: ObservableObject {
                 try? FileManager.default.removeItem(at: file)
                 self?.exporting = nil
                 self?.progress = nil
-                self?.summary = Self.summary(of: result, drive: drive.name)
+                self?.summary = Self.summary(of: result, drive: drive.lastPathComponent)
+                UsbDrives.shared.reload(drive)
             }
         )
         if task == nil {
@@ -59,6 +70,10 @@ final class RekordboxExport: ObservableObject {
     private static func summary(of result: [String: Any]?, drive: String) -> String {
         guard let result else { return "No answer from the exporter." }
         if let error = result["error"] as? String { return error }
+        if let gone = result["gone"] as? Int {
+            return gone > 0 ? "The playlist was removed from \(drive). Its tracks stay on the drive."
+                            : "That playlist is no longer on \(drive)."
+        }
         let playlists = result["playlists"] as? Int ?? 0
         let tracks = result["tracks"] as? Int ?? 0
         let copied = result["copied"] as? Int ?? 0

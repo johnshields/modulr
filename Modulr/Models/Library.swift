@@ -34,6 +34,7 @@ final class Library: ObservableObject {
     @Published var playlists: [Playlist] = []
     @Published var playlistFolders: [PlaylistFolder] = []
     @Published var folderOfPlaylist: [String: String] = [:]
+    @Published private(set) var playlistOrder: [String: Int] = [:]
     @Published var currentPlaylist: Playlist?
     @Published var currentUsbPlaylist: UsbPlaylist?
     @Published var currentRecordingsFolder: URL?
@@ -59,6 +60,7 @@ final class Library: ObservableObject {
         favoriteTracks = Set(store.loadFavoriteTracks())
         playlists = playlistStore.loadAll()
         playlistFolders = playlistStore.loadFolders()
+        playlistOrder = playlistStore.loadOrder()
         let known = Set(playlistFolders.map(\.id))
         folderOfPlaylist = playlistStore.loadFolderItems().filter { known.contains($0.value) }
         if let url = store.lastFolder { openFolder(url) }
@@ -154,6 +156,7 @@ final class Library: ObservableObject {
         playlists.append(playlist)
         sortPlaylists()
         playlistStore.save(playlist)
+        place(playlist.id, .into(nil))
         return playlist
     }
 
@@ -237,6 +240,7 @@ final class Library: ObservableObject {
         playlists.append(copy)
         sortPlaylists()
         playlistStore.save(copy)
+        place(copy.id, .after(id))
         return copy
     }
 
@@ -346,7 +350,65 @@ final class Library: ObservableObject {
     }
 
     func playlistsInTree(under folder: String? = nil) -> [Playlist] {
-        playlists(inFolder: folder) + childFolders(of: folder).flatMap { playlistsInTree(under: $0.id) }
+        nodes(in: folder).flatMap { node -> [Playlist] in
+            switch node {
+            case .playlist(let playlist): return [playlist]
+            case .folder(let child): return playlistsInTree(under: child.id)
+            }
+        }
+    }
+
+    func nodes(in folder: String?) -> [PlaylistNode] {
+        let level = childFolders(of: folder).map(PlaylistNode.folder) + playlists(inFolder: folder).map(PlaylistNode.playlist)
+        return level.sorted { a, b in
+            let first = playlistOrder[a.id] ?? 0, second = playlistOrder[b.id] ?? 0
+            if first != second { return first < second }
+            if a.isFolder != b.isFolder { return a.isFolder }
+            return a.name.sortsBefore(b.name)
+        }
+    }
+
+    func place(_ id: String, _ drop: PlaylistDrop) {
+        guard playlists.contains(where: { $0.id == id }) || playlistFolders.contains(where: { $0.id == id }) else { return }
+        let level: String?
+        switch drop {
+        case .into(let folder): level = folder
+        case .before(let target), .after(let target):
+            guard target != id else { return }
+            level = parent(of: target)
+        }
+        guard !isInside(level, folder: id) else { return }
+        setParent(of: id, to: level)
+        var order = nodes(in: level).map(\.id).filter { $0 != id }
+        switch drop {
+        case .into: order.append(id)
+        case .before(let target): order.insert(id, at: order.firstIndex(of: target) ?? order.count)
+        case .after(let target): order.insert(id, at: order.firstIndex(of: target).map { $0 + 1 } ?? order.count)
+        }
+        for (position, item) in order.enumerated() { playlistOrder[item] = position }
+        playlistStore.saveOrder(order)
+    }
+
+    private func parent(of id: String) -> String? {
+        playlistFolders.first { $0.id == id }?.parentID ?? folderOfPlaylist[id]
+    }
+
+    private func isInside(_ level: String?, folder id: String) -> Bool {
+        var current = level
+        while let folder = current {
+            if folder == id { return true }
+            current = playlistFolders.first { $0.id == folder }?.parentID
+        }
+        return false
+    }
+
+    private func setParent(of id: String, to level: String?) {
+        guard let index = playlistFolders.firstIndex(where: { $0.id == id }) else {
+            return movePlaylist(id: id, toFolder: level)
+        }
+        guard playlistFolders[index].parentID != level else { return }
+        playlistFolders[index].parentID = level
+        playlistStore.saveFolder(playlistFolders[index])
     }
 
     func playlistFolderNames(_ folder: String?) -> [String] {
@@ -371,6 +433,7 @@ final class Library: ObservableObject {
         playlistFolders.append(folder)
         sortPlaylistFolders()
         playlistStore.saveFolder(folder)
+        place(folder.id, .into(parent))
         return folder
     }
 

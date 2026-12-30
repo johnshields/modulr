@@ -73,7 +73,8 @@ _build-release:
         -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' \
         -e '/ld: warning: search path .* not found$/d' \
         -e 's|^.*/Package\.swift: Modulr-product: ||' \
-        -e $'s/(finished execution\\.\\.\\.)(.)/\\1\\\n\\2/'
+        -e $'s/(finished execution\\.\\.\\.)(.)/\\1\\\n\\2/' \
+        -e 's/^Another instance of SwiftPM.*finished execution\.\.\./Waiting for the drop.../'
     print "$key" >> "{{built}}"
 
 # Build, push and confirm the build for CI

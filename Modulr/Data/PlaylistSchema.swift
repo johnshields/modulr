@@ -7,6 +7,8 @@ import Foundation
  * track list is an ordered join rather than an inline array.
  */
 enum PlaylistSchema {
+    static let addFolderOrder = "ALTER TABLE playlist_folders ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;"
+
     static let sql = """
     CREATE TABLE IF NOT EXISTS playlists (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -26,6 +26,7 @@ final class Database {
         let db = Database(path: modulrPath)
         db.execScript(LibrarySchema.sql)
         db.execScript(PlaylistSchema.sql)
+        db.execScript(PlaylistSchema.addFolderOrder)
         db.execScript(SockseekSchema.sql)
         db.execScript(CueSchema.sql)
         db.execScript(GridSchema.sql)
