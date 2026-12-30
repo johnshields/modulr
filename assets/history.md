@@ -2,9 +2,9 @@
 
 The main window as each release showed it in the README, oldest first.
 
-## June 2026, before release
+## Prototype
 
-![Modulr in June 2026](img/modulr_2026-06.png)
+![Modulr prototype](img/modulr_prototype.png)
 
 ## 0.0.1
 
