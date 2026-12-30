@@ -132,13 +132,12 @@ struct DuplicatesSheet: View {
                         .foregroundStyle(.secondary)
                         .help("rekordbox uses this file, so it stays")
                 } else {
-                    Toggle("", isOn: Binding(
-                        get: { moving },
-                        set: { on in
-                            if on { toMove.insert(track.url) } else { toMove.remove(track.url) }
+                    SlideSwitch(position: Binding(
+                        get: { moving ? 1 : 0 },
+                        set: { stop in
+                            if stop == 1 { toMove.insert(track.url) } else { toMove.remove(track.url) }
                         }
-                    ))
-                    .labelsHidden()
+                    ), positions: 2, lit: true)
                     .disabled(!moving && !canMove(track, in: group))
                     .help(moving ? "Will move to \(Library.duplicatesFolderName)" : "Keep this copy")
                 }

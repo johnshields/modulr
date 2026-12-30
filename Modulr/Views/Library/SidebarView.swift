@@ -127,12 +127,15 @@ struct SidebarView: View {
 
     private func usbDriveRow(_ drive: UsbDrive) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "externaldrive.fill")
-                .foregroundStyle(Theme.usb)
-            Text(drive.name)
-                .fontWeight(.semibold)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                Image(systemName: "externaldrive.fill")
+                    .foregroundStyle(Theme.usb)
+                Text(drive.name)
+                    .fontWeight(.semibold)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .help(drive.url.path)
             Spacer(minLength: 0)
             if drive.loading || exporter.exporting == drive.url {
                 ProgressView().controlSize(.mini)
@@ -150,7 +153,6 @@ struct SidebarView: View {
             .buttonStyle(.borderless)
             .help("Eject \(drive.name)")
         }
-        .help(drive.url.path)
     }
 
     /**
@@ -317,7 +319,7 @@ struct SidebarView: View {
                         favoritePlaylistRow(playlist)
                     }
                 }
-            } label: { sectionLabel("Favorites") }
+            } label: { sectionLabel("Favorites").togglesOnTap(open($favoritesOpen)) }
         case .crates:
             DisclosureGroup(isExpanded: open($folderOpen)) {
                 if library.currentFolder == nil && library.recents.isEmpty {
@@ -333,7 +335,7 @@ struct SidebarView: View {
                         folderRow(url, icon: "clock", tint: Theme.folder)
                     }
                 }
-            } label: { sectionLabel("Crate", add: "Open a folder", action: pickFolder) }
+            } label: { sectionLabel("Crate", add: "Open a folder", action: pickFolder).togglesOnTap(open($folderOpen)) }
         case .playlists:
             DisclosureGroup(isExpanded: open($playlistsOpen)) {
                 if library.playlists.isEmpty && library.playlistFolders.isEmpty {
@@ -359,6 +361,7 @@ struct SidebarView: View {
                     .help(features.rekordboxEnabled ? "New playlist or folder, or import from rekordbox"
                                                     : "New playlist or folder")
                 }
+                .togglesOnTap(open($playlistsOpen))
             }
         case .usb:
             DisclosureGroup(isExpanded: open($usbOpen)) {
@@ -371,25 +374,28 @@ struct SidebarView: View {
                     .help("Plug in a rekordbox USB")
                 } else {
                     ForEach(usb.drives) { drive in
-                        usbDriveRow(drive)
-                        if let error = drive.error {
-                            Text(error)
-                                .font(.caption).foregroundStyle(.secondary)
+                        TapDisclosure {
+                            if let error = drive.error {
+                                Text(error)
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            UsbPlaylistRows(playlists: drive.playlists)
+                        } label: {
+                            usbDriveRow(drive)
                         }
-                        UsbPlaylistRows(playlists: drive.playlists)
                     }
                 }
-            } label: { sectionLabel("USB") }
+            } label: { sectionLabel("USB").togglesOnTap(open($usbOpen)) }
         case .recordings:
             DisclosureGroup(isExpanded: open($recordingsOpen)) {
                 recordingsRow
                 RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
-            } label: { sectionLabel("Recordings") }
+            } label: { sectionLabel("Recordings").togglesOnTap(open($recordingsOpen)) }
         case .seek:
             if features.sockseekEnabled {
                 DisclosureGroup(isExpanded: open($soulseekOpen)) {
                     soulseekRow
-                } label: { sectionLabel("Seek") }
+                } label: { sectionLabel("Seek").togglesOnTap(open($soulseekOpen)) }
             }
         }
     }
@@ -647,7 +653,7 @@ private struct UsbPlaylistRows: View {
     var body: some View {
         ForEach(playlists) { playlist in
             if playlist.isFolder {
-                DisclosureGroup {
+                TapDisclosure {
                     UsbPlaylistRows(playlists: playlist.children)
                 } label: {
                     SidebarRowLabel(icon: "folder", name: playlist.name)
@@ -784,5 +790,24 @@ private final class SectionDragWatch: ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+}
+
+private struct TapDisclosure<Content: View, Label: View>: View {
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let label: () -> Label
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded, content: content) {
+            label().togglesOnTap($expanded)
+        }
+    }
+}
+
+private extension View {
+    func togglesOnTap(_ expanded: Binding<Bool>) -> some View {
+        contentShape(Rectangle())
+            .onTapGesture { withAnimation { expanded.wrappedValue.toggle() } }
     }
 }

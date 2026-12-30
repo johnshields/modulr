@@ -18,9 +18,8 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             tab("Analysis", systemImage: "waveform") {
-                Picker("BPM and key from", selection: $features.analysisSource) {
-                    ForEach(AppFeatures.AnalysisSource.allCases) { Text($0.label).tag($0) }
-                }
+                choiceSwitch("BPM and key from", selection: $features.analysisSource,
+                             choices: AppFeatures.AnalysisSource.allCases, label: \.label)
                 if features.analysisSource == .rekordbox {
                     note("Tracks rekordbox has analyzed use its BPM and key; the rest use Modulr's.")
                 }
@@ -37,9 +36,8 @@ struct SettingsView: View {
                 note("Off, a stopped deck jumps and waits.")
                 Toggle("Memory cue arrows work on a playing deck", isOn: $features.memoryCuesWhilePlaying)
                 note("Off, the arrows only move a stopped deck.")
-                Picker("Tempo fader range", selection: $features.tempoRange) {
-                    ForEach(AppFeatures.TempoRange.allCases) { Text($0.label).tag($0) }
-                }
+                choiceSwitch("Tempo fader range", selection: $features.tempoRange,
+                             choices: AppFeatures.TempoRange.allCases, label: \.label)
                 Toggle("Master Tempo", isOn: $features.masterTempo)
                 note("Keeps the key when the tempo changes.")
                 Toggle("Quantize", isOn: $features.quantize)
@@ -48,6 +46,16 @@ struct SettingsView: View {
                 Picker("Beat jump", selection: $features.beatJumpSize) {
                     ForEach(AppFeatures.beatJumpSizes, id: \.self) { Text("\(Int($0)) beats").tag($0) }
                 }
+                LabeledContent("Jog adjust") {
+                    HStack(spacing: 6) {
+                        Text("Light").font(.caption).foregroundStyle(.secondary)
+                        Knob(value: $features.jogAdjust)
+                            .frame(width: MixerView.knobSize, height: MixerView.knobSize)
+                            .help("Jog adjust: drag up or down, double-click to center")
+                        Text("Heavy").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                note("Light, a turn of the jog wheel bends the tempo further; heavy, less.")
             }
 
             tab("Deck Screen", systemImage: "display.2") {
@@ -65,16 +73,13 @@ struct SettingsView: View {
                 Picker("Waveform zoom in mixer view", selection: $features.mixerZoom) { zoomChoices }
                 Picker("Waveform zoom on the single deck", selection: $features.singleDeckZoom) { zoomChoices }
                 note("The zoom a track opens at.")
-                Picker("Waveform frame rate", selection: $features.waveformRate) {
-                    ForEach(AppFeatures.WaveformRate.allCases) { Text($0.label).tag($0) }
-                }
+                choiceSwitch("Waveform frame rate", selection: $features.waveformRate,
+                             choices: AppFeatures.WaveformRate.allCases, label: \.label)
                 note("How often a playing waveform is drawn. Lower is lighter on the Mac.")
-                Picker("Track list text", selection: $features.mixerListTextSize) {
-                    ForEach(AppFeatures.ListTextSize.allCases) { Text($0.label).tag($0) }
-                }
-                Picker("Crossfader", selection: $features.crossfaderCurve) {
-                    ForEach(AppFeatures.CrossfaderCurve.allCases) { Text($0.label).tag($0) }
-                }
+                choiceSwitch("Track list text", selection: $features.mixerListTextSize,
+                             choices: AppFeatures.ListTextSize.allCases, label: \.label)
+                choiceSwitch("Crossfader", selection: $features.crossfaderCurve,
+                             choices: [.off, .smooth, .sharp], label: \.label)
                 LabeledContent("Recordings folder") {
                     HStack {
                         Text((MixRecorder.folder.path as NSString).abbreviatingWithTildeInPath)
@@ -136,6 +141,7 @@ struct SettingsView: View {
                                     @ViewBuilder content: () -> Content) -> some View {
         Form(content: content)
             .formStyle(.grouped)
+            .toggleStyle(SlideSwitchToggleStyle())
             .fixedSize(horizontal: false, vertical: true)
             .tabItem { Label(title, systemImage: systemImage) }
     }
@@ -154,6 +160,16 @@ struct SettingsView: View {
         let dir = RekordboxRelocations.backupDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.activateFileViewerSelecting([dir])
+    }
+
+    private func choiceSwitch<Choice: Hashable>(_ title: String, selection: Binding<Choice>, choices: [Choice],
+                                                label: KeyPath<Choice, String>) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 8) {
+                Text(selection.wrappedValue[keyPath: label]).foregroundStyle(.secondary)
+                ChoiceSwitch(selection: selection, choices: choices)
+            }
+        }
     }
 
     private func note(_ text: String) -> some View {

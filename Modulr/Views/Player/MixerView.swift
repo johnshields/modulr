@@ -115,13 +115,18 @@ struct MixerView: View {
                     beatStep("chevron.right", by: 1)
                 }
                 .help("Beat FX length in beats of the deck it is on")
-                HStack(spacing: 2) {
-                    ForEach(single ? [Deck.a] : Deck.allCases) { deck in
-                        pill(deck.label, on: mixer.beatFX.decks.contains(deck), tint: deck.color) {
-                            mixer.beatFX.decks.formSymmetricDifference([deck])
-                        }
-                        .help("Beat FX on deck \(deck.label)")
+                if single {
+                    pill(Deck.a.label, on: mixer.beatFX.decks.contains(.a), tint: Deck.a.color) {
+                        mixer.beatFX.decks.formSymmetricDifference([.a])
                     }
+                    .help("Beat FX on deck \(Deck.a.label)")
+                } else {
+                    HStack(spacing: 4) {
+                        beatFXDeckLabel(.a)
+                        ChoiceSwitch(selection: $mixer.beatFX.decks, choices: Self.beatFXDeckChoices)
+                        beatFXDeckLabel(.b)
+                    }
+                    .help("Beat FX on deck A, both decks or deck B")
                 }
             }
             VStack(spacing: 2) {
@@ -132,6 +137,13 @@ struct MixerView: View {
             .frame(minWidth: Self.knobWidth)
             .help("Beat FX level and depth: drag up to turn it on, double-click for off")
         }
+    }
+
+    private static let beatFXDeckChoices: [Set<Deck>] = [[.a], [.a, .b], [.b]]
+
+    private func beatFXDeckLabel(_ deck: Deck) -> some View {
+        Text(deck.label)
+            .foregroundStyle(mixer.beatFX.decks.contains(deck) ? deck.color : .white.opacity(0.5))
     }
 
     private var beatFXDepth: Binding<Float> {

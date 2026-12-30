@@ -532,7 +532,8 @@ final class MidiController: ObservableObject {
 
     private func nudge(_ deck: Deck, _ ticks: Int) {
         let limit = DDJMap.nudgeRateLimit
-        mix?.deck(deck).nudge(rate: max(-limit, min(limit, Float(ticks) * DDJMap.nudgeRatePerTick)))
+        let weight = pow(DDJMap.jogAdjustRange, (Knob.center - AppFeatures.shared.jogAdjust) / Knob.center)
+        mix?.deck(deck).nudge(rate: max(-limit, min(limit, Float(ticks) * DDJMap.nudgeRatePerTick * weight)))
         decks[deck]?.nudgeReset?.cancel()
         let reset = DispatchWorkItem { [weak self] in self?.mix?.deck(deck).nudge(rate: 0) }
         decks[deck, default: DeckState()].nudgeReset = reset
