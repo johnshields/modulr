@@ -1,6 +1,6 @@
 import Foundation
 
-enum AutoCues {
+enum SmartCues {
     enum Point: Int, CaseIterable {
         case firstBeat, afterIntro, vocals, firstDrop, breakdown, secondDrop, outro, lastBars
 
@@ -15,7 +15,7 @@ enum AutoCues {
             case .breakdown: return "Breakdown"
             case .secondDrop: return "Drop 2"
             case .outro: return "Outro"
-            case .lastBars: return "Last \(AutoCues.barsBeforeEnd) bars"
+            case .lastBars: return "Last \(SmartCues.barsBeforeEnd) bars"
             }
         }
     }
@@ -42,6 +42,7 @@ enum AutoCues {
     private static let secondsPerMinute = 60.0
     static let barsBeforeEnd = 8
 
+    static let title = "Smart Cues"
     static let systemImage = "mappin.and.ellipse"
 
     static func skippedNote(_ count: Int) -> String {

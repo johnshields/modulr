@@ -16,7 +16,7 @@ final class TrackActionState: ObservableObject {
     @Published var loudnessTrack: Track?
     @Published var trash: TrashRequest?
     @Published var genre: TrashRequest?
-    @Published var autoCues: TrashRequest?
+    @Published var smartCues: TrashRequest?
 }
 
 // The tracks a confirmation sheet (Move to Trash, Set Genre) acts on.
@@ -121,8 +121,8 @@ struct TrackActionsMenu: View {
             }
         }
         .disabled(!tracks.contains { GenreTidy.needsTidy($0.genre) })
-        MenuButton("Auto Cues…", systemImage: AutoCues.systemImage) { state.autoCues = TrashRequest(tracks: tracks) }
-            .disabled(!tracks.contains(where: AutoCues.isEligible))
+        MenuButton(SmartCues.title + "…", systemImage: SmartCues.systemImage) { state.smartCues = TrashRequest(tracks: tracks) }
+            .disabled(!tracks.contains(where: SmartCues.isEligible))
         if let removeFromPlaylist {
             MenuButton("Remove from Playlist", systemImage: "text.badge.minus", role: .destructive,
                        action: removeFromPlaylist)
@@ -165,7 +165,7 @@ struct TrackActionSheets: ViewModifier {
                     onCancel: { state.trash = nil }
                 )
             }
-            .sheet(item: $state.autoCues) { request in AutoCuesSheet(tracks: request.tracks) }
+            .sheet(item: $state.smartCues) { request in SmartCuesSheet(tracks: request.tracks) }
             .sheet(item: $state.genre) { request in
                 GenreSheet(
                     tracks: request.tracks,
