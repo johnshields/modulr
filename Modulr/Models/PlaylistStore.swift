@@ -50,6 +50,24 @@ final class PlaylistStore {
         db.exec(PlaylistQueries.softDeleteFolder, [.text(id)])
     }
 
+    func loadOrder() -> [String: Int] {
+        var order: [String: Int] = [:]
+        for row in db.fetchAll(PlaylistQueries.orderAll) {
+            guard let uid = row["uid"] as? String else { continue }
+            order[uid] = row["sort_order"] as? Int ?? 0
+        }
+        return order
+    }
+
+    func saveOrder(_ ids: [String]) {
+        db.transaction {
+            for (position, id) in ids.enumerated() {
+                db.exec(PlaylistQueries.setPlaylistOrder, [.int(position), .text(id)])
+                db.exec(PlaylistQueries.setFolderOrder, [.int(position), .text(id)])
+            }
+        }
+    }
+
     func loadFolderItems() -> [String: String] {
         var items: [String: String] = [:]
         for row in db.fetchAll(PlaylistQueries.folderItemsAll) {

@@ -38,6 +38,16 @@ enum PlaylistQueries {
         WHERE uid = ? AND deleted_at IS NULL
     """
 
+    static let orderAll = """
+        SELECT uid, sort_order FROM playlists WHERE deleted_at IS NULL
+        UNION ALL
+        SELECT uid, sort_order FROM playlist_folders WHERE deleted_at IS NULL
+    """
+
+    static let setPlaylistOrder = "UPDATE playlists SET sort_order = ? WHERE uid = ?"
+
+    static let setFolderOrder = "UPDATE playlist_folders SET sort_order = ? WHERE uid = ?"
+
     static let foldersAll = """
         SELECT uid, name, parent_uid FROM playlist_folders
         WHERE deleted_at IS NULL
