@@ -44,6 +44,7 @@ enum SmartCues {
     private static let fillSteps = [16, 8, 4, 1]
     private static let changeRatio: Float = 1.5
     private static let tailLimit = 16
+    private static let closestCues = 8
 
     static let title = "Smart Cues"
     static let systemImage = "mappin.and.ellipse"
@@ -144,7 +145,7 @@ enum SmartCues {
         if let lastSound = bars.lastIndex(where: { $0.level >= loudLevel * soundShare }) {
             let end = tailStart(in: bars.map(\.level), after: first, lastSound: lastSound, loud: loudLevel) ?? lastSound + 1
             let lastBars = end - barsBeforeEnd
-            guard lastBars > first else { return filled(inOrder(found), from: first).mapValues { barStarts[$0] } }
+            guard lastBars >= first + closestCues else { return filled(inOrder(found), from: first).mapValues { barStarts[$0] } }
             found[.lastBars] = lastBars
             if let last = sections.last, !last.full, last.firstBar < lastBars, sections.dropLast().contains(where: \.full) {
                 found[.outro] = last.firstBar
@@ -185,12 +186,16 @@ enum SmartCues {
 
     private static func inOrder(_ found: [Point: Int]) -> [Point: Int] {
         var kept: [Point: Int] = [:]
-        var latest = -1
-        for point in Point.allCases {
-            guard let bar = found[point], bar > latest else { continue }
+        var latest: Int?
+        let lastBars = found[.lastBars]
+        for point in Point.allCases where point != .lastBars {
+            guard let bar = found[point],
+                  latest.map({ bar >= $0 + closestCues }) ?? true,
+                  lastBars.map({ bar <= $0 - closestCues }) ?? true else { continue }
             kept[point] = bar
             latest = bar
         }
+        kept[.lastBars] = lastBars
         return kept
     }
 
@@ -212,7 +217,7 @@ enum SmartCues {
                 let floor = bars[order[index + step - 2]] ?? before
                 let bar = fillSteps.lazy
                     .map { first + Int((Double(ideal - first) / Double($0)).rounded()) * $0 }
-                    .first { $0 > floor && $0 < after }
+                    .first { $0 >= floor + closestCues && $0 <= after - closestCues }
                 if let bar { bars[order[index + step - 1]] = bar }
             }
             index = gapEnd
