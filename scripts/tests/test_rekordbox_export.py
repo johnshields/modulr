@@ -18,6 +18,7 @@ from modulr.rekordbox.export import (
     path_tag,
 )
 from modulr.rekordbox.grids import beats, tag
+from modulr.rekordbox.reader import fold
 from modulr.rekordbox.usb import analysis, tags
 
 try:
@@ -147,6 +148,27 @@ class ExportTests(unittest.TestCase):
     def playlist(self, name, paths, folder=()):
         return {"name": name, "folder": list(folder),
                 "tracks": [{"path": p, "bpm": 128.5, "key": "Am", "marks": MARKS, "grid": GRID} for p in paths]}
+
+    def test_a_rekordbox_track_takes_its_id_and_artwork(self):
+        from sqlalchemy import text
+        artwork = os.path.join(self.work.name, "artwork.jpg")
+        for size in ("", "_s", "_m"):
+            with open(os.path.join(self.work.name, f"artwork{size}.jpg"), "wb") as f:
+                f.write(size.encode())
+        source = dict(analysis_files("/old", [], GRID), id=4242, artwork=artwork)
+        export({"drive": self.drive, "rekordbox": True, "playlists": [self.playlist("Solo", self.tracks[:1])]},
+               backup_dir=os.path.join(self.work.name, "backups"), tags_io=FakeTags(), unlock=False,
+               analysis_of=lambda paths: {fold(self.tracks[0]): source})
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        content = db.query(models.Content).first()
+        self.assertEqual(content.masterContentId, 4242)
+        path = db.session.execute(text("SELECT path FROM image WHERE image_id = :id"), {"id": content.image_id}).scalar()
+        small = os.path.join(self.drive, path.lstrip("/"))
+        with open(small, "rb") as f:
+            self.assertEqual(f.read(), b"_s")
+        with open(small[:-4] + "_m.jpg", "rb") as f:
+            self.assertEqual(f.read(), b"_m")
 
     def test_tracks_playlists_and_folders_land_on_the_drive(self):
         out = self.run_export([self.playlist("Warm Up", self.tracks, ["Sets", "2026"]),

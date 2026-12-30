@@ -53,6 +53,11 @@ CARRIED = {"DAT": (b"PVBR", b"PWAV", b"PWV2"), "EXT": (b"PWV3", b"PWV4", b"PWV5"
            "2EX": (b"PWV6", b"PWV7", b"PWVC")}
 # analysedBits as rekordbox writes it for a track with and without the three-band waveform file.
 ANALYSED_PLAIN, ANALYSED_FULL = 41, 105
+# Beside its analysis files, what rekordbox_analysis gives for a track: its id in the collection and its artwork.
+MASTER_ID, ARTWORK = "id", "artwork"
+ARTWORK_DIR, ARTWORK_PREFIX, ARTWORK_PER_FOLDER = "Artwork", "c", 20
+# rekordbox keeps each cover in three sizes; the device takes the small and medium ones.
+ARTWORK_SMALL, ARTWORK_MEDIUM = "_s", "_m"
 DEFAULT_BIT_DEPTH = 16
 
 
@@ -149,18 +154,39 @@ def rekordbox_analysis(paths):
     try:
         with open_copy() as db:
             wanted = {fold(p) for p in paths}
-            found = {fold(c.FolderPath): c.AnalysisDataPath for c in db.get_content()
+            found = {fold(c.FolderPath): (c.AnalysisDataPath, c.ID, c.ImagePath) for c in db.get_content()
                      if c.FolderPath and fold(c.FolderPath) in wanted and c.AnalysisDataPath}
     except Exception:  # no rekordbox on this Mac only costs the export its waveforms
         return {}
     share = os.path.join(os.path.dirname(DEFAULT_DB), SHARE_DIR)
     out = {}
-    for key, relative in found.items():
+    for key, (relative, master_id, image) in found.items():
         base = os.path.join(share, relative.lstrip("/"))[:-3]
         files = {ext: contents(base + ext) for ext in CARRIED}
         if files["DAT"]:
+            files[MASTER_ID] = int(master_id)
+            files[ARTWORK] = os.path.join(share, image.lstrip("/")) if image else None
             out[key] = files
     return out
+
+
+def put_artwork(db, drive, pioneer, content, artwork):
+    """Copies a track's rekordbox cover onto the drive and links it, once."""
+    from sqlalchemy import text
+    if not artwork or content.image_id:
+        return
+    stem, ext = os.path.splitext(artwork)
+    sizes = [stem + ARTWORK_SMALL + ext, stem + ARTWORK_MEDIUM + ext]
+    if not all(os.path.exists(size) for size in sizes):
+        return
+    image_id = (db.session.execute(text("SELECT MAX(image_id) FROM image")).scalar() or 0) + 1
+    path = f"/{pioneer}/{ARTWORK_DIR}/{image_id // ARTWORK_PER_FOLDER + 1:05d}/{ARTWORK_PREFIX}{image_id}{ext}"
+    on_drive = os.path.join(drive, path.lstrip("/"))
+    os.makedirs(os.path.dirname(on_drive), exist_ok=True)
+    shutil.copyfile(sizes[0], on_drive)
+    shutil.copyfile(sizes[1], os.path.splitext(on_drive)[0] + ARTWORK_MEDIUM + ext)
+    db.session.execute(text("INSERT INTO image (image_id, path) VALUES (:id, :path)"), {"id": image_id, "path": path})
+    content.image_id = image_id
 
 
 class Tables:
@@ -300,7 +326,10 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             tag_key, tag_bpm = tags_io.read_pair(path)
             content.key_id = tables.row_id("key", track.get("key") or tag_key)
             content.bpmx100 = round(float(track.get("bpm") or tag_bpm or 0) * 100)
-            files = analysis_files(target, track.get("marks") or [], track.get("grid") or [], source.get(key))
+            linked = source.get(key) or {}
+            if linked.get(MASTER_ID):
+                content.masterContentId = linked[MASTER_ID]
+            files = analysis_files(target, track.get("marks") or [], track.get("grid") or [], linked)
             content.analysedBits = ANALYSED_FULL if "2EX" in files else ANALYSED_PLAIN
             base = os.path.join(drive, content.analysisDataFilePath.lstrip("/"))[:-3]
             os.makedirs(os.path.dirname(base), exist_ok=True)
@@ -310,6 +339,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             if added:
                 db.add(content)
             db.flush()
+            put_artwork(db, drive, pioneer, content, linked.get(ARTWORK))
             if added:
                 # rekordbox stores a plain day and an empty release date, which pyrekordbox's date column cannot write.
                 db.session.execute(text("UPDATE content SET dateCreated = :day, dateAdded = :day, releaseDate = '' "
