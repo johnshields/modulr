@@ -23,6 +23,7 @@ struct CleanReplaceSheet: View {
     @State private var folder: URL?
     @State private var type: String?
     @State private var matchesType = true
+    @State private var keepsTags = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -112,6 +113,10 @@ struct CleanReplaceSheet: View {
                     .toggleStyle(.checkbox).controlSize(.small)
                     .help("Keeps the same file name and type, so rekordbox never loses the track")
             }
+            Toggle("Keep tags", isOn: $keepsTags)
+                .toggleStyle(.checkbox).controlSize(.small)
+                .help("Copies the original's title, artist, album, genre, BPM, key, year and artwork onto the new file")
+                .disabled(!CleanReplace.canKeepTags(on: file, converting: converts(file)))
             if sameLength {
                 SheetNote("Cues and the beat grid stay with the track. A different rip can sit a few milliseconds off.")
             } else {
@@ -164,17 +169,22 @@ struct CleanReplaceSheet: View {
     }
 
     private func replace(with file: URL) {
-        guard matchesType, CleanReplace.canMatchType(of: track.url, with: file) else { return place(file) }
+        guard converts(file) else { return place(file) }
         phase = .converting
         CleanReplace.matched(file, using: analyzer) { converted in
             if let converted { place(converted) } else { phase = .failed("The MP3 conversion did not finish.") }
         }
     }
 
+    private func converts(_ file: URL) -> Bool {
+        matchesType && CleanReplace.canMatchType(of: track.url, with: file)
+    }
+
     private func place(_ file: URL) {
         Task {
             do {
-                try await CleanReplace.replace(track, with: file, in: library, player: player, quality: quality)
+                try await CleanReplace.replace(track, with: file, keepingTags: keepsTags, in: library,
+                                               player: player, quality: quality)
                 close()
             } catch {
                 phase = .failed(error.localizedDescription)

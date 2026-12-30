@@ -102,16 +102,24 @@ enum CleanReplace {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    static func canKeepTags(on staged: URL, converting: Bool) -> Bool {
+        converting || TagService.supportsTags(staged)
+    }
+
     @MainActor
-    static func replace(_ track: Track, with staged: URL, in library: Library,
+    static func replace(_ track: Track, with staged: URL, keepingTags: Bool, in library: Library,
                         player: AudioPlayer, quality: QualityCache) async throws {
-        let artwork = await ArtworkLoader.data(for: track.url)
-        let tags = try? TagService.read(track.url)
+        let artwork = keepingTags ? await ArtworkLoader.data(for: track.url) : nil
+        let tags = keepingTags ? try? TagService.read(track.url) : nil
         let loaded = player.currentURL == staged || player.currentURL == track.url
         if loaded { player.pause() }
         let placed = try place(staged, over: track.url, in: library)
-        if TagService.supportsTags(placed) {
-            if let tags { await Task.detached { try? TagService.write(tags, to: placed) }.value }
+        if keepingTags, TagService.supportsTags(placed) {
+            let key = track.key
+            await Task.detached {
+                if let tags { try? TagService.write(tags, to: placed) }
+                if let key { TagService.setKey(placed, key: key) }
+            }.value
             if let artwork { library.setArtwork(placed, imageData: artwork, mime: ArtworkLoader.mime(of: artwork)) }
         }
         quality.invalidate(track.url)
