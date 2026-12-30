@@ -101,6 +101,11 @@ struct BeatFXState: Equatable {
     mutating func stepLength(by steps: Int) {
         length = max(0, min(Self.lengths.count - 1, length + steps))
     }
+
+    mutating func dial(_ depth: Float) {
+        self.depth = depth
+        on = depth > 0
+    }
 }
 
 /**

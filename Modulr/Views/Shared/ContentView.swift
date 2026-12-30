@@ -387,8 +387,9 @@ private struct DeckTitles: View {
                 let parts = name.map { TrackText.splitArtistTitle($0) }
                 let width = max(0, min(deckWidth - Self.titleGap, geo.size.width))
                 let leading = !twoDecks && detailFrame.minX > 0
-                let left = detailFrame.minX + Self.titleGap - itemLeft
-                VStack(alignment: leading ? .leading : .center, spacing: 0) {
+                let alignment: Alignment = leading ? .leading : .center
+                let center = leading ? detailFrame.minX + Self.titleGap + width / 2 : playhead
+                VStack(alignment: alignment.horizontal, spacing: 0) {
                     Text(parts?.title ?? (twoDecks ? "Deck \(deck.label)" : "Modulr"))
                         .font(.headline)
                         .endWarningFlash(MixEngine.shared.deck(deck))
@@ -401,8 +402,8 @@ private struct DeckTitles: View {
                 }
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(maxWidth: width, alignment: leading ? .leading : .center)
-                .position(x: leading ? left + width / 2 : playhead - itemLeft, y: geo.size.height / 2)
+                .frame(maxWidth: width, alignment: alignment)
+                .position(x: center - itemLeft, y: geo.size.height / 2)
                 .animation(.default, value: leading)
             }
         }

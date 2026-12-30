@@ -139,10 +139,7 @@ struct MixerView: View {
     }
 
     private var beatFXDepth: Binding<Float> {
-        Binding(get: { mixer.beatFX.depth }, set: {
-            mixer.beatFX.depth = $0
-            mixer.beatFX.on = $0 > 0
-        })
+        Binding(get: { mixer.beatFX.depth }, set: { mixer.beatFX.dial($0) })
     }
 
     private func beatStep(_ systemImage: String, by steps: Int) -> some View {
