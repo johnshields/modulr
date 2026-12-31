@@ -25,8 +25,7 @@ MENU_ITEMS = (
     (16, 148, "FILE NAME"), (17, 132, "PLAYLIST"), (18, 152, "HOT CUE BANK"), (19, 149, "HISTORY"),
     (20, 145, "SEARCH"), (21, 150, "COMMENTS"), (22, 140, "DATE ADDED"), (23, 151, "DJ PLAY COUNT"),
     (24, 144, "FOLDER"), (25, 161, "DEFAULT"), (26, 162, "ALPHABET"), (27, 170, "MATCHING"))
-# What export.pdb holds for a category that is not shown.
-HIDDEN = 1
+HIDDEN = devicesql.HIDDEN
 NO_INFO = 99
 # (id, menu item, place in the menu, state in export.pdb, place among the info columns)
 CATEGORIES = (
@@ -161,8 +160,6 @@ def new_library(sqlite, key, path, name, day, tags_id):
 
 
 def setup(drive, volume_format, tags_id=0, unlock=True, today=None):
-    """Creates the three files on `drive` and returns the library's path.
-    `tags_id` is the id rekordbox keeps for its My Tags, none when there is no rekordbox."""
     hidden = 1 if volume_format in HIDDEN_FORMATS else 0
     library, pdb = (os.path.join(drive, paths[hidden]) for paths in (LIBRARY_PATHS, PDB_PATHS))
     ext = os.path.join(os.path.dirname(pdb), EXT_PDB)

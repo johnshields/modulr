@@ -51,6 +51,10 @@ NAME_FOLLOWS = 0x03
 ARTIST_ID_AT, ALBUM_ID_AT = 4, 12
 COUNT_AT = 4
 PROPERTY_ROW, PROPERTY_PADDING = 0x280, 8
+# A property row names where its version and device name start, a byte each.
+PROPERTY_OFFSETS = 2
+# What a category or sort row holds when the players do not show it.
+HIDDEN = 1
 # The one row of exportExt.pdb's eighth table; only the id in it is understood.
 TAG_OWNER_ROW, TAG_OWNER_STRINGS, TAG_OWNER_PADDING = 0x700, 5, 20
 ON, OFF = "ON", "OFF"
@@ -310,14 +314,14 @@ def category_row(ident, menu, place, state, info):
 
 
 def sort_row(ident, menu, place):
-    return lambda slot: struct.pack("<HHBBH", menu, ident, 0 if place else 1, place, 0)
+    return lambda slot: struct.pack("<HHBBH", menu, ident, 0 if place else HIDDEN, place, 0)
 
 
 def property_row(name, version, created):
     def build(slot):
         fixed = struct.pack("<HHII", PROPERTY_ROW, slot * SHIFT_STEP & 0xFFFF, 0, 0)
         date, edition = string(created), string(version)
-        edition_at = len(fixed) + len(date) + 2
+        edition_at = len(fixed) + len(date) + PROPERTY_OFFSETS
         return padded(fixed + date + bytes([edition_at, edition_at + len(edition)]) + edition + string(name),
                       PROPERTY_PADDING)
     return build

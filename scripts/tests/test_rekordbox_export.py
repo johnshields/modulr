@@ -5,7 +5,6 @@ import os
 import sys
 import tempfile
 import unittest
-import wave
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
@@ -23,6 +22,7 @@ from modulr.rekordbox.grids import beats, tag
 from modulr.rekordbox.reader import fold
 from modulr.rekordbox.usb import analysis, parse, playlist_rows, read_export, read_library, tags
 
+from tests.fakes import write_wav
 from tests.test_rekordbox_devicesql import blank
 
 try:
@@ -137,13 +137,7 @@ class ExportTests(unittest.TestCase):
         self.tracks = [self.audio("one.wav"), self.audio("two.wav")]
 
     def audio(self, name):
-        path = os.path.join(self.work.name, name)
-        with wave.open(path, "wb") as f:
-            f.setnchannels(2)
-            f.setsampwidth(2)
-            f.setframerate(44100)
-            f.writeframes(b"\0" * 44100 * 4)
-        return path
+        return write_wav(self.work.name, name)
 
     def run_export(self, playlists, order=(), **options):
         return export({"drive": self.drive, "playlists": playlists, "order": list(order)}, backup_dir=os.path.join(self.work.name, "backups"),

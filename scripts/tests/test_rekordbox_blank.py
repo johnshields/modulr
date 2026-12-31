@@ -8,7 +8,6 @@ import struct
 import sys
 import tempfile
 import unittest
-import wave
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
@@ -16,6 +15,7 @@ from modulr.rekordbox import blank, devicesql
 from modulr.rekordbox.export import LIBRARY_ID, SYNC_CORE, TAGS_ID, export
 from modulr.rekordbox.usb import PAGE_FLAGS_AT, parse, read_export, rows, table_at, text
 
+from tests.fakes import write_wav
 from tests.test_rekordbox_export import FakeTags
 
 try:
@@ -100,13 +100,7 @@ class SetupTests(unittest.TestCase):
         os.makedirs(self.drive)
 
     def audio(self, name):
-        path = os.path.join(self.work.name, name)
-        with wave.open(path, "wb") as f:
-            f.setnchannels(2)
-            f.setsampwidth(2)
-            f.setframerate(44100)
-            f.writeframes(b"\0" * 44100 * 4)
-        return path
+        return write_wav(self.work.name, name)
 
     def run_export(self, paths, **request):
         playlist = {"name": "Warm Up", "folder": [], "tracks": [{"path": p, "bpm": 128.5, "key": "Am"} for p in paths]}

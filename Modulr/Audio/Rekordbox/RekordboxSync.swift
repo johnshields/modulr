@@ -330,9 +330,7 @@ final class RekordboxSync: ObservableObject {
     }
 
     private func levels(of library: Library) -> [Level] {
-        ([nil] + library.playlistFolders.map(\.id)).map { folder in
-            Level(names: library.playlistFolderNames(folder), nodes: library.nodes(in: folder))
-        }
+        library.playlistLevels.map { Level(names: $0.names, nodes: $0.nodes) }
     }
 
     // Stores each level's new base and takes rekordbox's order where it changed there.
