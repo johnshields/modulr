@@ -16,7 +16,7 @@ from .anlz import ANLZ_MAGIC, GRID_TAG, contents, tag, tags
 from .backup import backup
 from .cues import HOT_KINDS, MEMORY
 from .grids import grid_tag
-from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, fold, open_copy
+from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, SIDECARS, fold, open_copy
 from .relocate import file_type
 from . import devicesql
 from .usb import LOOP, NO_TIME, library_path, library_rows, pdb_path
@@ -61,7 +61,7 @@ FIRST_SLOT = 0
 RUNNING = "Close rekordbox first, so both libraries on the drive can be written."
 PDB_BACKUP = ".pdb"
 TEMPORARY = ".modulr"
-# rekordbox's merge baseline. Left stale after a write, it brings removed playlists back.
+# rekordbox's merge baseline: a copy of exportLibrary.db as the two libraries last agreed.
 SYNC_CORE = "exportSyncCore.db"
 SYNC_CORE_BACKUP = ".synccore"
 # What rekordbox stores in a field that has no value.
@@ -326,6 +326,13 @@ def fill_blanks(db):
             db.session.execute(text(f"UPDATE {table} SET {column} = :blank WHERE {column} IS NULL"), {"blank": blank})
 
 
+def prune_strays(folder):
+    for name in os.listdir(folder):
+        for suffix in (PDB_BACKUP, SYNC_CORE_BACKUP):
+            if name.endswith(suffix) and not os.path.exists(os.path.join(folder, name[:-len(suffix)])):
+                os.remove(os.path.join(folder, name))
+
+
 def mirror_pdb(db, models, drive, saved):
     path = pdb_path(drive)
     if path is None:
@@ -336,18 +343,29 @@ def mirror_pdb(db, models, drive, saved):
     out, _ = devicesql.mirror(data, devicesql.snapshot(db, models, nodes))
     if out == data:
         return
-    folder = os.path.dirname(saved)
-    for name in os.listdir(folder):
-        for suffix in (PDB_BACKUP, SYNC_CORE_BACKUP):
-            if name.endswith(suffix) and not os.path.exists(os.path.join(folder, name[:-len(suffix)])):
-                os.remove(os.path.join(folder, name))
     shutil.copy2(path, saved + PDB_BACKUP)
     with open(path + TEMPORARY, "wb") as f:
         f.write(out)
     os.replace(path + TEMPORARY, path)
-    core = os.path.join(os.path.dirname(path), SYNC_CORE)
+
+
+def write_baseline(db, library, saved):
+    from sqlalchemy import text
+    core = os.path.join(os.path.dirname(library), SYNC_CORE)
     if os.path.exists(core):
-        shutil.move(core, saved + SYNC_CORE_BACKUP)
+        shutil.copy2(core, saved + SYNC_CORE_BACKUP)
+    db.session.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
+    shutil.copyfile(library, core + TEMPORARY)
+    os.replace(core + TEMPORARY, core)
+    for suffix in SIDECARS:
+        if os.path.exists(core + suffix):
+            os.remove(core + suffix)
+
+
+def mirror(db, models, drive, library, saved):
+    prune_strays(os.path.dirname(saved))
+    mirror_pdb(db, models, drive, saved)
+    write_baseline(db, library, saved)
 
 
 def put_playlist(db, models, name, parent, content_ids):
@@ -491,7 +509,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         fill_blanks(db)
         db.update_content_count()
         db.commit()
-        mirror_pdb(db, models, drive, saved)
+        mirror(db, models, drive, library, saved)
         return {"playlists": len(playlists), "tracks": len(ids), "copied": copied, "missing": missing,
                 "removed": removed, "backup": saved}
     except Exception as exc:  # reported to the UI; the backup stays in place
@@ -525,7 +543,7 @@ def remove_playlists(request, backup_dir=BACKUP_DIR, unlock=True, running=rekord
                 delete_playlist(db, models, found)
                 gone += 1
         db.commit()
-        mirror_pdb(db, models, drive, saved)
+        mirror(db, models, drive, library, saved)
         return {"gone": gone, "backup": saved}
     except (SQLAlchemyError, OSError, devicesql.NoRoom) as exc:
         db.rollback()

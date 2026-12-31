@@ -204,18 +204,23 @@ class ExportTests(unittest.TestCase):
             f.write(blank())
         with open(core, "wb") as f:
             f.write(b"baseline")
+        with open(core + "-wal", "wb") as f:
+            f.write(b"journal")
         out = self.run_export([self.playlist("Warm Up", self.tracks, ["Sets"]), self.playlist("Solo", self.tracks[:1])])
         with open(old, "rb") as f:
             tracks, nodes = parse(f.read())
         wanted_tracks, wanted_nodes = read_library(self.library, unlock=False)
         key = lambda found: sorted((n["id"], n["parent"], n["order"], n["name"], tuple(n["tracks"])) for n in found)
         self.assertEqual((tracks, key(nodes)), (wanted_tracks, key(wanted_nodes)))
-        self.assertFalse(os.path.exists(core))
+        with open(core, "rb") as f, open(self.library, "rb") as g:
+            self.assertEqual(f.read(), g.read())
         self.assertTrue(os.path.exists(out["backup"] + ".pdb") and os.path.exists(out["backup"] + ".synccore"))
         remove_playlists({"drive": self.drive, "remove": [{"name": "Solo", "folder": []}]},
                          backup_dir=os.path.join(self.work.name, "backups"), unlock=False, running=lambda: False)
         with open(old, "rb") as f:
             self.assertNotIn("Solo", [n["name"] for n in parse(f.read())[1]])
+        self.assertNotIn("Solo", [n["name"] for n in read_library(core, unlock=False)[1]])
+        self.assertFalse(os.path.exists(core + "-wal"))
 
     def test_nothing_is_written_while_rekordbox_is_open(self):
         out = self.run_export([self.playlist("Solo", self.tracks[:1])], running=lambda: True)
