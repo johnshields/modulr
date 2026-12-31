@@ -1,6 +1,6 @@
 cask "modulr" do
-  version "1.0.16"
-  sha256 "fdcd29f3576243a7489c42a915351bb9cf165f783c6fb076eb5e00eb541775b6"
+  version "1.0.17"
+  sha256 "2416603d64083cc8cd1f465011355909ab5975868e7fd7de69c712c8de52bee1"
 
   url "https://github.com/johnshields/modulr/releases/download/v#{version}/Modulr-#{version}.dmg"
   name "Modulr"
