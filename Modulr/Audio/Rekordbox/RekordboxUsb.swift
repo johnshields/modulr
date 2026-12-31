@@ -21,7 +21,7 @@ struct UsbPlaylist: Identifiable, Hashable {
 }
 
 struct UsbDrive: Identifiable, Hashable {
-    static let blankNote = "No rekordbox library yet. Export a playlist to set it up."
+    static let blankNote = "No Modulr library for rekordbox"
 
     let url: URL
     var format: String?

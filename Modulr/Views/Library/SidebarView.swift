@@ -409,6 +409,8 @@ struct SidebarView: View {
                             if let note = drive.note {
                                 Text(note)
                                     .font(.caption).foregroundStyle(.secondary)
+                                    .lineLimit(nil)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             UsbPlaylistRows(playlists: drive.playlists)
                         } label: {
