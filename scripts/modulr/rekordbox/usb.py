@@ -28,6 +28,8 @@ PAGE_FLAGS_AT = 0x1B
 # A page with this flag holds an index, not rows.
 INDEX_PAGE = 0x40
 ROWS_PER_GROUP = 16
+# The low bits of a page's packed counts are the slots handed out; the rest is the rows present.
+OFFSETS_MASK, OFFSETS_BITS = 0x1FFF, 13
 GROUP_SIZE = 0x24
 LONG_ASCII, LONG_UTF16 = 0x40, 0x90
 TRACK_STRINGS_AT = 0x5E
@@ -66,15 +68,22 @@ def text(data, pos):
     return ""
 
 
-def rows(data, table):
-    """Where each present row of a table starts, following its chain of pages."""
-    page_len, tables = struct.unpack_from("<II", data, 4)
-    for index in range(tables):
-        kind, _, first, last = struct.unpack_from("<4I", data, TABLES_START + index * TABLE_SIZE)
-        if kind == table:
-            break
-    else:
+def table_at(data, table):
+    """Where a table's pointer sits in the file header, or None."""
+    for index in range(struct.unpack_from("<I", data, 8)[0]):
+        at = TABLES_START + index * TABLE_SIZE
+        if struct.unpack_from("<I", data, at)[0] == table:
+            return at
+    return None
+
+
+def data_pages(data, table):
+    """Where each page of rows starts, following the table's chain of pages."""
+    at = table_at(data, table)
+    if at is None:
         return
+    page_len = struct.unpack_from("<I", data, 4)[0]
+    _, _, first, last = struct.unpack_from("<4I", data, at)
     seen = set()
     page = first
     while page not in seen and (page + 1) * page_len <= len(data):
@@ -84,16 +93,26 @@ def rows(data, table):
         if kind != table:
             return
         if not data[start + PAGE_FLAGS_AT] & INDEX_PAGE:
-            offsets = int.from_bytes(data[start + ROW_COUNTS_AT:start + ROW_COUNTS_AT + 3], "little") & 0x1FFF
-            for group in range((offsets + ROWS_PER_GROUP - 1) // ROWS_PER_GROUP):
-                base = start + page_len - group * GROUP_SIZE
-                present = struct.unpack_from("<H", data, base - 4)[0]
-                for row in range(ROWS_PER_GROUP):
-                    if present >> row & 1:
-                        yield start + HEAP_START + struct.unpack_from("<H", data, base - 6 - 2 * row)[0]
+            yield start
         if page == last:
             return
         page = following
+
+
+def slots(data, start):
+    """(slot, group base, bit) for every row slot a page has handed out."""
+    page_len = struct.unpack_from("<I", data, 4)[0]
+    offsets = int.from_bytes(data[start + ROW_COUNTS_AT:start + ROW_COUNTS_AT + 3], "little") & OFFSETS_MASK
+    for slot in range(offsets):
+        yield slot, start + page_len - slot // ROWS_PER_GROUP * GROUP_SIZE, slot % ROWS_PER_GROUP
+
+
+def rows(data, table):
+    """Where each present row of a table starts, following its chain of pages."""
+    for start in data_pages(data, table):
+        for _, base, bit in slots(data, start):
+            if struct.unpack_from("<H", data, base - 4)[0] >> bit & 1:
+                yield start + HEAP_START + struct.unpack_from("<H", data, base - 6 - 2 * bit)[0]
 
 
 def parse(data):
@@ -239,6 +258,21 @@ def cue_rows(drive, tracks):
     return out
 
 
+def library_rows(db, models):
+    """An open exportLibrary.db in the shape parse gives."""
+    keys = {key.key_id: key.name for key in db.query(models.Key)}
+    tracks = {c.content_id: {"path": c.path, "anlz": c.analysisDataFilePath,
+                             "bpm": c.bpmx100 / 100 if c.bpmx100 else None, "key": keys.get(c.key_id) or None}
+              for c in db.query(models.Content)}
+    held = {}
+    for row in db.query(models.PlaylistContent).order_by(models.PlaylistContent.sequenceNo):
+        held.setdefault(row.playlist_id, []).append(row.content_id)
+    nodes = [{"id": p.playlist_id, "parent": p.playlist_id_parent, "order": p.sequenceNo,
+              "folder": p.attribute != PLAYLIST_ATTRIBUTE, "name": p.name, "tracks": held.get(p.playlist_id, [])}
+             for p in db.query(models.Playlist)]
+    return tracks, nodes
+
+
 def read_library(path, unlock=True):
     """exportLibrary.db in the shape parse gives, or None when it cannot be read."""
     try:
@@ -251,17 +285,7 @@ def read_library(path, unlock=True):
     except (SQLAlchemyError, OSError):
         return None
     try:
-        keys = {key.key_id: key.name for key in db.query(models.Key)}
-        tracks = {c.content_id: {"path": c.path, "anlz": c.analysisDataFilePath,
-                                 "bpm": c.bpmx100 / 100 if c.bpmx100 else None, "key": keys.get(c.key_id) or None}
-                  for c in db.query(models.Content)}
-        held = {}
-        for row in db.query(models.PlaylistContent).order_by(models.PlaylistContent.sequenceNo):
-            held.setdefault(row.playlist_id, []).append(row.content_id)
-        nodes = [{"id": p.playlist_id, "parent": p.playlist_id_parent, "order": p.sequenceNo,
-                  "folder": p.attribute != PLAYLIST_ATTRIBUTE, "name": p.name, "tracks": held.get(p.playlist_id, [])}
-                 for p in db.query(models.Playlist)]
-        return tracks, nodes
+        return library_rows(db, models)
     except SQLAlchemyError:
         return None
     finally:

@@ -13,8 +13,9 @@ from modulr.rekordbox.backup import backup, stale_backups
 from modulr.rekordbox.reader import folder_names
 from modulr.rekordbox.relocate import (analysis_has_cues, common_bit_depths, plan_relocations, relocate, remap,
                                        save_analysis, shift_cue, shift_grid)
-from modulr.rekordbox.writer import (Details, dedupe, drop_emptied, fold, folder_at, is_filename_title, merge,
-                                     merge_name, move_to, sync)
+from modulr.rekordbox.writer import (Details, arrange, changed_since, dedupe, drop_emptied, fold, folder_at,
+                                     is_filename_title, merge, merge_name, merge_order, missing_folders, move_to,
+                                     plan_order, sync)
 
 A, B, C, D = "/m/a.mp3", "/m/b.mp3", "/m/c.mp3", "/m/d.mp3"
 
@@ -264,6 +265,15 @@ class DetailsTests(unittest.TestCase):
                                "Artist": type("A", (), {"Name": "Radiotrance"})()})()
         self.assertFalse(Details.needed(radio))
 
+    def test_a_tag_edit_overwrites_only_what_differs(self):
+        entry = NS(Title="Old", ArtistID="7", Artist=NS(Name="Burial"), AlbumID=None, GenreID="3",
+                   Genre=NS(Name="Garage"), ReleaseYear=2007)
+        found = Details(None, FakeTags()).edited(entry, {"title": "New", "artist": "Burial", "album": "Untrue",
+                                                         "genre": "garage", "year": "2007-11-05"})
+        self.assertEqual(found, {"title": "New", "album": "Untrue", "genre": "garage"})
+        self.assertEqual(Details.year("1999"), 1999)
+        self.assertIsNone(Details.year("99"))
+
     def test_cheap_prefilter(self):
         self.assertTrue(Details.needed(self.entry("bunny_Abm_117")))
         self.assertFalse(Details.needed(self.entry("bunny_Abm_117", artist_id=1)))
@@ -326,8 +336,15 @@ class FolderDb:
         self.rows.append(row)
         return row
 
-    def move_playlist(self, playlist, parent=None):
-        playlist.ParentID = parent.ID
+    def move_playlist(self, playlist, parent=None, seq=None):
+        if parent is not None:
+            playlist.ParentID = parent.ID
+            return
+        level = sorted((r for r in self.rows if r.ParentID == playlist.ParentID and r is not playlist),
+                       key=lambda r: r.Seq)
+        level.insert(seq - 1, playlist)
+        for place, moved in enumerate(level, start=1):
+            moved.Seq = place
 
     def delete_playlist(self, playlist):
         self.rows.remove(playlist)
@@ -368,6 +385,67 @@ class FolderTests(unittest.TestCase):
                       row("5", "Kept", folder=True), row("6", "Mix", "5"))
         drop_emptied(db, ["2", "5", "6"])
         self.assertEqual([r.ID for r in db.rows], ["5", "6"])
+
+    def test_a_folder_modulr_still_has_is_kept_when_emptied(self):
+        db = FolderDb(row("1", "Sets", folder=True))
+        drop_emptied(db, ["1"], kept={"1"})
+        self.assertEqual([r.ID for r in db.rows], ["1"])
+
+    def test_missing_folders_are_the_paths_rekordbox_lacks(self):
+        db = FolderDb(row("1", "Sets", folder=True))
+        self.assertEqual(missing_folders(db, [["sets"], ["Sets", "2026"], []]), [["Sets", "2026"]])
+        self.assertEqual(len(db.rows), 1)
+
+
+WARM, PEAK, SETS = ["p", "w"], ["p", "k"], ["f", "Sets"]
+
+
+class OrderTests(unittest.TestCase):
+    def level(self):
+        return FolderDb(row("1", "Sets", folder=True, seq=1), row("2", "Warm Up", seq=2),
+                        row("3", "Only in rekordbox", seq=3), row("4", "Peak", seq=4))
+
+    def names(self, db):
+        return [r.Name for r in sorted(db.rows, key=lambda r: r.Seq)]
+
+    def test_first_meeting_follows_a_hand_order_or_else_rekordbox(self):
+        self.assertEqual(merge_order(None, [PEAK, WARM], [WARM, PEAK], hand=True), [PEAK, WARM])
+        self.assertEqual(merge_order(None, [PEAK, WARM], [WARM, PEAK], hand=False), [WARM, PEAK])
+        self.assertEqual(merge_order(None, [PEAK, WARM], [], hand=False), [PEAK, WARM])
+
+    def test_the_side_that_changed_leads_and_modulr_wins_a_tie(self):
+        base = [WARM, PEAK]
+        self.assertEqual(merge_order(base, [WARM, PEAK], [PEAK, WARM], hand=True), [PEAK, WARM])
+        self.assertEqual(merge_order(base, [PEAK, WARM], [WARM, PEAK], hand=True), [PEAK, WARM])
+        self.assertEqual(merge_order(base, [PEAK, WARM, SETS], [SETS, WARM, PEAK], hand=True), [PEAK, WARM, SETS])
+
+    def test_folders_compare_by_name_ignoring_case(self):
+        self.assertEqual(merge_order([["f", "sets"], WARM], [SETS, WARM], [WARM, ["f", "SETS"]], hand=True),
+                         [WARM, ["f", "SETS"]])
+
+    def test_modulr_order_reaches_rekordbox_around_its_own_playlists(self):
+        db = self.level()
+        (rows, items, final, result), = plan_order(
+            db, [{"folder": [], "items": [PEAK, WARM, SETS], "hand": True}], {"2": "w", "4": "k"})
+        arrange(db, rows, items, final)
+        self.assertEqual(self.names(db), ["Peak", "Warm Up", "Only in rekordbox", "Sets"])
+        self.assertFalse(result["pulled"])
+
+    def test_rekordbox_order_is_pulled_when_modulr_did_not_change(self):
+        db = self.level()
+        (rows, _, _, result), = plan_order(
+            db, [{"folder": [], "items": [WARM, PEAK, SETS], "base": [WARM, PEAK, SETS], "hand": True}],
+            {"2": "w", "4": "k"})
+        self.assertIsNone(rows)
+        self.assertEqual((result["items"], result["pulled"]), ([SETS, WARM, PEAK], True))
+
+    def test_a_level_rekordbox_lacks_is_skipped(self):
+        self.assertEqual(plan_order(self.level(), [{"folder": ["Nowhere"], "items": [WARM]}], {}), [])
+
+    def test_an_edited_playlist_is_not_taken_as_deleted(self):
+        self.assertFalse(changed_since("Mix", [A, B], "Mix", ["/M/A.MP3", B]))
+        self.assertTrue(changed_since("Mix", [A, B], "Mix", [A, B, C]))
+        self.assertTrue(changed_since("Mix", [A, B], "Mix 2", [A, B]))
 
 
 if __name__ == "__main__":

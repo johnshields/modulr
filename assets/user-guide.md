@@ -97,6 +97,7 @@ cutoff frequency.
 - Drag a playlist or folder in the sidebar to put them in any order: drop on the top or bottom half of a playlist to go before or after it, on a folder to go inside it, or on the **Playlists** heading to move to the top level.
 - **+** beside **Playlists** also has **Export All to USB**, which sends every playlist to a rekordbox USB in sidebar order.
 - Right-click a playlist on a USB and choose **Remove from USB** to take it off the drive; its tracks stay there.
+- An export writes both libraries on the drive, so rekordbox and every player list the same. Close rekordbox first.
 - Star a track to add it to **Favorites > Tracks**; star a folder to pin it.
 - Reorder a playlist with **Edit Order**, or **Move…** its tracks into one folder.
 - In **Edit Order**, the **Sort** menu orders by **Key** around the Camelot wheel, so neighbors mix in key, or by **BPM up** or **down, keys matched**, which climbs or falls in tempo and keeps matching keys together.
@@ -156,8 +157,12 @@ stays awake while a deck screen is shown, unless that is turned off in Settings.
 
 ## rekordbox
 
-Turn on sync in Settings > rekordbox. Playlists, cues and genres sync both ways
-while rekordbox is closed, and its library is backed up before each write.
+Turn on sync in Settings > rekordbox. Playlists, their order, cues and genres sync
+both ways while rekordbox is closed, and its library is backed up before each write.
+
+- A playlist deleted in Modulr or in rekordbox is deleted in the other.
+- Tags edited in Modulr replace rekordbox's for that track.
+- A track moved to the Trash in Modulr is removed from rekordbox with its cues.
 
 ## Sockseek
 
