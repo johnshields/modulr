@@ -11,15 +11,11 @@ enum ArtworkLoader {
     private static let stored = NSCache<NSString, NSImage>()
 
     static func load(_ url: URL) async -> NSImage? {
-        let key = key(url)
+        let key = url.cacheKey as NSString
         if let hit = stored.object(forKey: key) { return hit }
         guard let img = await read(url) else { return nil }
         stored.setObject(img, forKey: key)
         return img
-    }
-
-    private static func key(_ url: URL) -> NSString {
-        url.cacheKey as NSString
     }
 
     private static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47]
