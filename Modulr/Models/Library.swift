@@ -368,6 +368,10 @@ final class Library: ObservableObject {
         }
     }
 
+    var playlistLevels: [(names: [String], nodes: [PlaylistNode])] {
+        ([nil] + playlistFolders.map(\.id)).map { (playlistFolderNames($0), nodes(in: $0)) }
+    }
+
     func place(_ id: String, _ drop: PlaylistDrop) {
         guard playlists.contains(where: { $0.id == id }) || playlistFolders.contains(where: { $0.id == id }) else { return }
         let level: String?

@@ -20,7 +20,7 @@ from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, fold, open_copy
 from .relocate import file_type
 from . import devicesql
 from .usb import LOOP, NO_TIME, library_path, library_rows, pdb_path
-from .writer import FOLDER_ATTRIBUTE, rekordbox_running
+from .writer import FOLDER, FOLDER_ATTRIBUTE, PLAYLIST, rekordbox_running
 
 MARKER = "REKORDBOX_EXPORT: "
 PROGRESS_MARKER = "REKORDBOX_EXPORT_PROGRESS: "
@@ -56,12 +56,12 @@ ARTWORK_SMALL, ARTWORK_MEDIUM = "_s", "_m"
 DEFAULT_BIT_DEPTH = 16
 # rekordbox's own list on a device, kept under the exported playlists.
 LAST_PLAYLIST = "CUE Analysis Playlist"
+# rekordbox numbers the playlists of a drive's folder from zero.
+FIRST_SLOT = 0
 RUNNING = "Close rekordbox first, so both libraries on the drive can be written."
 PDB_BACKUP = ".pdb"
 TEMPORARY = ".modulr"
-# rekordbox's record of what the two libraries last agreed on. Left in place
-# after a write it would bring removed playlists back, so it is moved beside
-# the backup and rekordbox builds a new one.
+# rekordbox's merge baseline. Left stale after a write, it brings removed playlists back.
 SYNC_CORE = "exportSyncCore.db"
 SYNC_CORE_BACKUP = ".synccore"
 # What rekordbox stores in a field that has no value.
@@ -251,8 +251,29 @@ def move_playlist(db, models, playlist, parent):
 def send_last(db, models, name):
     for playlist in db.query(models.Playlist).filter_by(attribute=PLAYLIST_ATTRIBUTE, name=name).all():
         close_gap(db, models, playlist)
-        playlist.sequenceNo = db.query(models.Playlist).filter_by(playlist_id_parent=playlist.playlist_id_parent).count()
+        others = db.query(models.Playlist.sequenceNo).filter(
+            models.Playlist.playlist_id_parent == playlist.playlist_id_parent,
+            models.Playlist.playlist_id != playlist.playlist_id)
+        playlist.sequenceNo = max((number for (number,) in others), default=FIRST_SLOT - 1) + 1
         db.flush()
+
+
+def arrange(db, models, levels):
+    for level in levels:
+        parent = folder_id(db, models, level.get("folder") or [], create=False)
+        if parent is None:
+            continue
+        held = db.query(models.Playlist).filter_by(playlist_id_parent=parent)
+        rows = list(held.order_by(models.Playlist.sequenceNo, models.Playlist.playlist_id))
+        named = {}
+        for row in rows:
+            named.setdefault((FOLDER if row.attribute == FOLDER_ATTRIBUTE else PLAYLIST, fold(row.name)), row)
+        keys = dict.fromkeys((kind, fold(name)) for kind, name in level.get("items") or [])
+        wanted = iter([named[key] for key in keys if key in named])
+        placed = {row.playlist_id for key, row in named.items() if key in keys}
+        for number, row in enumerate(rows, FIRST_SLOT):
+            (next(wanted) if row.playlist_id in placed else row).sequenceNo = number
+    db.flush()
 
 
 def delete_playlist(db, models, playlist):
@@ -463,6 +484,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             placed = put_playlist(db, models, playlist["name"], folder_id(db, models, playlist.get("folder") or []), wanted)
             written[placed] = playlist["name"]
         removed = drop_copies(db, models, written)
+        arrange(db, models, request.get("order") or [])
         send_last(db, models, LAST_PLAYLIST)
         db.flush()
         fill_blanks(db)

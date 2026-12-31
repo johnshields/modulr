@@ -99,7 +99,7 @@ struct SidebarView: View {
                         exporter.export(playlists.map { playlist in
                             RekordboxExport.Item(playlist: playlist, folder: library.playlistFolderNames(
                                 library.folderOfPlaylist[playlist.id]))
-                        }, to: drive)
+                        }, order: library.playlistLevels, to: drive)
                     }
                 }
             } label: {

@@ -145,8 +145,8 @@ class ExportTests(unittest.TestCase):
             f.writeframes(b"\0" * 44100 * 4)
         return path
 
-    def run_export(self, playlists, **options):
-        return export({"drive": self.drive, "playlists": playlists}, backup_dir=os.path.join(self.work.name, "backups"),
+    def run_export(self, playlists, order=(), **options):
+        return export({"drive": self.drive, "playlists": playlists, "order": list(order)}, backup_dir=os.path.join(self.work.name, "backups"),
                       tags_io=FakeTags(), unlock=False, **{"running": lambda: False, **options})
 
     def playlist(self, name, paths, folder=()):
@@ -295,6 +295,33 @@ class ExportTests(unittest.TestCase):
         self.addCleanup(db.close)
         self.assertEqual(db.query(models.Playlist).filter_by(name="Same").count(), 1)
         self.assertEqual(db.query(models.Playlist).filter_by(name="Apart").count(), 2)
+
+    def top_level(self):
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        top = db.query(models.Playlist).filter_by(playlist_id_parent=0).order_by(models.Playlist.sequenceNo)
+        return [(p.name, p.sequenceNo) for p in top]
+
+    def test_a_playlist_exported_alone_takes_its_place_in_the_given_order(self):
+        self.run_export([self.playlist("Solo", self.tracks[:1]), self.playlist("Deep", self.tracks, ["Sets"])])
+        order = [{"folder": [], "items": [["f", "Sets"], ["p", "Late"], ["p", "Solo"], ["p", "Unsent"]]}]
+        self.run_export([self.playlist("Late", self.tracks)], order)
+        self.assertEqual(self.top_level(), [("Sets", 0), ("Late", 1), ("Solo", 2)])
+
+    def test_a_playlist_only_the_drive_has_keeps_its_slot(self):
+        self.run_export([self.playlist("Theirs", self.tracks[:1]), self.playlist("Solo", self.tracks[:1])])
+        order = [{"folder": [], "items": [["p", "Late"], ["p", "Solo"]]}]
+        self.run_export([self.playlist("Late", self.tracks)], order)
+        self.assertEqual(self.top_level(), [("Theirs", 0), ("Late", 1), ("Solo", 2)])
+
+    def test_the_cue_analysis_playlist_follows_an_ordered_level_without_a_gap(self):
+        db = OneLibrary(self.library, unlock=False)
+        db.add_playlist(LAST_PLAYLIST)
+        db.commit()
+        db.close()
+        order = [{"folder": [], "items": [["p", "Other"], ["p", "Solo"]]}]
+        self.run_export([self.playlist("Solo", self.tracks[:1]), self.playlist("Other", self.tracks)], order)
+        self.assertEqual(self.top_level(), [("Other", 0), ("Solo", 1), (LAST_PLAYLIST, 2)])
 
     def test_the_cue_analysis_playlist_stays_at_the_bottom(self):
         db = OneLibrary(self.library, unlock=False)
