@@ -92,6 +92,13 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<H", changed, row + 86)[0], 105)
         self.assertEqual(self.mirrored(changed)[0], changed)
 
+    def test_a_track_the_library_dropped_leaves_the_file(self):
+        out, _ = self.mirrored(blank())
+        nodes = [node(5, "Later", [1], order=2)]
+        changed, _ = self.mirrored(out, contents=self.contents[:1], nodes=nodes)
+        self.assertEqual(list(parse(changed)[0]), [1])
+        self.assertEqual(self.mirrored(changed, contents=self.contents[:1], nodes=nodes)[0], changed)
+
     def test_a_retitled_track_is_rewritten_once(self):
         out, _ = self.mirrored(blank())
         self.contents[1].title = "Flight from the City (rework)"

@@ -287,12 +287,13 @@ def fill(pdb, table, id_at, wanted, build):
 
 def mirror_tracks(pdb, contents):
     wanted = {c.content_id: c for c in contents}
-    held, added = set(), []
+    held, added, dropped = set(), [], 0
     for page, slot, row in list(pdb.rows(TRACKS)):
         ident = struct.unpack_from("<I", pdb.data, row + TRACK_ID_AT)[0]
         content = wanted.get(ident)
         if content is None or ident in held:
-            held.add(ident)
+            page.remove(slot)
+            dropped += 1
             continue
         title_at = struct.unpack_from("<H", pdb.data, row + TRACK_STRINGS_AT + TITLE * OFFSET_SIZE)[0]
         if text(pdb.data, row + title_at) != (content.title or ""):
@@ -308,7 +309,7 @@ def mirror_tracks(pdb, contents):
     fresh = [c for c in contents if c.content_id not in held and c not in added]
     for content in sorted(added + fresh, key=lambda c: c.content_id):
         pdb.add(TRACKS, track_row(content))
-    if fresh:
+    if fresh or dropped:
         for page, slot, row in pdb.rows(PROPERTIES):
             struct.pack_into("<I", pdb.data, row + COUNT_AT, len(held) + len(added) + len(fresh))
             page.touched.add(slot)
