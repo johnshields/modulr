@@ -125,7 +125,6 @@ private actor WaveformCache {
     }
 
     private static func key(_ url: URL) -> String {
-        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        return "\(url.path)|\(modified?.timeIntervalSince1970 ?? 0)"
+        url.cacheKey
     }
 }

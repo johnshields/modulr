@@ -19,8 +19,7 @@ enum ArtworkLoader {
     }
 
     private static func key(_ url: URL) -> NSString {
-        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        return "\(url.path)|\(modified?.timeIntervalSince1970 ?? 0)" as NSString
+        url.cacheKey as NSString
     }
 
     private static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47]
