@@ -463,8 +463,9 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             if linked.get(MASTER_ID):
                 content.masterContentId = linked[MASTER_ID]
             files = analysis_files(target, track.get("marks") or [], track.get("grid") or [], linked)
-            content.analysedBits = ANALYSED_FULL if "2EX" in files else ANALYSED_PLAIN
             base = os.path.join(drive, content.analysisDataFilePath.lstrip("/"))[:-3]
+            full = "2EX" in files or os.path.exists(base + "2EX")
+            content.analysedBits = ANALYSED_FULL if full else ANALYSED_PLAIN
             os.makedirs(os.path.dirname(base), exist_ok=True)
             for ext, data in files.items():
                 with open(base + ext, "wb") as f:

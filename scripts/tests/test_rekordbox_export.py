@@ -162,7 +162,7 @@ class ExportTests(unittest.TestCase):
         source = dict(analysis_files("/old", [], GRID), id=4242, artwork=artwork)
         export({"drive": self.drive, "rekordbox": True, "playlists": [self.playlist("Solo", self.tracks[:1])]},
                backup_dir=os.path.join(self.work.name, "backups"), tags_io=FakeTags(), unlock=False,
-               analysis_of=lambda paths: {fold(self.tracks[0]): source})
+               analysis_of=lambda paths: {fold(self.tracks[0]): source}, running=lambda: False)
         db = OneLibrary(self.library, unlock=False)
         self.addCleanup(db.close)
         content = db.query(models.Content).first()
@@ -277,7 +277,8 @@ class ExportTests(unittest.TestCase):
 
         def run():
             return export({"drive": self.drive, "playlists": [self.playlist("Solo", self.tracks)]},
-                          backup_dir=os.path.join(self.work.name, "backups"), tags_io=TitledByFile(), unlock=False)
+                          backup_dir=os.path.join(self.work.name, "backups"), tags_io=TitledByFile(), unlock=False,
+                          running=lambda: False)
 
         run()
         db = OneLibrary(self.library, unlock=False)

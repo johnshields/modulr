@@ -286,15 +286,33 @@ def fill(pdb, table, id_at, wanted, build):
 
 
 def mirror_tracks(pdb, contents):
-    held = {struct.unpack_from("<I", pdb.data, row + TRACK_ID_AT)[0] for _, _, row in pdb.rows(TRACKS)}
-    added = [c for c in contents if c.content_id not in held]
-    for content in sorted(added, key=lambda c: c.content_id):
-        pdb.add(TRACKS, track_row(content))
-    if added:
-        for page, slot, row in pdb.rows(PROPERTIES):
-            struct.pack_into("<I", pdb.data, row + COUNT_AT, len(held) + len(added))
+    wanted = {c.content_id: c for c in contents}
+    held, added = set(), []
+    for page, slot, row in list(pdb.rows(TRACKS)):
+        ident = struct.unpack_from("<I", pdb.data, row + TRACK_ID_AT)[0]
+        content = wanted.get(ident)
+        if content is None or ident in held:
+            held.add(ident)
+            continue
+        title_at = struct.unpack_from("<H", pdb.data, row + TRACK_STRINGS_AT + TITLE * OFFSET_SIZE)[0]
+        if text(pdb.data, row + title_at) != (content.title or ""):
+            page.remove(slot)
+            added.append(content)
+            continue
+        held.add(ident)
+        old = TRACK_HEAD.unpack_from(pdb.data, row)
+        new = TRACK_HEAD.unpack_from(track_row(content)(slot))
+        if old[2:] != new[2:]:
+            TRACK_HEAD.pack_into(pdb.data, row, *old[:2], *new[2:])
             page.touched.add(slot)
-    return held | {c.content_id for c in added}, len(added)
+    fresh = [c for c in contents if c.content_id not in held and c not in added]
+    for content in sorted(added + fresh, key=lambda c: c.content_id):
+        pdb.add(TRACKS, track_row(content))
+    if fresh:
+        for page, slot, row in pdb.rows(PROPERTIES):
+            struct.pack_into("<I", pdb.data, row + COUNT_AT, len(held) + len(added) + len(fresh))
+            page.touched.add(slot)
+    return held | {c.content_id for c in added + fresh}, len(fresh)
 
 
 def mirror_tree(pdb, nodes):

@@ -11,7 +11,7 @@ from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.rekordbox import devicesql
-from modulr.rekordbox.usb import PLAYLIST_ENTRIES, PLAYLIST_TREE, TRACKS, data_pages, parse, slots
+from modulr.rekordbox.usb import PLAYLIST_ENTRIES, PLAYLIST_TREE, TRACKS, data_pages, parse, rows, slots, text
 
 PAGE = 4096
 TABLES = 20
@@ -81,6 +81,27 @@ class MirrorTests(unittest.TestCase):
         out, _ = self.mirrored(blank())
         again, stats = self.mirrored(out)
         self.assertEqual((again, stats), (out, {"tracks": 0, "removed": 0}))
+
+    def test_a_track_changed_in_the_library_changes_in_place(self):
+        out, _ = self.mirrored(blank())
+        self.contents[0].bpmx100, self.contents[0].analysedBits = 14000, 105
+        changed, stats = self.mirrored(out)
+        self.assertEqual((len(changed), stats["tracks"]), (len(out), 0))
+        self.assertEqual(parse(changed)[0][1]["bpm"], 140.0)
+        row = next(r for r in rows(changed, TRACKS) if struct.unpack_from("<I", changed, r + 72)[0] == 1)
+        self.assertEqual(struct.unpack_from("<H", changed, row + 86)[0], 105)
+        self.assertEqual(self.mirrored(changed)[0], changed)
+
+    def test_a_retitled_track_is_rewritten_once(self):
+        out, _ = self.mirrored(blank())
+        self.contents[1].title = "Flight from the City (rework)"
+        changed, stats = self.mirrored(out)
+        ids = [struct.unpack_from("<I", changed, r + 72)[0] for r in rows(changed, TRACKS)]
+        self.assertEqual((sorted(ids), stats["tracks"]), ([1, 2], 0))
+        row = next(r for r in rows(changed, TRACKS) if struct.unpack_from("<I", changed, r + 72)[0] == 2)
+        title_at = struct.unpack_from("<21H", changed, row + 0x5E)[17]
+        self.assertEqual(text(changed, row + title_at), "Flight from the City (rework)")
+        self.assertEqual(self.mirrored(changed)[0], changed)
 
     def test_removed_renamed_and_reordered_playlists_follow(self):
         out, _ = self.mirrored(blank())
