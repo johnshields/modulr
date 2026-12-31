@@ -16,9 +16,10 @@ from .anlz import ANLZ_MAGIC, GRID_TAG, contents, tag, tags
 from .backup import backup
 from .cues import HOT_KINDS, MEMORY
 from .grids import grid_tag
-from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, SIDECARS, fold, open_copy
+from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, SIDECARS, Unavailable, fold, open_copy
 from .relocate import file_type
 from . import devicesql
+from .blank import Unprepared, setup
 from .usb import LOOP, NO_TIME, library_path, library_rows, pdb_path
 from .writer import FOLDER, FOLDER_ATTRIBUTE, PLAYLIST, rekordbox_running
 
@@ -33,6 +34,7 @@ UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 TOP_LEVEL = 0
 NO_LIBRARY = "This drive has no rekordbox library. Export to it once from rekordbox first."
+NO_SETUP = "This drive could not be set up for rekordbox."
 NO_PYREKORDBOX = "pyrekordbox is not installed; run scripts/setup.sh"
 ANLZ_HEADER = struct.pack(">IIII", 1, 0x10000, 0x10000, 0)
 ANLZ_HEADER_SIZE = 28
@@ -50,6 +52,11 @@ CARRIED = {"DAT": (b"PVBR", b"PWAV", b"PWV2"), "EXT": (b"PWV3", b"PWV4", b"PWV5"
 # analysedBits as rekordbox writes it for a track with and without the three-band waveform file.
 ANALYSED_PLAIN, ANALYSED_FULL = 41, 105
 MASTER_ID, ARTWORK = "id", "artwork"
+LIBRARY_ID, TAGS_ID = "library", "tags"
+ID_QUERIES = {LIBRARY_ID: "SELECT DBID FROM djmdProperty",
+              TAGS_ID: "SELECT ID FROM djmdCloudProperty WHERE Reserved1 = 'SyncService'"}
+# contentLink as rekordbox sets it on a track it exports.
+CONTENT_LINK = 0xD0700
 ARTWORK_DIR, ARTWORK_PREFIX, ARTWORK_PER_FOLDER = "Artwork", "c", 20
 # rekordbox keeps each cover in three sizes; the device takes the small and medium ones.
 ARTWORK_SMALL, ARTWORK_MEDIUM = "_s", "_m"
@@ -177,6 +184,17 @@ def rekordbox_analysis(paths):
             files[ARTWORK] = os.path.join(share, image.lstrip("/")) if image else None
             out[key] = files
     return out
+
+
+def rekordbox_ids():
+    """The ids rekordbox keeps for its library and its My Tags, which a drive made for it carries."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import SQLAlchemyError
+    try:
+        with open_copy() as db:
+            return {name: int(db.session.execute(text(query)).scalar() or 0) for name, query in ID_QUERIES.items()}
+    except (Unavailable, SQLAlchemyError, OSError, ValueError):
+        return {}
 
 
 def put_artwork(db, drive, pioneer, content, artwork):
@@ -410,10 +428,11 @@ def megabytes(size):
 
 
 def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, total, name: None,
-           analysis_of=rekordbox_analysis, unlock=True, free=free_space, running=rekordbox_running):
+           analysis_of=rekordbox_analysis, unlock=True, free=free_space, running=rekordbox_running,
+           ids_of=rekordbox_ids):
     drive = request.get("drive") or ""
     library = library_path(drive)
-    if library is None:
+    if library is None and pdb_path(drive):
         return {"error": NO_LIBRARY}
     if running():
         return {"error": RUNNING}
@@ -425,7 +444,6 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
     if tags_io is None:
         from ..metadata.tags import TagIO
         tags_io = TagIO()
-    pioneer = os.path.relpath(library, drive).split(os.sep)[0]
     playlists = request.get("playlists") or []
     tracks = {}
     for playlist in playlists:
@@ -437,6 +455,13 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         return {"error": f"Not enough space on {os.path.basename(drive.rstrip(os.sep))}: "
                          f"{megabytes(needed)} needed, {megabytes(room)} free."}
     source = analysis_of([t["path"] for t in tracks.values()]) if request.get("rekordbox") else {}
+    home = ids_of() if request.get("rekordbox") and library is None else {}
+    if library is None:
+        try:
+            library = setup(drive, request.get("format"), home.get(TAGS_ID, 0), unlock)
+        except Unprepared as exc:
+            return {"error": f"{NO_SETUP} {exc}"}
+    pioneer = os.path.relpath(library, drive).split(os.sep)[0]
 
     saved = backup(library, backup_dir)
     db = OneLibrary(library, unlock=unlock)
@@ -465,8 +490,9 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
                     fileType=file_type(path), subtitle="", trackNo=0, discNo=0, artist_id_lyricist=0, color_id=0,
                     djComment="", rating=0, releaseYear=0, releaseDate=today, dateCreated=today, dateAdded=today, isrc="",
                     djPlayCount=0, isHotCueAutoLoadOn=1, isKuvoDeliverStatusOn=1, kuvoDeliveryComment="",
-                    masterDbId=sample.masterDbId if sample else 0, masterContentId=zlib.crc32(key.encode("utf-8")),
-                    contentLink=sample.contentLink if sample else 0, hasModified=0, cueUpdateCount=0,
+                    masterDbId=sample.masterDbId if sample else home.get(LIBRARY_ID, 0),
+                    masterContentId=zlib.crc32(key.encode("utf-8")),
+                    contentLink=sample.contentLink if sample else CONTENT_LINK, hasModified=0, cueUpdateCount=0,
                     analysisDataUpdateCount=0, informationUpdateCount=0,
                     analysisDataFilePath=analysis_path(pioneer, target, taken), **audio_details(path))
                 taken.add(content.analysisDataFilePath)

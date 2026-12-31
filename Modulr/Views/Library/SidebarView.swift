@@ -406,8 +406,8 @@ struct SidebarView: View {
                 } else {
                     ForEach(usb.drives) { drive in
                         TapDisclosure(remembered: "modulr.sidebar.usb.open.\(drive.name)") {
-                            if let error = drive.error {
-                                Text(error)
+                            if let note = drive.note {
+                                Text(note)
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             UsbPlaylistRows(playlists: drive.playlists)

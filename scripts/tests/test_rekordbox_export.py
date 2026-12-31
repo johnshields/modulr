@@ -382,8 +382,10 @@ class ExportTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.drive, "Contents")))
         self.assertFalse(os.path.exists(os.path.join(self.work.name, "backups")))
 
-    def test_a_drive_without_a_library_is_refused(self):
+    def test_a_drive_with_only_the_older_library_is_refused(self):
         os.remove(self.library)
+        with open(os.path.join(os.path.dirname(self.library), "export.pdb"), "wb") as f:
+            f.write(blank())
         self.assertIn("no rekordbox library", self.run_export([])["error"])
 
 

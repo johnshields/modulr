@@ -23,6 +23,7 @@ final class RekordboxExport: ObservableObject {
         guard exporting == nil, !items.isEmpty else { return }
         let request: [String: Any] = [
             "drive": drive.url.path,
+            "format": drive.format ?? "",
             "rekordbox": AppFeatures.shared.rekordboxEnabled,
             "playlists": items.map { item -> [String: Any] in
                 ["name": item.playlist.name, "folder": item.folder, "tracks": item.playlist.trackURLs.map(track)]

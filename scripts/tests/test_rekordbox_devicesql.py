@@ -13,23 +13,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 from modulr.rekordbox import devicesql
 from modulr.rekordbox.usb import PLAYLIST_ENTRIES, PLAYLIST_TREE, TRACKS, data_pages, parse, rows, slots, text
 
-PAGE = 4096
+PAGE = devicesql.PAGE_LEN
 TABLES = 20
-INDEX_FLAGS = 0x64
+TRACKS_SPARE = 2
 
 
 def blank():
-    """An export.pdb as a new drive has it: every table an index page and a spare page past the end."""
-    heads, pages = [], []
-    for table in range(TABLES):
-        index, spare = table + 1, TABLES + 1 + table
-        heads.append(struct.pack("<4I", table, spare, index, index))
-        body = bytearray(PAGE)
-        struct.pack_into("<3I", body, 4, index, table, spare)
-        body[0x1B] = INDEX_FLAGS
-        pages.append(bytes(body))
-    header = struct.pack("<7I", 0, PAGE, TABLES, 2 * TABLES + 1, 1, 10, 0) + b"".join(heads)
-    return header.ljust(PAGE, b"\0") + b"".join(pages)
+    return devicesql.new_file(range(TABLES), [])
 
 
 def content(ident, title, path, artist=1, album=1):
@@ -140,8 +130,8 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual(len(out) % PAGE, 0)
 
     def test_a_spare_page_in_use_is_refused(self):
-        data = bytearray(blank() + bytes(PAGE * TABLES))
-        data[(TABLES + 1) * PAGE + 0x1B] = devicesql.DATA_PAGE
+        data = bytearray(blank())
+        data[TRACKS_SPARE * PAGE + 0x1B] = devicesql.DATA_PAGE
         with self.assertRaises(devicesql.NoRoom):
             self.mirrored(bytes(data))
 
