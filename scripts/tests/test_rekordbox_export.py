@@ -21,7 +21,9 @@ from modulr.rekordbox.export import (
 )
 from modulr.rekordbox.grids import beats, tag
 from modulr.rekordbox.reader import fold
-from modulr.rekordbox.usb import analysis, playlist_rows, read_export, tags
+from modulr.rekordbox.usb import analysis, parse, playlist_rows, read_export, read_library, tags
+
+from tests.test_rekordbox_devicesql import blank
 
 try:
     from pyrekordbox.onelibrary import OneLibrary, models
@@ -145,7 +147,7 @@ class ExportTests(unittest.TestCase):
 
     def run_export(self, playlists, **options):
         return export({"drive": self.drive, "playlists": playlists}, backup_dir=os.path.join(self.work.name, "backups"),
-                      tags_io=FakeTags(), unlock=False, **options)
+                      tags_io=FakeTags(), unlock=False, **{"running": lambda: False, **options})
 
     def playlist(self, name, paths, folder=()):
         return {"name": name, "folder": list(folder),
@@ -194,6 +196,39 @@ class ExportTests(unittest.TestCase):
         self.assertEqual([r.content_id for r in warm.order_by(models.PlaylistContent.sequenceNo)],
                          [one.content_id, rows["two.wav"].content_id])
         self.assertEqual(db.get_property().one().numberOfContents, 2)
+
+    def test_export_pdb_ends_up_holding_what_the_library_holds(self):
+        folder = os.path.dirname(self.library)
+        old, core = os.path.join(folder, "export.pdb"), os.path.join(folder, "exportSyncCore.db")
+        with open(old, "wb") as f:
+            f.write(blank())
+        with open(core, "wb") as f:
+            f.write(b"baseline")
+        out = self.run_export([self.playlist("Warm Up", self.tracks, ["Sets"]), self.playlist("Solo", self.tracks[:1])])
+        with open(old, "rb") as f:
+            tracks, nodes = parse(f.read())
+        wanted_tracks, wanted_nodes = read_library(self.library, unlock=False)
+        key = lambda found: sorted((n["id"], n["parent"], n["order"], n["name"], tuple(n["tracks"])) for n in found)
+        self.assertEqual((tracks, key(nodes)), (wanted_tracks, key(wanted_nodes)))
+        self.assertFalse(os.path.exists(core))
+        self.assertTrue(os.path.exists(out["backup"] + ".pdb") and os.path.exists(out["backup"] + ".synccore"))
+        remove_playlists({"drive": self.drive, "remove": [{"name": "Solo", "folder": []}]},
+                         backup_dir=os.path.join(self.work.name, "backups"), unlock=False, running=lambda: False)
+        with open(old, "rb") as f:
+            self.assertNotIn("Solo", [n["name"] for n in parse(f.read())[1]])
+
+    def test_nothing_is_written_while_rekordbox_is_open(self):
+        out = self.run_export([self.playlist("Solo", self.tracks[:1])], running=lambda: True)
+        self.assertIn("Close rekordbox", out["error"])
+
+    def test_fields_without_a_value_are_stored_as_rekordbox_stores_them(self):
+        self.run_export([self.playlist("Warm Up", self.tracks, ["Sets"])])
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        one = db.get_content().first()
+        self.assertEqual((one.titleForSearch, one.artist_id_remixer, one.album_id, one.label_id), ("", 0, 0, 0))
+        self.assertEqual({p.image_id for p in db.get_playlist()}, {0})
+        self.assertEqual({a.nameForSearch for a in db.query(models.Artist)}, {""})
 
     def test_exporting_again_refills_the_playlist_without_copying(self):
         self.run_export([self.playlist("Warm Up", self.tracks)])
@@ -288,7 +323,7 @@ class ExportTests(unittest.TestCase):
         backups = os.path.join(self.work.name, "backups")
         out = remove_playlists({"drive": self.drive, "remove": [{"name": "Solo", "folder": ["Sets"]},
                                                                 {"name": "Top", "folder": ["Nowhere"]}]},
-                               backup_dir=backups, unlock=False)
+                               backup_dir=backups, unlock=False, running=lambda: False)
         self.assertEqual(out["gone"], 1)
         db = OneLibrary(self.library, unlock=False)
         self.addCleanup(db.close)

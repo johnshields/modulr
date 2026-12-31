@@ -113,7 +113,7 @@ private actor WaveformCache {
     private var loading: [String: Task<[WaveSlice], Never>] = [:]
 
     func slices(for url: URL) async -> [WaveSlice] {
-        let key = Self.key(url)
+        let key = url.cacheKey
         if let hit = stored.object(forKey: key as NSString) { return hit.slices }
         if let task = loading[key] { return await task.value }
         let task = Task.detached(priority: .userInitiated) { WaveformLoader.decode(url) }
@@ -122,10 +122,5 @@ private actor WaveformCache {
         loading[key] = nil
         if !slices.isEmpty { stored.setObject(Entry(slices), forKey: key as NSString) }
         return slices
-    }
-
-    private static func key(_ url: URL) -> String {
-        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        return "\(url.path)|\(modified?.timeIntervalSince1970 ?? 0)"
     }
 }

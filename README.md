@@ -40,7 +40,9 @@ Latest release: [Modulr 1.0.16](https://github.com/johnshields/modulr/releases/t
 
 ### rekordbox
 
-- Playlists, cues and genres sync both ways with rekordbox while it is closed
+- Playlists, their order, cues and genres sync both ways with rekordbox while it is closed
+- A playlist deleted on one side is deleted on the other
+- Tag edits reach rekordbox, and a trashed track is removed from it
 - rekordbox playlists can be imported
 - Edited beat grids are written back to rekordbox
 - Renamed, moved or converted files keep their rekordbox entry and cues

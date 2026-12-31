@@ -1,7 +1,8 @@
-"""Writes Modulr playlists into a rekordbox USB's exportLibrary.db.
+"""Writes Modulr playlists into a rekordbox USB: into exportLibrary.db, then
+into export.pdb so both of the drive's libraries hold the same.
 
-The drive's library is backed up first. Nothing on the drive is removed
-except stray copies of a playlist.
+Both are backed up first. Nothing on the drive is removed except stray
+copies of a playlist.
 """
 import datetime
 import os
@@ -17,8 +18,9 @@ from .cues import HOT_KINDS, MEMORY
 from .grids import grid_tag
 from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, fold, open_copy
 from .relocate import file_type
-from .usb import LOOP, NO_TIME, library_path
-from .writer import FOLDER_ATTRIBUTE
+from . import devicesql
+from .usb import LOOP, NO_TIME, library_path, library_rows, pdb_path
+from .writer import FOLDER_ATTRIBUTE, rekordbox_running
 
 MARKER = "REKORDBOX_EXPORT: "
 PROGRESS_MARKER = "REKORDBOX_EXPORT_PROGRESS: "
@@ -54,6 +56,22 @@ ARTWORK_SMALL, ARTWORK_MEDIUM = "_s", "_m"
 DEFAULT_BIT_DEPTH = 16
 # rekordbox's own list on a device, kept under the exported playlists.
 LAST_PLAYLIST = "CUE Analysis Playlist"
+RUNNING = "Close rekordbox first, so both libraries on the drive can be written."
+PDB_BACKUP = ".pdb"
+TEMPORARY = ".modulr"
+# rekordbox's record of what the two libraries last agreed on. Left in place
+# after a write it would bring removed playlists back, so it is moved beside
+# the backup and rekordbox builds a new one.
+SYNC_CORE = "exportSyncCore.db"
+SYNC_CORE_BACKUP = ".synccore"
+# What rekordbox stores in a field that has no value.
+BLANKS = {
+    "content": {"titleForSearch": "", "artist_id_remixer": 0, "artist_id_originalArtist": 0, "artist_id_composer": 0,
+                "album_id": 0, "genre_id": 0, "label_id": 0, "image_id": 0},
+    "album": {"artist_id": 0, "image_id": 0, "nameForSearch": ""},
+    "artist": {"nameForSearch": ""},
+    "playlist": {"image_id": 0},
+}
 
 
 def safe_name(name, fallback):
@@ -280,6 +298,37 @@ def drop_copies(db, models, written):
     return removed
 
 
+def fill_blanks(db):
+    from sqlalchemy import text
+    for table, columns in BLANKS.items():
+        for column, blank in columns.items():
+            db.session.execute(text(f"UPDATE {table} SET {column} = :blank WHERE {column} IS NULL"), {"blank": blank})
+
+
+def mirror_pdb(db, models, drive, saved):
+    path = pdb_path(drive)
+    if path is None:
+        return
+    with open(path, "rb") as f:
+        data = f.read()
+    _, nodes = library_rows(db, models)
+    out, _ = devicesql.mirror(data, devicesql.snapshot(db, models, nodes))
+    if out == data:
+        return
+    folder = os.path.dirname(saved)
+    for name in os.listdir(folder):
+        for suffix in (PDB_BACKUP, SYNC_CORE_BACKUP):
+            if name.endswith(suffix) and not os.path.exists(os.path.join(folder, name[:-len(suffix)])):
+                os.remove(os.path.join(folder, name))
+    shutil.copy2(path, saved + PDB_BACKUP)
+    with open(path + TEMPORARY, "wb") as f:
+        f.write(out)
+    os.replace(path + TEMPORARY, path)
+    core = os.path.join(os.path.dirname(path), SYNC_CORE)
+    if os.path.exists(core):
+        shutil.move(core, saved + SYNC_CORE_BACKUP)
+
+
 def put_playlist(db, models, name, parent, content_ids):
     named = db.query(models.Playlist).filter_by(attribute=PLAYLIST_ATTRIBUTE, name=name)
     playlist = named.filter_by(playlist_id_parent=parent).first()
@@ -322,11 +371,13 @@ def megabytes(size):
 
 
 def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, total, name: None,
-           analysis_of=rekordbox_analysis, unlock=True, free=free_space):
+           analysis_of=rekordbox_analysis, unlock=True, free=free_space, running=rekordbox_running):
     drive = request.get("drive") or ""
     library = library_path(drive)
     if library is None:
         return {"error": NO_LIBRARY}
+    if running():
+        return {"error": RUNNING}
     try:
         from pyrekordbox.onelibrary import OneLibrary, models
         from sqlalchemy import text
@@ -413,8 +464,11 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             written[placed] = playlist["name"]
         removed = drop_copies(db, models, written)
         send_last(db, models, LAST_PLAYLIST)
+        db.flush()
+        fill_blanks(db)
         db.update_content_count()
         db.commit()
+        mirror_pdb(db, models, drive, saved)
         return {"playlists": len(playlists), "tracks": len(ids), "copied": copied, "missing": missing,
                 "removed": removed, "backup": saved}
     except Exception as exc:  # reported to the UI; the backup stays in place
@@ -424,10 +478,13 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         db.close()
 
 
-def remove_playlists(request, backup_dir=BACKUP_DIR, unlock=True):
-    library = library_path(request.get("drive") or "")
+def remove_playlists(request, backup_dir=BACKUP_DIR, unlock=True, running=rekordbox_running):
+    drive = request.get("drive") or ""
+    library = library_path(drive)
     if library is None:
         return {"error": NO_LIBRARY}
+    if running():
+        return {"error": RUNNING}
     try:
         from pyrekordbox.onelibrary import OneLibrary, models
         from sqlalchemy.exc import SQLAlchemyError
@@ -445,8 +502,9 @@ def remove_playlists(request, backup_dir=BACKUP_DIR, unlock=True):
                 delete_playlist(db, models, found)
                 gone += 1
         db.commit()
+        mirror_pdb(db, models, drive, saved)
         return {"gone": gone, "backup": saved}
-    except SQLAlchemyError as exc:
+    except (SQLAlchemyError, OSError, devicesql.NoRoom) as exc:
         db.rollback()
         return {"error": str(exc), "backup": saved}
     finally:

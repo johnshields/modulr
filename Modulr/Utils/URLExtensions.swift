@@ -19,4 +19,11 @@ extension URL {
     func changingExtension(to ext: String) -> URL {
         deletingPathExtension().appendingPathExtension(ext)
     }
+
+    // A cache key that changes when the file is rewritten. Read through
+    // FileManager: a URL value keeps the first modification date it was asked for.
+    var cacheKey: String {
+        let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+        return "\(path)|\(modified?.timeIntervalSince1970 ?? 0)"
+    }
 }

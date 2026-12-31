@@ -22,6 +22,10 @@ struct ArtworkThumb: View {
                 .foregroundStyle(.secondary)
         }
         .task { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: .artworkChanged)) { note in
+            guard let changed = note.object as? URL else { return }
+            cache[changed] = (note.userInfo?["data"] as? Data).flatMap { NSImage(data: $0) }
+        }
     }
 
     private func load() async {

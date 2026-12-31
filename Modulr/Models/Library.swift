@@ -385,8 +385,12 @@ final class Library: ObservableObject {
         case .before(let target): order.insert(id, at: order.firstIndex(of: target) ?? order.count)
         case .after(let target): order.insert(id, at: order.firstIndex(of: target).map { $0 + 1 } ?? order.count)
         }
-        for (position, item) in order.enumerated() { playlistOrder[item] = position }
-        playlistStore.saveOrder(order)
+        applyOrder(order)
+    }
+
+    func applyOrder(_ ids: [String]) {
+        for (position, item) in ids.enumerated() { playlistOrder[item] = position }
+        playlistStore.saveOrder(ids)
     }
 
     private func parent(of id: String) -> String? {
@@ -808,6 +812,7 @@ final class Library: ObservableObject {
     func trashTrack(at url: URL) throws {
         var resultingURL: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
+        RekordboxEdits.shared.trashed(url)
         tracks.removeAll { $0.url == url }
         if favoriteTracks.remove(url) != nil {
             store.saveFavoriteTracks(Array(favoriteTracks))
@@ -826,12 +831,14 @@ final class Library: ObservableObject {
         let original = tracks[idx]
         var workingURL = original.url
         let currentStem = workingURL.deletingPathExtension().lastPathComponent
+        let before = (try? TagService.read(workingURL)) ?? TrackMeta()
 
         if !meta.title.isEmpty && meta.title != currentStem {
             workingURL = try TagService.rename(workingURL, to: meta.title)
             trackMoved(from: original.url, to: workingURL)
         }
         try TagService.write(meta, to: workingURL)
+        RekordboxEdits.shared.tagged(workingURL, from: before, to: meta)
 
         let resolvedTitle = workingURL.deletingPathExtension().lastPathComponent
         tracks[idx] = original.with(
