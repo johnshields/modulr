@@ -8,11 +8,25 @@ layout follows Deep Symmetry's crate-digger analysis.
 """
 import struct
 
-from .usb import (GROUP_SIZE, HEAP_START, KEYS, OFFSETS_BITS, OFFSETS_MASK, PAGE_FLAGS_AT, PLAYLIST_ENTRIES,
-                  PLAYLIST_TREE, ROW_COUNTS_AT, ROWS_PER_GROUP, TRACK_STRINGS_AT, TRACKS, data_pages, slots,
-                  table_at, text)
+from .usb import (GROUP_SIZE, HEAP_START, INDEX_PAGE, KEYS, OFFSETS_BITS, OFFSETS_MASK, PAGE_FLAGS_AT,
+                  PLAYLIST_ENTRIES, PLAYLIST_TREE, ROW_COUNTS_AT, ROWS_PER_GROUP, TABLE_SIZE, TABLES_START,
+                  TRACK_STRINGS_AT, TRACKS, data_pages, slots, table_at, text)
 
-GENRES, ARTISTS, ALBUMS, LABELS, ARTWORK, PROPERTIES = 1, 2, 3, 4, 13, 19
+GENRES, ARTISTS, ALBUMS, LABELS, COLORS, ARTWORK, COLUMNS, CATEGORIES, SORTS, PROPERTIES = \
+    1, 2, 3, 4, 6, 13, 16, 17, 18, 19
+PAGE_LEN = 4096
+FILE_HEAD = struct.Struct("<7I")
+TABLE_POINTER = struct.Struct("<4I")
+# The fifth field of the file header, the same in every export.
+HEAD_FIFTH = 5
+FIRST_SEQUENCE = 1
+INDEX_FLAGS = 0x64
+INDEX_HEAD = struct.Struct("<4H4I2H")
+INDEX_HEAD_AT, INDEX_FIRST_AT, INDEX_ENTRIES_AT = 0x20, 0x2C, 0x3C
+# An index page ends in this many unused bytes.
+INDEX_TAIL = 20
+ENTRY_SIZE = 4
+NO_PAGE, NO_SLOT, NO_ENTRY = 0x03FFFFFF, 0x1FFF, 0x1FFFFFF8
 NEXT_UNUSED_AT, SEQUENCE_AT = 0x0C, 0x14
 PAGE_INDEX_AT, NEXT_PAGE_AT, PAGE_SEQUENCE_AT = 0x04, 0x0C, 0x10
 FREE_AT, USED_AT, TOUCHED_COUNT_AT, TOUCHED_FIRST_AT = 0x1C, 0x1E, 0x20, 0x22
@@ -36,6 +50,13 @@ ARTIST, ARTIST_FAR, ALBUM, ALBUM_FAR = 0x60, 0x64, 0x80, 0x84
 NAME_FOLLOWS = 0x03
 ARTIST_ID_AT, ALBUM_ID_AT = 4, 12
 COUNT_AT = 4
+PROPERTY_ROW, PROPERTY_PADDING = 0x280, 8
+# A property row names where its version and device name start, a byte each.
+PROPERTY_OFFSETS = 2
+# What a category or sort row holds when the players do not show it.
+HIDDEN = 1
+# The one row of exportExt.pdb's eighth table; only the id in it is understood.
+TAG_OWNER_ROW, TAG_OWNER_STRINGS, TAG_OWNER_PADDING = 0x700, 5, 20
 ON, OFF = "ON", "OFF"
 DATE = "%Y-%m-%d"
 DATE_LENGTH = len("YYYY-MM-DD")
@@ -182,6 +203,8 @@ class Pdb:
         self.data[start + PAGE_FLAGS_AT] = DATA_PAGE
         struct.pack_into("<H", self.data, start + FREE_AT, self.page_len - HEAP_START)
         struct.pack_into("<I", self.data, last * self.page_len + NEXT_PAGE_AT, spare)
+        if self.data[last * self.page_len + PAGE_FLAGS_AT] & INDEX_PAGE:
+            struct.pack_into("<I", self.data, last * self.page_len + INDEX_FIRST_AT, spare)
         struct.pack_into("<4I", self.data, at, table, following, first, spare)
         struct.pack_into("<I", self.data, NEXT_UNUSED_AT, following + 1)
         self.opened.pop(start, None)
@@ -278,6 +301,71 @@ def node_row(node):
         + string(node["name"])
 
 
+def color_row(ident, name):
+    return lambda slot: struct.pack("<IBHB", 0, ident, ident, 0) + string(name)
+
+
+def column_row(ident, kind, name):
+    return lambda slot: struct.pack("<HH", ident, kind) + string(name)
+
+
+def category_row(ident, menu, place, state, info):
+    return lambda slot: struct.pack("<HHBBH", menu, ident, info, state, place)
+
+
+def sort_row(ident, menu, place):
+    return lambda slot: struct.pack("<HHBBH", menu, ident, 0 if place else HIDDEN, place, 0)
+
+
+def property_row(name, version, created):
+    def build(slot):
+        fixed = struct.pack("<HHII", PROPERTY_ROW, slot * SHIFT_STEP & 0xFFFF, 0, 0)
+        date, edition = string(created), string(version)
+        edition_at = len(fixed) + len(date) + PROPERTY_OFFSETS
+        return padded(fixed + date + bytes([edition_at, edition_at + len(edition)]) + edition + string(name),
+                      PROPERTY_PADDING)
+    return build
+
+
+def tag_owner_row(owner):
+    def build(slot):
+        fixed = struct.pack("<HH5II", TAG_OWNER_ROW, slot * SHIFT_STEP & 0xFFFF, 0, 0, 0, 0, 0, owner) + string("")
+        first = len(fixed) + TAG_OWNER_STRINGS
+        return padded(fixed + bytes(range(first, first + TAG_OWNER_STRINGS)) + string("") * TAG_OWNER_STRINGS,
+                      TAG_OWNER_PADDING)
+    return build
+
+
+def index_page(index, table, spare):
+    page = bytearray(PAGE_LEN)
+    struct.pack_into("<4I", page, PAGE_INDEX_AT, index, table, spare, FIRST_SEQUENCE)
+    page[PAGE_FLAGS_AT] = INDEX_FLAGS
+    entries = (PAGE_LEN - INDEX_TAIL - INDEX_ENTRIES_AT) // ENTRY_SIZE
+    INDEX_HEAD.pack_into(page, INDEX_HEAD_AT, NO_SLOT, NO_SLOT, entries, 0, index, NO_PAGE, NO_PAGE, 0, 0, NO_SLOT)
+    struct.pack_into(f"<{entries}I", page, INDEX_ENTRIES_AT, *[NO_ENTRY] * entries)
+    return page
+
+
+def new_file(tables, seeded):
+    """A file of empty tables as rekordbox lays a new drive out, each an index
+    page and a spare. `seeded` is [(table, [row builders])], written a table at
+    a time in the order given, which is the order the pages are numbered in."""
+    pages = [bytearray(PAGE_LEN)]
+    for number, table in enumerate(tables):
+        index = len(pages)
+        TABLE_POINTER.pack_into(pages[0], TABLES_START + number * TABLE_SIZE, table, index + 1, index, index)
+        pages += [index_page(index, table, index + 1), bytearray(PAGE_LEN)]
+    FILE_HEAD.pack_into(pages[0], 0, 0, PAGE_LEN, len(tables), len(pages), HEAD_FIFTH, FIRST_SEQUENCE, 0)
+    data = b"".join(pages)
+    for table, rows in seeded:
+        pdb = Pdb(data)
+        for build in rows:
+            pdb.add(table, build)
+        data = pdb.sealed()
+    # The file stops one page short of the last spare named.
+    return data.ljust((struct.unpack_from("<I", data, NEXT_UNUSED_AT)[0] - 1) * PAGE_LEN, b"\0")
+
+
 def fill(pdb, table, id_at, wanted, build):
     """Adds the rows of a lookup table the file lacks; wanted is {id: what build takes ahead of the id}."""
     held = {struct.unpack_from("<I", pdb.data, row + id_at)[0] for _, _, row in pdb.rows(table)}
@@ -286,15 +374,34 @@ def fill(pdb, table, id_at, wanted, build):
 
 
 def mirror_tracks(pdb, contents):
-    held = {struct.unpack_from("<I", pdb.data, row + TRACK_ID_AT)[0] for _, _, row in pdb.rows(TRACKS)}
-    added = [c for c in contents if c.content_id not in held]
-    for content in sorted(added, key=lambda c: c.content_id):
-        pdb.add(TRACKS, track_row(content))
-    if added:
-        for page, slot, row in pdb.rows(PROPERTIES):
-            struct.pack_into("<I", pdb.data, row + COUNT_AT, len(held) + len(added))
+    wanted = {c.content_id: c for c in contents}
+    held, added, dropped = set(), [], 0
+    for page, slot, row in list(pdb.rows(TRACKS)):
+        ident = struct.unpack_from("<I", pdb.data, row + TRACK_ID_AT)[0]
+        content = wanted.get(ident)
+        if content is None or ident in held:
+            page.remove(slot)
+            dropped += 1
+            continue
+        title_at = struct.unpack_from("<H", pdb.data, row + TRACK_STRINGS_AT + TITLE * OFFSET_SIZE)[0]
+        if text(pdb.data, row + title_at) != (content.title or ""):
+            page.remove(slot)
+            added.append(content)
+            continue
+        held.add(ident)
+        old = TRACK_HEAD.unpack_from(pdb.data, row)
+        new = TRACK_HEAD.unpack_from(track_row(content)(slot))
+        if old[2:] != new[2:]:
+            TRACK_HEAD.pack_into(pdb.data, row, *old[:2], *new[2:])
             page.touched.add(slot)
-    return held | {c.content_id for c in added}, len(added)
+    fresh = [c for c in contents if c.content_id not in held and c not in added]
+    for content in sorted(added + fresh, key=lambda c: c.content_id):
+        pdb.add(TRACKS, track_row(content))
+    if fresh or dropped:
+        for page, slot, row in pdb.rows(PROPERTIES):
+            struct.pack_into("<I", pdb.data, row + COUNT_AT, len(held) + len(added) + len(fresh))
+            page.touched.add(slot)
+    return held | {c.content_id for c in added + fresh}, len(fresh)
 
 
 def mirror_tree(pdb, nodes):

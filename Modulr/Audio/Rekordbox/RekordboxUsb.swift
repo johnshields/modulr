@@ -21,13 +21,18 @@ struct UsbPlaylist: Identifiable, Hashable {
 }
 
 struct UsbDrive: Identifiable, Hashable {
+    static let blankNote = "No Modulr library for rekordbox"
+
     let url: URL
+    var format: String?
+    var blank = false
     var playlists: [UsbPlaylist] = []
     var loading = true
     var error: String?
 
     var id: URL { url }
     var name: String { url.lastPathComponent }
+    var note: String? { error ?? (blank ? Self.blankNote : nil) }
     var allPlaylists: [UsbPlaylist] { playlists.flatMap(\.playlists) }
 }
 
@@ -42,6 +47,12 @@ final class UsbDrives: ObservableObject {
     // FAT32 and exFAT drives, then HFS+ ones.
     private static let exportPaths = ["PIONEER/rekordbox/export.pdb", ".PIONEER/rekordbox/export.pdb"]
     private static let volumesRoot = "/Volumes/"
+    private static let volumeKeys: Set<URLResourceKey> = [
+        .volumeTypeNameKey, .volumeSubtypeKey, .volumeIsEjectableKey, .volumeIsRemovableKey, .volumeIsReadOnlyKey,
+    ]
+    private static let fat = "msdos", playerFormats: Set<String> = [fat, "exfat", "hfs"]
+    // macOS numbers the FAT kinds; a player reads only this one.
+    private static let fat32 = 2
 
     @Published private(set) var drives: [UsbDrive] = []
     @Published var ejectError: String?
@@ -110,27 +121,43 @@ final class UsbDrives: ObservableObject {
         for volume in mounted where !checking.contains(volume) && !drives.contains(where: { $0.url == volume }) {
             checking.insert(volume)
             DispatchQueue.global(qos: .utility).async {
-                let found = Self.exportPaths.contains {
-                    FileManager.default.fileExists(atPath: volume.appendingPathComponent($0).path)
-                }
+                let found = Self.inspect(volume)
                 DispatchQueue.main.async {
-                    guard self.checking.remove(volume) != nil, found else { return }
-                    self.add(volume)
+                    guard self.checking.remove(volume) != nil, let found else { return }
+                    self.add(found)
                 }
             }
         }
     }
 
+    private static func hasExport(_ volume: URL) -> Bool {
+        exportPaths.contains { FileManager.default.fileExists(atPath: volume.appendingPathComponent($0).path) }
+    }
+
+    private static func inspect(_ volume: URL) -> UsbDrive? {
+        let values = try? volume.resourceValues(forKeys: volumeKeys)
+        let format = values?.volumeTypeName
+        if hasExport(volume) { return UsbDrive(url: volume, format: format) }
+        guard let values, let format, playerFormats.contains(format),
+              format != fat || values.volumeSubtype == fat32,
+              values.volumeIsEjectable == true || values.volumeIsRemovable == true,
+              values.volumeIsReadOnly != true else { return nil }
+        return UsbDrive(url: volume, format: format, blank: true, loading: false)
+    }
+
     func reload(_ volume: URL) {
-        guard drives.contains(where: { $0.url == volume }) else { return }
-        update(volume) { $0.loading = true }
+        guard drives.contains(where: { $0.url == volume }), Self.hasExport(volume) else { return }
+        update(volume) { drive in
+            drive.blank = false
+            drive.loading = true
+        }
         load(volume)
     }
 
-    private func add(_ volume: URL) {
-        drives.append(UsbDrive(url: volume))
+    private func add(_ drive: UsbDrive) {
+        drives.append(drive)
         drives.sort { $0.name.sortsBefore($1.name) }
-        load(volume)
+        if !drive.blank { load(drive.url) }
     }
 
     private func load(_ volume: URL) {

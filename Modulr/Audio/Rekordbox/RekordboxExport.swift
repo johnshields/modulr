@@ -17,13 +17,20 @@ final class RekordboxExport: ObservableObject {
     @Published private(set) var progress: Progress?
     @Published var summary: String?
 
-    func export(_ items: [Item], to drive: UsbDrive) {
+    private static let folderItem = "f", playlistItem = "p"
+
+    func export(_ items: [Item], order: [(names: [String], nodes: [PlaylistNode])], to drive: UsbDrive) {
         guard exporting == nil, !items.isEmpty else { return }
         let request: [String: Any] = [
             "drive": drive.url.path,
+            "format": drive.format ?? "",
             "rekordbox": AppFeatures.shared.rekordboxEnabled,
             "playlists": items.map { item -> [String: Any] in
                 ["name": item.playlist.name, "folder": item.folder, "tracks": item.playlist.trackURLs.map(track)]
+            },
+            "order": order.map { level -> [String: Any] in
+                ["folder": level.names,
+                 "items": level.nodes.map { [$0.isFolder ? Self.folderItem : Self.playlistItem, $0.name] }]
             },
         ]
         run(request, on: drive.url)

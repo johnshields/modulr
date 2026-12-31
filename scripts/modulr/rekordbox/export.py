@@ -16,11 +16,12 @@ from .anlz import ANLZ_MAGIC, GRID_TAG, contents, tag, tags
 from .backup import backup
 from .cues import HOT_KINDS, MEMORY
 from .grids import grid_tag
-from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, fold, open_copy
+from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, SIDECARS, Unavailable, fold, open_copy
 from .relocate import file_type
 from . import devicesql
+from .blank import Unprepared, setup
 from .usb import LOOP, NO_TIME, library_path, library_rows, pdb_path
-from .writer import FOLDER_ATTRIBUTE, rekordbox_running
+from .writer import FOLDER, FOLDER_ATTRIBUTE, PLAYLIST, rekordbox_running
 
 MARKER = "REKORDBOX_EXPORT: "
 PROGRESS_MARKER = "REKORDBOX_EXPORT_PROGRESS: "
@@ -33,6 +34,7 @@ UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 TOP_LEVEL = 0
 NO_LIBRARY = "This drive has no rekordbox library. Export to it once from rekordbox first."
+NO_SETUP = "This drive could not be set up for rekordbox."
 NO_PYREKORDBOX = "pyrekordbox is not installed; run scripts/setup.sh"
 ANLZ_HEADER = struct.pack(">IIII", 1, 0x10000, 0x10000, 0)
 ANLZ_HEADER_SIZE = 28
@@ -50,18 +52,23 @@ CARRIED = {"DAT": (b"PVBR", b"PWAV", b"PWV2"), "EXT": (b"PWV3", b"PWV4", b"PWV5"
 # analysedBits as rekordbox writes it for a track with and without the three-band waveform file.
 ANALYSED_PLAIN, ANALYSED_FULL = 41, 105
 MASTER_ID, ARTWORK = "id", "artwork"
+LIBRARY_ID, TAGS_ID = "library", "tags"
+ID_QUERIES = {LIBRARY_ID: "SELECT DBID FROM djmdProperty",
+              TAGS_ID: "SELECT ID FROM djmdCloudProperty WHERE Reserved1 = 'SyncService'"}
+# contentLink as rekordbox sets it on a track it exports.
+CONTENT_LINK = 0xD0700
 ARTWORK_DIR, ARTWORK_PREFIX, ARTWORK_PER_FOLDER = "Artwork", "c", 20
 # rekordbox keeps each cover in three sizes; the device takes the small and medium ones.
 ARTWORK_SMALL, ARTWORK_MEDIUM = "_s", "_m"
 DEFAULT_BIT_DEPTH = 16
 # rekordbox's own list on a device, kept under the exported playlists.
 LAST_PLAYLIST = "CUE Analysis Playlist"
+# rekordbox numbers the playlists of a drive's folder from zero.
+FIRST_SLOT = 0
 RUNNING = "Close rekordbox first, so both libraries on the drive can be written."
 PDB_BACKUP = ".pdb"
 TEMPORARY = ".modulr"
-# rekordbox's record of what the two libraries last agreed on. Left in place
-# after a write it would bring removed playlists back, so it is moved beside
-# the backup and rekordbox builds a new one.
+# rekordbox's merge baseline: a copy of exportLibrary.db as the two libraries last agreed.
 SYNC_CORE = "exportSyncCore.db"
 SYNC_CORE_BACKUP = ".synccore"
 # What rekordbox stores in a field that has no value.
@@ -179,6 +186,17 @@ def rekordbox_analysis(paths):
     return out
 
 
+def rekordbox_ids():
+    """The ids rekordbox keeps for its library and its My Tags, which a drive made for it carries."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import SQLAlchemyError
+    try:
+        with open_copy() as db:
+            return {name: int(db.session.execute(text(query)).scalar() or 0) for name, query in ID_QUERIES.items()}
+    except (Unavailable, SQLAlchemyError, OSError, ValueError):
+        return {}
+
+
 def put_artwork(db, drive, pioneer, content, artwork):
     from sqlalchemy import text
     if not artwork or content.image_id:
@@ -251,8 +269,29 @@ def move_playlist(db, models, playlist, parent):
 def send_last(db, models, name):
     for playlist in db.query(models.Playlist).filter_by(attribute=PLAYLIST_ATTRIBUTE, name=name).all():
         close_gap(db, models, playlist)
-        playlist.sequenceNo = db.query(models.Playlist).filter_by(playlist_id_parent=playlist.playlist_id_parent).count()
+        others = db.query(models.Playlist.sequenceNo).filter(
+            models.Playlist.playlist_id_parent == playlist.playlist_id_parent,
+            models.Playlist.playlist_id != playlist.playlist_id)
+        playlist.sequenceNo = max((number for (number,) in others), default=FIRST_SLOT - 1) + 1
         db.flush()
+
+
+def arrange(db, models, levels):
+    for level in levels:
+        parent = folder_id(db, models, level.get("folder") or [], create=False)
+        if parent is None:
+            continue
+        held = db.query(models.Playlist).filter_by(playlist_id_parent=parent)
+        rows = list(held.order_by(models.Playlist.sequenceNo, models.Playlist.playlist_id))
+        named = {}
+        for row in rows:
+            named.setdefault((FOLDER if row.attribute == FOLDER_ATTRIBUTE else PLAYLIST, fold(row.name)), row)
+        keys = dict.fromkeys((kind, fold(name)) for kind, name in level.get("items") or [])
+        wanted = iter([named[key] for key in keys if key in named])
+        placed = {row.playlist_id for key, row in named.items() if key in keys}
+        for number, row in enumerate(rows, FIRST_SLOT):
+            (next(wanted) if row.playlist_id in placed else row).sequenceNo = number
+    db.flush()
 
 
 def delete_playlist(db, models, playlist):
@@ -305,6 +344,13 @@ def fill_blanks(db):
             db.session.execute(text(f"UPDATE {table} SET {column} = :blank WHERE {column} IS NULL"), {"blank": blank})
 
 
+def prune_strays(folder):
+    for name in os.listdir(folder):
+        for suffix in (PDB_BACKUP, SYNC_CORE_BACKUP):
+            if name.endswith(suffix) and not os.path.exists(os.path.join(folder, name[:-len(suffix)])):
+                os.remove(os.path.join(folder, name))
+
+
 def mirror_pdb(db, models, drive, saved):
     path = pdb_path(drive)
     if path is None:
@@ -315,18 +361,29 @@ def mirror_pdb(db, models, drive, saved):
     out, _ = devicesql.mirror(data, devicesql.snapshot(db, models, nodes))
     if out == data:
         return
-    folder = os.path.dirname(saved)
-    for name in os.listdir(folder):
-        for suffix in (PDB_BACKUP, SYNC_CORE_BACKUP):
-            if name.endswith(suffix) and not os.path.exists(os.path.join(folder, name[:-len(suffix)])):
-                os.remove(os.path.join(folder, name))
     shutil.copy2(path, saved + PDB_BACKUP)
     with open(path + TEMPORARY, "wb") as f:
         f.write(out)
     os.replace(path + TEMPORARY, path)
-    core = os.path.join(os.path.dirname(path), SYNC_CORE)
+
+
+def write_baseline(db, library, saved):
+    from sqlalchemy import text
+    core = os.path.join(os.path.dirname(library), SYNC_CORE)
     if os.path.exists(core):
-        shutil.move(core, saved + SYNC_CORE_BACKUP)
+        shutil.copy2(core, saved + SYNC_CORE_BACKUP)
+    db.session.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
+    shutil.copyfile(library, core + TEMPORARY)
+    os.replace(core + TEMPORARY, core)
+    for suffix in SIDECARS:
+        if os.path.exists(core + suffix):
+            os.remove(core + suffix)
+
+
+def mirror(db, models, drive, library, saved):
+    prune_strays(os.path.dirname(saved))
+    mirror_pdb(db, models, drive, saved)
+    write_baseline(db, library, saved)
 
 
 def put_playlist(db, models, name, parent, content_ids):
@@ -371,10 +428,11 @@ def megabytes(size):
 
 
 def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, total, name: None,
-           analysis_of=rekordbox_analysis, unlock=True, free=free_space, running=rekordbox_running):
+           analysis_of=rekordbox_analysis, unlock=True, free=free_space, running=rekordbox_running,
+           ids_of=rekordbox_ids):
     drive = request.get("drive") or ""
     library = library_path(drive)
-    if library is None:
+    if library is None and pdb_path(drive):
         return {"error": NO_LIBRARY}
     if running():
         return {"error": RUNNING}
@@ -386,7 +444,6 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
     if tags_io is None:
         from ..metadata.tags import TagIO
         tags_io = TagIO()
-    pioneer = os.path.relpath(library, drive).split(os.sep)[0]
     playlists = request.get("playlists") or []
     tracks = {}
     for playlist in playlists:
@@ -398,6 +455,13 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         return {"error": f"Not enough space on {os.path.basename(drive.rstrip(os.sep))}: "
                          f"{megabytes(needed)} needed, {megabytes(room)} free."}
     source = analysis_of([t["path"] for t in tracks.values()]) if request.get("rekordbox") else {}
+    home = ids_of() if request.get("rekordbox") and library is None else {}
+    if library is None:
+        try:
+            library = setup(drive, request.get("format"), home.get(TAGS_ID, 0), unlock)
+        except Unprepared as exc:
+            return {"error": f"{NO_SETUP} {exc}"}
+    pioneer = os.path.relpath(library, drive).split(os.sep)[0]
 
     saved = backup(library, backup_dir)
     db = OneLibrary(library, unlock=unlock)
@@ -426,8 +490,9 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
                     fileType=file_type(path), subtitle="", trackNo=0, discNo=0, artist_id_lyricist=0, color_id=0,
                     djComment="", rating=0, releaseYear=0, releaseDate=today, dateCreated=today, dateAdded=today, isrc="",
                     djPlayCount=0, isHotCueAutoLoadOn=1, isKuvoDeliverStatusOn=1, kuvoDeliveryComment="",
-                    masterDbId=sample.masterDbId if sample else 0, masterContentId=zlib.crc32(key.encode("utf-8")),
-                    contentLink=sample.contentLink if sample else 0, hasModified=0, cueUpdateCount=0,
+                    masterDbId=sample.masterDbId if sample else home.get(LIBRARY_ID, 0),
+                    masterContentId=zlib.crc32(key.encode("utf-8")),
+                    contentLink=sample.contentLink if sample else CONTENT_LINK, hasModified=0, cueUpdateCount=0,
                     analysisDataUpdateCount=0, informationUpdateCount=0,
                     analysisDataFilePath=analysis_path(pioneer, target, taken), **audio_details(path))
                 taken.add(content.analysisDataFilePath)
@@ -442,8 +507,9 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             if linked.get(MASTER_ID):
                 content.masterContentId = linked[MASTER_ID]
             files = analysis_files(target, track.get("marks") or [], track.get("grid") or [], linked)
-            content.analysedBits = ANALYSED_FULL if "2EX" in files else ANALYSED_PLAIN
             base = os.path.join(drive, content.analysisDataFilePath.lstrip("/"))[:-3]
+            full = "2EX" in files or os.path.exists(base + "2EX")
+            content.analysedBits = ANALYSED_FULL if full else ANALYSED_PLAIN
             os.makedirs(os.path.dirname(base), exist_ok=True)
             for ext, data in files.items():
                 with open(base + ext, "wb") as f:
@@ -463,12 +529,13 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             placed = put_playlist(db, models, playlist["name"], folder_id(db, models, playlist.get("folder") or []), wanted)
             written[placed] = playlist["name"]
         removed = drop_copies(db, models, written)
+        arrange(db, models, request.get("order") or [])
         send_last(db, models, LAST_PLAYLIST)
         db.flush()
         fill_blanks(db)
         db.update_content_count()
         db.commit()
-        mirror_pdb(db, models, drive, saved)
+        mirror(db, models, drive, library, saved)
         return {"playlists": len(playlists), "tracks": len(ids), "copied": copied, "missing": missing,
                 "removed": removed, "backup": saved}
     except Exception as exc:  # reported to the UI; the backup stays in place
@@ -502,7 +569,7 @@ def remove_playlists(request, backup_dir=BACKUP_DIR, unlock=True, running=rekord
                 delete_playlist(db, models, found)
                 gone += 1
         db.commit()
-        mirror_pdb(db, models, drive, saved)
+        mirror(db, models, drive, library, saved)
         return {"gone": gone, "backup": saved}
     except (SQLAlchemyError, OSError, devicesql.NoRoom) as exc:
         db.rollback()

@@ -99,7 +99,7 @@ struct SidebarView: View {
                         exporter.export(playlists.map { playlist in
                             RekordboxExport.Item(playlist: playlist, folder: library.playlistFolderNames(
                                 library.folderOfPlaylist[playlist.id]))
-                        }, to: drive)
+                        }, order: library.playlistLevels, to: drive)
                     }
                 }
             } label: {
@@ -406,9 +406,11 @@ struct SidebarView: View {
                 } else {
                     ForEach(usb.drives) { drive in
                         TapDisclosure(remembered: "modulr.sidebar.usb.open.\(drive.name)") {
-                            if let error = drive.error {
-                                Text(error)
+                            if let note = drive.note {
+                                Text(note)
                                     .font(.caption).foregroundStyle(.secondary)
+                                    .lineLimit(nil)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             UsbPlaylistRows(playlists: drive.playlists)
                         } label: {

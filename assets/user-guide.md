@@ -98,6 +98,7 @@ cutoff frequency.
 - **+** beside **Playlists** also has **Export All to USB**, which sends every playlist to a rekordbox USB in sidebar order.
 - Right-click a playlist on a USB and choose **Remove from USB** to take it off the drive; its tracks stay there.
 - An export writes both libraries on the drive, so rekordbox and every player list the same. Close rekordbox first.
+- A blank FAT32, exFAT or Mac-formatted drive shows under **USB** too. The first export sets it up, with no rekordbox step.
 - Star a track to add it to **Favorites > Tracks**; star a folder to pin it.
 - Reorder a playlist with **Edit Order**, or **Move…** its tracks into one folder.
 - In **Edit Order**, the **Sort** menu orders by **Key** around the Camelot wheel, so neighbors mix in key, or by **BPM up** or **down, keys matched**, which climbs or falls in tempo and keeps matching keys together.

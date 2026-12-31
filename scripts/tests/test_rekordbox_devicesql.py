@@ -11,25 +11,15 @@ from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.rekordbox import devicesql
-from modulr.rekordbox.usb import PLAYLIST_ENTRIES, PLAYLIST_TREE, TRACKS, data_pages, parse, slots
+from modulr.rekordbox.usb import PLAYLIST_ENTRIES, PLAYLIST_TREE, TRACKS, data_pages, parse, rows, slots, text
 
-PAGE = 4096
+PAGE = devicesql.PAGE_LEN
 TABLES = 20
-INDEX_FLAGS = 0x64
+TRACKS_SPARE = 2
 
 
 def blank():
-    """An export.pdb as a new drive has it: every table an index page and a spare page past the end."""
-    heads, pages = [], []
-    for table in range(TABLES):
-        index, spare = table + 1, TABLES + 1 + table
-        heads.append(struct.pack("<4I", table, spare, index, index))
-        body = bytearray(PAGE)
-        struct.pack_into("<3I", body, 4, index, table, spare)
-        body[0x1B] = INDEX_FLAGS
-        pages.append(bytes(body))
-    header = struct.pack("<7I", 0, PAGE, TABLES, 2 * TABLES + 1, 1, 10, 0) + b"".join(heads)
-    return header.ljust(PAGE, b"\0") + b"".join(pages)
+    return devicesql.new_file(range(TABLES), [])
 
 
 def content(ident, title, path, artist=1, album=1):
@@ -82,6 +72,34 @@ class MirrorTests(unittest.TestCase):
         again, stats = self.mirrored(out)
         self.assertEqual((again, stats), (out, {"tracks": 0, "removed": 0}))
 
+    def test_a_track_changed_in_the_library_changes_in_place(self):
+        out, _ = self.mirrored(blank())
+        self.contents[0].bpmx100, self.contents[0].analysedBits = 14000, 105
+        changed, stats = self.mirrored(out)
+        self.assertEqual((len(changed), stats["tracks"]), (len(out), 0))
+        self.assertEqual(parse(changed)[0][1]["bpm"], 140.0)
+        row = next(r for r in rows(changed, TRACKS) if struct.unpack_from("<I", changed, r + 72)[0] == 1)
+        self.assertEqual(struct.unpack_from("<H", changed, row + 86)[0], 105)
+        self.assertEqual(self.mirrored(changed)[0], changed)
+
+    def test_a_track_the_library_dropped_leaves_the_file(self):
+        out, _ = self.mirrored(blank())
+        nodes = [node(5, "Later", [1], order=2)]
+        changed, _ = self.mirrored(out, contents=self.contents[:1], nodes=nodes)
+        self.assertEqual(list(parse(changed)[0]), [1])
+        self.assertEqual(self.mirrored(changed, contents=self.contents[:1], nodes=nodes)[0], changed)
+
+    def test_a_retitled_track_is_rewritten_once(self):
+        out, _ = self.mirrored(blank())
+        self.contents[1].title = "Flight from the City (rework)"
+        changed, stats = self.mirrored(out)
+        ids = [struct.unpack_from("<I", changed, r + 72)[0] for r in rows(changed, TRACKS)]
+        self.assertEqual((sorted(ids), stats["tracks"]), ([1, 2], 0))
+        row = next(r for r in rows(changed, TRACKS) if struct.unpack_from("<I", changed, r + 72)[0] == 2)
+        title_at = struct.unpack_from("<21H", changed, row + 0x5E)[17]
+        self.assertEqual(text(changed, row + title_at), "Flight from the City (rework)")
+        self.assertEqual(self.mirrored(changed)[0], changed)
+
     def test_removed_renamed_and_reordered_playlists_follow(self):
         out, _ = self.mirrored(blank())
         nodes = [node(4, "Sets", folder=True, order=2), node(6, "Warm Up 2", [1, 2], order=1),
@@ -112,8 +130,8 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual(len(out) % PAGE, 0)
 
     def test_a_spare_page_in_use_is_refused(self):
-        data = bytearray(blank() + bytes(PAGE * TABLES))
-        data[(TABLES + 1) * PAGE + 0x1B] = devicesql.DATA_PAGE
+        data = bytearray(blank())
+        data[TRACKS_SPARE * PAGE + 0x1B] = devicesql.DATA_PAGE
         with self.assertRaises(devicesql.NoRoom):
             self.mirrored(bytes(data))
 

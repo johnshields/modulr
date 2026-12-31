@@ -5,7 +5,6 @@ import os
 import sys
 import tempfile
 import unittest
-import wave
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
@@ -23,6 +22,7 @@ from modulr.rekordbox.grids import beats, tag
 from modulr.rekordbox.reader import fold
 from modulr.rekordbox.usb import analysis, parse, playlist_rows, read_export, read_library, tags
 
+from tests.fakes import write_wav
 from tests.test_rekordbox_devicesql import blank
 
 try:
@@ -137,16 +137,10 @@ class ExportTests(unittest.TestCase):
         self.tracks = [self.audio("one.wav"), self.audio("two.wav")]
 
     def audio(self, name):
-        path = os.path.join(self.work.name, name)
-        with wave.open(path, "wb") as f:
-            f.setnchannels(2)
-            f.setsampwidth(2)
-            f.setframerate(44100)
-            f.writeframes(b"\0" * 44100 * 4)
-        return path
+        return write_wav(self.work.name, name)
 
-    def run_export(self, playlists, **options):
-        return export({"drive": self.drive, "playlists": playlists}, backup_dir=os.path.join(self.work.name, "backups"),
+    def run_export(self, playlists, order=(), **options):
+        return export({"drive": self.drive, "playlists": playlists, "order": list(order)}, backup_dir=os.path.join(self.work.name, "backups"),
                       tags_io=FakeTags(), unlock=False, **{"running": lambda: False, **options})
 
     def playlist(self, name, paths, folder=()):
@@ -162,7 +156,7 @@ class ExportTests(unittest.TestCase):
         source = dict(analysis_files("/old", [], GRID), id=4242, artwork=artwork)
         export({"drive": self.drive, "rekordbox": True, "playlists": [self.playlist("Solo", self.tracks[:1])]},
                backup_dir=os.path.join(self.work.name, "backups"), tags_io=FakeTags(), unlock=False,
-               analysis_of=lambda paths: {fold(self.tracks[0]): source})
+               analysis_of=lambda paths: {fold(self.tracks[0]): source}, running=lambda: False)
         db = OneLibrary(self.library, unlock=False)
         self.addCleanup(db.close)
         content = db.query(models.Content).first()
@@ -204,18 +198,23 @@ class ExportTests(unittest.TestCase):
             f.write(blank())
         with open(core, "wb") as f:
             f.write(b"baseline")
+        with open(core + "-wal", "wb") as f:
+            f.write(b"journal")
         out = self.run_export([self.playlist("Warm Up", self.tracks, ["Sets"]), self.playlist("Solo", self.tracks[:1])])
         with open(old, "rb") as f:
             tracks, nodes = parse(f.read())
         wanted_tracks, wanted_nodes = read_library(self.library, unlock=False)
         key = lambda found: sorted((n["id"], n["parent"], n["order"], n["name"], tuple(n["tracks"])) for n in found)
         self.assertEqual((tracks, key(nodes)), (wanted_tracks, key(wanted_nodes)))
-        self.assertFalse(os.path.exists(core))
+        with open(core, "rb") as f, open(self.library, "rb") as g:
+            self.assertEqual(f.read(), g.read())
         self.assertTrue(os.path.exists(out["backup"] + ".pdb") and os.path.exists(out["backup"] + ".synccore"))
         remove_playlists({"drive": self.drive, "remove": [{"name": "Solo", "folder": []}]},
                          backup_dir=os.path.join(self.work.name, "backups"), unlock=False, running=lambda: False)
         with open(old, "rb") as f:
             self.assertNotIn("Solo", [n["name"] for n in parse(f.read())[1]])
+        self.assertNotIn("Solo", [n["name"] for n in read_library(core, unlock=False)[1]])
+        self.assertFalse(os.path.exists(core + "-wal"))
 
     def test_nothing_is_written_while_rekordbox_is_open(self):
         out = self.run_export([self.playlist("Solo", self.tracks[:1])], running=lambda: True)
@@ -277,7 +276,8 @@ class ExportTests(unittest.TestCase):
 
         def run():
             return export({"drive": self.drive, "playlists": [self.playlist("Solo", self.tracks)]},
-                          backup_dir=os.path.join(self.work.name, "backups"), tags_io=TitledByFile(), unlock=False)
+                          backup_dir=os.path.join(self.work.name, "backups"), tags_io=TitledByFile(), unlock=False,
+                          running=lambda: False)
 
         run()
         db = OneLibrary(self.library, unlock=False)
@@ -295,6 +295,33 @@ class ExportTests(unittest.TestCase):
         self.addCleanup(db.close)
         self.assertEqual(db.query(models.Playlist).filter_by(name="Same").count(), 1)
         self.assertEqual(db.query(models.Playlist).filter_by(name="Apart").count(), 2)
+
+    def top_level(self):
+        db = OneLibrary(self.library, unlock=False)
+        self.addCleanup(db.close)
+        top = db.query(models.Playlist).filter_by(playlist_id_parent=0).order_by(models.Playlist.sequenceNo)
+        return [(p.name, p.sequenceNo) for p in top]
+
+    def test_a_playlist_exported_alone_takes_its_place_in_the_given_order(self):
+        self.run_export([self.playlist("Solo", self.tracks[:1]), self.playlist("Deep", self.tracks, ["Sets"])])
+        order = [{"folder": [], "items": [["f", "Sets"], ["p", "Late"], ["p", "Solo"], ["p", "Unsent"]]}]
+        self.run_export([self.playlist("Late", self.tracks)], order)
+        self.assertEqual(self.top_level(), [("Sets", 0), ("Late", 1), ("Solo", 2)])
+
+    def test_a_playlist_only_the_drive_has_keeps_its_slot(self):
+        self.run_export([self.playlist("Theirs", self.tracks[:1]), self.playlist("Solo", self.tracks[:1])])
+        order = [{"folder": [], "items": [["p", "Late"], ["p", "Solo"]]}]
+        self.run_export([self.playlist("Late", self.tracks)], order)
+        self.assertEqual(self.top_level(), [("Theirs", 0), ("Late", 1), ("Solo", 2)])
+
+    def test_the_cue_analysis_playlist_follows_an_ordered_level_without_a_gap(self):
+        db = OneLibrary(self.library, unlock=False)
+        db.add_playlist(LAST_PLAYLIST)
+        db.commit()
+        db.close()
+        order = [{"folder": [], "items": [["p", "Other"], ["p", "Solo"]]}]
+        self.run_export([self.playlist("Solo", self.tracks[:1]), self.playlist("Other", self.tracks)], order)
+        self.assertEqual(self.top_level(), [("Other", 0), ("Solo", 1), (LAST_PLAYLIST, 2)])
 
     def test_the_cue_analysis_playlist_stays_at_the_bottom(self):
         db = OneLibrary(self.library, unlock=False)
@@ -349,8 +376,10 @@ class ExportTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.drive, "Contents")))
         self.assertFalse(os.path.exists(os.path.join(self.work.name, "backups")))
 
-    def test_a_drive_without_a_library_is_refused(self):
+    def test_a_drive_with_only_the_older_library_is_refused(self):
         os.remove(self.library)
+        with open(os.path.join(os.path.dirname(self.library), "export.pdb"), "wb") as f:
+            f.write(blank())
         self.assertIn("no rekordbox library", self.run_export([])["error"])
 
 
