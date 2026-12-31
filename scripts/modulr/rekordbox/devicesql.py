@@ -14,7 +14,7 @@ from .usb import (GROUP_SIZE, HEAP_START, KEYS, OFFSETS_BITS, OFFSETS_MASK, PAGE
 
 GENRES, ARTISTS, ALBUMS, LABELS, ARTWORK, PROPERTIES = 1, 2, 3, 4, 13, 19
 NEXT_UNUSED_AT, SEQUENCE_AT = 0x0C, 0x14
-PAGE_INDEX_AT, PAGE_TYPE_AT, NEXT_PAGE_AT, PAGE_SEQUENCE_AT = 0x04, 0x08, 0x0C, 0x10
+PAGE_INDEX_AT, NEXT_PAGE_AT, PAGE_SEQUENCE_AT = 0x04, 0x0C, 0x10
 FREE_AT, USED_AT, TOUCHED_COUNT_AT, TOUCHED_FIRST_AT = 0x1C, 0x1E, 0x20, 0x22
 DATA_PAGE, HAS_ABSENT_ROWS = 0x24, 0x10
 OFFSET_SIZE, GROUP_TAIL = 2, 4
@@ -38,10 +38,11 @@ ARTIST_ID_AT, ALBUM_ID_AT = 4, 12
 COUNT_AT = 4
 ON, OFF = "ON", "OFF"
 DATE = "%Y-%m-%d"
+DATE_LENGTH = len("YYYY-MM-DD")
 # What rekordbox writes for a field Modulr has no value for.
 UNKNOWN_3 = "2"
-ISRC, LYRICIST, FIELD_3, KUVO, AUTOLOAD, ADDED, RELEASED, ANALYSIS, ANALYSED, COMMENT, TITLE, FILE, PATH = \
-    0, 1, 3, 6, 7, 10, 11, 14, 15, 16, 17, 19, 20
+ISRC, FIELD_3, KUVO, AUTOLOAD, ADDED, RELEASED, ANALYSIS, ANALYSED, COMMENT, TITLE, FILE, PATH = \
+    0, 3, 6, 7, 10, 11, 14, 15, 16, 17, 19, 20
 
 
 class NoRoom(Exception):
@@ -209,11 +210,11 @@ def padded(row, padding=ROW_PADDING):
     return row.ljust(align(len(row)) + padding, b"\0")
 
 
-def named_row(*ids):
-    return lambda name: lambda slot: struct.pack(f"<{len(ids)}I", *ids) + string(name)
+def named_row(name, *ids):
+    return lambda slot: struct.pack(f"<{len(ids)}I", *ids) + string(name)
 
 
-def artist_row(ident, name):
+def artist_row(name, ident):
     def build(slot):
         shift = slot * SHIFT_STEP & 0xFFFF
         if is_short(name):
@@ -222,7 +223,8 @@ def artist_row(ident, name):
     return build
 
 
-def album_row(ident, artist, name):
+def album_row(album, ident):
+    artist, name = album
     def build(slot):
         shift = slot * SHIFT_STEP & 0xFFFF
         if is_short(name):
@@ -233,7 +235,7 @@ def album_row(ident, artist, name):
 
 
 def day(value):
-    return value.strftime(DATE) if hasattr(value, "strftime") else str(value or "")[:len("2026-01-01")]
+    return value.strftime(DATE) if hasattr(value, "strftime") else str(value or "")[:DATE_LENGTH]
 
 
 def track_row(content):
@@ -277,11 +279,10 @@ def node_row(node):
 
 
 def fill(pdb, table, id_at, wanted, build):
-    """Adds the rows of a lookup table the file lacks; wanted is {id: what build takes}."""
+    """Adds the rows of a lookup table the file lacks; wanted is {id: what build takes ahead of the id}."""
     held = {struct.unpack_from("<I", pdb.data, row + id_at)[0] for _, _, row in pdb.rows(table)}
     for ident in sorted(set(wanted) - held):
-        pdb.add(table, build(ident, wanted[ident]))
-    return len(set(wanted) - held)
+        pdb.add(table, build(wanted[ident], ident))
 
 
 def mirror_tracks(pdb, contents):
@@ -350,12 +351,12 @@ def mirror(data, library):
     """export.pdb's bytes with the library's tracks, playlists and folders in
     it. `library` is what `snapshot` returns."""
     pdb = Pdb(data)
-    fill(pdb, GENRES, 0, library["genres"], lambda ident, name: named_row(ident)(name))
-    fill(pdb, LABELS, 0, library["labels"], lambda ident, name: named_row(ident)(name))
-    fill(pdb, KEYS, 0, library["keys"], lambda ident, name: named_row(ident, ident)(name))
-    fill(pdb, ARTWORK, 0, library["images"], lambda ident, path: named_row(ident)(path))
+    fill(pdb, GENRES, 0, library["genres"], named_row)
+    fill(pdb, LABELS, 0, library["labels"], named_row)
+    fill(pdb, KEYS, 0, library["keys"], lambda name, ident: named_row(name, ident, ident))
+    fill(pdb, ARTWORK, 0, library["images"], named_row)
     fill(pdb, ARTISTS, ARTIST_ID_AT, library["artists"], artist_row)
-    fill(pdb, ALBUMS, ALBUM_ID_AT, library["albums"], lambda ident, album: album_row(ident, *album))
+    fill(pdb, ALBUMS, ALBUM_ID_AT, library["albums"], album_row)
     tracks, added = mirror_tracks(pdb, library["contents"])
     removed = mirror_tree(pdb, library["nodes"])
     mirror_entries(pdb, library["nodes"], tracks)

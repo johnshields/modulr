@@ -73,7 +73,6 @@ final class RekordboxSync: ObservableObject {
     }
 
     private struct Level {
-        let folder: String?
         let names: [String]
         let nodes: [PlaylistNode]
 
@@ -187,7 +186,7 @@ final class RekordboxSync: ObservableObject {
         request["removed"] = edited.removed
         request["deleted"] = edited.deleted
         if let known = settings.read(Self.libraryKey) { request["library"] = known }
-        request["folders"] = library.playlistFolders.map { library.playlistFolderNames($0.id) }
+        request["folders"] = folderPaths(of: library)
         request["folders_base"] = settings.readJSON([[String]].self, Self.foldersKey) ?? []
         let bases = settings.readJSON([String: [[String]]].self, Self.orderKey) ?? [:]
         request["order"] = levels(of: library).map { level -> [String: Any] in
@@ -322,15 +321,17 @@ final class RekordboxSync: ObservableObject {
                                   missing: missing.count, trackCount: paths.count - missing.count)
         }
         applyOrder(obj["order"] as? [[String: Any]] ?? [])
-        if let library {
-            settings.saveJSON(library.playlistFolders.map { library.playlistFolderNames($0.id) }, for: Self.foldersKey)
-        }
+        if let library { settings.saveJSON(folderPaths(of: library), for: Self.foldersKey) }
         return (results, nil, skipped.count)
+    }
+
+    private func folderPaths(of library: Library) -> [[String]] {
+        library.playlistFolders.map { library.playlistFolderNames($0.id) }
     }
 
     private func levels(of library: Library) -> [Level] {
         ([nil] + library.playlistFolders.map(\.id)).map { folder in
-            Level(folder: folder, names: library.playlistFolderNames(folder), nodes: library.nodes(in: folder))
+            Level(names: library.playlistFolderNames(folder), nodes: library.nodes(in: folder))
         }
     }
 

@@ -306,17 +306,15 @@ def fill_blanks(db):
 
 
 def mirror_pdb(db, models, drive, saved):
-    """Brings export.pdb in line with the library `db` has just written.
-    Returns the tracks added to it, or None on a drive without one."""
     path = pdb_path(drive)
     if path is None:
-        return None
+        return
     with open(path, "rb") as f:
         data = f.read()
     _, nodes = library_rows(db, models)
-    out, stats = devicesql.mirror(data, devicesql.snapshot(db, models, nodes))
+    out, _ = devicesql.mirror(data, devicesql.snapshot(db, models, nodes))
     if out == data:
-        return 0
+        return
     folder = os.path.dirname(saved)
     for name in os.listdir(folder):
         for suffix in (PDB_BACKUP, SYNC_CORE_BACKUP):
@@ -329,7 +327,6 @@ def mirror_pdb(db, models, drive, saved):
     core = os.path.join(os.path.dirname(path), SYNC_CORE)
     if os.path.exists(core):
         shutil.move(core, saved + SYNC_CORE_BACKUP)
-    return stats["tracks"]
 
 
 def put_playlist(db, models, name, parent, content_ids):
