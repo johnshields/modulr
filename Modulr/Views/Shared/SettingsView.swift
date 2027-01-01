@@ -2,13 +2,13 @@ import SwiftUI
 
 /**
  * SettingsView
- * The Settings window (Cmd+,), one tab per area. Values
- * live in AppFeatures, NamingSettings and UserDefaults.
+ * Grouped preferences for analysis, playback and connected services.
  */
 struct SettingsView: View {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var sync = RekordboxSync.shared
     @StateObject private var outputs = OutputDeviceList()
+    @AppStorage(MixRecorder.Format.key) private var recordingFormat = MixRecorder.Format.wav
 
     var body: some View {
         TabView {
@@ -38,6 +38,12 @@ struct SettingsView: View {
                 }
                 choiceSwitch("Crossfader", selection: $features.crossfaderCurve,
                              choices: [.off, .smooth, .sharp], label: \.label)
+                Picker("Recording format", selection: $recordingFormat) {
+                    ForEach(MixRecorder.Format.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                if recordingFormat == .mp3 {
+                    SheetNote("Converts to \(MixRecorder.Format.mp3Bitrate) kbps MP3 after recording stops. Keeps the WAV if conversion fails.")
+                }
                 LabeledContent("Recordings folder") {
                     HStack {
                         Text((MixRecorder.folder.path as NSString).abbreviatingWithTildeInPath)
@@ -145,7 +151,6 @@ struct SettingsView: View {
         }
     }
 
-    // One tab of the window: a grouped form.
     private func tab<Content: View>(_ title: String, systemImage: String, hardwareSwitches: Bool = false,
                                     @ViewBuilder content: () -> Content) -> some View {
         Group {
