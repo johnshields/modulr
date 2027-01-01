@@ -55,7 +55,7 @@ def python_runtime(runtime):
     site = stdlib / "site-packages"
     subprocess.run([
         "uv", "pip", "install", "--python", binary, "--target", site,
-        "--link-mode", "copy", "-r", "scripts/runtime-requirements.txt",
+        "--link-mode", "copy", "-r", "api/runtime-requirements.txt",
     ], check=True)
     shutil.rmtree(site / "bin", ignore_errors=True)
 
@@ -81,7 +81,7 @@ def verify(runtime):
     subprocess.run([runtime / "bin/python3", "-I", "-B", "-c",
                     "import essentia.standard, librosa, madmom, mutagen, pyrekordbox, sqlcipher3, coolname, faker_music"],
                    env=env, check=True)
-    subprocess.run([runtime / "bin/python3", "-EsB", runtime.parent / "scripts/analyze.py", "--help"],
+    subprocess.run([runtime / "bin/python3", "-EsB", runtime.parent / "api/analyze.py", "--help"],
                    env=env, check=True, stdout=subprocess.DEVNULL)
 
 

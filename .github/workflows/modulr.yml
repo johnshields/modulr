@@ -7,7 +7,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "Modulr/**"
+      - "app/**"
+      - "api/**"
       - "ModulrDSP/**"
       - "scripts/**"
       - "Casks/**"
@@ -17,7 +18,8 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "Modulr/**"
+      - "app/**"
+      - "api/**"
       - "ModulrDSP/**"
       - "scripts/**"
       - "Casks/**"
@@ -48,7 +50,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Check for syntax errors
-        run: find scripts -name "*.py" -not -path "*/__pycache__/*" -exec python -m py_compile {} +
+        run: find api scripts -name "*.py" -not -path "*/__pycache__/*" -exec python -m py_compile {} +
 
   python-test:
     runs-on: ubuntu-latest
@@ -65,7 +67,11 @@ jobs:
       - name: Install test dependencies
         run: pip install pytest mutagen coolname faker faker-music
 
-      - name: Run tests
+      - name: Run api tests
+        working-directory: api
+        run: python -m pytest tests -q
+
+      - name: Run tooling tests
         working-directory: scripts
         run: python -m pytest tests -q
 

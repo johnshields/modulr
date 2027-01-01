@@ -22,20 +22,20 @@ Paths are relative to the repository root. The `justfile` lists build and packag
 
 | Area | Where it lives |
 | --- | --- |
-| Native controls | `Modulr/Views/Shared` contains common layouts, settings and colours. |
-| Library and playlists | `Modulr/Models` owns state and editing rules. `Modulr/Data` holds SQLite schemas, queries, migrations and the database diagram. |
-| Decks and recording | `Modulr/Audio/Playback` handles playback, mixing and recording. `just dsp` regenerates the effects header from `ModulrDSP/beatfx.dsp`. |
-| Controllers | `Modulr/Audio/Midi/DDJMap.swift` maps controls and LEDs. `MidiController.swift` applies those actions to the selected deck and mixer. |
-| Analysis and tags | `scripts/analyze.py` dispatches commands to `scripts/modulr`. Swift sends arguments through `PythonRunner` and reads progress and results through `AnalyzeOutput`. |
-| rekordbox and USB | `Modulr/Audio/Rekordbox` coordinates requests. `scripts/modulr/rekordbox` reads, backs up and writes libraries. |
+| Native controls | `app/Views/Shared` contains common layouts, settings and colours. |
+| Library and playlists | `app/Models` owns state and editing rules. `app/Data` holds SQLite schemas, queries, migrations and the database diagram. |
+| Decks and recording | `app/Audio/Playback` handles playback, mixing and recording. `just dsp` regenerates the effects header from `ModulrDSP/beatfx.dsp`. |
+| Controllers | `app/Audio/Midi/DDJMap.swift` maps controls and LEDs. `MidiController.swift` applies those actions to the selected deck and mixer. |
+| Analysis and tags | `api/analyze.py` dispatches commands to `api/modulr`. Swift sends arguments through `PythonRunner` and reads progress and results through `AnalyzeOutput`. |
+| rekordbox and USB | `app/Audio/Rekordbox` coordinates requests. `api/modulr/rekordbox` reads, backs up and writes libraries. |
 
-Swift and Python share command flags, preferences and output formats. For example, `Modulr/Models/NamingSettings.swift` recognises the filenames that `scripts/modulr/metadata/naming.py` builds. Both need to agree on fresh installs and with saved preferences.
+Swift and Python share command flags, preferences and output formats. For example, `app/Models/NamingSettings.swift` recognises the filenames that `api/modulr/metadata/naming.py` builds. Both need to agree on fresh installs and with saved preferences.
 
-Every table has a `uid`. A change to an existing table is a numbered step in `Modulr/Data/Migrations.swift`, which runs once on the first launch after an update and saves a copy of the library first. Every schema change comes with `just db-diagram`, which redraws `Modulr/Data/database.svg` from the schema files. The Python tests fail while the diagram is out of date.
+Every table has a `uid`. A change to an existing table is a numbered step in `app/Data/Migrations.swift`, which runs once on the first launch after an update and saves a copy of the library first. Every schema change comes with `just db-diagram`, which redraws `app/Data/database.svg` from the schema files. The Python tests fail while the diagram is out of date.
 
 The track table and controller share the selection in `Library`. **Load** leaves a track cued by default. In mixer mode, a playing deck keeps its track. Holding **CUE** at the cue point previews the track. Releasing it returns to that point.
 
-`Modulr/Models/CueStore.swift` keeps the deck’s **CUE** point local to each track. Hot cues and memory cues sync with rekordbox. Pending local edits survive a refresh until the write succeeds.
+`app/Models/CueStore.swift` keeps the deck’s **CUE** point local to each track. Hot cues and memory cues sync with rekordbox. Pending local edits survive a refresh until the write succeeds.
 
 A rekordbox USB behaves as it does on a CDJ in mixer view and deck view: playlists, folders, BPM, key, cues and beat grid on load.
 
@@ -57,17 +57,17 @@ The main window is mixer view. Deck view means the Deck Screen windows. A change
 
 ## Verification
 
-A copied rekordbox database can still reference the original audio files. Genre sync in `scripts/modulr/rekordbox/writer.py` writes tags to those paths. Before running `sync()` on a copy, stub both `exists` and the tag writer.
+A copied rekordbox database can still reference the original audio files. Genre sync in `api/modulr/rekordbox/writer.py` writes tags to those paths. Before running `sync()` on a copy, stub both `exists` and the tag writer.
 
 | Change | Check |
 | --- | --- |
 | Mac app | `just build` checks compilation. UI checks use the current app packaged by `scripts/run.sh` with the SDK from `scripts/sdk.sh`. Compare the SDK and minimum macOS version separately with `xcrun vtool -show-build` on both the packaged and installed apps. |
-| Python | Run the affected cases in `scripts/tests` with the interpreter that has the analysis dependencies. Fixtures and test doubles stay in the test suite. |
+| Python | Run the affected cases in `api/tests` with the interpreter that has the analysis dependencies. Fixtures and test doubles stay in the test suite. |
 | Rename, sync or USB export | Work on copies. Read back paths, track order, cues and beat grids. For USB, check both device libraries. |
 | USB drive | A drive Modulr writes must read the same in rekordbox and on a CDJ: playlists, folders, order, analysis, cues and artwork. Writes to a real DJ drive wait for its owner's go-ahead, with Modulr and rekordbox closed. |
 | Sockseek | Fixtures and test doubles. A live login with a real Soulseek account signs out that account's other session. |
 | Install | The real `just install` path, including a root-owned `/usr/local/bin` and a build of every Python package. |
-| Updater | `Modulr/UpdateController.swift` allows a restart only when both decks and the recorder are idle. Test playback, recording and idle separately. An update test needs an installed release older than the latest tag. A local build is stamped with the latest tag and finds nothing to install. |
+| Updater | `app/UpdateController.swift` allows a restart only when both decks and the recorder are idle. Test playback, recording and idle separately. An update test needs an installed release older than the latest tag. A local build is stamped with the latest tag and finds nothing to install. |
 
 ## Guide and screenshots
 

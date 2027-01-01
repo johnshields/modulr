@@ -26,8 +26,8 @@ Package.resolved
 *.xcodeproj
 
 # Generated app + icons + iconset
-Modulr/Resources/Modulr.icns
-Modulr/Resources/*.iconset/
+app/Resources/Modulr.icns
+app/Resources/*.iconset/
 .build/Modulr.app/
 
 # Environment
