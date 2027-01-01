@@ -3,7 +3,7 @@
 Open-source DJ companion for macOS, built with Swift and SwiftUI, that detects BPM and key, tags and renames tracks in DJ format, manages playlists and favorites, and plays two decks through a software mixer.
 Audio analysis runs through a Python toolkit invoked as a subprocess; playlists, favorites and recents are persisted to a local SQLite database.
 
-![Modulr](assets/img/modulr_v1.0.14.png)
+![Modulr 1.0.19 with a playlist and waveform](assets/img/modulr_v1.0.19.png)
 
 Latest release: [Modulr 1.0.19](https://github.com/johnshields/modulr/releases/tag/v1.0.19)
 
@@ -19,6 +19,8 @@ Latest release: [Modulr 1.0.19](https://github.com/johnshields/modulr/releases/t
 - Loudness measure and match, tempo + pitch bake
 - Bulk move, add and re-analyze tracks
 - Playlists, favorites and recents in a local SQLite database
+- Copy selected tracks in display order, then paste them into a local playlist without duplicating entries
+- Undo and redo playlist, folder, cue and beat grid edits with ⌘Z and ⇧⌘Z
 - Find duplicate tracks in a crate, with bitrate and quality side by side
 - Spectrogram with cutoff quality verdict
 - Open With integration (single-instance window)
@@ -48,6 +50,15 @@ Latest release: [Modulr 1.0.19](https://github.com/johnshields/modulr/releases/t
 - Renamed, moved or converted files keep their rekordbox entry and cues
 - The rekordbox library is backed up before each write; files rekordbox uses are never moved
 
+### USB and DJ System
+
+- Export a playlist, a folder or the whole playlist tree to both rekordbox libraries on a USB drive
+- Re-export to repair stale waveform preview paths and skip unchanged analysis files
+- Import tracks and playlists into a Mac crate with cues, saved loops and beat grids. Modulr reuses matching tracks and shows progress beside the drive
+- Edit Player and Mixer profiles in **Settings > DJ System**, apply supported controls to Modulr or send a profile to rekordbox or USB
+
+[USB and DJ System walkthrough](assets/user-guide.md#usb-drives)
+
 ### Sockseek
 
 - Get a track by `Artist - Title`, preview ranked sources
@@ -71,6 +82,8 @@ Deck screen:
 Deck screen track list:
 
 ![Deck screen track list](assets/img/modulr-deck-screen-tracks.png)
+
+![DJ System showing the Player profile and USB export controls](assets/img/modulr-dj-system.png)
 
 ## Components
 
@@ -107,7 +120,7 @@ cd modulr
 just install
 ```
 
-One-time brew + pip dependencies, then installs or updates Sockseek. Asks nothing: rekordbox sync and Sockseek are switched on and off in Modulr > Settings.
+This installs dependencies through Homebrew and pip, then installs or updates Sockseek. If runtime dependencies are missing during a build or reboot, Modulr asks before installing them. Switch rekordbox sync and Sockseek on or off in **Modulr > Settings**.
 
 ### 2. Build and install
 

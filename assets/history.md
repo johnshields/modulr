@@ -22,6 +22,10 @@ The main window as each release showed it in the README, oldest first.
 
 ![Modulr 1.0.9](img/modulr_v1.0.9.png)
 
-## 1.0.14
+## 1.0.14 to 1.0.18
 
 ![Modulr 1.0.14](img/modulr_v1.0.14.png)
+
+## 1.0.19
+
+![Modulr 1.0.19 with the glossy_rototom playlist and colour-coded sidebar](img/modulr_v1.0.19.png)

@@ -4,7 +4,7 @@ Modulr is a native macOS companion for DJs. It analyzes, tags, and organizes a
 music library for harmonic mixing, with rekordbox-style RGB waveforms and
 spectrograms, and plays it on two decks through a software mixer.
 
-![Modulr main window](img/modulr_v1.0.14.png)
+![Modulr main window](img/modulr_v1.0.19.png)
 
 ## Contents
 
@@ -15,6 +15,9 @@ spectrograms, and plays it on two decks through a software mixer.
 - [Per-track actions](#per-track-actions)
 - [Quality and the spectrum](#quality-and-the-spectrum)
 - [Playlists and favorites](#playlists-and-favorites)
+- [Edit menu](#edit-menu)
+- [USB drives](#usb-drives)
+- [DJ System](#dj-system)
 - [Decks and mixer](#decks-and-mixer)
 - [Cues, loops and jumps](#cues-loops-and-jumps)
 - [Beat grids](#beat-grids)
@@ -26,31 +29,31 @@ spectrograms, and plays it on two decks through a software mixer.
 ## The main window
 
 - **Sidebar** (left): Favorites (starred tracks and folders), Crate (open a
-  folder, jump to recents), Playlists, and Seek. The accent color follows the
-  active source: blue for folders, green for playlists, red for favorites.
+  folder, jump to recents), Playlists, USB, Recordings and Seek. The active
+  source is blue for folders, green for playlists, orange for USB and red for favourites.
 - **Waveform** (top): an RGB render where bass reads red, mids green, and treble
   blue. The red line is the playhead. A green-amber-red meter sits on the right.
   The artwork beside it shows the live BPM and key.
 - **Mixer row**: deck A's side of the mixer.
 - **Transport**: the pads, Quantize, Record, the **Mixer** switch, AutoPlay,
   Shuffle, Analyze, and Loudness.
-- **Track table**: name, artist, BPM, key, duration, type, and date added.
+- **Track table**: name, artist, genre, BPM, key, duration, type and date added.
   Folders sort newest-added first; playlists sort by track number.
 
 ## Getting started
 
 1. Click **+** beside **Crate** in the sidebar and choose a folder of audio.
 2. Supported formats: MP3, M4A, AAC, WAV, AIFF, FLAC.
-3. Select any track to play it. Use the transport controls or the waveform to
-   scrub.
+3. Click once to select a track. Double-click or press Return to play it.
+4. To hide a crate, right-click it and choose **Remove from Crates**. The folder and its files stay on disk.
 
 ## Analyzing tracks
 
 ![Analyze menu](img/modulr-analyse.png)
 
-Open the **Analyze** menu to detect BPM and key:
+In single-deck view, click the waveform and magnifying glass button to open **Analyze**.
 
-- **Current Track** or **Whole Folder**.
+- Choose **Current Track** or **Whole Folder** to detect BPM and key.
 - **Rename file after analyze** writes the DJ-format name `title_KEY_BPM`.
 - **Reset Names (clean)** strips the `_KEY_BPM` suffix back off.
 
@@ -95,10 +98,6 @@ cutoff frequency.
 
 - Click **+** beside **Playlists** in the sidebar, then drag tracks onto the new playlist, or use **Add Tracks…** to pick a crate or a folder and tick tracks in bulk.
 - Drag a playlist or folder in the sidebar to put them in any order: drop on the top or bottom half of a playlist to go before or after it, on a folder to go inside it, or on the **Playlists** heading to move to the top level.
-- **+** beside **Playlists** also has **Export All to USB**, which sends every playlist to a rekordbox USB in sidebar order.
-- Right-click a playlist on a USB and choose **Remove from USB** to take it off the drive; its tracks stay there.
-- An export writes both libraries on the drive, so rekordbox and every player list the same. Close rekordbox first.
-- A blank FAT32, exFAT or Mac-formatted drive shows under **USB** too. The first export sets it up, with no rekordbox step.
 - Star a track to add it to **Favorites > Tracks**; star a folder to pin it.
 - Reorder a playlist with **Edit Order**, or **Move…** its tracks into one folder.
 - In **Edit Order**, the **Sort** menu orders by **Key** around the Camelot wheel, so neighbors mix in key, or by **BPM up** or **down, keys matched**, which climbs or falls in tempo and keeps matching keys together.
@@ -106,11 +105,56 @@ cutoff frequency.
 - Right-click a track and choose **Find Clean Version…** to search Soulseek for a lossless or 320 kbps copy of the same length; other lengths are offered with a warning when there is none. Play both to compare, then **Replace**; cues, the beat grid and playlists stay with the track, and **Keep tags** copies its tags and artwork across.
 - Playlists, favorites and recents are kept in a local SQLite database.
 
+## Edit menu
+
+Click the track table first. In a search box, the same shortcuts edit text.
+
+| Command | Shortcut | Effect |
+| --- | --- | --- |
+| Select All | ⌘A | Select all visible rows, including filtered results. |
+| Copy | ⌘C | Copy the selected file references in display order. |
+| Cut | ⌘X | Copy the selection and remove it from the local playlist. The files stay on disk. |
+| Paste | ⌘V | Append supported audio files to the open local playlist, skipping paths already in it. |
+| Undo | ⌘Z | Reverse a playlist, playlist folder, cue or beat grid edit. |
+| Redo | ⇧⌘Z | Reapply the edit. |
+
+Use **Cut** and **Paste** in local playlists only. To keep tracks on the Mac after ejecting a USB drive, use **Import to Crate**. Undo restores playlist membership and order. It does not reverse file moves or changes to audio tags.
+
+## USB drives
+
+Expand a drive under **USB** to browse its playlists. The **+** beside the drive opens its import, export and eject menu.
+
+- To import **selected tracks**, right-click the selected rows in a USB playlist and choose **Import to Crate**. Pick a crate or **Choose Folder…**.
+- To import **one playlist**, right-click its name on the drive and pick a destination under **Import to Crate**. Modulr copies the audio into the crate and adds the playlist under **Playlists**.
+- To import the **whole drive**, choose **+ > Import All** beside the drive and select a destination. Watch the counter beside the drive or open the destination crate to see tracks arrive.
+
+Modulr reuses matching tracks in the destination and imports available cues, saved loops and beat grids. Existing local cues and grid edits take priority.
+
+To export one playlist or folder, right-click it under **Playlists** and choose **Export to USB**. For everything in sidebar order, choose **+ > Export All** beside the drive or **+ > Export All to USB** beside **Playlists**.
+
+The first export sets up a blank FAT32, exFAT or Mac-formatted drive. If rekordbox is open, choose **Quit rekordbox and Export** to let Modulr update both device libraries. Re-exporting can restore blank previews caused by stale analysis paths. Unchanged analysis files are skipped.
+
+Right-click a USB playlist and choose **Remove from USB** to remove only the playlist. When transfers finish, choose **+ > Eject** beside the drive.
+
+## DJ System
+
+![DJ System preferences](img/modulr-dj-system.png)
+
+1. Choose **+ > Import DJ System…** beside a rekordbox USB. Modulr saves a profile on the Mac under the drive name.
+2. Open **Settings > DJ System > My Settings**. Select the profile and edit **Player** or **Mixer**. Changes save locally.
+3. Choose **Apply to Modulr** for supported controls, **Apply to rekordbox…** to update rekordbox’s settings on the Mac or **Export to USB** for a drive with a rekordbox library. Confirm the destination before writing.
+
+Supported controls include master tempo, quantise, tempo range, beat jump size and the crossfader curve. To review a profile before applying it, turn off **Apply supported settings to Modulr on import** under **Device** before importing.
+
+**General**, **Category**, **Sort** and **Column** stay on the Mac. Only Player and Mixer settings go to USB. **Others** lists saved profiles and has **Show USB Backups**.
+
 ## Decks and mixer
 
 ![Mixer view](img/modulr-mixer.png)
 
-- Turn on **Mixer** in the transport row for two decks side by side.
+- Choose **View > Mixer** or click the sliders button beside Record to show both decks.
+- Right-click a track and choose **Load on Deck A** or **Load on Deck B**. Stop the destination deck before replacing a track.
+- Drag a knob up or down to turn it. Double-click to reset it. If the tempo label shortens, hover over it for the full readout.
 - Drag a track onto a deck's waveform to load it, in single deck too. In mixer view a playing deck keeps its track.
 - **Record** (the circle button) records the master mix to a WAV file and flashes while it runs.
 
@@ -150,11 +194,12 @@ tempo, from light to heavy.
 
 ![Deck screen](img/modulr-deck-screen.png)
 
-An external display can show the decks, the mixer and a track list. Set it up
-in Settings > Screens. Shift-Command-L switches between the decks and the
-track list. In full screen, the arrow keys browse the track list and Return loads
+Use **View > Show Deck Screen** (⇧⌘D) to show the decks on a separate display. Set it up
+in **Settings > Screens**. Press ⇧⌘L to switch between decks and the track list, or ⇧⌘B to browse crates and playlists. In full screen, the arrow keys browse the track list and Return loads
 the selected track on an empty deck, or else the first stopped one. The display
 stays awake while a deck screen is shown, unless that is turned off in Settings.
+
+![Deck screen showing the track list](img/modulr-deck-screen-tracks.png)
 
 ## rekordbox
 
