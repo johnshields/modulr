@@ -45,25 +45,6 @@ struct ContentView: View {
         Binding(get: { sidebarHidden ? .detailOnly : .all }, set: { sidebarHidden = $0 == .detailOnly })
     }
 
-    private var sidebarToggle: some View {
-        Button {
-            withAnimation { sidebarHidden.toggle() }
-        } label: {
-            Image(systemName: "sidebar.left")
-        }
-    }
-
-    // macOS places navigation items after the sidebar divider when the sidebar is visible.
-    @ToolbarContentBuilder
-    private func sidebarToggleItem(_ placement: ToolbarItemPlacement) -> some ToolbarContent {
-        if #available(macOS 26.0, *) {
-            ToolbarItem(placement: placement) { sidebarToggle }
-                .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: placement) { sidebarToggle }
-        }
-    }
-
     private var deckTitles: some View {
         let titles = showsDeckB
             ? [(Deck.a, nameA), (Deck.b, nameB)].map { DeckTitle(deck: $0, name: $1, placeholder: "Deck \($0.label)") }
@@ -88,9 +69,6 @@ struct ContentView: View {
                 .environmentObject(library)
                 .environmentObject(soulseek)
                 .toolbar(removing: .sidebarToggle)
-                .toolbar {
-                    if !sidebarHidden { sidebarToggleItem(.automatic) }
-                }
         } detail: {
             VStack(spacing: 0) {
                 if !editingOrder {
@@ -146,10 +124,10 @@ struct ContentView: View {
                 library.reloadCurrent()
             }
         }
+        .background(WindowSidebarToggle(hidden: $sidebarHidden))
         .navigationTitle(windowTitle)
         .toolbarTitleHidden()
         .toolbar {
-            if sidebarHidden { sidebarToggleItem(.navigation) }
             if titlesFlip { deckTitlesItem } else { deckTitlesItem }
         }
         .onAppear {
@@ -246,6 +224,55 @@ struct ContentView: View {
     }
 }
 
+
+private struct WindowSidebarToggle: NSViewRepresentable {
+    @Binding var hidden: Bool
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+
+    func updateNSView(_ view: Anchor, context: Context) {
+        view.toggle = { withAnimation { hidden.toggle() } }
+    }
+
+    final class Anchor: NSView {
+        var toggle: (() -> Void)?
+        private let button = NSButton()
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            button.removeFromSuperview()
+            guard let zoom = window?.standardWindowButton(.zoomButton) else { return }
+            let spacing: CGFloat = 40
+            let side: CGFloat = 32
+            // The traffic lights can sit in a narrow group inside the title bar.
+            var parent = zoom.superview
+            while let view = parent {
+                let center = view.convert(zoom.bounds, from: zoom).midX + spacing
+                if center + side / 2 <= view.bounds.maxX { break }
+                parent = view.superview
+            }
+            guard let parent else { return }
+            button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Toggle Sidebar")?
+                .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
+            button.isBordered = false
+            button.imagePosition = .imageOnly
+            button.contentTintColor = .labelColor
+            button.toolTip = "Toggle Sidebar"
+            button.target = self
+            button.action = #selector(toggleSidebar)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            parent.addSubview(button)
+            NSLayoutConstraint.activate([
+                button.centerXAnchor.constraint(equalTo: zoom.centerXAnchor, constant: spacing),
+                button.centerYAnchor.constraint(equalTo: zoom.centerYAnchor),
+                button.widthAnchor.constraint(equalToConstant: side),
+                button.heightAnchor.constraint(equalToConstant: side)
+            ])
+        }
+
+        @objc private func toggleSidebar() { toggle?() }
+    }
+}
 
 final class DeckTitleLayout: ObservableObject {
     @Published var frame: CGRect = .zero
