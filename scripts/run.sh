@@ -25,7 +25,7 @@ fi
 cp "$ICON_SRC" "$APP/Contents/Resources/Modulr.icns"
 
 mkdir -p "$APP/Contents/Resources/api"
-cp api/analyze.py "$APP/Contents/Resources/api/analyze.py"
+cp api/main.py "$APP/Contents/Resources/api/main.py"
 rsync -a --exclude '__pycache__' api/modulr/ "$APP/Contents/Resources/api/modulr/"
 
 if [ "${1:-}" = --package ]; then

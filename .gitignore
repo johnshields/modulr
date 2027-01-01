@@ -50,7 +50,7 @@ temp/
 *.log
 *.pid
 
-# Python (analyze.py runtime)
+# Python (main.py runtime)
 __pycache__/
 *.pyc
 *.pyo

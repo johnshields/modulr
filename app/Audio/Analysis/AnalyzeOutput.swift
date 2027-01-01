@@ -1,6 +1,6 @@
 /**
  * AnalyzeOutput
- * Decodes progress and result lines from analyze.py.
+ * Decodes progress and result lines from main.py.
  */
 
 import Foundation

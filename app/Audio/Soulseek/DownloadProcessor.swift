@@ -131,7 +131,7 @@ final class DownloadProcessor: ObservableObject {
     @MainActor
     private func runAnalyze(_ url: URL, rename: Bool) async -> AnalyzeResult {
         guard PythonRunner.shared.scriptURL() != nil else {
-            return AnalyzeResult(error: "analyze.py not found in the app bundle")
+            return AnalyzeResult(error: "main.py not found in the app bundle")
         }
         return await withCheckedContinuation { cont in
             var result = AnalyzeResult()

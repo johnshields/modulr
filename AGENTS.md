@@ -26,7 +26,7 @@ Paths are relative to the repository root. The `justfile` lists build and packag
 | Library and playlists | `app/Models` owns state and editing rules. `app/Data` holds SQLite schemas, queries, migrations and the database diagram. |
 | Decks and recording | `app/Audio/Playback` handles playback, mixing and recording. `just dsp` regenerates the effects header from `ModulrDSP/beatfx.dsp`. |
 | Controllers | `app/Audio/Midi/DDJMap.swift` maps controls and LEDs. `MidiController.swift` applies those actions to the selected deck and mixer. |
-| Analysis and tags | `api/analyze.py` dispatches commands to `api/modulr`. Swift sends arguments through `PythonRunner` and reads progress and results through `AnalyzeOutput`. |
+| Analysis and tags | `api/main.py` dispatches commands to `api/modulr`. Swift sends arguments through `PythonRunner` and reads progress and results through `AnalyzeOutput`. |
 | rekordbox and USB | `app/Audio/Rekordbox` coordinates requests. `api/modulr/rekordbox` reads, backs up and writes libraries. |
 
 Swift and Python share command flags, preferences and output formats. For example, `app/Models/NamingSettings.swift` recognises the filenames that `api/modulr/metadata/naming.py` builds. Both need to agree on fresh installs and with saved preferences.
