@@ -1,26 +1,23 @@
+/**
+ * MidiController
+ * Connects MIDI controllers, routes input and updates hardware LEDs.
+ */
+
 import Foundation
 import CoreMIDI
 import Combine
 
-// One MIDI 1.0 channel voice message: status byte and its two data bytes.
 struct MidiMessage: Equatable {
     let status: UInt8
     let data1: UInt8
     let data2: UInt8
 }
 
-/**
- * MidiController
- * Finds a DDJ-FLX4 over CoreMIDI, plays its controls into two CDJ-style decks,
- * the software mixer and the library, and lights its PLAY, CUE, headphone CUE,
- * Beat FX and pad LEDs.
- */
 final class MidiController: ObservableObject {
     static let shared = MidiController()
 
     @Published private(set) var isConnected = false
     @Published private(set) var adjustingGrid = false
-    // Waveform zoom steps from the controller, positive to zoom in.
     let zoomSteps = PassthroughSubject<Int, Never>()
 
     private var client = MIDIClientRef()
@@ -38,16 +35,11 @@ final class MidiController: ObservableObject {
     private var loopBlinkLit = true
     private var beatJumpScale = 1.0
 
-    // What the controller tracks for each deck between messages.
     private struct DeckState {
-        // Where the tempo fader sits.
         var faderPosition: Double?
-        // The tempo the fader last asked for, and whether Sync has left the deck at another tempo,
-        // which the fader must reach before it takes over again.
         var faderTempo: Float?
         var awaitingPickup = false
         var platterTouched = false
-        // Lets go of a paused deck's platter once the wheel stops turning.
         var platterIdle: DispatchWorkItem?
         var nudgeReset: DispatchWorkItem?
         var loopAdjust: AudioPlayer.LoopEnd?
@@ -56,15 +48,11 @@ final class MidiController: ObservableObject {
     }
     private var decks: [Deck: DeckState] = [:]
 
-    // The fader picks the tempo up within this much of it, as a share of normal speed.
     private static let pickupTolerance: Float = 0.002
-    // The shortest time between two moves of the selection from the browse knob, in seconds.
     private static let browseInterval: TimeInterval = 1.0 / 30
-    // Browse knob clicks not yet applied, and whether a move of the selection is being held back for them.
     private var browseSteps = 0
     private var browseHeld = false
     private var gridAdjustHold: DispatchWorkItem?
-    // Universal MIDI Packet message types, and the SysEx bytes one packet carries.
     private static let channelVoiceType: UInt32 = 0x2
     private static let sysExType: UInt32 = 0x3
     private static let sysExBytesPerPacket = 6
@@ -77,7 +65,6 @@ final class MidiController: ObservableObject {
         self.library = library
 
         MIDIClientCreateWithBlock("Modulr" as CFString, &client) { [weak self] _ in
-            // Any device coming or going is answered by looking again.
             DispatchQueue.main.async { self?.rescan() }
         }
         MIDIInputPortCreateWithProtocol(client, "Modulr In" as CFString, ._1_0, &inPort) { [weak self] list, _ in
@@ -93,7 +80,6 @@ final class MidiController: ObservableObject {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] playing, url in self?.lightLEDs(deck, playing: playing, loaded: url != nil) }
                 .store(in: &subscriptions)
-            // Loading resets the tempo; a deck keeps the tempo its fader shows.
             player.$currentURL.dropFirst()
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in self?.applyFaderTempo(deck, moved: false) }
@@ -121,7 +107,6 @@ final class MidiController: ObservableObject {
                 .sink { [weak self] in self?.send($0) }
                 .store(in: &subscriptions)
         }
-        // Only the cue buttons light, so a moving fader or knob sends nothing.
         Mixer.shared.$channels.map { $0.mapValues(\.cue) }.removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.lightHeadphoneCues() }
@@ -138,10 +123,6 @@ final class MidiController: ObservableObject {
         rescan(launching: true)
     }
 
-    /**
-     * Connection
-     * The controller is matched by name among the MIDI sources and destinations.
-     */
     private func rescan(launching: Bool = false) {
         let found = Self.endpoint(count: MIDIGetNumberOfSources(), at: MIDIGetSource)
         if found != source {
@@ -190,7 +171,6 @@ final class MidiController: ObservableObject {
         (0..<count).map(index).first { model(of: $0) != nil }
     }
 
-    // Which controller an endpoint belongs to, by its name.
     private static func model(of endpoint: MIDIEndpointRef) -> DDJMap.Model? {
         var name: Unmanaged<CFString>?
         guard MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr,
@@ -198,11 +178,6 @@ final class MidiController: ObservableObject {
         return DDJMap.Model.allCases.first { value.localizedCaseInsensitiveContains($0.deviceName) }
     }
 
-    /**
-     * Receiving
-     * Channel voice messages are picked out of the incoming packets and turned
-     * into deck actions on the main queue.
-     */
     private static func messages(in list: UnsafePointer<MIDIEventList>) -> [MidiMessage] {
         var found: [MidiMessage] = []
         for packet in list.unsafeSequence() {
@@ -262,13 +237,6 @@ final class MidiController: ObservableObject {
         }
     }
 
-    /**
-     * Browse knob
-     * Every move of the selection redraws the track list, and a spun knob
-     * sends clicks faster than that can be drawn, which holds up the
-     * waveforms. The first click moves the selection at once; clicks that
-     * follow within `browseInterval` are added up and applied as one move.
-     */
     private func browse(_ steps: Int) {
         browseSteps += steps
         guard !browseHeld else { return }
@@ -411,7 +379,6 @@ final class MidiController: ObservableObject {
         }
     }
 
-    // True while SHIFT and LOOP IN or LOOP OUT has given the jog wheel an end of the loop to move.
     private func adjustsLoop(_ deck: Deck, by ticks: Int) -> Bool {
         guard let end = decks[deck]?.loopAdjust, let player = mix?.deck(deck), player.loop != nil else { return false }
         if ticks != 0 { player.moveLoop(end, by: Double(ticks) * DDJMap.secondsPerLoopAdjustTick) }
@@ -450,13 +417,6 @@ final class MidiController: ObservableObject {
         }
     }
 
-    /**
-     * Tempo fader
-     * The fader sets the tempo within the range chosen in Settings. After
-     * Sync the deck sits at a tempo the fader does not show, so a moving
-     * fader is ignored until it reaches or crosses that tempo; the tempo
-     * then never jumps. A newly loaded track takes the fader's tempo at once.
-     */
     private func applyFaderTempo(_ deck: Deck, moved: Bool) {
         guard let position = decks[deck]?.faderPosition, let player = mix?.deck(deck) else { return }
         let tempo = AppFeatures.shared.tempoRange.rate(atOffset: position)
@@ -471,16 +431,10 @@ final class MidiController: ObservableObject {
         player.tempoRate = tempo
     }
 
-    // The tempo was set on screen, away from where the hardware fader sits: the fader must reach it before it takes over again.
     func tempoSetOnScreen(_ deck: Deck) {
         decks[deck, default: DeckState()].awaitingPickup = true
     }
 
-    /**
-     * Sync
-     * Matches the deck's tempo to the other deck's playing BPM. With no BPM to
-     * match, it puts the deck back to its normal speed.
-     */
     private func sync(_ deck: Deck) {
         guard let mix else { return }
         decks[deck, default: DeckState()].awaitingPickup = true
@@ -493,12 +447,6 @@ final class MidiController: ObservableObject {
         player.tempoRate = Float(otherBPM / ownBPM)
     }
 
-    /**
-     * Jog wheel
-     * A touched platter holds the track, which then follows the wheel as a
-     * scratch. Untouched, a turn bends the tempo while playing; while paused
-     * it moves the track, heard, for as long as the wheel keeps turning.
-     */
     private func turnPaused(_ deck: Deck, _ ticks: Int) {
         guard let player = mix?.deck(deck) else { return }
         player.platterHold()
@@ -522,10 +470,6 @@ final class MidiController: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + DDJMap.nudgeHold, execute: reset)
     }
 
-    /**
-     * Sending
-     * LED states and the keep-alive go out as Universal MIDI Packets.
-     */
     private func lightLEDs(_ deck: Deck, playing: Bool, loaded: Bool) {
         DDJMap.messages(for: .play, deck: deck, on: playing).forEach(send)
         DDJMap.messages(for: .cue, deck: deck, on: loaded).forEach(send)
@@ -547,14 +491,12 @@ final class MidiController: ObservableObject {
         }
     }
 
-    // Each pad is lit while the deck's loaded track has a hot cue on it.
     private func lightPads(_ deck: Deck, for url: URL?) {
         for pad in 0..<DDJMap.padCount {
             DDJMap.messages(forPad: pad, deck: deck, on: CueStore.shared.hotCue(pad, for: url) != nil).forEach(send)
         }
     }
 
-    // In beat loop mode the pad of the loop going round is lit; in beat jump mode every pad is lit while a track is loaded.
     private func lightLoopPads(_ deck: Deck, loop: AudioPlayer.Loop?, loaded: Bool) {
         for pad in 0..<DDJMap.padCount {
             DDJMap.messages(forBeatLoopPad: pad, deck: deck, on: loop?.beats == DDJMap.beatLoopBeats(pad: pad)).forEach(send)
@@ -562,14 +504,12 @@ final class MidiController: ObservableObject {
         }
     }
 
-    // Read a turn later, once the published channels have landed.
     private func lightHeadphoneCues() {
         for deck in Deck.allCases {
             DDJMap.messages(for: .headphoneCue, deck: deck, on: Mixer.shared.channel(deck).cue).forEach(send)
         }
     }
 
-    // Read a turn later, once the published switches have landed.
     private func lightDeckSwitches() {
         guard map.model.hasDeckSwitches else { return }
         let features = AppFeatures.shared
@@ -596,14 +536,17 @@ final class MidiController: ObservableObject {
 
     private func send(words: [UInt32]) {
         guard let destination else { return }
-        // A plain event list holds one packet of up to 64 words, room for every message sent here.
+        // A plain MIDI event list holds one packet of up to 64 words.
         var list = MIDIEventList()
         let packet = MIDIEventListInit(&list, ._1_0)
         _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, words.count, words)
         MIDISendEventList(outPort, destination, &list)
     }
 
-    // A SysEx body as 7-bit SysEx packets: six bytes each, flagged complete, start, continue or end.
+    /**
+     * SysEx7 packets carry up to six data bytes.
+     * Status codes 0–3 mean complete, start, continue and end respectively.
+     */
     private static func sysExWords(_ body: [UInt8]) -> [UInt32] {
         let size = sysExBytesPerPacket
         let chunks = stride(from: 0, to: body.count, by: size).map { Array(body[$0..<min($0 + size, body.count)]) }
@@ -616,7 +559,6 @@ final class MidiController: ObservableObject {
             else { position = 2 }
             let padded = chunk + [UInt8](repeating: 0, count: size - chunk.count)
             let bytes: [UInt32] = padded.map { UInt32($0) }
-            // Built a step at a time: older compilers give up on the whole expression at once.
             var first: UInt32 = sysExType << 28
             first |= position << 20
             first |= UInt32(chunk.count) << 16

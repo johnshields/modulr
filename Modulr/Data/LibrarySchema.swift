@@ -1,12 +1,10 @@
-import Foundation
-
 /**
  * LibrarySchema
- * Recents, favorites and simple key-value settings. Each table carries the
- * standard id / uid / created_at / updated_at fields with an updated_at trigger;
- * favorites also soft-delete via deleted_at. Recents order by updated_at (last
- * opened) and are hard-trimmed to a cap.
+ * Defines local library preferences, favourites and recent crates.
  */
+
+import Foundation
+
 enum LibrarySchema {
     static let sql = """
     CREATE TABLE IF NOT EXISTS settings (

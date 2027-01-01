@@ -1,14 +1,10 @@
-import SwiftUI
-
 /**
  * DeckPadStrip
- * A deck's performance pads in the transport row:
- * the eight hot cues in their rekordbox colours, memory cues, beat loops,
- * reloop or exit, and a beat jump either way. A click on an empty hot cue
- * sets it at the playhead, on a set one jumps to it; a Shift-click clears
- * it. MEMORY sets a memory cue at the playhead, with a call to the one
- * before or after either side of it.
+ * Controls hot cues, loops and beat jumps.
  */
+
+import SwiftUI
+
 struct DeckPadStrip: View {
     @ObservedObject var player: AudioPlayer
     var size = Size.regular
@@ -20,7 +16,6 @@ struct DeckPadStrip: View {
     static let padHeight: CGFloat = 20
     private var padWidth: CGFloat { size.padWidth }
     private var padGap: CGFloat { size.isCompact ? 3 : 5 }
-    // The gaps between the groups of pads grow from their least to their most as the row has room.
     private var groupGap: ClosedRange<CGFloat> { size.isCompact ? 6...32 : 10...32 }
     private var widePadding: CGFloat { size.isCompact ? 4 : 6 }
     private static let cornerRadius: CGFloat = 4
@@ -77,7 +72,6 @@ struct DeckPadStrip: View {
         .disabled(player.currentURL == nil)
     }
 
-    // The gap between two groups of pads.
     private var groupSpacer: some View {
         Spacer(minLength: groupGap.lowerBound).frame(maxWidth: groupGap.upperBound)
             .overlay { SectionLine(height: Self.padHeight) }
@@ -124,7 +118,6 @@ struct DeckPadStrip: View {
         .buttonStyle(.borderless)
     }
 
-    // A pad width the strip can be drawn at.
     struct Size: Hashable {
         let padWidth: CGFloat
 
@@ -133,14 +126,11 @@ struct DeckPadStrip: View {
         static let compact = Size(padWidth: 16)
         private static let step: CGFloat = 2
 
-        // The widths the row tries, widest first.
         static let allCases = stride(from: wide.padWidth, through: compact.padWidth, by: -step).map(Size.init)
 
-        // Narrower than regular.
         var isCompact: Bool { padWidth < Size.regular.padWidth }
     }
 
-    // Whole beats without a decimal point.
     private static func label(_ beats: Double) -> String {
         beats == beats.rounded() ? String(Int(beats)) : String(beats)
     }

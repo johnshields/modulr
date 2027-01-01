@@ -6,6 +6,10 @@ spectrograms, and plays it on two decks through a software mixer.
 
 ![Modulr main window](img/modulr_v1.0.19.png)
 
+The standalone installer after v1.0.19 supports Apple silicon Macs running macOS 14 Sonoma or later. Open the DMG, drag **Modulr** into **Applications**, then open it from there. No Homebrew or Terminal setup is needed.
+
+On first launch, rekordbox sync starts enabled if rekordbox is installed. Sockseek is included and starts enabled. Sign in with a Soulseek account to download tracks. Change either option in **Modulr > Settings**. Updates keep saved choices.
+
 ## Contents
 
 - [The main window](#the-main-window)

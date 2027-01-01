@@ -1,11 +1,15 @@
-"""Trailing-silence trimmer — cuts end silence over a threshold via ffmpeg."""
+"""silence
+
+Detects and trims trailing silence.
+"""
+
 import os
 import re
 import shutil
 import subprocess
 
-from .ffmpeg import FfmpegRunner, err_excerpt
 from ..logger import log, log_error, log_progress
+from .ffmpeg import FfmpegRunner, err_excerpt
 
 
 class SilenceTrimmer:
@@ -44,7 +48,7 @@ class SilenceTrimmer:
         cmd = self._ff.command("-i", path,
                                "-af", f"silencedetect=noise={self.THRESHOLD_DB}dB:d={self.DETECT_MIN}",
                                "-f", "null", "-", write=False)
-        proc = subprocess.run(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE)
+        proc = subprocess.run(cmd, capture_output=True, check=False)
         text = proc.stderr.decode("utf-8", errors="ignore")
         duration = self._parse_duration(text)
         if duration is None:

@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * DeckSnap
- * Matches one deck's tempo to the other's and moves it onto the other's beat
- * of the bar, on a distributed notification naming the deck to move.
+ * Matches tempo and beat position between decks.
  */
+
+import Foundation
+
 final class DeckSnap {
     static let shared = DeckSnap()
     private static let request = Notification.Name("modulr.snapDecks")
@@ -14,7 +14,6 @@ final class DeckSnap {
     func start(mix: MixEngine) {
         guard observer == nil else { return }
         observer = DistributedNotificationCenter.default().addObserver(forName: Self.request, object: nil, queue: .main) { note in
-            // Deck B when the notification names neither deck.
             let deck = Deck.allCases.first { $0.label == note.object as? String } ?? .b
             Self.snap(deck, in: mix)
         }

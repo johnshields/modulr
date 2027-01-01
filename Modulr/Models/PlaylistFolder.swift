@@ -1,3 +1,8 @@
+/**
+ * PlaylistFolder
+ * Groups playlists within the library hierarchy.
+ */
+
 import Foundation
 
 struct PlaylistFolder: Identifiable, Hashable {

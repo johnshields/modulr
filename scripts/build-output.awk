@@ -1,3 +1,6 @@
+# build-output
+# Shortens build paths and retains labelled progress updates.
+
 BEGIN { root = ENVIRON["PWD"] "/" }
 
 {

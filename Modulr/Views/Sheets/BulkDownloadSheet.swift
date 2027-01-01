@@ -1,13 +1,12 @@
+/**
+ * BulkDownloadSheet
+ * Queues a list of track searches for download.
+ */
+
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/**
- * BulkDownloadSheet
- * Builds a list of tracks, one `Artist - Title` per line, for a single
- * Sockseek list run. Lines are typed, pasted, imported from a text or CSV
- * file, or read from a Spotify link; nothing downloads until Get.
- */
 struct BulkDownloadSheet: View {
     @ObservedObject var client: SoulseekClient
     @EnvironmentObject var library: Library
@@ -20,10 +19,8 @@ struct BulkDownloadSheet: View {
     }
     @State private var destination: Destination = .none
     @State private var newPlaylistName = ""
-    // Tracks of the chosen existing playlist, read once per choice.
     @State private var playlistTracks: [Track] = []
 
-    // Lines the chosen playlist already has, which are not searched.
     private var alreadyIn: [String] {
         guard case .existing = destination, !playlistTracks.isEmpty else { return [] }
         return lines.filter { DuplicateFinder.contains(playlistTracks, line: $0) }
@@ -61,12 +58,6 @@ struct BulkDownloadSheet: View {
                     title: "Bulk Download", subtitle: "Saves to \(folderName)")
     }
 
-    /**
-     * Spotify
-     * A playlist or album link is read through Sockseek, which needs the
-     * user's own Spotify developer app. The app's ID and secret are asked for
-     * once and kept in an owner-only file.
-     */
     private var spotifySection: some View {
         VStack(alignment: .leading, spacing: 6) {
             sheetSectionLabel("SPOTIFY PLAYLIST OR ALBUM")
@@ -165,12 +156,10 @@ struct BulkDownloadSheet: View {
         }
     }
 
-    // Dots until the eye is on, plain text after.
     private func maskedField(_ title: String, text: Binding<String>) -> some View {
         AppTextField(title, text: text, secure: !revealSpotifyApp, monospaced: revealSpotifyApp)
     }
 
-    // Loads the saved values into the masked fields.
     private func openSpotifyApp() {
         let saved = client.savedSpotifyApp()
         spotifyID = saved?.id ?? ""
@@ -179,7 +168,6 @@ struct BulkDownloadSheet: View {
         editingSpotifyApp = true
     }
 
-    // Clears the fields so the values do not linger in view state.
     private func closeSpotifyApp() {
         spotifyID = ""
         spotifySecret = ""
@@ -187,11 +175,6 @@ struct BulkDownloadSheet: View {
         editingSpotifyApp = false
     }
 
-    /**
-     * Playlist
-     * Optionally collect the downloaded tracks into one playlist, existing or
-     * new, in the order of the list.
-     */
     private var playlistSection: some View {
         HStack(spacing: 8) {
             sheetSectionLabel("ADD TO PLAYLIST")
@@ -256,8 +239,6 @@ struct BulkDownloadSheet: View {
         }
     }
 
-    // A CSV goes through Sockseek, which finds the artist and title columns;
-    // any other text file is taken as one track per line.
     private func importFile() {
         guard let url = FilePicker.choose(
             types: [.plainText, .commaSeparatedText], prompt: "Import",

@@ -1,11 +1,10 @@
-import SwiftUI
-
 /**
  * ImportPlaylistsSheet
- * Lists rekordbox's playlists with tick boxes and imports the ticked ones as
- * linked Modulr playlists. Playlists already linked to, or sharing a name
- * with, a Modulr playlist are left out.
+ * Imports selected rekordbox playlists into Modulr.
  */
+
+import SwiftUI
+
 struct ImportPlaylistsSheet: View {
     @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss

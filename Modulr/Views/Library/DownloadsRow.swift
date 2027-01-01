@@ -1,15 +1,14 @@
-import Foundation
-
 /**
  * DownloadsRow
- * One row of the downloads table: a download in progress, or a file from
- * the saved history.
+ * Presents active downloads and saved history entries.
  */
+
+import Foundation
+
 struct DownloadsRow: Identifiable {
     static let downloadedStatus = "Downloaded"
 
     let id: String
-    // Tray rows first, in tray order, then history newest first.
     let order: Int
     let download: SoulseekClient.Download?
     let history: SoulseekClient.HistoryRow?

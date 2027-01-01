@@ -1,16 +1,13 @@
-"""Beat grids edited in Modulr, written into rekordbox's analysis files.
+"""grids
 
-A grid is a list of single-tempo runs, [[first beat in seconds, bpm, beats,
-the first beat's place in its bar (1-4)], ...], and replaces the .DAT file's
-PQTZ tag whole. The .EXT file's extended grid (PQT2) holds two anchor beats
-and per-beat bytes rekordbox does not document; its anchors follow a grid
-that only moved, and it is left as rekordbox made it otherwise.
+Writes edited beat grids into rekordbox analysis files.
 """
+
 import os
 import struct
 
-from .backup import BACKUP_DIR, backup_analysis
 from .anlz import ANLZ_MAGIC, GRID2_TAG, GRID_TAG, contents, tag, tags
+from .backup import BACKUP_DIR, backup_analysis
 from .usb import grid
 
 GRID_FLAGS = 0x80000
@@ -28,7 +25,6 @@ DAT, EXT = "DAT", "EXT"
 
 
 def beats(runs):
-    """(place in the bar, tempo x100, milliseconds) of every beat in a grid of single-tempo runs."""
     for start, bpm, count, bar_beat in runs:
         for i in range(int(count)):
             yield ((int(bar_beat) - 1 + i) % BEATS_PER_BAR + 1, round(bpm * TEMPO_SCALE),
@@ -49,7 +45,9 @@ def valid(runs):
         start, bpm, count, bar_beat = run
         if not all(isinstance(v, (int, float)) for v in run):
             return []
-        if start < 0 or bpm <= 0 or int(count) < 1 or not 1 <= int(bar_beat) <= BEATS_PER_BAR:
+        if start < 0 or bpm <= 0:
+            return []
+        if int(count) < 1 or not 1 <= int(bar_beat) <= BEATS_PER_BAR:
             return []
         out.append([float(start), float(bpm), int(count), int(bar_beat)])
     return out

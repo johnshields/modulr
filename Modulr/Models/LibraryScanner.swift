@@ -1,13 +1,11 @@
+/**
+ * LibraryScanner
+ * Scans local folders for audio files and track metadata.
+ */
+
 import Foundation
 import AVFoundation
 
-/**
- * LibraryScanner
- * Walks a folder, builds Track entries with metadata.
- * Async to use the modern AVAsset.load API (kills macOS 13 duration deprecation
- * warnings) and avoids blocking the main thread on large folders. Files are read
- * concurrently (bounded) so a 200-track folder is not gated on serial IO.
- */
 enum LibraryScanner {
     static let supportedExtensions: Set<String> = ["mp3", "m4a", "wav", "aif", "aiff", "flac", "aac"]
 
@@ -41,7 +39,6 @@ enum LibraryScanner {
         return await buildConcurrently(files)
     }
 
-    // Build tracks with at most `maxConcurrency` files in flight, preserving input order.
     private static func buildConcurrently(_ files: [URL]) async -> [Track] {
         guard !files.isEmpty else { return [] }
         return await withTaskGroup(of: (Int, Track).self) { group in

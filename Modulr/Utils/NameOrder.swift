@@ -1,3 +1,8 @@
+/**
+ * NameOrder
+ * Compares names using localised case-insensitive ordering.
+ */
+
 import Foundation
 
 extension String {

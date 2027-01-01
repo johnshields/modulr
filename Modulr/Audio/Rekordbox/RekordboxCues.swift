@@ -1,16 +1,15 @@
-import Foundation
-
 /**
  * RekordboxCues
- * The latest read of rekordbox's collection: its cues, which CueStore
- * mirrors, its beat grids and its pad colours. Refreshed at launch and after every sync.
+ * Resolves cue points and beat grids from the rekordbox collection.
  */
+
+import Foundation
+
 final class RekordboxCues: ObservableObject {
     static let shared = RekordboxCues()
     @Published private(set) var library: RekordboxLibrary?
     @Published var usbGrids: [String: [RekordboxLibrary.GridRun]] = [:]
     private var loading = false
-    // A refresh asked for while one is reading: that read may predate a write, so another follows.
     private var again = false
 
     func refresh() {
@@ -27,7 +26,6 @@ final class RekordboxCues: ObservableObject {
         }
     }
 
-    // A hot cue's colour is its pad's: from rekordbox's scheme, else the pad's palette code. A memory cue keeps its own.
     func color(of mark: RekordboxLibrary.Mark) -> (red: Double, green: Double, blue: Double)? {
         if let pad = mark.pad.flatMap({ library?.padColors[$0] }) { return RekordboxPalette.split(pad) }
         return RekordboxPalette.rgb(RekordboxPalette.padCodes[mark.kind] ?? mark.color)

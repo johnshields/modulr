@@ -1,9 +1,12 @@
 #!/bin/bash
+# package
+# Builds and signs the application bundle and disk image.
+
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP=".build/Modulr.app"
-DIST="dist"
+APP=".build/package/Modulr.app"
+DIST="${MODULR_DIST:-dist}"
 
 ./scripts/run.sh --package
 
@@ -11,10 +14,6 @@ VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/
 DMG="$DIST/Modulr-$VERSION.dmg"
 mkdir -p "$DIST"
 rm -f "$DMG"
-
-if [ -n "${DEVELOPER_ID:-}" ]; then
-  codesign --force --deep --options runtime --timestamp --sign "$DEVELOPER_ID" "$APP"
-fi
 
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/Modulr.app"

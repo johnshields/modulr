@@ -1,7 +1,8 @@
-"""Original track names from Sockseek's download history, for titles the old
-slug names flattened ("on hold jamie remix" was "On Hold (Jamie xx Remix)").
-Read-only; Modulr's own database is never written here.
+"""history
+
+Recovers track titles from Sockseek download history.
 """
+
 import os
 import re
 import sqlite3
@@ -16,9 +17,6 @@ _LAST_GROUP = re.compile(r"\s*[(\[]([^()\[\]]+)[)\]]\s*$")
 
 
 def parse(query):
-    """(title, remix phrase) from a Sockseek query or file name such as
-    "The xx - On Hold - Jamie xx Remix" or "Spectrum (Calvin Harris Extended Mix).mp3".
-    None when it names no remix or edit."""
     text = _TRACK_NO.sub("", _AUDIO_EXT.sub("", (query or "").strip()))
     parts = [p.strip() for p in text.split(" - ") if p.strip()]
     if len(parts) >= 3:
@@ -29,7 +27,6 @@ def parse(query):
         if group:
             title, phrase = rest[:group.start()].strip(), group.group(1).strip()
         elif len(parts) == 2:
-            # Album style "Haul - Max Cooper Remix".
             title, phrase = parts
         else:
             return None
@@ -39,7 +36,6 @@ def parse(query):
 
 
 def entries(db_path=DEFAULT_DB):
-    """Every parsed (title, phrase) in the history, or [] without a database."""
     if not os.path.exists(db_path):
         return []
     try:
@@ -59,10 +55,6 @@ def _is_subsequence(short, long):
 
 
 def lookup(title, artist, known):
-    """The original "Title (Phrase)" for a flattened title, from `known`
-    entries. A match must start and end like the title and contain all its
-    words in order; when several differ, the artist credits must single one
-    out, otherwise None."""
     words = slug(title).split("-")
     if len(words) < 2:
         return None

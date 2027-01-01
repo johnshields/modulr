@@ -1,3 +1,8 @@
+/**
+ * CleanReplace
+ * Stages clean versions for preview and track replacement.
+ */
+
 import Foundation
 
 enum CleanReplace {

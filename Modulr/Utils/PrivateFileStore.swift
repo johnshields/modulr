@@ -1,13 +1,10 @@
-import Foundation
-
 /**
  * PrivateFileStore
- * Small key-value store in an owner-only (0600) JSON file under
- * `~/Library/Application Support/Modulr/`. Used for secrets on builds without
- * a Developer ID, where the Keychain re-prompts for every new build. Any
- * process running as the user can read it; move back to the Keychain once
- * the app is signed with a Team ID.
+ * Stores private settings in an owner-only JSON file.
  */
+
+import Foundation
+
 struct PrivateFileStore {
     let url: URL
 
@@ -40,7 +37,6 @@ struct PrivateFileStore {
         return all
     }
 
-    // Creates the file with 0600 before any secret is written, then replaces its contents.
     @discardableResult
     private func write(_ all: [String: String]) -> Bool {
         guard let data = try? JSONEncoder().encode(all) else { return false }

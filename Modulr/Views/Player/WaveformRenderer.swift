@@ -1,11 +1,10 @@
-import SwiftUI
-
 /**
  * WaveformRenderer
- * Draws a track's waveform, beat grid, cues and playhead into a Canvas. The
- * track spans `contentWidth` from `origin`; only what falls inside the view is
- * drawn. Shared by the main window's waveform and the deck screens.
+ * Draws waveform bands, beat lines and cue markers.
  */
+
+import SwiftUI
+
 struct WaveformRenderer {
     enum Palette: String, CaseIterable {
         case blue = "Blue", rgb = "RGB", threeBand = "3Band"
@@ -14,50 +13,32 @@ struct WaveformRenderer {
 
     let slices: [WaveSlice]
     let duration: TimeInterval
-    // Progress through the track, 0 to 1.
     let progress: CGFloat
     let marks: [RekordboxLibrary.Mark]
-    // Empty when the beat grid is hidden.
     let grid: [RekordboxLibrary.GridRun]
     let showCues: Bool
-    // A cue's own rekordbox colour, if it has one.
     var cueColor: (RekordboxLibrary.Mark) -> Color? = { _ in nil }
     var hoverX: CGFloat?
-    // The loop the deck is going round, in seconds.
     var loop: ClosedRange<TimeInterval>?
     var colors: [Color] = []
     var palette: Palette = .rgb
 
-    // Fallbacks when neither the cue nor rekordbox's pad scheme gives a colour.
     static let hotCueColor = Color(red: 0.16, green: 0.82, blue: 0.36)
     private static let memoryCueColor = Color(red: 0.95, green: 0.22, blue: 0.2)
     private static let loopColor = Color(red: 1.0, green: 0.6, blue: 0.1)
-    // The active loop's band is stronger than a stored loop's, with an edge line this wide.
     private static let activeLoopFill = 0.3
     private static let activeLoopEdge: CGFloat = 2
 
-    // Beat grid lines are thinned to bars, then groups of bars, to stay at least this far apart.
     private static let gridMinGap: CGFloat = 8
-    // Lines this far apart or more are drawn at full strength; closer, they fade towards the faintest.
     private static let gridFullGap: CGFloat = 60
     private static let gridFaintest = 0.2
-    // Grid lines as glow layers.
     private static let barLine: [(opacity: Double, width: CGFloat)] = [(0.18, 6), (0.4, 3), (0.95, 1.5)]
     private static let beatLine: [(opacity: Double, width: CGFloat)] = [(0.12, 3), (0.55, 1)]
-    // The narrowest a waveform bar is drawn, in points.
     private static let minBarWidth: CGFloat = 1
-    // How strongly the part already played is drawn where the whole track is in view.
     private static let playedOpacity = 0.4
-    // The playhead: a dark edge under its line.
     private static let playheadEdge: [(opacity: Double, width: CGFloat)] = [(0.9, 5)]
     private static let playheadLine: [(opacity: Double, width: CGFloat)] = [(1, 2)]
 
-    /**
-     * Waveform canvas
-     * One bar per slice coloured by band, then the cues, the playhead and
-     * the fainter hover line. With the whole track in view the part already
-     * played is dimmed; a zoomed waveform keeps its full colour either side.
-     */
     func draw(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         guard !slices.isEmpty else { return }
         let mid = size.height / 2
@@ -65,8 +46,6 @@ struct WaveformRenderer {
         let progressX = origin + contentWidth * progress
         let fadesPlayed = contentWidth <= size.width
 
-        // Zoomed out, several slices share a point: each bar then stands for a group, drawn as its loudest slice.
-        // Groups start on multiples of their size, so the bars hold still as the waveform scrolls.
         let group = max(1, Int((Self.minBarWidth / step).rounded(.up)))
         let barWidth = step * CGFloat(group)
         let first = max(0, Int((-origin / step).rounded(.down))) / group * group
@@ -98,15 +77,12 @@ struct WaveformRenderer {
         }
     }
 
-    // Draws `seconds` of the track across the view, the playhead held at its center.
     func drawCentered(in ctx: GraphicsContext, size: CGSize, showing seconds: TimeInterval) {
         guard seconds > 0 else { return }
         let contentWidth = size.width * CGFloat(max(duration, 1) / seconds)
         draw(in: ctx, size: size, contentWidth: contentWidth, origin: size.width / 2 - contentWidth * progress)
     }
 
-    // Lifts every bar's colour, and the least bright a bar's strongest colour is drawn: quiet passages
-    // are raised to this, keeping their hue.
     private static let colorGain = 1.3
     private static let quietBrightness = 0.55
 
@@ -138,7 +114,6 @@ struct WaveformRenderer {
         return Color(red: min(1, r * gain), green: min(1, g * gain), blue: min(1, b * gain))
     }
 
-    // A full-height vertical line stroked widest and faintest first; opacity 1 keeps the colour as is.
     private static func strokeGlow(in ctx: GraphicsContext, x: CGFloat, height: CGFloat, color: Color,
                                    layers: [(opacity: Double, width: CGFloat)]) {
         var line = Path()
@@ -150,11 +125,6 @@ struct WaveformRenderer {
         }
     }
 
-    /**
-     * Beat grid
-     * The track's beat grid: a line a beat.
-     * Zoomed out, only bars are drawn, then every 4th and 16th bar.
-     */
     private func drawGrid(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         guard duration > 0 else { return }
         let pointsPerSecond = contentWidth / CGFloat(duration)
@@ -162,13 +132,11 @@ struct WaveformRenderer {
         for run in grid {
             let beat = 60 / run.bpm
             let beatGap = CGFloat(beat) * pointsPerSecond
-            // Lines fall on every beat, bar, 4th bar or 16th bar: the finest that leaves room.
             let spacings = [1, bar, bar * 4, bar * 16]
             let every = spacings.first { beatGap * CGFloat($0) >= Self.gridMinGap } ?? bar * 16
             let strength = max(Self.gridFaintest, min(1, Double(beatGap * CGFloat(every) / Self.gridFullGap)))
             let barLine = Self.barLine.map { (opacity: $0.opacity * strength, width: $0.width) }
             let beatLine = Self.beatLine.map { (opacity: $0.opacity * strength, width: $0.width) }
-            // The run's first bar start, counted in beats from its first beat.
             let firstBar = (bar - (run.barBeat - 1) % bar) % bar
             let first = max(0, Int((Double(-origin / pointsPerSecond) - run.start) / beat))
             let last = min(run.count - 1, Int((Double((size.width - origin) / pointsPerSecond) - run.start) / beat) + 1)
@@ -184,7 +152,6 @@ struct WaveformRenderer {
         }
     }
 
-    // The active loop as a band with a line at each end.
     private func drawLoop(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         guard let loop, duration > 0 else { return }
         let startX = origin + contentWidth * CGFloat(loop.lowerBound / duration)
@@ -199,11 +166,6 @@ struct WaveformRenderer {
         }
     }
 
-    /**
-     * Cues
-     * Hot cues (pad letter on top), memory cues (marker at the foot) and
-     * rekordbox's loops (a band), each at its real time.
-     */
     private func drawCues(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
         let durationMs = duration * 1000
         guard showCues, durationMs > 0 else { return }
@@ -236,7 +198,6 @@ struct WaveformRenderer {
 }
 
 extension WaveformRenderer {
-    // A deck's track as the waveform draws it, with the cue, grid and colour settings applied.
     init(slices: [WaveSlice], colors: [Color] = [], palette: Palette, player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil,
          showGrid: Bool = true) {
         let features = AppFeatures.shared

@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * PlaylistStore
- * SQLite persistence for playlists in `~/Library/Application Support/Modulr/`.
- * Playlists and the ordered track URLs of each live in two tables.
+ * Persists playlist membership and order in SQLite.
  */
+
+import Foundation
+
 final class PlaylistStore {
     private let db = Database.shared
 

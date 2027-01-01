@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * QualityCache
- * Prefetch the open list and prioritise visible rows. Save measurements
- * between launches so the current grading rules always apply.
+ * Caches spectral measurements and prioritises visible tracks.
  */
+
+import Foundation
+
 @MainActor
 final class QualityCache: ObservableObject {
     @Published private(set) var verdicts: [URL: QualityVerdict] = [:]
@@ -81,12 +81,12 @@ final class QualityCache: ObservableObject {
         let job = BlockOperation()
         job.queuePriority = priority
         pending[url] = job
-        // Check the disk cache separately so a long decode cannot block saved results.
         storage.async { [weak self, weak job] in
             guard let job, !job.isCancelled else { return }
             let key = url.cacheKey
-            if let data = try? Data(contentsOf: Self.location(url)),
-               let saved = try? JSONDecoder().decode(Measurement.self, from: data), saved.key == key {
+            let data = try? Data(contentsOf: Self.location(url))
+            let saved = data.flatMap { try? JSONDecoder().decode(Measurement.self, from: $0) }
+            if let saved, saved.key == key {
                 DispatchQueue.main.async { [weak self] in self?.finish(url, job: job, result: saved) }
                 return
             }

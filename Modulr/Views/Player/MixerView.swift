@@ -1,11 +1,10 @@
-import SwiftUI
-
 /**
  * MixerView
- * The software mixer as one slim row under the decks. No label in the row is ever cut short.
- * With `single` the row holds deck A's side and the center, without the crossfader.
- * With `decks` it holds those decks' sides only; the center goes with deck A.
+ * Arranges channel controls, effects and the crossfader.
  */
+
+import SwiftUI
+
 struct MixerView: View {
     var single = false
     var decks = Deck.allCases
@@ -20,11 +19,9 @@ struct MixerView: View {
     private static let outputMenuGap: CGFloat = 6
     private static let menuArrowSize: CGFloat = 7
     private static let crossfaderWidth: CGFloat = 150
-    // Millimetres of travel on a CDJ tempo slider and a DJM channel fader.
     private static let faderTravel: [CGFloat] = [100, 45]
     private static let channelSpacing: CGFloat = 8
     static let minimumFader: CGFloat = knobWidth
-    // As a share of the fader's length.
     static let centerSnap: Float = 0.015
 
     var body: some View {
@@ -103,10 +100,6 @@ struct MixerView: View {
         return "This output has no headphone pair, so a cued deck plays on the main output whatever its fader"
     }
 
-    /**
-     * Beat FX
-     * The effect's decks, length in beats, name over its LEVEL/DEPTH knob; the name flashes while it is on.
-     */
     private var beatFX: some View {
         HStack(alignment: .bottom, spacing: 6) {
             VStack(spacing: 4) {
@@ -145,7 +138,6 @@ struct MixerView: View {
         Binding(get: { mixer.beatFX.depth }, set: { mixer.beatFX.dial($0) })
     }
 
-    // The channel's color effect: off at the knob's center.
     private func color(_ deck: Deck) -> some View {
         VStack(spacing: 2) {
             nameMenu(mixer.channel(deck).colorEffect) { effect in mixer.update(deck) { $0.colorEffect = effect } }
@@ -229,12 +221,6 @@ private extension View {
     }
 }
 
-/**
- * WeightedRow
- * Lays views in a row, bottoms level, sharing the width between them by
- * weight. A view is never narrower than its smallest width; the others give
- * up the difference.
- */
 private struct WeightedRow: Layout {
     let weights: [CGFloat]
     let spacing: CGFloat
@@ -258,7 +244,6 @@ private struct WeightedRow: Layout {
         spacing * CGFloat(max(subviews.count - 1, 0))
     }
 
-    // Each view's width within the given total; the smallest widths when none is given.
     private func widths(in total: CGFloat?, subviews: Subviews) -> [CGFloat] {
         let smallest = subviews.map { $0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }
         guard let total else { return smallest }
@@ -274,16 +259,8 @@ private struct WeightedRow: Layout {
     }
 }
 
-/**
- * TempoFader
- * A deck's tempo as a fader in the mixer row: its center is the track's own
- * tempo, its ends the range chosen in Settings, slower to the left. The
- * cap snaps onto the center when dragged close to it. The label shows the
- * change in percent and the BPM that gives; a double-click goes back to the center.
- */
 private struct TempoFader: View {
     @ObservedObject var player: AudioPlayer
-    // The tempo is published by the deck's monitor.
     @ObservedObject private var monitor: PlaybackMonitor
     @ObservedObject private var features = AppFeatures.shared
 
@@ -317,7 +294,6 @@ private struct TempoFader: View {
         return "\(change)  \(bpm) BPM"
     }
 
-    // The label at each end of the tempo range, with its BPM to two decimals.
     private var widestLabels: [String] {
         let amount = features.tempoRange.amount
         let bpm = player.loadedBPM.map { String(format: "%.2f", $0 * (1 + amount)) }

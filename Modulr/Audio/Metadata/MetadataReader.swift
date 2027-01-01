@@ -1,11 +1,11 @@
+/**
+ * MetadataReader
+ * Reads track tags and audio properties through AVFoundation.
+ */
+
 import Foundation
 import AVFoundation
 
-/**
- * MetadataReader
- * Pulls common metadata fields out of AVURLAsset using the modern async API.
- * Callers load asset metadata once and pass the array in.
- */
 enum MetadataReader {
     static func loadMetadata(_ asset: AVURLAsset) async -> [AVMetadataItem] {
         (try? await asset.load(.metadata)) ?? []
@@ -14,8 +14,8 @@ enum MetadataReader {
     static func bpm(_ items: [AVMetadataItem]) async -> Double? {
         for item in items where matches(item, idContains: "TBPM", commonKey: "beatsPerMinute") {
             if let number = await loadNumber(item) { return number.doubleValue }
-            if let trimmed = await loadString(item)?.trimmingCharacters(in: .whitespaces),
-               let n = Double(trimmed) { return n }
+            let text = await loadString(item)?.trimmingCharacters(in: .whitespaces)
+            if let text, let bpm = Double(text) { return bpm }
         }
         return nil
     }
@@ -45,7 +45,6 @@ enum MetadataReader {
         return nil
     }
 
-    // ID3 TCON or the MP4 genre atom.
     static func genre(_ items: [AVMetadataItem]) async -> String? {
         for item in items {
             let id = item.identifier?.rawValue.lowercased() ?? ""
@@ -67,11 +66,6 @@ enum MetadataReader {
         return nil
     }
 
-    /**
-     * Approximate bitrate in kbps. Tries AVAssetTrack.estimatedDataRate first,
-     * falls back to file size / duration for VBR mp3s where AVFoundation reports 0.
-     * Pass a pre-loaded duration.
-     */
     static func bitrateKbps(_ asset: AVURLAsset, knownDuration: Double) async -> Int? {
         let tracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
         if let track = tracks.first {

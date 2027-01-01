@@ -1,4 +1,8 @@
-"""Composite track analyzer — combines BPM + Key detection into one DJ result."""
+"""analyzer
+
+Combines tempo and key detection into a single track analysis.
+"""
+
 from ..theory.constants import MUSICAL
 from .bpm import (
     BPMDetector,
@@ -17,9 +21,6 @@ from .key import (
 
 
 class TrackAnalyzer:
-    """Composes BPM + Key detection into one DJ-friendly result.
-    BPM is clamped to the [DJ_MIN_BPM, DJ_MAX_BPM] band by halving / doubling.
-    """
 
     DJ_MIN_BPM = 100
     DJ_MAX_BPM = 175
@@ -29,7 +30,6 @@ class TrackAnalyzer:
         self._key_detector = key_detector
 
     def analyze(self, path):
-        # Decode once and share the buffer with both Essentia detectors.
         audio = self._preload(path)
         bpm = self._clamp_bpm(self._bpm_detector.detect(path, audio=audio))
         pc, mode = self._key_detector.detect(path, audio=audio)
@@ -37,11 +37,10 @@ class TrackAnalyzer:
 
     @staticmethod
     def _preload(path):
-        """Essentia buffer for the shared fast path; None if Essentia is unavailable."""
         try:
             from .audio import load_essentia
             return load_essentia(path)
-        except Exception:
+        except (ImportError, OSError, RuntimeError, ValueError):
             return None
 
     @classmethod
@@ -50,11 +49,10 @@ class TrackAnalyzer:
             bpm *= 2
         while bpm > cls.DJ_MAX_BPM:
             bpm /= 2
-        return int(round(bpm))
+        return round(bpm)
 
 
 def default_analyzer() -> TrackAnalyzer:
-    """Preferred wiring: Essentia primary (fast, rekordbox-like), madmom then librosa."""
     bpm = FallbackBPMDetector(
         EssentiaBPMDetector(),
         FallbackBPMDetector(MadmomBPMDetector(), LibrosaBPMDetector()),

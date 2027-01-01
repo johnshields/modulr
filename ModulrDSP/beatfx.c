@@ -1,3 +1,8 @@
+/**
+ * beatfx
+ * Connects the generated Faust effects to the audio render loop.
+ */
+
 #include "ModulrDSP.h"
 
 #include <pthread.h>

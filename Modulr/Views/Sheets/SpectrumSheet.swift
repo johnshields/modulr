@@ -1,11 +1,12 @@
+/**
+ * SpectrumSheet
+ * Displays a track’s frequency spectrum and audio properties.
+ */
+
 import SwiftUI
 import AppKit
 import AVFoundation
 
-/**
- * SpectrumSheet
- * Spek-style spectrum view for a single track.
- */
 struct SpectrumSheet: View {
     let trackURL: URL
     @Environment(\.dismiss) private var dismiss
@@ -225,8 +226,6 @@ struct SpectrumSheet: View {
         }
     }
 
-    // Axis helpers
-
     private func freqTicks(nyquist: Double) -> [Double] {
         let candidates: [Double] = [0, 1_000, 5_000, 10_000, 15_000, 20_000, 22_050, 24_000]
         return candidates.filter { $0 <= nyquist + 1 }
@@ -249,8 +248,8 @@ struct SpectrumSheet: View {
         let codec = url.pathExtension.uppercased()
         let asset = AVURLAsset(url: url)
         var bitrate: Int?
-        if let track = try? await asset.loadTracks(withMediaType: .audio).first,
-           let bps = try? await track.load(.estimatedDataRate), bps > 0 {
+        let track = try? await asset.loadTracks(withMediaType: .audio).first
+        if let bps = try? await track?.load(.estimatedDataRate), bps > 0 {
             bitrate = Int((bps / 1000).rounded())
         }
         let parts: [String?] = [

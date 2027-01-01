@@ -1,1 +1,4 @@
-"""Music theory primitives: keys, mode mappings and ID3 frame metadata."""
+"""theory
+
+Musical key notation and metadata mappings.
+"""

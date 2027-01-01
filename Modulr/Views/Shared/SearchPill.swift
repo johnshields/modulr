@@ -1,11 +1,10 @@
-import SwiftUI
-
 /**
  * SearchPill
- * The compact search field in the list headers: a leading view (an icon or
- * a menu), the text field and a clear button while there is text. Return
- * runs `onSubmit` when one is given.
+ * Filters lists through a shared search field.
  */
+
+import SwiftUI
+
 struct SearchPill<Leading: View>: View {
     let placeholder: String
     @Binding var text: String

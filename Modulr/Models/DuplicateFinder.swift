@@ -1,22 +1,19 @@
+/**
+ * DuplicateFinder
+ * Matches duplicate tracks and plans which copies to retain.
+ */
+
 import AVFoundation
 import Foundation
 
-/**
- * DuplicateFinder
- * Groups files in a crate that are the same track: the same cleaned title,
- * compatible artists and a duration within `durationTolerance`. Catches a
- * re-download, or an MP3 next to a FLAC. Pure logic; nothing is touched.
- */
 enum DuplicateFinder {
     struct Group: Identifiable {
         let id: String
         let tracks: [Track]
     }
 
-    // Seconds two copies of one track may differ by (encoder padding, tails).
     static let durationTolerance: TimeInterval = 2
 
-    // Lossless containers, preferred when nothing else decides.
     static let lossless: Set<String> = ["flac", "wav", "aif", "aiff"]
 
     static func groups(in tracks: [Track]) -> [Group] {
@@ -27,7 +24,6 @@ enum DuplicateFinder {
         }
         var out: [Group] = []
         for (key, bucket) in buckets where bucket.count > 1 {
-            // Within one title, split by duration and artist.
             var clusters: [[Track]] = []
             for track in bucket.sorted(by: { $0.duration < $1.duration }) {
                 if let i = clusters.firstIndex(where: { cluster in
@@ -85,6 +81,10 @@ enum DuplicateFinder {
             ?? matches.min { $0.url.lastPathComponent.count < $1.url.lastPathComponent.count }
     }
 
+    /**
+     * Compare decoded PCM independently of artwork and artist tags.
+     * Unreadable files cannot establish a match.
+     */
     private static func sameAudio(_ lhs: URL, _ rhs: URL) -> Bool {
         guard let a = try? AVAudioFile(forReading: lhs), let b = try? AVAudioFile(forReading: rhs),
               a.length > 0, a.length == b.length, a.processingFormat == b.processingFormat else { return false }
@@ -109,12 +109,6 @@ enum DuplicateFinder {
         }
     }
 
-    /**
-     * Title key
-     * The filename stem with everything that varies between copies removed:
-     * any key/BPM block Modulr writes, a `-2` style disambiguator, bracketed
-     * site tags, a leading track number and the artist's own name.
-     */
     static func titleKey(_ track: Track) -> String {
         var stem = track.url.deletingPathExtension().lastPathComponent.lowercased()
         stem = NamingSettings.stripDecorations(stem)
@@ -127,8 +121,6 @@ enum DuplicateFinder {
         return (withoutArtist.isEmpty ? tokens : withoutArtist).joined(separator: " ")
     }
 
-    // From the artist tag, else the part before " - " in an untagged
-    // "Artist - Title" filename.
     private static func artistWords(_ track: Track) -> Set<String> {
         if let artist = track.artist, !artist.isEmpty { return Set(TrackText.words(artist.lowercased())) }
         let stem = track.url.deletingPathExtension().lastPathComponent.lowercased()
@@ -136,13 +128,6 @@ enum DuplicateFinder {
         return Set(TrackText.words(artist))
     }
 
-    /**
-     * Already have it
-     * Whether an "Artist - Title" line names a track already among `tracks`.
-     * The line's core title (before any bracket or further " - ") must appear
-     * word for word in a file's cleaned title, and the artists must share a
-     * word when both are known. Used to skip bulk lines a playlist already has.
-     */
     static func contains(_ tracks: [Track], line: String) -> Bool {
         let parts = TrackText.splitArtistTitle(line, trimming: false)
         let artist = parts.artist ?? "", title = parts.title
@@ -156,7 +141,6 @@ enum DuplicateFinder {
         }
     }
 
-    // "Head Rush (Radio Edit)" and "Head Rush - Extended Mix" become "Head Rush".
     private static func coreTitle(_ title: String) -> String {
         var core = title
         for marker in ["(", "[", TrackText.artistTitleSeparator] {
@@ -165,16 +149,10 @@ enum DuplicateFinder {
         return core
     }
 
-    // Every word of the filename stem, artist included.
     private static func stemWords(_ track: Track) -> Set<String> {
         Set(TrackText.looseWords(track.url.deletingPathExtension().lastPathComponent))
     }
 
-    /**
-     * Which copy to keep
-     * Higher is better: lossless first, then bitrate, then the spectral
-     * quality verdict. rekordbox membership is decided by the caller.
-     */
     static func qualityScore(_ track: Track, verdictRank: Int?) -> Int {
         let isLossless = lossless.contains(track.url.pathExtension.lowercased())
         return (isLossless ? 1_000_000 : 0) + (track.bitrate ?? 0) * 10 + (verdictRank ?? 0)
@@ -192,12 +170,6 @@ enum DuplicateFinder {
         group.tracks.contains { $0.url != track.url && !moving.contains($0.url) }
     }
 
-    /**
-     * Picks
-     * A copy in rekordbox stays unless `unlocked`. With one or more of those
-     * in a group, every other copy is an extra. With none, the best quality
-     * copy stays. At least one copy of a group always remains.
-     */
     struct Picks {
         let inRekordbox: (URL) -> Bool
         let verdictRank: (URL) -> Int?

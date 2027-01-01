@@ -1,3 +1,8 @@
+/**
+ * MixRecorder
+ * Records the master bus and finalises each take in the selected format.
+ */
+
 import AVFoundation
 import Combine
 
@@ -157,7 +162,7 @@ final class MixRecorder: ObservableObject {
             }
             let paths = (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":")
                 + PythonRunner.brewPrefixes.map { "\($0)/bin" }
-            guard let binary = paths.map({ "\($0)/ffmpeg" }).first(where: manager.isExecutableFile(atPath:)) else {
+            guard let binary = PythonRunner.bundledTool("ffmpeg") ?? paths.map({ "\($0)/ffmpeg" }).first(where: manager.isExecutableFile(atPath:)) else {
                 problem = "ffmpeg missing, WAV saved"
                 return
             }

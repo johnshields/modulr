@@ -1,6 +1,8 @@
-"""Tests for modulr.rekordbox.blank: a drive with no export, set up in a temporary folder.
-Run from project root:  python3 -m unittest scripts.tests.test_rekordbox_blank
+"""test_rekordbox_blank
+
+Checks initialisation of empty USB libraries.
 """
+
 import datetime
 import os
 import sqlite3

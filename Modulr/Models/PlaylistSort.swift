@@ -1,3 +1,8 @@
+/**
+ * PlaylistSort
+ * Orders playlist tracks by tempo, key or title.
+ */
+
 import Foundation
 
 enum PlaylistSort: CaseIterable, Identifiable {

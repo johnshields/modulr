@@ -1,10 +1,10 @@
-import SwiftUI
-
 /**
  * SoulseekAccountPanel
- * Shown until Sockseek is found and an account is saved, or when editing.
- * Password is prefilled from the saved account.
+ * Manages Soulseek account settings.
  */
+
+import SwiftUI
+
 struct SoulseekAccountPanel: View {
     @ObservedObject var client: SoulseekClient
     @Binding var password: String
@@ -15,7 +15,7 @@ struct SoulseekAccountPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 panelHeading(client.sockseekPath == nil ? "Sockseek not found" : "Sockseek account")
                 SheetNote(client.sockseekPath == nil
-                          ? "Install the sockseek binary to /usr/local/bin or /opt/homebrew/bin, then reopen this screen."
+                          ? "Reinstall Modulr to restore Sockseek."
                           : "Sockseek logs in with this account for each search and download.")
                 if client.sockseekPath != nil { signInFields }
             }

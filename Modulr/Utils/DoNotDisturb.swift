@@ -1,11 +1,10 @@
-import AppKit
-
 /**
  * DoNotDisturb
- * Do Not Disturb while a deck screen is shown, when that is chosen in
- * Settings. Runs two shortcuts made in the Shortcuts app: one turns Do Not
- * Disturb on, the other turns it off.
+ * Manages Do Not Disturb while deck screens are active.
  */
+
+import AppKit
+
 final class DoNotDisturb {
     static let shared = DoNotDisturb()
 
@@ -13,7 +12,6 @@ final class DoNotDisturb {
     static let offShortcut = "Modulr Do Not Disturb Off"
     private static let tool = "/usr/bin/shortcuts"
 
-    // Whether the on shortcut was the last one run.
     private var on = false
     private var quitting: NSObjectProtocol?
 
@@ -24,7 +22,6 @@ final class DoNotDisturb {
         }
     }
 
-    // With `waits` the call returns once the shortcut has run.
     func set(_ wanted: Bool, waits: Bool = false) {
         guard wanted != on else { return }
         on = wanted

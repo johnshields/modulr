@@ -1,3 +1,8 @@
+/**
+ * RekordboxUsb
+ * Discovers mounted players’ libraries and loads USB playlists.
+ */
+
 import Foundation
 import AppKit
 import Combine
@@ -46,7 +51,6 @@ struct UsbTrackInfo {
     let bitrate: Int?
 }
 
-// Shared by playlists from one read of a mounted drive.
 final class UsbTrackCache {
     var tracks: [URL: Track] = [:]
 }
@@ -54,7 +58,6 @@ final class UsbTrackCache {
 final class UsbDrives: ObservableObject {
     static let shared = UsbDrives()
 
-    // FAT32 and exFAT drives, then HFS+ ones.
     private static let exportPaths = ["PIONEER/rekordbox/export.pdb", ".PIONEER/rekordbox/export.pdb"]
     private static let volumesRoot = "/Volumes/"
     private static let volumeKeys: Set<URLResourceKey> = [
@@ -71,7 +74,6 @@ final class UsbDrives: ObservableObject {
     private var trackInfo: [URL: [String: UsbTrackInfo]] = [:]
     private var caches: [URL: UsbTrackCache] = [:]
     private var grids: [URL: [String: [RekordboxLibrary.GridRun]]] = [:]
-    // A volume that never answers stays here, so it is asked only once.
     private var checking: Set<URL> = []
     private var subscriptions: Set<AnyCancellable> = []
 

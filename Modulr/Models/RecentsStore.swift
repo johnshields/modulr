@@ -1,11 +1,10 @@
-import Foundation
-
 /**
  * RecentsStore
- * SQLite-backed store for the last opened folder, recents and favorites in
- * `~/Library/Application Support/Modulr/`. Values found in the legacy
- * UserDefaults keys are imported once, then those keys cleared.
+ * Stores recent crates and the last open folder.
  */
+
+import Foundation
+
 final class RecentsStore {
     private let db = Database.shared
     private let settings = SettingsStore()
@@ -45,7 +44,6 @@ final class RecentsStore {
     func saveFavoriteFolders(_ urls: [URL]) { saveFavorites("folder", urls.map(\.path)) }
     func loadFavoriteTracks() -> [URL] { favorites("track") }
     func saveFavoriteTracks(_ urls: [URL]) { saveFavorites("track", urls.map(\.path)) }
-    // A favorite playlist is kept by its id, in the column a folder's or track's path goes in.
     func loadFavoritePlaylists() -> [String] { strings(LibraryQueries.favoritesByKind, [.text("playlist")]) }
     func saveFavoritePlaylists(_ ids: [String]) { saveFavorites("playlist", ids) }
 
@@ -80,7 +78,6 @@ final class RecentsStore {
         if let last = d.string(forKey: "modulr.lastFolder") {
             setLastFolder(URL(fileURLWithPath: last))
         }
-        // Reversed so the newest entry gets the latest updated_at.
         for path in (d.stringArray(forKey: "modulr.recents") ?? []).reversed() {
             db.exec(LibraryQueries.recentUpsert, [.text(UID.gen("RCT")), .text(path)])
         }

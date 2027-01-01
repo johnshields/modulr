@@ -1,10 +1,11 @@
+/**
+ * Analyzer
+ * Tracks analysis jobs and applies results to the library.
+ */
+
 import Foundation
 import Combine
 
-/**
- * Analyzer
- * Owns analyze.py session state. Delegates subprocess plumbing to PythonRunner.
- */
 final class Analyzer: ObservableObject {
     enum Mode: String {
         case analyze, reset, normalize, syncFilename, convert, brighten, trimSilence, idle
@@ -44,7 +45,6 @@ final class Analyzer: ObservableObject {
     private var task: Process?
     private var totalCount: Double = 0
 
-    // Write a CSV of the current names + tags beside the tracks, before any rename.
     static func writeReanalyzeBackup(_ items: [Track]) throws {
         guard let dir = items.first?.url.deletingLastPathComponent() else { return }
         let stamp = Formatters.fileStamp(Date())
@@ -70,7 +70,6 @@ final class Analyzer: ObservableObject {
         log.last { AnalyzeOutput.tag(of: $0) == .boosted }.map(AnalyzeOutput.text)
     }
 
-    // A filename already in DJ format follows the new BPM and key even with the rename setting off.
     func reanalyzeFile(_ url: URL, completion: @escaping () -> Void) {
         let named = NamingSettings.isNamed(url.deletingPathExtension().lastPathComponent)
         analyzeFile(url, rename: AppFeatures.shared.renameAfter || named, completion: completion)
@@ -190,12 +189,8 @@ final class Analyzer: ObservableObject {
         }
     }
 
-    // Called on the main queue for each file a run renamed, with full paths.
     var onMoved: ((URL, URL) -> Void)?
-    // Called on the main queue when a folder convert removed an original.
     var onReplaced: ((URL, URL, Double?) -> Void)?
-    // Measured audio offset of each converted file, by its path; absent
-    // when the conversion is not the same audio as its source.
     private(set) var conversionOffsets: [URL: Double] = [:]
     private func handle(line: String) {
         if let parts = AnalyzeOutput.fields(line, AnalyzeOutput.moved), parts.count == 2 {
@@ -217,9 +212,8 @@ final class Analyzer: ObservableObject {
             totalCount = Double(AnalyzeOutput.text(of: line)) ?? 0
         case .progress:
             let parts = AnalyzeOutput.text(of: line).split(separator: " ", maxSplits: 1).map(String.init)
-            if let frac = parts.first,
-               let done = Double(frac.split(separator: "/").first.map(String.init) ?? "0"),
-               totalCount > 0 {
+            let completed = parts.first.map { $0.split(separator: "/").first ?? "0" }
+            if let done = completed.flatMap({ Double($0) }), totalCount > 0 {
                 progress = done / totalCount
             }
             current = parts.count > 1 ? parts[1] : ""

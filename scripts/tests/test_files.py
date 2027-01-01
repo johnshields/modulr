@@ -1,6 +1,8 @@
-"""Pure-function tests for modulr.metadata.files (slug, preserve_nnn_prefix).
-Run from project root:  python3 -m unittest scripts.tests.test_files
+"""test_files
+
+Checks filename handling and collision resolution.
 """
+
 import os
 import sys
 import unittest
@@ -78,7 +80,6 @@ class TakenByOtherTests(unittest.TestCase):
             self.assertTrue(taken_by_other(a, b))
             self.assertFalse(taken_by_other(a, os.path.join(d, "free.mp3")))
             upper = os.path.join(d, "copper kiss (HAAi remix).mp3")
-            # Case-insensitive volumes see the same file; case-sensitive ones see a free name.
             self.assertFalse(taken_by_other(a, upper))
 
 

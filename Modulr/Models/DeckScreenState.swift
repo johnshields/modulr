@@ -1,22 +1,19 @@
+/**
+ * DeckScreenState
+ * Tracks deck screen navigation and selection.
+ */
+
 import AppKit
 import Combine
 
-/**
- * DeckScreenState
- * What the deck screens show: the decks and mixer, the track list or the
- * crates and playlists, and the displays they are on. The View menu, the
- * keyboard and the controller's browse knob all drive it.
- */
 final class DeckScreenState: ObservableObject {
     static let shared = DeckScreenState()
 
     enum Mode { case decks, tracks, sources }
     @Published private(set) var mode: Mode = .decks
     @Published private(set) var pickedSource: DeckScreenSource?
-    // The deck whose own screen the track list takes.
     @Published private(set) var listDeck = Deck.a
 
-    // Brings deck screen windows that are behind others forward; false when there was nothing to bring.
     var raiseWindows: () -> Bool = { false }
 
     private var library: Library?
@@ -32,7 +29,6 @@ final class DeckScreenState: ObservableObject {
             .store(in: &subscriptions)
     }
 
-    // A deck just loaded a track: back to the decks, unless Settings keeps the list up.
     private func trackLoaded() {
         if mode == .tracks && AppFeatures.shared.decksAfterLoad { mode = .decks }
     }
@@ -46,7 +42,6 @@ final class DeckScreenState: ObservableObject {
         mode = mode == .decks ? .tracks : .decks
     }
 
-    // The list goes in place of the one deck that is not playing; otherwise deck A.
     private func placeList() {
         let idle = Deck.allCases.filter { !MixEngine.shared.deck($0).isPlaying }
         listDeck = MixEngine.twoDecks && idle.count == 1 ? idle[0] : .a
@@ -110,11 +105,6 @@ final class DeckScreenState: ObservableObject {
         if let pickedSource { open(pickedSource) }
     }
 
-    /**
-     * Displays
-     * The deck screen is shown while Settings names a display for it; the
-     * displays it was on are remembered when it is turned off.
-     */
     static func isShown(_ features: AppFeatures) -> Bool {
         !features.deckScreenDisplay.isEmpty || !features.deckScreenSecondDisplay.isEmpty
     }
@@ -137,12 +127,6 @@ final class DeckScreenState: ObservableObject {
         features.deckScreenSecondDisplay = ""
     }
 
-    /**
-     * Hides the deck screen, remembering its displays, or shows it on them
-     * again. With none remembered it goes on the display holding the main window.
-     * A deck screen that is on but minimized or behind another window is
-     * brought forward instead.
-     */
     func toggleShown() {
         let features = AppFeatures.shared
         if Self.isShown(features) {

@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * SettingsStore
- * Key-value access to the `settings` table in
- * `~/Library/Application Support/Modulr/modulr.sqlite`.
+ * Reads and writes local preferences in SQLite.
  */
+
+import Foundation
+
 final class SettingsStore {
     private let db = Database.shared
 

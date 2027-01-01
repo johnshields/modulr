@@ -1,12 +1,12 @@
+/**
+ * NowPlaying
+ * Publishes deck playback to the macOS Now Playing service.
+ */
+
 import Foundation
 import MediaPlayer
 import AppKit
 
-/**
- * NowPlaying
- * Bridges AudioPlayer state to MPNowPlayingInfoCenter + MPRemoteCommandCenter
- * Shows in menu bar / Control Center / lock screen widgets
- */
 final class NowPlaying {
     static let shared = NowPlaying()
 

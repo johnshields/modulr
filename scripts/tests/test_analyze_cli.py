@@ -1,6 +1,8 @@
-"""Every name analyze.py dispatches to must exist; a missing import only shows at run time.
-Run from project root:  python3 -m unittest scripts.tests.test_analyze_cli
+"""test_analyze_cli
+
+Checks command dispatch for the analysis CLI.
 """
+
 import ast
 import builtins
 import importlib.util

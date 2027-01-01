@@ -1,12 +1,11 @@
+/**
+ * TrackActions
+ * Routes track menu actions to editing and analysis sheets.
+ */
+
 import SwiftUI
 import AppKit
 
-/**
- * TrackActions
- * The track right-click menu and the sheets it opens, shared by the track
- * list and the Sockseek downloads table. Objects are passed in explicitly:
- * Table context menus and cells do not reliably inherit environment objects.
- */
 @MainActor
 final class TrackActionState: ObservableObject {
     @Published var tagTrack: Track?
@@ -20,7 +19,6 @@ final class TrackActionState: ObservableObject {
     @Published var cleanTrack: Track?
 }
 
-// The tracks a confirmation sheet (Move to Trash, Set Genre) acts on.
 struct TrashRequest: Identifiable {
     let id = UUID()
     let tracks: [Track]
@@ -32,11 +30,6 @@ struct SmartCuesRequest: Identifiable {
     let picked: Bool
 }
 
-/**
- * Track menu
- * One track gets every action; a multi-selection gets the ones that work
- * on many files at once (play, re-analyze, playlists, Finder, Trash).
- */
 struct TrackActionsMenu: View {
     let tracks: [Track]
     @ObservedObject var state: TrackActionState
@@ -44,9 +37,7 @@ struct TrackActionsMenu: View {
     @ObservedObject var analyzer: Analyzer
     @Binding var showAnalyze: Bool
     let onPlay: (URL) -> Void
-    // Called after an action changes the file, so the caller can reload.
     let onChanged: () -> Void
-    // Set only where removing from the open playlist makes sense.
     var removeFromPlaylist: (() -> Void)?
 
     @ViewBuilder
@@ -98,7 +89,6 @@ struct TrackActionsMenu: View {
         shared
     }
 
-    // Actions that apply to every selected track.
     @ViewBuilder
     private var shared: some View {
         let urls = tracks.map(\.url)
@@ -149,7 +139,6 @@ struct TrackActionsMenu: View {
     }
 }
 
-// Attaches the sheets the track menu opens.
 struct TrackActionSheets: ViewModifier {
     @ObservedObject var state: TrackActionState
     @ObservedObject var library: Library
@@ -157,7 +146,6 @@ struct TrackActionSheets: ViewModifier {
     @ObservedObject var player: AudioPlayer
     @ObservedObject var quality: QualityCache
     @EnvironmentObject private var soulseek: SoulseekClient
-    // Moves the track to the Trash once confirmed.
     let onTrash: (Track) -> Void
 
     func body(content: Content) -> some View {

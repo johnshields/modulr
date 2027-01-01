@@ -1,7 +1,8 @@
-"""Sets a drive with no rekordbox export up as rekordbox does on a first
-export: an empty exportLibrary.db, export.pdb and exportExt.pdb, holding
-rekordbox's standard menu, sort and colour rows and nothing else.
+"""blank
+
+Initialises the rekordbox libraries on a new USB drive.
 """
+
 import datetime
 import os
 
@@ -11,11 +12,8 @@ from .usb import LIBRARY_PATHS, PDB_PATHS
 EXT_PDB = "exportExt.pdb"
 PDB_TABLES, EXT_TABLES = 20, 9
 EXT_TAG_OWNERS = 7
-# Volume formats whose export sits in the hidden folder, the second of each pair of paths.
 HIDDEN_FORMATS = {"hfs"}
-# The rekordbox version whose layout this follows, as it signs a drive.
 APP_NAME, APP_VERSION, DB_VERSION = "rekordbox", "70300", "1000"
-# rekordbox's menu names sit between these two marks.
 NAME_OPEN, NAME_CLOSE = "\ufffa", "\ufffb"
 # (id, kind, name)
 MENU_ITEMS = (
@@ -105,7 +103,7 @@ INDEXES = {
 
 
 class Unprepared(Exception):
-    """The drive could not be set up; the message says why."""
+    pass
 
 
 def menu_name(name):
@@ -127,7 +125,6 @@ def ext_pdb(tags_id):
 
 
 def sqlite_for(unlock):
-    """(the sqlite module, the key of a rekordbox library); no key when `unlock` is off."""
     if not unlock:
         import sqlite3
         return sqlite3, None

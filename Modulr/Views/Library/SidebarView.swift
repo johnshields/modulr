@@ -1,3 +1,8 @@
+/**
+ * SidebarView
+ * Organises crates, playlists, devices and downloads in the sidebar.
+ */
+
 import SwiftUI
 import AppKit
 
@@ -56,7 +61,7 @@ struct SidebarView: View {
         .sheet(isPresented: $showNewPlaylist) { newPlaylistSheet }
         .sheet(isPresented: Binding(isPresent: $renamingPlaylist)) { renameSheet }
         .sheet(isPresented: Binding(isPresent: $folderPrompt)) { folderSheet }
-        // Separate anchors prevent SwiftUI from dropping alerts attached to the same view.
+        // SwiftUI can drop alerts attached to the same view.
         .background(moveCompleteAlertAnchor)
         .background(rekordboxQuitAlertAnchor)
         .background(rekordboxResultAlertAnchor)
@@ -164,7 +169,9 @@ struct SidebarView: View {
             }
             .help(drive.url.path)
             Spacer(minLength: 0)
-            if drive.loading || exporter.exporting == drive.url || library.usbImportProgress?.drive == drive.url {
+            let busy = drive.loading || exporter.exporting == drive.url ||
+                library.usbImportProgress?.drive == drive.url
+            if busy {
                 ProgressView().controlSize(.mini)
             }
             Menu {

@@ -103,7 +103,9 @@ Local SQLite database, no server, no network calls beyond the iTunes artwork and
 - Recents and favorite folders/tracks persisted the same way
 - `cues`: hot cues, memory cues and the CUE point per track
 
-## Running the Project
+The next standalone DMG is for Apple silicon Macs running macOS 14 Sonoma or later. Open the DMG, drag **Modulr** to **Applications**, then open Modulr from there. Homebrew and Terminal are only needed for development. The v1.0.19 DMG still needs external tools for analysis, conversion and downloads.
+
+## Running the Project from Source
 
 ### Stack
 
@@ -136,7 +138,7 @@ Builds a release binary, wraps it as `Modulr.app`, installs to `/Applications` a
 bash scripts/package.sh
 ```
 
-Builds `dist/Modulr-<version>.dmg` and prints its `sha256` for `Casks/modulr.rb`. Set `DEVELOPER_ID` and `NOTARY_PROFILE` to sign and notarise.
+Packaging requires Apple silicon, [uv](https://docs.astral.sh/uv/), Sockseek on the build path and an internet connection. The DMG includes a private Python runtime, analysis packages, FFmpeg, FFprobe and Sockseek. Public releases require a Developer ID Application identity in `DEVELOPER_ID` and a notarytool keychain profile in `NOTARY_PROFILE`.
 
 ### Commands
 

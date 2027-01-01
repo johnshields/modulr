@@ -1,3 +1,8 @@
+/**
+ * SeekFilter
+ * Filters search results by track length and audio quality.
+ */
+
 import Foundation
 
 enum SeekFilter {

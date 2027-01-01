@@ -1,13 +1,11 @@
-import Foundation
-
 /**
  * ProcessLines
- * Line-oriented reading of a subprocess pipe, shared by PythonRunner and
- * SockseekRunner.
+ * Reads complete lines from subprocess pipes.
  */
+
+import Foundation
+
 enum ProcessLines {
-    // Delivers each non-empty line on the main queue, buffering partial chunks
-    // until the newline arrives.
     static func stream(from pipe: Pipe, to onLine: @escaping (String) -> Void) {
         var buffer = ""
         pipe.fileHandleForReading.readabilityHandler = { handle in

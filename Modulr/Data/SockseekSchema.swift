@@ -1,11 +1,10 @@
-import Foundation
-
 /**
  * SockseekSchema
- * One row per file fetched through Sockseek: where it landed, who it came
- * from and what was asked for. Standard id / uid / created_at / updated_at
- * fields with an updated_at trigger; soft-deleted via deleted_at.
+ * Defines storage for completed Sockseek downloads.
  */
+
+import Foundation
+
 enum SockseekSchema {
     static let sql = """
     CREATE TABLE IF NOT EXISTS sockseek_downloads (

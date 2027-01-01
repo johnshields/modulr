@@ -1,6 +1,8 @@
-"""Tests for modulr.rekordbox.usb against an export.pdb and analysis files built here (no drive needed).
-Run from project root:  python3 -m unittest scripts.tests.test_rekordbox_usb
+"""test_rekordbox_usb
+
+Checks USB library reads and DJ System settings.
 """
+
 import os
 import struct
 import sys
@@ -11,8 +13,16 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.rekordbox.usb import (analysis, cue_rows, marks, parse, playlist_rows, read_export, text,
-                                  track_rows)
+from modulr.rekordbox.usb import (
+    analysis,
+    cue_rows,
+    marks,
+    parse,
+    playlist_rows,
+    read_export,
+    text,
+    track_rows,
+)
 
 PAGE = 1024
 TRACKS, KEYS, TREE, ENTRIES = 0, 5, 7, 8
@@ -72,7 +82,6 @@ def node(node_id, name, parent=0, order=0, folder=False):
 
 
 def export(tables):
-    """A database of one page per table, after the header page; `tables` is [(type, [page, ...])]."""
     pages, heads, index = [], [], 1
     for kind, chain in tables:
         first = index
@@ -88,7 +97,6 @@ def sample():
     return export([
         (KEYS, [lambda i, n: page(i, KEYS, n, [struct.pack("<II", 3, 3) + short("Fm")])]),
         (TRACKS, [
-            # The first page of a table is an index page whose rows are not real.
             lambda i, n: page(i, TRACKS, n, [b"\xff" * 8], flags=0x64),
             lambda i, n: page(i, TRACKS, n, [
                 track(1, short("/Contents/A/one.mp3"), "/PIONEER/USBANLZ/P001/0001/ANLZ0000.DAT", 12800, 3),
@@ -319,7 +327,10 @@ class MySettingsTests(unittest.TestCase):
             self.assertEqual(result["performance"], 5)
 
     def test_shared_waveform_colour_and_unsupported_preferences(self):
-        from modulr.rekordbox.my_settings import performance_settings, update_preferences
+        from modulr.rekordbox.my_settings import (
+            performance_settings,
+            update_preferences,
+        )
 
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "rekordbox3.settings"

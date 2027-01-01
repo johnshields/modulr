@@ -1,9 +1,10 @@
+/**
+ * DownloadStatus
+ * Maps download states to progress and status messages.
+ */
+
 import SwiftUI
 
-/**
- * Download status
- * The icon, tint and status line the Soulseek screen shows for a download.
- */
 extension SoulseekClient.DownloadState {
     var icon: String {
         switch self {
@@ -26,7 +27,6 @@ extension SoulseekClient.DownloadState {
 }
 
 extension SoulseekClient.Download {
-    // The status line; `stage` is the download's post-download step, if any.
     func statusText(stage: DownloadProcessor.Stage?) -> String {
         if state == .complete, let stage {
             return [username ?? "", stage.label].filter { !$0.isEmpty }.joined(separator: " · ")

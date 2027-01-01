@@ -1,12 +1,11 @@
+/**
+ * Database
+ * Executes prepared SQLite statements against the local library.
+ */
+
 import Foundation
 import SQLite3
 
-/**
- * Database
- * Thin wrapper around libsqlite3 prepared statements: exec / fetchOne / fetchAll
- * over bound parameters. Values bind as String, Int or NULL; rows return as
- * [column: value] dictionaries.
- */
 final class Database {
     enum Value {
         case text(String)
@@ -14,14 +13,8 @@ final class Database {
         case null
     }
 
-    // The app's library database.
     static let modulrPath = AppSupport.directory.appendingPathComponent("modulr.sqlite")
 
-    /**
-     * Shared connection
-     * One connection to modulrPath for every store, opened on first use with
-     * every schema applied once.
-     */
     static let shared: Database = {
         let db = Database(path: modulrPath)
         db.execScript(LibrarySchema.sql)
@@ -35,7 +28,6 @@ final class Database {
     }()
 
     private var handle: OpaquePointer?
-    // Stores share one connection, so a statement or transaction runs whole before the next.
     private let lock = NSRecursiveLock()
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
@@ -50,7 +42,6 @@ final class Database {
 
     deinit { sqlite3_close(handle) }
 
-    // Run one or more statements with no result set.
     @discardableResult
     func exec(_ sql: String, _ params: [Value] = []) -> Bool {
         lock.lock()
@@ -60,7 +51,6 @@ final class Database {
         return sqlite3_step(stmt) == SQLITE_DONE
     }
 
-    // Run a script of statements separated by ; (schema migration).
     func execScript(_ sql: String) {
         lock.lock()
         defer { lock.unlock() }

@@ -1,3 +1,8 @@
+/**
+ * Library
+ * Manages library navigation, track order, playlists and USB imports.
+ */
+
 import Foundation
 import Combine
 
@@ -53,7 +58,6 @@ final class Library: ObservableObject {
     @Published var source: LibrarySource = .folder
     @Published var showingSoulseek = false
 
-    // Selected rows of the track list.
     @Published var selection: Set<Track.ID> = []
     @Published private(set) var browseOrder: [Track] = []
 
@@ -100,11 +104,7 @@ final class Library: ObservableObject {
             }
         }
         let shown: [Track]
-        // A stable sort keeps existing ties when a header moves to the front.
-        if let lastSort, let first = order.first, lastSort.order != order,
-           lastSort.filters == filters, lastSort.query == query,
-           !order.dropFirst().contains(where: { $0.keyPath == \Track.qualitySort }),
-           order.dropFirst().elementsEqual(lastSort.order.filter { $0.keyPath != first.keyPath }) {
+        if let first = promotedSort(in: order, filters: filters, query: query) {
             shown = Track.sortedForList(browseOrder, using: [first], ranks: textRanks)
         } else {
             let matching = filters.isEmpty && query.isEmpty ? tracks : tracks.filter { track in
@@ -115,6 +115,20 @@ final class Library: ObservableObject {
         lastSort = (order, filters, query)
         if browseOrder != shown { browseOrder = shown }
         return shown
+    }
+
+    /**
+     * A stable sort can reuse the current rows when only the primary column changes.
+     * Quality ranks can change while analysis runs.
+     */
+    private func promotedSort(in order: [KeyPathComparator<Track>], filters: Set<TrackFilter>,
+                              query: String) -> KeyPathComparator<Track>? {
+        guard let lastSort, let first = order.first, lastSort.order != order,
+              lastSort.filters == filters, lastSort.query == query else { return nil }
+        let remaining = order.dropFirst()
+        guard !remaining.contains(where: { $0.keyPath == \Track.qualitySort }) else { return nil }
+        let previous = lastSort.order.filter { $0.keyPath != first.keyPath }
+        return remaining.elementsEqual(previous) ? first : nil
     }
 
     var filterCounts: [TrackFilter: Int] {
@@ -143,12 +157,10 @@ final class Library: ObservableObject {
         }
     }
 
-    // The first selected track in shown order.
     var selectedTrack: Track? {
         browseOrder.first { selection.contains($0.id) }
     }
 
-    // Moves the selection `steps` rows through the shown list, stopping at either end.
     func stepSelection(by steps: Int) {
         guard !browseOrder.isEmpty else { return }
         let current = browseOrder.firstIndex { selection.contains($0.id) }
@@ -869,7 +881,6 @@ final class Library: ObservableObject {
         var missing = [URL]()
         var seen = Set<URL>()
         NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
-        // Show the device index before opening any audio files.
         tracks = playlist.urls.enumerated().compactMap { index, url in
             guard LibraryScanner.supportedExtensions.contains(url.pathExtension.lowercased()) else { return nil }
             if !refresh, let track = cache.tracks[url] { return track.with(trackNumber: index + 1) }
@@ -908,7 +919,6 @@ final class Library: ObservableObject {
         defer { usbImportProgress = nil }
         recents = store.addRecent(destination, current: recents)
         let existing = await LibraryScanner.scan(destination)
-        // Playlists arrive before the reader finishes loading cues and grids.
         for await drives in UsbDrives.shared.$drives.values {
             if !drives.contains(where: { $0.url == drive && $0.loading }) { break }
         }
@@ -937,15 +947,16 @@ final class Library: ObservableObject {
                     let grids = GridStore.shared
                     let runs = grids.grid(for: url, over: usbGrids[key] ?? [])
                     if !runs.isEmpty, !grids.hasEdit(for: target),
-                       RekordboxCues.shared.library?.entry(for: target)?.grid.isEmpty != false {
+                       RekordboxCues.shared.library?.entry(for: target)?.grid.isEmpty ?? true {
                         grids.edit(target) { _ in GridEdit.Change(runs: runs) }
                     }
                     if result.copied {
                         copied += 1
                         byTitle[title, default: []].append(result.track)
                     }
-                    if source == .folder, currentFolder?.resolvingSymlinksInPath() == destination,
-                       track(at: result.track.url) == nil {
+                    if source == .folder,
+                       currentFolder?.resolvingSymlinksInPath() == destination,
+                       track(at: target) == nil {
                         tracks.append(result.track)
                     }
                 } catch {

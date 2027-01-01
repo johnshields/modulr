@@ -1,19 +1,15 @@
-import Foundation
-
 /**
  * RekordboxSendFlow
- * Sync now, for when rekordbox is open and a change should not wait: quits
- * rekordbox with the user's consent, runs a sync and reopens it. Shared by
- * the sidebar menu and the playlist header; the alerts are attached once,
- * by SidebarView.
+ * Coordinates closing rekordbox before applying pending changes.
  */
+
+import Foundation
+
 final class RekordboxSendFlow: ObservableObject {
     static let shared = RekordboxSendFlow()
 
-    // Playlist waiting on the "quit rekordbox?" confirmation.
     @Published var quitPrompt: Playlist?
     @Published private(set) var sending = false
-    // Result text for the alert shown after a send.
     @Published var summary: String?
 
     func request(_ playlist: Playlist) {

@@ -1,9 +1,10 @@
+/**
+ * DeckScreenView
+ * Lays out decks and browsing controls on external displays.
+ */
+
 import SwiftUI
 
-/**
- * DeckScreenMetrics
- * Sizes on a deck screen scale with its height: `unit` is 1% of the height.
- */
 struct DeckScreenMetrics {
     let unit: CGFloat
 
@@ -18,11 +19,6 @@ struct DeckScreenMetrics {
     }
 }
 
-/**
- * DeckScreenView
- * One deck screen window: the decks and mixer for its role, or the track
- * list.
- */
 struct DeckScreenView: View {
     let role: DeckScreenRole
     @ObservedObject var library: Library
@@ -49,8 +45,6 @@ struct DeckScreenView: View {
         .foregroundStyle(.white)
     }
 
-    // The main window's mixer view filling the screen: decks, mixer row and pad row. A screen
-    // for one deck holds that deck's half of it.
     private var decks: some View {
         VStack(spacing: 0) {
             MixerDecks(library: library, decks: shownDecks)

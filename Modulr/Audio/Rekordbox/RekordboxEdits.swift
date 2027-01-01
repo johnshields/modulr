@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * RekordboxEdits
- * Tag edits, trashed files and deleted playlists made in Modulr since the
- * last rekordbox sync, sent by RekordboxSync. The queue survives a restart.
+ * Tracks local edits awaiting rekordbox sync.
  */
+
+import Foundation
+
 final class RekordboxEdits {
     static let shared = RekordboxEdits()
 
@@ -16,7 +16,6 @@ final class RekordboxEdits {
     struct Pending: Codable, Equatable {
         var tags: [TagEdit] = []
         var removed: [String] = []
-        // rekordbox ids of the playlists deleted in Modulr.
         var deleted: [String] = []
 
         var isEmpty: Bool { tags.isEmpty && removed.isEmpty && deleted.isEmpty }
@@ -60,7 +59,6 @@ final class RekordboxEdits {
         changed()
     }
 
-    // Drops what a sync sent; an edit made while it ran waits for the next one.
     func clear(_ sent: Pending) {
         guard !sent.isEmpty else { return }
         pending.tags.removeAll { sent.tags.contains($0) }

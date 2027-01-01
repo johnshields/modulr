@@ -1,3 +1,8 @@
+/**
+ * ModulrApp
+ * Configures application windows, settings and menu commands.
+ */
+
 import SwiftUI
 import AppKit
 
@@ -6,10 +11,8 @@ struct ModulrApp: App {
     private static let helpURL = URL(string: "https://github.com/johnshields/modulr")!
     private static let guideURL = helpURL.appendingPathComponent("blob/main/assets/user-guide.md")
 
-    // Milliseconds the pointer rests on a control before its tooltip shows.
     private static let tooltipDelay = 300
 
-    // Deck A is the app's player: the track list, keys and previews play on it.
     @StateObject private var player = MixEngine.shared.deck(.a)
 
     init() {
@@ -24,7 +27,7 @@ struct ModulrApp: App {
                 .frame(minWidth: 900, minHeight: 600)
         }
         .commands {
-            CommandGroup(replacing: .newItem) {} // disable File > New Window
+            CommandGroup(replacing: .newItem) {}
             DeckScreenCommands()
             CommandGroup(replacing: .appInfo) {
                 Button("About Modulr") { showAbout() }

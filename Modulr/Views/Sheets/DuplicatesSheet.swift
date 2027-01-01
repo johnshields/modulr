@@ -1,18 +1,14 @@
-import SwiftUI
-
 /**
  * DuplicatesSheet
- * Reviews duplicate tracks in the open crate. Copies rekordbox uses are
- * locked until unlocked: rekordbox links a track to its exact path.
- * Ticked extras go to a `_duplicates` folder inside the crate and
- * playlists are repointed at the copy that stays. Nothing is deleted.
+ * Reviews duplicate tracks and protects linked library files.
  */
+
+import SwiftUI
+
 struct DuplicatesSheet: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var quality: QualityCache
-    // Copies to review. Nil reviews the whole open crate.
     var tracks: [Track]? = nil
-    // Called after extras have been moved.
     var onMoved: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
@@ -53,10 +49,6 @@ struct DuplicatesSheet: View {
                     title: "Find Duplicates", subtitle: crateName)
     }
 
-    /**
-     * rekordbox status
-     * Says whether the collection was read; without it nothing is pre-ticked.
-     */
     @ViewBuilder
     private var rekordboxStatus: some View {
         if let rekordbox {

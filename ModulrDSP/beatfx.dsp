@@ -1,6 +1,11 @@
+/**
+ * beatfx
+ * Defines beat effects and the signal returned to the mixer.
+ */
+
 import("stdfaust.lib");
 
-// The order BeatFXProcessor.Effect counts in.
+// Effect indices must match BeatFXProcessor.Effect.
 effect = nentry("effect", 0, 0, 7, 1);
 period = hslider("period", 2, 0.05, 120, 0.0001);
 
@@ -9,7 +14,6 @@ ramp = os.phasor(1, rate);
 wave(phase) = 0.5 + 0.5 * os.oscp(rate, phase);
 quarter = ma.PI / 2;
 swept(low, high, position) = low * pow(high / low, position);
-// What an effect that replaces the signal adds to the dry line.
 over(fx) = (_ <: (fx, _)) : -;
 
 flangerVoice(phase) = (+ : de.fdelay(4096, (0.001 + 0.008 * wave(phase)) * ma.SR)) ~ *(0.5) : *(0.35);
@@ -41,7 +45,6 @@ slices = 4;
 edge = 96;
 table = 131072;
 wanted = max(2 * edge, min(table - 2, int(period * ma.SR)));
-// The slice length is only taken up as a round of slices starts, so a drifting tempo cannot move the cuts.
 cycle = advance ~ (_, _)
 with {
     advance(c, l) = ba.if(ended, 0, c + 1), ba.if(ended, wanted, l) with { ended = (c + 1) >= (slices * l); };

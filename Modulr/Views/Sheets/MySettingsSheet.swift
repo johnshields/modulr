@@ -1,3 +1,8 @@
+/**
+ * MySettingsSheet
+ * Manages player and mixer profiles for Modulr, rekordbox and USB devices.
+ */
+
 import SwiftUI
 
 struct UsbSettingsProfile: Codable, Identifiable {
@@ -16,7 +21,8 @@ struct UsbSettingsProfile: Codable, Identifiable {
             features.tempoRange = value
         }
         let jumps = ["one": 1.0, "two": 2, "four": 4, "eight": 8, "sixteen": 16, "thirtytwo": 32, "sixtyfour": 64]
-        if let size = player["beat_jump_beat_value"].flatMap({ jumps[$0] }), AppFeatures.beatJumpSizes.contains(size) {
+        let size = player["beat_jump_beat_value"].flatMap { jumps[$0] }
+        if let size, AppFeatures.beatJumpSizes.contains(size) {
             features.beatJumpSize = size
         }
         switch mixer["cross_fader_curve"] {

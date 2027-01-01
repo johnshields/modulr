@@ -1,9 +1,10 @@
-import SwiftUI
-
 /**
  * Flashing
- * Dims a control on and off while `on` holds.
+ * Applies a timed flashing effect to a view.
  */
+
+import SwiftUI
+
 struct Flashing: ViewModifier {
     let on: Bool
 

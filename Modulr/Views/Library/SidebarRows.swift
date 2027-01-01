@@ -1,3 +1,8 @@
+/**
+ * SidebarRows
+ * Handles sidebar row selection and playlist actions.
+ */
+
 import SwiftUI
 
 struct UsbImportDestinations: View {

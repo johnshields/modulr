@@ -1,12 +1,10 @@
-import SwiftUI
-
 /**
  * SheetControls
- * Reusable title header and panels shared across the modals.
+ * Provides shared sheet controls and error summaries.
  */
 
-// Title over a one-line caption. `subtitleLines` raises the caption's line
-// limit; nil leaves it unlimited.
+import SwiftUI
+
 @ViewBuilder
 func sheetTitle(_ title: String, _ subtitle: String, subtitleLines: Int? = 1) -> some View {
     VStack(alignment: .leading, spacing: 2) {
@@ -19,8 +17,6 @@ func sheetTitle(_ title: String, _ subtitle: String, subtitleLines: Int? = 1) ->
     }
 }
 
-// Icon beside a sheetTitle.
-// `pulsing` animates the icon while a task runs.
 func sheetHeader(icon: String, tint: Color, title: String, subtitle: String,
                  subtitleLines: Int? = 1, pulsing: Bool = false) -> some View {
     HStack(spacing: 10) {
@@ -33,13 +29,11 @@ func sheetHeader(icon: String, tint: Color, title: String, subtitle: String,
     }
 }
 
-// Caption above a sheet section, such as "DESTINATION".
 func sheetSectionLabel(_ text: String) -> some View {
     Text(text).sheetSectionLabelStyle()
 }
 
 extension View {
-    // The font and color of `sheetSectionLabel`, for rows of column headings.
     func sheetSectionLabelStyle() -> some View {
         self.font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.secondary)
@@ -75,11 +69,6 @@ extension View {
     }
 }
 
-/**
- * FolderChooserRow
- * A labeled row showing the chosen folder's path, or "No folder chosen",
- * with a Choose/Change button.
- */
 struct FolderChooserRow: View {
     let label: String
     let folder: URL?
@@ -137,8 +126,8 @@ struct SheetErrorText: View {
         if message.hasPrefix("Analyze failed:") {
             return "Couldn’t analyse this track. Check the file and try again."
         }
-        if message.contains("Error Domain=") || message.contains("UserInfo={") ||
-            message.contains("Traceback (most recent call last)") {
+        let technicalMarkers = ["Error Domain=", "UserInfo={", "Traceback (most recent call last)"]
+        if technicalMarkers.contains(where: { message.contains($0) }) {
             return "Something went wrong. Please try again."
         }
         return message

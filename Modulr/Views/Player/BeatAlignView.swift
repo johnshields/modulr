@@ -1,24 +1,20 @@
+/**
+ * BeatAlignView
+ * Aligns deck waveforms against a shared beat position.
+ */
+
 import SwiftUI
 
-/**
- * PlatterDrag
- * A pointer dragging a waveform sideways as a hand on the deck's platter:
- * the first movement takes hold, each one after moves the track with the
- * pointer, heard as a scratch, and the end lets go.
- */
 struct PlatterDrag {
-    // How far the pointer has been dragged so far; nil when not dragging.
     private var moved: CGFloat?
 
     var isActive: Bool { moved != nil }
 
-    // The pointer now sits `translation` points from where the drag began, on a waveform drawn at `pointsPerSecond`.
     mutating func move(to translation: CGFloat, pointsPerSecond: CGFloat, on player: AudioPlayer) {
         guard player.currentURL != nil, pointsPerSecond > 0 else { return }
         if moved == nil { player.platterHold() }
         let step = translation - (moved ?? 0)
         moved = translation
-        // Dragging right pulls earlier audio under the playhead.
         player.platterMove(by: -TimeInterval(step / pointsPerSecond))
     }
 
@@ -29,12 +25,6 @@ struct PlatterDrag {
     }
 }
 
-/**
- * BeatAlignView
- * Both decks' zoomed waveforms stacked across the full width, deck A over
- * deck B, each passing under the same centred playhead with its beat grid.
- * Each is drawn at its playing tempo.
- */
 struct BeatAlignView: View {
     @State private var visibleSeconds = DeckZoom.defaultSeconds
     var rowHeight = BeatAlignView.waveHeight
@@ -46,18 +36,15 @@ struct BeatAlignView: View {
 
     var body: some View {
         VStack(spacing: Self.spacing) {
-            // Deck B's meter puts the other deck, A, on its top row.
             PhaseMeter(deck: .b).frame(height: Self.meterHeight)
             BeatAlignRow(deck: .a, visibleSeconds: visibleSeconds).frame(height: rowHeight)
             BeatAlignRow(deck: .b, visibleSeconds: visibleSeconds).frame(height: rowHeight)
         }
         .background(Theme.playerBackground)
-        // Zoomed by hand only: the controller's zoom control belongs to the main waveforms.
         .onZoom { visibleSeconds = DeckZoom.zoomed(visibleSeconds, by: Double($0)) }
     }
 }
 
-// One deck's zoomed waveform, scrolling under the centred playhead at the deck's playing tempo.
 private struct BeatAlignRow: View {
     let deck: Deck
     let visibleSeconds: TimeInterval
@@ -72,7 +59,6 @@ private struct BeatAlignRow: View {
     @State private var platterDrag = PlatterDrag()
 
     private static let badgeSize: CGFloat = 16
-    // Below this the tempo is treated as stopped, so the width stays finite.
     private static let minimumTempo = 0.01
 
     init(deck: Deck, visibleSeconds: TimeInterval) {
@@ -92,7 +78,6 @@ private struct BeatAlignRow: View {
     var body: some View {
         GeometryReader { geo in
             let progress = player.duration > 0 ? CGFloat(monitor.currentTime / player.duration) : 0
-            // A track playing faster covers more of itself in the same width.
             let trackSeconds = visibleSeconds * max(Double(player.tempoRate), Self.minimumTempo)
             Canvas { ctx, size in
                 WaveformRenderer(slices: slices, palette: waveform, player: player, progress: progress)
@@ -114,20 +99,12 @@ private struct BeatAlignRow: View {
     }
 }
 
-/**
- * PhaseMeter
- * The CDJ-3000's phase meter: two rows of beat blocks, the other deck's on
- * top and this deck's below, each scrolled so the deck's place in the bar
- * sits on the centre line. The blocks line up when the decks are in phase.
- * A deck with no beat grid shows an empty row.
- */
 struct PhaseMeter: View {
     let deck: Deck
     @ObservedObject private var monitor: PlaybackMonitor
     @ObservedObject private var otherMonitor: PlaybackMonitor
     @ObservedObject private var cues = RekordboxCues.shared
 
-    // Bars across the meter, and the gap between blocks as a share of a beat.
     private static let barsShown = 2
     private static let blockGap: CGFloat = 0.12
     private static let otherColor = Theme.meter[1]
@@ -157,14 +134,12 @@ struct PhaseMeter: View {
         }
     }
 
-    // One row of beat blocks, scrolled so `position` falls on the center of `rect`.
     private static func drawRow(_ position: BeatPhase.Position?, color: Color, in ctx: GraphicsContext, rect: CGRect) {
         ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(.white.opacity(0.08)))
         guard let position else { return }
         let beatsPerBar = BeatPhase.beatsInBar
         let beatsShown = barsShown * beatsPerBar
         let beatWidth = rect.width / CGFloat(beatsShown)
-        // Beats into the bar at the centre line.
         let centerBeat = position.barFraction * Double(beatsPerBar)
         var row = ctx
         row.clip(to: Path(rect))

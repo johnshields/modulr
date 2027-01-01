@@ -1,12 +1,11 @@
+/**
+ * DeckScreenCommands
+ * Provides View menu commands for deck screens and mixing.
+ */
+
 import SwiftUI
 import AppKit
 
-/**
- * DeckScreenCommands
- * The View menu's mixer and deck screen items: the Mixer switch, recording
- * the mix, the deck screen's decks or track list, its layout and the display
- * it uses.
- */
 struct DeckScreenCommands: Commands {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var screens = DeckScreenState.shared
@@ -42,9 +41,7 @@ struct DeckScreenCommands: Commands {
     }
 }
 
-// The deck screen's layout and the display for each of its screens, for the View menu and Settings.
 struct DeckScreenPickers: View {
-    // In a menu the choices are listed in place under title case headings; Settings rows read in sentence case.
     let inMenu: Bool
     @ObservedObject private var features = AppFeatures.shared
 
@@ -67,7 +64,6 @@ struct DeckScreenPickers: View {
     }
 }
 
-// Lists a picker's choices in place instead of behind a submenu.
 private struct ListedInPlace: ViewModifier {
     let on: Bool
 
@@ -76,7 +72,6 @@ private struct ListedInPlace: ViewModifier {
     }
 }
 
-// A display for the deck screen: the ones connected now, plus the saved one while it is unplugged.
 private struct DeckScreenDisplayPicker: View {
     let title: String
     @Binding var selection: String

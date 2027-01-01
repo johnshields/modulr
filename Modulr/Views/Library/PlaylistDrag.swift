@@ -1,3 +1,8 @@
+/**
+ * PlaylistDrag
+ * Carries playlists between sidebar drop targets.
+ */
+
 import CoreTransferable
 import Foundation
 

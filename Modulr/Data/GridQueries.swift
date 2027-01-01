@@ -1,3 +1,8 @@
+/**
+ * GridQueries
+ * Reads and updates saved beat grids.
+ */
+
 import Foundation
 
 enum GridQueries {

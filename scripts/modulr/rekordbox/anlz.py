@@ -1,6 +1,8 @@
-"""rekordbox's analysis files (ANLZ): a header, then tags that each give
-their type, header length and whole length.
+"""anlz
+
+Parses rekordbox analysis tags and cue entries.
 """
+
 import struct
 
 ANLZ_MAGIC = b"PMAI"
@@ -10,7 +12,6 @@ GRID_TAG, GRID2_TAG = b"PQTZ", b"PQT2"
 
 
 def tags(data):
-    """(type, start, header length, end) of each tag in an analysis file."""
     if data[:4] != ANLZ_MAGIC:
         return
     pos = struct.unpack_from(">I", data, 4)[0]
@@ -24,7 +25,6 @@ def tags(data):
 
 
 def entries(data, start, end, magic):
-    """Where each cue entry of a cue list starts."""
     pos = start
     while pos + TAG_HEADER <= end and data[pos:pos + 4] == magic:
         yield pos

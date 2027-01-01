@@ -1,3 +1,8 @@
+/**
+ * GridStore
+ * Stores beat grid edits and resolves the active grid for each track.
+ */
+
 import Foundation
 import Combine
 
@@ -66,14 +71,12 @@ final class GridStore: ObservableObject {
         edited.send()
     }
 
-    // The window groups the grid and the exact cue slot changes in one edit.
     private func recordGrid(_ key: String, before: SavedGrid?) {
         EditHistory.record(self, "Beat Grid", from: before, to: grids[key]) { store, expected, wanted in
             let live = store.grids[key]
             if let live {
                 guard live.runs == (expected?.runs ?? live.original) else { return false }
             } else if let expected {
-                // A synced reset is removed once the original grid is read back.
                 guard expected.runs == expected.original,
                       RekordboxCues.shared.grid(for: URL(fileURLWithPath: expected.path)) == expected.runs
                 else { return false }

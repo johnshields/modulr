@@ -1,4 +1,8 @@
-"""Release notes from the pull requests merged since the last release, for scripts/release.sh."""
+"""release_notes
+
+Builds release notes from merged pull requests.
+"""
+
 import json
 import re
 import subprocess

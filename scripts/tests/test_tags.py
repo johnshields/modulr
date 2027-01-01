@@ -1,6 +1,8 @@
-"""Tag writes on the MP4 backend, without a real file.
-Run from project root:  python3 -m unittest scripts.tests.test_tags
+"""test_tags
+
+Checks tag updates on the MP4 backend.
 """
+
 import os
 import sys
 import unittest
@@ -8,6 +10,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.metadata.tags import _MP4_BPM_ATOM
+
 from tests.fakes import FakeMP4Backend
 
 

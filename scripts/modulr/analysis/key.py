@@ -1,8 +1,11 @@
-"""Key detection. Strategy pattern: each detector returns (pitch_class, mode).
-Essentia HPCP + edmm profile (rekordbox-like), madmom CNN classifier and
-librosa chroma + Temperley profile (fallback); FallbackKeyDetector chains the detectors.
+"""key
+
+Detects musical key with fallback analysis engines.
 """
+
+import logging
 from abc import ABC, abstractmethod
+from typing import ClassVar
 
 from ..theory.constants import MADMOM_KEY_TO_MUSICAL
 from ..theory.keys import musical_to_pc_mode
@@ -11,21 +14,19 @@ from ..theory.keys import musical_to_pc_mode
 class KeyDetector(ABC):
     @abstractmethod
     def detect(self, path: str, audio=None):
-        """Returns (pitch_class:int 0..11, mode:int [1=major, 0=minor]).
-        `audio` is an optional preloaded Essentia buffer.
-        """
+        pass
 
 
 class EssentiaKeyDetector(KeyDetector):
-    """Essentia KeyExtractor with the edmm profile, matching rekordbox mode calls."""
 
-    _PC = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5,
+    _PC: ClassVar[dict[str, int]] = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5,
            "F#": 6, "Gb": 6, "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10,
            "Bb": 10, "B": 11}
 
     def detect(self, path, audio=None):
-        from .audio import load_essentia
         import essentia.standard as es
+
+        from .audio import load_essentia
         if audio is None:
             audio = load_essentia(path)
         key, scale, _strength = es.KeyExtractor(
@@ -38,11 +39,11 @@ class EssentiaKeyDetector(KeyDetector):
 
 
 class MadmomKeyDetector(KeyDetector):
-    """CNNKeyRecognitionProcessor — pretrained CNN classifier."""
 
     def detect(self, path, audio=None):
         from madmom.features.key import (
-            CNNKeyRecognitionProcessor, key_prediction_to_label,
+            CNNKeyRecognitionProcessor,
+            key_prediction_to_label,
         )
         pred = CNNKeyRecognitionProcessor()(path)
         label = key_prediction_to_label(pred)
@@ -53,11 +54,10 @@ class MadmomKeyDetector(KeyDetector):
 
 
 class LibrosaKeyDetector(KeyDetector):
-    """HPSS-isolated chroma + Temperley profile correlation. Fallback only."""
 
     # Temperley (2007)
-    _MAJOR_PROFILE = [5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0]
-    _MINOR_PROFILE = [5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 1.5, 4.0]
+    _MAJOR_PROFILE = (5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0)
+    _MINOR_PROFILE = (5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 1.5, 4.0)
 
     def detect(self, path, audio=None):
         import librosa
@@ -78,7 +78,6 @@ class LibrosaKeyDetector(KeyDetector):
 
 
 class FallbackKeyDetector(KeyDetector):
-    """Chain two detectors: try primary, fall back on exception."""
 
     def __init__(self, primary: KeyDetector, fallback: KeyDetector):
         self.primary = primary
@@ -88,4 +87,5 @@ class FallbackKeyDetector(KeyDetector):
         try:
             return self.primary.detect(path, audio=audio)
         except Exception:
+            logging.getLogger(__name__).debug("Primary key detector failed", exc_info=True)
             return self.fallback.detect(path, audio=audio)

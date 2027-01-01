@@ -1,12 +1,11 @@
+/**
+ * TrackSelectList
+ * Selects tracks for batch operations.
+ */
+
 import SwiftUI
 import AppKit
 
-/**
- * TrackSelectList
- * Shared selection UI for the bulk sheets: an All/None toolbar with a count over
- * a scrollable checkbox list of tracks. Callers bind the selection and style the
- * tint; the subtitle, empty text and a scanning state are configurable.
- */
 struct TrackSelectList: View {
     enum SortKey: String, CaseIterable { case added = "Added", title = "Title", artist = "Artist", bpm = "BPM" }
 

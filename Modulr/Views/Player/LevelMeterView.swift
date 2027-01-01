@@ -1,9 +1,10 @@
-import SwiftUI
-
 /**
  * LevelMeterView
- * Vertical stereo dBFS meter with scale labels (0, -12, -24, -36, -48)
+ * Displays audio levels in decibels.
  */
+
+import SwiftUI
+
 struct LevelMeterView: View {
     @ObservedObject var levels: PlaybackMonitor.Levels
 

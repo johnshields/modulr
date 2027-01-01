@@ -1,15 +1,12 @@
+/**
+ * OutputDeviceMenu
+ * Selects master and headphone output devices.
+ */
+
 import SwiftUI
 import AppKit
 
-/**
- * OutputDeviceMenu
- * Button + popover listing every known output device. The icon shows the
- * active device's transport (built-in, AirPlay, Bluetooth, headphones), or a
- * muted speaker at zero volume; the tooltip shows its name. The footer opens
- * macOS Sound settings for pairing new AirPlay receivers.
- */
 struct OutputDeviceMenu: View {
-    // True at zero volume.
     var muted = false
     @StateObject private var deviceList = OutputDeviceList()
 
@@ -56,7 +53,6 @@ struct OutputDeviceMenu: View {
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 8, weight: .bold))
                     .opacity(0.6)
-                // Both icons are laid out, so the label keeps one width muted or not.
                 ZStack {
                     Image(systemName: "speaker.slash.fill").opacity(muted ? 1 : 0)
                     Image(systemName: currentDevice?.iconName ?? "airplayaudio").opacity(muted ? 0 : 1)

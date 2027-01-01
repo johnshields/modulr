@@ -1,3 +1,8 @@
+/**
+ * GridEdit
+ * Transforms beat positions and timings during grid edits.
+ */
+
 import Foundation
 
 enum GridEdit {

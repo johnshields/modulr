@@ -1,3 +1,6 @@
+# .gitignore
+# Excludes local builds, caches and workspace files.
+
 # macOS
 .DS_Store
 .AppleDouble

@@ -1,9 +1,10 @@
-import Foundation
-
 /**
  * KeyNormalizer
- * Convert musical notation (e.g. "Emaj", "F#m", "Bb minor") to Camelot ("4B", "11A", "8A")
+ * Maps musical key names and wheel codes to a common key.
  */
+
+import Foundation
+
 enum KeyNormalizer {
     private static let pitchMap: [String: Int] = [
         "C": 0, "C#": 1, "DB": 1, "D": 2, "D#": 3, "EB": 3,
@@ -30,15 +31,10 @@ enum KeyNormalizer {
         "11A":"F#m","11B":"A", "12A":"Dbm","12B":"E"
     ]
 
-    /**
-     * Musical notation, already trimmed and uppercased: pitch + optional
-     * accidental + optional 'm/min/maj'. Returns (pitch class, mode) with
-     * mode 0 for minor and 1 for major.
-     */
     private static func parseMusical(_ s: String) -> (Int, Int)? {
         var pitch = ""
         var rest = s
-        if rest.count >= 2, ["#", "B"].contains(String(rest[rest.index(after: rest.startIndex)])) && rest.first?.isLetter == true {
+        if let accidental = rest.dropFirst().first, "#B".contains(accidental), rest.first?.isLetter == true {
             pitch = String(rest.prefix(2))
             rest = String(rest.dropFirst(2))
         } else if let f = rest.first, f.isLetter {
@@ -62,7 +58,6 @@ enum KeyNormalizer {
 
         if camelotParts(s) != nil { return s }
 
-        // Open Key Notation (10M minor / 4D major) -> Camelot.
         if let last = s.last, last == "M" || last == "D",
            let n = Int(s.dropLast()), n >= 1 && n <= 12 {
             return "\(((n + 6) % 12) + 1)\(last == "M" ? "A" : "B")"
@@ -72,15 +67,6 @@ enum KeyNormalizer {
         return camelot["\(p)_\(mode)"]
     }
 
-    /**
-     * Camelot-wheel compatible neighbors for harmonic mixing.
-     * Returns set of musical labels covering both strict and practical rules:
-     *   - same key (perfect match)
-     *   - +/-1 same letter (adjacent energy)
-     *   - same number, opposite letter (relative major/minor)
-     *   - +/-1 opposite letter (diagonal "mood shift", e.g. F#m -> D)
-     * Empty set if raw cannot be parsed.
-     */
     static func compatibleMusicals(of raw: String) -> Set<String> {
         guard let cam = toCamelot(raw),
               let (n, last) = camelotParts(cam) else { return [] }
@@ -106,7 +92,6 @@ enum KeyNormalizer {
         return (n - 1) * wheelLetters + (letter == "A" ? 0 : 1)
     }
 
-    // Number and letter of a Camelot key ("1A" to "12B"); nil for anything else.
     private static func camelotParts(_ s: String) -> (Int, Character)? {
         guard s.count >= 2, s.count <= 3,
               let last = s.last, last == "A" || last == "B",

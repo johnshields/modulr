@@ -1,11 +1,10 @@
-import Foundation
-
 /**
  * FileLog
- * Append-only text log under `~/Library/Logs/Modulr/`, for subprocess runs
- * whose detail does not fit in the UI. When a file passes `maxBytes` it is
- * moved to `<name>.1` (replacing the previous one) and a new file starts.
+ * Appends subprocess diagnostics to the application log.
  */
+
+import Foundation
+
 final class FileLog {
     let url: URL
     private let maxBytes: UInt64 = 1_000_000

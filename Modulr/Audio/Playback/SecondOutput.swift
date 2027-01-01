@@ -1,3 +1,8 @@
+/**
+ * SecondOutput
+ * Combines separate master and headphone devices into one aggregate output.
+ */
+
 import Foundation
 import CoreAudio
 

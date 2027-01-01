@@ -1,6 +1,10 @@
+/**
+ * Mixer
+ * Defines mixer controls and deck assignments.
+ */
+
 import Foundation
 
-// The two decks: A on the left of the controller, B on the right.
 enum Deck: Int, CaseIterable, Identifiable {
     case a, b
 
@@ -25,9 +29,7 @@ protocol EffectChoice: CaseIterable, Identifiable where AllCases: RandomAccessCo
     var label: String { get }
 }
 
-// As a DJM's Sound Color FX: one knob, off at its center.
 enum ColorEffect: EffectChoice {
-    // Low-pass turning left, high-pass turning right.
     case filter
     case dubEcho, space, crush
 
@@ -42,7 +44,6 @@ enum ColorEffect: EffectChoice {
     }
 }
 
-// As a controller's Beat FX: one effect for the mixer, timed in beats of its deck.
 enum BeatEffect: EffectChoice {
     case echo
     case delay
@@ -76,10 +77,6 @@ enum BeatEffect: EffectChoice {
     }
 }
 
-/**
- * BeatFXState
- * The Beat FX section as the mixer holds it.
- */
 struct BeatFXState: Equatable {
     static let lengths: [(beats: Double, label: String)] = [
         (0.125, "1/8"), (0.25, "1/4"), (0.5, "1/2"), (0.75, "3/4"), (1, "1"), (2, "2"), (4, "4"),
@@ -89,7 +86,6 @@ struct BeatFXState: Equatable {
     var effect = BeatEffect.echo
     var decks = Set(Deck.allCases)
     private(set) var length = oneBeat
-    // LEVEL/DEPTH, 0 to 1.
     var depth: Float = 0
     var on = false
 
@@ -112,10 +108,6 @@ struct BeatFXState: Equatable {
     }
 }
 
-/**
- * ChannelState
- * Knobs read 0 to 1 with their center at 0.5; the fader 0 (closed) to 1 (open).
- */
 struct ChannelState: Equatable {
     static let center: Float = 0.5
 
@@ -126,7 +118,6 @@ struct ChannelState: Equatable {
     var fader: Float = 1
     var color = center
     var colorEffect = ColorEffect.filter
-    // Sent to the headphones.
     var cue = false
 
     subscript(band: EQBand) -> Float {
@@ -147,19 +138,13 @@ struct ChannelState: Equatable {
     }
 }
 
-/**
- * Mixer
- * What the controller's mixer section and the on-screen mixer set; MixEngine turns it into gains.
- */
 final class Mixer: ObservableObject {
     static let shared = Mixer()
 
     @Published private(set) var channels: [Deck: ChannelState] =
         Dictionary(uniqueKeysWithValues: Deck.allCases.map { ($0, ChannelState()) })
-    // 0 is all deck A, 1 all deck B.
     @Published var crossfader = ChannelState.center
     @Published var master: Float = 1
-    // Headphones: 0 hears the cued decks only, 1 the master only.
     @Published var headMix: Float = 0
     @Published var beatFX = BeatFXState()
 
@@ -177,7 +162,6 @@ final class Mixer: ObservableObject {
     }
 
     func crossfaderGain(_ deck: Deck) -> Float {
-        // How far the crossfader sits towards the other deck, 0 to 1.
         let away = deck == .a ? crossfader : 1 - crossfader
         switch AppFeatures.shared.crossfaderCurve {
         case .sharp: return min(1, 2 * (1 - away))

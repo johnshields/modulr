@@ -1,3 +1,8 @@
+/**
+ * TagEditSheet
+ * Edits track tags and embedded artwork.
+ */
+
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers

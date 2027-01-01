@@ -1,9 +1,10 @@
+/**
+ * MenuItems
+ * Builds menu actions, toggles and submenus.
+ */
+
 import SwiftUI
 
-/**
- * MenuTitle
- * The label of a menu item that has an icon: a button, a toggle or a submenu.
- */
 struct MenuTitle: View {
     let title: String
     let systemImage: String
@@ -18,10 +19,6 @@ struct MenuTitle: View {
     }
 }
 
-/**
- * MenuButton
- * A menu item that runs an action, labelled with a MenuTitle.
- */
 struct MenuButton: View {
     let title: String
     let systemImage: String
@@ -40,10 +37,6 @@ struct MenuButton: View {
     }
 }
 
-/**
- * MenuToggle
- * A menu item that switches a setting, with a tick after its title while on.
- */
 struct MenuToggle: View {
     let title: String
     let systemImage: String
@@ -68,7 +61,6 @@ struct MenuToggle: View {
 }
 
 extension View {
-    // A menu drawn as its own label: a plain button menu keeps the label's color instead of the accent tint.
     func plainMenu() -> some View {
         menuStyle(.button)
             .buttonStyle(.plain)

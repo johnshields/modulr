@@ -1,4 +1,9 @@
 // swift-tools-version: 6.0
+/**
+ * Package
+ * Defines the macOS application, DSP target and dependencies.
+ */
+
 import PackageDescription
 
 let package = Package(

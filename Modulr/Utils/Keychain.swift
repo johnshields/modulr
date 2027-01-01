@@ -1,11 +1,11 @@
+/**
+ * Keychain
+ * Stores credentials by Keychain service and account.
+ */
+
 import Foundation
 import Security
 
-/**
- * Keychain
- * Minimal generic-password store keyed by service + account. Used for
- * credentials that must not live in UserDefaults.
- */
 enum Keychain {
     static func read(service: String, account: String) -> String? {
         let query: [String: Any] = [

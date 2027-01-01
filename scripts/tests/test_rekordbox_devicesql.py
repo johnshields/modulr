@@ -1,6 +1,8 @@
-"""Tests for modulr.rekordbox.devicesql, against an empty export.pdb built here.
-Run from project root:  python3 -m unittest scripts.tests.test_rekordbox_devicesql
+"""test_rekordbox_devicesql
+
+Checks DeviceSQL page and row updates.
 """
+
 import datetime
 import os
 import struct
@@ -11,7 +13,16 @@ from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.rekordbox import devicesql
-from modulr.rekordbox.usb import PLAYLIST_ENTRIES, PLAYLIST_TREE, TRACKS, data_pages, parse, rows, slots, text
+from modulr.rekordbox.usb import (
+    PLAYLIST_ENTRIES,
+    PLAYLIST_TREE,
+    TRACKS,
+    data_pages,
+    parse,
+    rows,
+    slots,
+    text,
+)
 
 PAGE = devicesql.PAGE_LEN
 TABLES = 20

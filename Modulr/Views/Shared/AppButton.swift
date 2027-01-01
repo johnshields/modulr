@@ -1,3 +1,8 @@
+/**
+ * AppButton
+ * Provides shared button behaviour for application actions.
+ */
+
 import SwiftUI
 
 struct AppButton: View {

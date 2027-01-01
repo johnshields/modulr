@@ -1,1 +1,4 @@
-"""Metadata layer: tag IO, filename naming and file helpers."""
+"""metadata
+
+Metadata, artwork and filename handling.
+"""

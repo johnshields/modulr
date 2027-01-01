@@ -1,10 +1,8 @@
-"""Cues set in Modulr, written into rekordbox's cue table.
+"""cues
 
-An edit names a file and the cues to set and clear on it. A hot cue is a pad
-(kinds 1-3 and 5-9 for A-H) and replaces whatever held that pad; a memory
-cue (kind 0) is known by its position. Files rekordbox does not have are
-left waiting for a later sync.
+Applies cue edits to the rekordbox collection.
 """
+
 from uuid import uuid4
 
 from .reader import PALETTE_SIZE
@@ -14,36 +12,34 @@ HOT_KINDS = (1, 2, 3, 5, 6, 7, 8, 9)
 # rekordbox counts a cue's position in whole frames of 1/150 s beside the milliseconds.
 CUE_FRAMES_PER_SECOND = 150
 MS_PER_SECOND = 1000
-# A plain cue has no loop end.
 NO_LOOP_MS = -1
-# Color fields as rekordbox writes them: a hot cue's color is a palette
-# index beside a fixed Color, a memory cue has neither.
+# Hot cues store a palette index alongside a fixed Color value. Memory cues omit both.
 HOT_COLOR, MEMORY_COLOR, NO_PALETTE_INDEX = 255, -1, 0
 # Palette index rekordbox gives each pad.
 DEFAULT_PAD_PALETTE = {1: 43, 2: 8, 3: 23, 5: 60, 6: 19, 7: 38, 8: 1, 9: 32}
 
 
 def valid(cues, details=False):
-    """Valid cue slots, optionally carrying loop ends and palette indices."""
     out = []
     for cue in cues or []:
         kind, ms = cue.get("kind"), cue.get("ms")
-        if isinstance(kind, int) and isinstance(ms, int) and ms >= 0 and (kind == MEMORY or kind in HOT_KINDS):
-            end, color = cue.get("end"), cue.get("color")
-            if not isinstance(end, int) or end <= ms:
-                end = None
-            if kind == MEMORY or not isinstance(color, int) or not 1 <= color <= PALETTE_SIZE:
-                color = None
-            if details and (end is not None or color is not None):
-                out.append((kind, ms, end, color))
-            else:
-                out.append((kind, ms))
+        if not isinstance(kind, int) or not isinstance(ms, int) or ms < 0:
+            continue
+        if kind != MEMORY and kind not in HOT_KINDS:
+            continue
+        end, color = cue.get("end"), cue.get("color")
+        if not isinstance(end, int) or end <= ms:
+            end = None
+        if kind == MEMORY or not isinstance(color, int) or not 1 <= color <= PALETTE_SIZE:
+            color = None
+        if details and (end is not None or color is not None):
+            out.append((kind, ms, end, color))
+        else:
+            out.append((kind, ms))
     return out
 
 
 def plan(edits, known, fold):
-    """(jobs, waiting). A job is (path, rekordbox entry, cues to set, cues to
-    clear); waiting lists the files rekordbox does not have."""
     jobs, waiting = [], []
     for edit in edits or []:
         path = edit.get("path")
@@ -58,7 +54,6 @@ def plan(edits, known, fold):
 
 
 def place(cue, ms):
-    """Puts a cue at ms as a plain cue in its pad's color, dropping any loop it carried."""
     cue.ColorTableIndex = DEFAULT_PAD_PALETTE.get(cue.Kind, NO_PALETTE_INDEX)
     cue.InMsec = ms
     cue.InFrame = ms * CUE_FRAMES_PER_SECOND // MS_PER_SECOND
@@ -68,7 +63,6 @@ def place(cue, ms):
 
 
 def new_cue(db, content, kind, ms):
-    """A new cue row for content, filled the way rekordbox fills a plain cue."""
     from pyrekordbox.masterdb.models import DjmdCue
     hot = kind != MEMORY
     cue = DjmdCue.create(
@@ -81,18 +75,15 @@ def new_cue(db, content, kind, ms):
     )
     place(cue, ms)
     db.add(cue)
-    # Flushed so the next new cue's id is checked against this one.
     db.flush()
     return cue
 
 
 def matches(cue, kind, ms):
-    """A hot cue is its pad; a memory cue is its position."""
     return cue.Kind == kind and (kind != MEMORY or cue.InMsec == ms)
 
 
 def apply(db, jobs, make=None):
-    """Clears, then sets, each job's cues. Returns the paths written."""
     make = make or new_cue
     written = []
     for path, content, to_set, to_clear in jobs:

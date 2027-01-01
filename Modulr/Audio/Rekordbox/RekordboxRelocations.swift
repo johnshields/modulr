@@ -1,24 +1,19 @@
-import Foundation
-
 /**
  * RekordboxRelocations
- * Files renamed or moved since the last rekordbox sync, replayed by
- * RekordboxSync so cues, beatgrid and playlist slots stay attached.
- * Chains collapse (A to B to C is sent as A to C) and the queue survives a
- * restart. Conversions carry the measured audio offset. Every change is
- * also logged to `renames.csv` beside the rekordbox backups.
+ * Queues moved and converted files for rekordbox relinking.
  */
+
+import Foundation
+
 final class RekordboxRelocations {
     static let shared = RekordboxRelocations()
 
     struct Move: Codable, Equatable {
         let from: String
         let to: String
-        // How many milliseconds later the audio starts in `to`; set only for conversions.
         var offsetMs: Double?
     }
 
-    // Fires after a move is queued.
     var onChange: (() -> Void)?
 
     private let settings = SettingsStore()
@@ -29,7 +24,6 @@ final class RekordboxRelocations {
         pending = settings.readJSON([Move].self, Self.key) ?? []
     }
 
-    // Folder of the rekordbox library backups the writer keeps (writer.py BACKUP_DIR).
     static let backupDirectory = AppSupport.directory.appendingPathComponent("rekordbox-backups", isDirectory: true)
     static let renameLog = backupDirectory.appendingPathComponent("renames.csv")
 
@@ -38,7 +32,6 @@ final class RekordboxRelocations {
         let to = new.standardizedFileURL.path
         guard PathKey.fold(from) != PathKey.fold(to) else { return }
         Self.note(from: from, to: to, change: offsetMs == nil ? "renamed or moved" : "converted, cues follow", offsetMs: offsetMs)
-        // A later move of an already moved file extends the earlier one; offsets add up.
         if let idx = pending.firstIndex(where: { PathKey.fold($0.to) == PathKey.fold(from) }) {
             let earlier = pending.remove(at: idx)
             let offset = Self.sum(earlier.offsetMs, offsetMs)
@@ -52,7 +45,6 @@ final class RekordboxRelocations {
         onChange?()
     }
 
-    // Drops moves a sync handled; a move that extended one restarts from the new path.
     func clear(_ handled: [Move]) {
         guard !handled.isEmpty else { return }
         pending.removeAll { handled.contains($0) }
@@ -65,18 +57,12 @@ final class RekordboxRelocations {
         persist()
     }
 
-    // Two optional offsets added; nil when there is no shift left.
     private static func sum(_ a: Double?, _ b: Double?) -> Double? {
         guard a != nil || b != nil else { return nil }
         let total = (a ?? 0) + (b ?? 0)
         return abs(total) < 0.01 ? nil : total
     }
 
-    /**
-     * Rename log
-     * One CSV row per file Modulr renamed, moved or converted: when, what,
-     * the old and new path, and the audio offset for a conversion.
-     */
     static func note(from: String, to: String, change: String, offsetMs: Double? = nil) {
         let fm = FileManager.default
         try? fm.createDirectory(at: backupDirectory, withIntermediateDirectories: true)

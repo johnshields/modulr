@@ -1,11 +1,10 @@
-import SwiftUI
-
 /**
  * ReanalyzeSheet
- * Bulk re-analyze modal: pick tracks, write a filename backup CSV, then force
- * fresh BPM + key detection. The CSV preserves the pre-rename names so an
- * external library can be repaired after the files are renamed.
+ * Selects tracks for a fresh analysis pass.
  */
+
+import SwiftUI
+
 struct ReanalyzeSheet: View {
     let tracks: [Track]
     let onConfirm: ([Track]) -> Void

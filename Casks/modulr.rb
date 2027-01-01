@@ -1,3 +1,6 @@
+# modulr
+# Installs the Modulr macOS release through Homebrew.
+
 cask "modulr" do
   version "1.0.19"
   sha256 "9087f978aeba89c1a8ee81a3487c2db04246449859abe83bc2b01dbcdcf7d94e"
@@ -7,6 +10,7 @@ cask "modulr" do
   desc "DJ library manager and two-deck player"
   homepage "https://github.com/johnshields/modulr"
 
+  depends_on arch: :arm64
   depends_on formula: "ffmpeg"
   depends_on formula: "python@3.14"
   depends_on macos: :sonoma

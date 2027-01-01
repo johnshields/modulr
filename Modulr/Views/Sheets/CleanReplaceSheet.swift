@@ -1,3 +1,8 @@
+/**
+ * CleanReplaceSheet
+ * Reviews clean versions before replacing a track.
+ */
+
 import SwiftUI
 
 struct CleanReplaceSheet: View {

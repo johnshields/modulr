@@ -1,6 +1,8 @@
-"""Tests for modulr.rekordbox.grids, against analysis files built in a temporary folder.
-Run from project root:  python3 -m unittest scripts.tests.test_rekordbox_grids
+"""test_rekordbox_grids
+
+Checks beat grid updates in analysis files.
 """
+
 import os
 import struct
 import sys

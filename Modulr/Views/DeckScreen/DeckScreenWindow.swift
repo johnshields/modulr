@@ -1,23 +1,20 @@
+/**
+ * DeckScreenWindow
+ * Manages deck windows as displays connect and disconnect.
+ */
+
 import SwiftUI
 import AppKit
 import Combine
 import Carbon.HIToolbox
 
 enum DeckScreenRole: Equatable {
-    // Both decks and the mixer.
     case both
-    // One deck, with its mixer channel.
     case deck(Deck)
 
-    // The track list replaces the decks here; of two deck screens, only the one for `deck`.
     func showsTrackList(inPlaceOf deck: Deck) -> Bool { self == .both || self == .deck(deck) }
 }
 
-/**
- * DeckScreens
- * The deck screen windows on the displays chosen in Settings. Escape turns
- * off a deck screen on the display being worked on.
- */
 final class DeckScreens: ObservableObject {
     static let shared = DeckScreens()
 
@@ -25,16 +22,13 @@ final class DeckScreens: ObservableObject {
 
     private let state = DeckScreenState.shared
     private var windows: [DeckScreenWindow] = []
-    // What the windows were last built for.
     private var placed: [Placement] = []
     private var library: Library?
     private var subscriptions: Set<AnyCancellable> = []
-    // Held while the display is kept awake.
     private var awake: NSObjectProtocol?
 
     private init() {}
 
-    // One display's deck screen: the display, where it sits, and what it shows.
     private struct Placement: Equatable {
         let name: String
         let frame: CGRect
@@ -52,7 +46,6 @@ final class DeckScreens: ObservableObject {
             return true
         }
         let features = AppFeatures.shared
-        // Deferred a turn so the published settings have landed when the windows are rebuilt.
         features.$deckScreenLayout.map { _ in () }
             .merge(with: features.$deckScreenDisplay.map { _ in () },
                    features.$deckScreenSecondDisplay.map { _ in () },
@@ -76,7 +69,6 @@ final class DeckScreens: ObservableObject {
         }
     }
 
-    // Escape leaves a deck screen; on its track list the arrows browse and Return loads. False for a key left alone.
     private func handle(_ event: NSEvent) -> Bool {
         let browsing = state.mode != .decks && event.window is DeckScreenWindow
         switch Int(event.keyCode) {
@@ -98,16 +90,13 @@ final class DeckScreens: ObservableObject {
         return true
     }
 
-    // Turns off the deck screen sharing a display with the window that has the keyboard; false when there is none.
     private func leaveScreen(of keyWindow: NSWindow?) -> Bool {
         guard let screen = keyWindow?.screen ?? NSScreen.main, windows.contains(where: { $0.screen == screen }) else { return false }
         state.leave(displayNamed: screen.localizedName)
         return true
     }
 
-    // True while every deck screen window is on screen with none of the app's other windows over it.
     private var windowsInFront: Bool {
-        // The app's windows on screen, front to back.
         let order = (NSWindow.windowNumbers(options: []) ?? []).map(\.intValue)
         return windows.allSatisfy { deck in
             guard deck.isVisible, !deck.isMiniaturized, let place = order.firstIndex(of: deck.windowNumber) else { return false }
@@ -119,11 +108,9 @@ final class DeckScreens: ObservableObject {
         }
     }
 
-    // Builds the windows again when the displays or what they show have changed; otherwise the ones up are kept.
     private func rebuild() {
         guard let library else { return }
         let features = AppFeatures.shared
-        // Each display with what it shows; two decks given the same display share it, half each.
         var wanted: [(screen: NSScreen, placement: Placement)] = []
         func place(_ role: DeckScreenRole, on name: String) {
             guard !name.isEmpty, let screen = NSScreen.screens.first(where: { $0.localizedName == name }) else { return }
@@ -154,12 +141,10 @@ final class DeckScreens: ObservableObject {
         updateNotifications()
     }
 
-    // Do Not Disturb while a deck screen is shown, unless that is left off in Settings.
     private func updateNotifications() {
         DoNotDisturb.shared.set(AppFeatures.shared.blockNotifications && !windows.isEmpty)
     }
 
-    // Keeps the display from sleeping while a deck screen is shown, unless that is turned off in Settings.
     private func updateAwake() {
         let wanted = AppFeatures.shared.deckScreenKeepsAwake && !windows.isEmpty
         if wanted, awake == nil {
@@ -172,27 +157,13 @@ final class DeckScreens: ObservableObject {
     }
 }
 
-/**
- * DeckScreenWindow
- * A borderless window filling one display. On the display holding the menu
- * bar it is an ordinary window instead, with a title bar and the close,
- * minimize and full screen buttons, opened in full screen; its close button
- * turns the deck screen off. It takes keyboard focus only in full screen,
- * where it is alone on its space; otherwise the main window keeps it. It
- * takes the first click or tap straight away instead of spending it on
- * activating the window. Dismissed in full screen, or on its way in or out,
- * it leaves full screen first and closes once it is out.
- */
 final class DeckScreenWindow: NSWindow, NSWindowDelegate {
-    // Dismissed windows still leaving full screen, held until they close.
     private static var leaving: Set<DeckScreenWindow> = []
-    // True from opening until the window is in full screen.
     private var opensFullScreen = false
     private var changingFullScreen = false
     private var dismissed = false
 
     init<Content: View>(screen: NSScreen, content: Content) {
-        // The first screen is the one holding the menu bar.
         let primary = screen == NSScreen.screens.first
         let frame = primary ? screen.visibleFrame : screen.frame
         let style: NSWindow.StyleMask = primary ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless]
@@ -205,7 +176,6 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
             tabbingMode = .disallowed
             delegate = self
         } else {
-            // Above the menu bar a secondary display can show.
             level = .statusBar
             collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         }
@@ -222,7 +192,6 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
     override var canBecomeKey: Bool { styleMask.contains(.fullScreen) }
     override var canBecomeMain: Bool { false }
 
-    // Waits for dismissed windows to finish leaving full screen; the last of them to close calls this again.
     private func enterFullScreen() {
         guard opensFullScreen, !dismissed, !changingFullScreen, Self.leaving.isEmpty,
               isVisible, !styleMask.contains(.fullScreen) else { return }
@@ -230,7 +199,6 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
         toggleFullScreen(nil)
     }
 
-    // Closes the window for good.
     func dismiss() {
         dismissed = true
         if changingFullScreen {
@@ -291,7 +259,6 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
         orderFrontRegardless()
     }
 
-    // The close button turns the deck screen off in Settings, which closes the window.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if let screen { DeckScreenState.shared.leave(displayNamed: screen.localizedName) }
         return false

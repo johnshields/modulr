@@ -1,6 +1,8 @@
-"""Stdout protocol consumed by Swift PythonRunner streaming mode.
-PROGRESS i/n filename, DONE, ERROR x — see Modulr/Audio/Analysis/PythonRunner.swift onLine.
+"""logger
+
+Emits progress and results through Modulr’s stdout protocol.
 """
+
 import json
 
 
@@ -21,7 +23,6 @@ def log_done() -> None:
 
 
 def log_batch(paths, handler, **kwargs) -> None:
-    """TOTAL, then handler(path, idx=i, total=n, **kwargs) per path, then DONE."""
     log(f"TOTAL: {len(paths)}")
     for i, path in enumerate(paths, 1):
         handler(path, idx=i, total=len(paths), **kwargs)

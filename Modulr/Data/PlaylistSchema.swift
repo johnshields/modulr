@@ -1,11 +1,10 @@
-import Foundation
-
 /**
  * PlaylistSchema
- * Playlists and the ordered track references of each: uid public id, sort_order, ISO
- * timestamps, updated_at trigger, indexes and soft delete via deleted_at. The
- * track list is an ordered join rather than an inline array.
+ * Defines playlist storage and ordering constraints.
  */
+
+import Foundation
+
 enum PlaylistSchema {
     static let addFolderOrder = "ALTER TABLE playlist_folders ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;"
 

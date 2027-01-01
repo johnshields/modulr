@@ -1,13 +1,12 @@
-import SwiftUI
-
 /**
  * RekordboxUsageNote
- * Warning for sheets that trash or replace files: counts the cues and
- * playlist slots rekordbox holds for `urls`. Hidden when rekordbox has none.
+ * Reports rekordbox references before replacing or removing files.
  */
+
+import SwiftUI
+
 struct RekordboxUsageNote: View {
     let urls: [URL]
-    // What happens to those files if the user goes ahead.
     let consequence: String
 
     @State private var usage: (files: Int, cues: Int, playlists: Int)?

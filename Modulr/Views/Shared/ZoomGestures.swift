@@ -1,22 +1,16 @@
+/**
+ * ZoomGestures
+ * Handles waveform zoom from scrolling and pinch gestures.
+ */
+
 import SwiftUI
 
-/**
- * Zoom gestures
- * How every waveform zooms by hand: the scroll wheel, or a two-finger
- * scroll, and a pinch, while the pointer is over it. Both are read from the
- * window's events for as long as the pointer is inside, not as SwiftUI
- * gestures, so nothing here stands between the pointer and a view's own
- * click or drag. The scroll is taken, so nothing behind moves. Up, or
- * apart, zooms in.
- */
 private struct ZoomModifier: ViewModifier {
     let action: (CGFloat) -> Void
     @State private var monitor: Any?
 
-    // Zoom doublings for each point of a trackpad scroll, and for each notch of a wheel.
     private static let perPoint: CGFloat = 0.01
     private static let perNotch: CGFloat = 0.25
-    // A pinch closing all the way in one event still leaves this much of the zoom.
     private static let smallestPinch: CGFloat = 0.1
 
     func body(content: Content) -> some View {
@@ -48,7 +42,6 @@ private struct ZoomModifier: ViewModifier {
 }
 
 extension View {
-    // Calls `action` with the factor to multiply the zoom by: above 1 to zoom in, below to zoom out.
     func onZoom(_ action: @escaping (CGFloat) -> Void) -> some View {
         modifier(ZoomModifier(action: action))
     }

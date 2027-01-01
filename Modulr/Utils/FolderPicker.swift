@@ -1,12 +1,11 @@
+/**
+ * FolderPicker
+ * Presents native folder and file selection panels.
+ */
+
 import AppKit
 import UniformTypeIdentifiers
 
-/**
- * FolderPicker
- * Runs a modal NSOpenPanel for picking a single folder. Prompt and message
- * are left at the panel defaults when nil; folder creation stays off unless
- * asked for. Returns nil when canceled.
- */
 enum FolderPicker {
     static func choose(prompt: String? = nil, message: String? = nil, canCreateDirectories: Bool = false) -> URL? {
         let panel = NSOpenPanel()

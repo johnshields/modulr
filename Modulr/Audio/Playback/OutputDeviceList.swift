@@ -1,11 +1,11 @@
+/**
+ * OutputDeviceList
+ * Lists available Core Audio output devices.
+ */
+
 import AppKit
 import CoreAudio
 
-/**
- * OutputDevice
- * Represents one CoreAudio output device: built-in speakers, headphones, AirPlay,
- * Bluetooth, USB, virtual aggregates, etc.
- */
 struct OutputDevice: Identifiable, Hashable {
     let id: AudioDeviceID
     let name: String
@@ -25,7 +25,6 @@ struct OutputDevice: Identifiable, Hashable {
         return words.contains { lower.contains($0) }
     }
 
-    // DJ controllers and mixers present as plain USB audio, so the brand or model gives them away.
     private var isDJGear: Bool {
         name.lowercased().hasPrefix("dj")
             || nameHas(["ddj", "pioneer", "xdj", "djm", "denon", "numark", "rane", "traktor",
@@ -45,12 +44,6 @@ struct OutputDevice: Identifiable, Hashable {
     }
 }
 
-/**
- * OutputDeviceList
- * Polls CoreAudio for output devices, watches default-output changes, and
- * provides a `setDefault` action that flips the system default output.
- * AudioPlayer's existing default-device listener rebinds engine output afterward.
- */
 final class OutputDeviceList: ObservableObject {
     @Published private(set) var devices: [OutputDevice] = []
     @Published private(set) var currentDeviceID: AudioDeviceID?
@@ -104,7 +97,6 @@ final class OutputDeviceList: ObservableObject {
         return ids.compactMap(Self.describeIfOutput)
     }
 
-    // The name of the device the sound goes out on.
     static var currentName: String? {
         defaultOutputDeviceID().flatMap(deviceName)
     }
@@ -116,18 +108,14 @@ final class OutputDeviceList: ObservableObject {
         return OutputDevice(id: id, name: screen, transportType: device.transportType)
     }
 
-    // A display's speakers carry only its model name; its screen has the full one.
     private static func screenName(holding model: String) -> String? {
         NSScreen.screens.map(\.localizedName).first { $0.localizedCaseInsensitiveContains(model) }
     }
 
-    // Skip devices CoreAudio marks as hidden (HAL plugins, helper aggregates).
     private static func isHidden(_ id: AudioDeviceID) -> Bool {
         id.value(kAudioDevicePropertyIsHidden, initial: UInt32(0)).map { $0 != 0 } ?? false
     }
 
-    // Drop pure-software transports (aggregates, virtual drivers, unknown).
-    // All real hardware + AirPlay surface naturally.
     private static func isSoftwareTransport(_ id: AudioDeviceID) -> Bool {
         let t = transportType(id)
         return t == kAudioDeviceTransportTypeAggregate
