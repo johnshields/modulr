@@ -230,8 +230,8 @@ final class AppFeatures: ObservableObject {
 
     private init() {
         let d = UserDefaults.standard
-        rekordboxEnabled = d.object(forKey: Keys.rekordbox) as? Bool ?? true
-        sockseekEnabled = d.object(forKey: Keys.sockseek) as? Bool ?? true
+        rekordboxEnabled = d.object(forKey: Keys.rekordbox) as? Bool ?? RekordboxApp.isInstalled
+        sockseekEnabled = d.object(forKey: Keys.sockseek) as? Bool ?? (SockseekRunner.binaryPath != nil)
         showCues = d.object(forKey: Keys.showCues) as? Bool ?? true
         showGrid = d.object(forKey: Keys.showGrid) as? Bool ?? true
         playOnLoad = d.bool(forKey: Keys.playOnLoad)

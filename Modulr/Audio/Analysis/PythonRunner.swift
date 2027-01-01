@@ -11,8 +11,14 @@ final class PythonRunner {
     private let defaults = UserDefaults.standard
     private let kPython = "modulr.pythonPath"
 
+    static func bundledTool(_ name: String) -> String? {
+        guard let path = Bundle.main.resourceURL?.appendingPathComponent("runtime/bin/\(name)").path,
+              FileManager.default.isExecutableFile(atPath: path) else { return nil }
+        return path
+    }
+
     var pythonPath: String {
-        get { defaults.string(forKey: kPython) ?? Self.discoveredPython }
+        get { Self.bundledTool("python3") ?? defaults.string(forKey: kPython) ?? Self.discoveredPython }
         set { defaults.set(newValue, forKey: kPython) }
     }
 
@@ -86,8 +92,17 @@ final class PythonRunner {
     private func makeProcess(script: URL, args: [String]) -> Process {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: pythonPath)
-        task.arguments = [script.path] + args
-        task.environment = AppFeatures.pythonEnvironment
+        var environment = AppFeatures.pythonEnvironment
+        var options: [String] = []
+        if let tools = Self.bundledTool("python3") {
+            let bin = URL(fileURLWithPath: tools).deletingLastPathComponent().path
+            environment["PATH"] = bin + ":/usr/bin:/bin:/usr/sbin:/sbin"
+            environment["NUMBA_CACHE_DIR"] = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Modulr/numba").path
+            options = ["-E", "-s", "-B"]
+        }
+        task.arguments = options + [script.path] + args
+        task.environment = environment
         return task
     }
 

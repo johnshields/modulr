@@ -10,6 +10,7 @@ cask "modulr" do
   desc "DJ library manager and two-deck player"
   homepage "https://github.com/johnshields/modulr"
 
+  depends_on arch: :arm64
   depends_on formula: "ffmpeg"
   depends_on formula: "python@3.14"
   depends_on macos: :sonoma

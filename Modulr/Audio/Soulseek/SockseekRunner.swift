@@ -49,6 +49,7 @@ enum SockseekRunner {
         if let saved = UserDefaults.standard.string(forKey: pathKey), fm.isExecutableFile(atPath: saved) {
             return saved
         }
+        if let bundled = PythonRunner.bundledTool("sockseek") { return bundled }
         return PythonRunner.brewPrefixes
             .map { "\($0)/bin/sockseek" }
             .first { fm.isExecutableFile(atPath: $0) }
@@ -84,7 +85,7 @@ enum SockseekRunner {
 
         guard let binary = binaryPath else {
             record("abort: sockseek binary not found")
-            onExit(-1, "Sockseek not found. Install it to /usr/local/bin or set its path.", nil)
+            onExit(-1, "Sockseek is missing. Reinstall Modulr and try again.", nil)
             return nil
         }
         if !ignoredUsers.isEmpty { record("ignoring users: \(ignoredUsers.joined(separator: ","))") }

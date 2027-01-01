@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP=".build/Modulr.app"
+APP=".build/package/Modulr.app"
 CASK="Casks/modulr.rb"
 README="README.md"
 
@@ -17,14 +17,8 @@ BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 [ -z "$(git status --porcelain)" ] || { echo "Working tree not clean; commit or stash first." >&2; exit 1; }
 grep -q '^Latest release: ' "$README" || { echo "No 'Latest release:' line in $README." >&2; exit 1; }
 
-PY_FORMULA=""
-for cand in $(./scripts/brew-pythons.sh); do
-  if "$cand" -c 'import essentia' >/dev/null 2>&1; then
-    PY_FORMULA="python@${cand##*/python}"
-    break
-  fi
-done
-[ -n "$PY_FORMULA" ] || { echo "No Homebrew Python has essentia; run just install first." >&2; exit 1; }
+: "${DEVELOPER_ID:?Set the Developer ID Application signing identity}"
+: "${NOTARY_PROFILE:?Set the notarytool keychain profile}"
 
 git fetch --quiet --tags origin
 LATEST="$(git tag --list 'v*' --sort=-v:refname | head -1)"
@@ -55,7 +49,6 @@ echo "About to publish:"
 echo "  tag     $TAG"
 echo "  dmg     $DMG"
 echo "  sha256  $SHA"
-echo "  python  $PY_FORMULA"
 echo "  macos   $MACOS_NAME"
 echo "  notes"
 echo "$NOTES" | sed 's/^/    /'
@@ -69,7 +62,7 @@ read -r -p "Publish and merge the cask bump? [y/N] " reply
 
 sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/" "$CASK"
 sed -i '' -E "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
-sed -i '' -E "s/^  depends_on formula: \"python@.*\"/  depends_on formula: \"$PY_FORMULA\"/" "$CASK"
+sed -i '' -E '/^  depends_on formula: "(python@[^"]+|ffmpeg)"$/d' "$CASK"
 sed -i '' -E "s/^  depends_on macos: .*/  depends_on macos: :$MACOS_NAME/" "$CASK"
 
 REPO_URL="$(gh repo view --json url -q .url)"

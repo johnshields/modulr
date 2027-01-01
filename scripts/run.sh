@@ -11,6 +11,7 @@ elif [ "${1:-}" = --install ] && [ -n "${2:-}" ]; then
   binary="$2"
 fi
 APP=".build/Modulr.app"
+if [ "${1:-}" = --package ]; then APP=".build/package/Modulr.app"; fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$binary" "$APP/Contents/MacOS/Modulr"
@@ -24,9 +25,13 @@ mkdir -p "$APP/Contents/Resources/scripts"
 cp scripts/analyze.py "$APP/Contents/Resources/scripts/analyze.py"
 rsync -a --exclude '__pycache__' scripts/modulr/ "$APP/Contents/Resources/scripts/modulr/"
 
-MUTAGEN_DIR="$(python3 -c 'import mutagen, os; print(os.path.dirname(mutagen.__file__))' 2>/dev/null || true)"
-if [ -n "$MUTAGEN_DIR" ] && [ -d "$MUTAGEN_DIR" ]; then
-  rsync -a --exclude '__pycache__' "$MUTAGEN_DIR" "$APP/Contents/Resources/scripts/"
+if [ "${1:-}" = --package ]; then
+  python3 scripts/bundle_runtime.py "$APP"
+else
+  MUTAGEN_DIR="$(python3 -c 'import mutagen, os; print(os.path.dirname(mutagen.__file__))' 2>/dev/null || true)"
+  if [ -n "$MUTAGEN_DIR" ] && [ -d "$MUTAGEN_DIR" ]; then
+    rsync -a --exclude '__pycache__' "$MUTAGEN_DIR" "$APP/Contents/Resources/scripts/"
+  fi
 fi
 VERSION="${MODULR_VERSION:-$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//')}"
 VERSION="${VERSION:-1.0}"
@@ -83,7 +88,11 @@ if [ -z "$SIGN_ID" ] && [ "${1:-}" != --package ]; then
   fi
 fi
 xattr -cr "$APP" 2>/dev/null || true
-codesign --force --deep --sign "${SIGN_ID:--}" "$APP"
+if [ "${1:-}" = --package ] && [ -n "${DEVELOPER_ID:-}" ]; then
+  codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$APP"
+else
+  codesign --force --deep --sign "${SIGN_ID:--}" "$APP"
+fi
 codesign --verify --deep --strict "$APP"
 
 case "${1:-}" in
