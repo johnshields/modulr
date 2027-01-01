@@ -187,7 +187,10 @@ final class Library: ObservableObject {
         favoriteFolders + recentCrates.filter { !favoriteFolders.contains($0) }
     }
 
-    var genres: [String] { Array(Set(tracks.compactMap(\.genre))).sorted() }
+    var genres: [String] {
+        let tags = Set(tracks.compactMap(\.genre))
+        return Set(tags.map(GenreTidy.tidy)).filter { !$0.isEmpty }.sorted()
+    }
 
     func createPlaylist(name: String = Library.defaultPlaylistName) -> Playlist {
         let playlist = importPlaylist(name: name, urls: [])
