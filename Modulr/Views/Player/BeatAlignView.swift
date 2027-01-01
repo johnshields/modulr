@@ -67,6 +67,7 @@ private struct BeatAlignRow: View {
     @ObservedObject private var cueStore = CueStore.shared
     @ObservedObject private var cues = RekordboxCues.shared
     @ObservedObject private var features = AppFeatures.shared
+    @AppStorage(WaveformRenderer.Palette.key) private var waveform = WaveformRenderer.Palette.rgb
     @State private var slices: [WaveSlice] = []
     @State private var platterDrag = PlatterDrag()
 
@@ -94,7 +95,7 @@ private struct BeatAlignRow: View {
             // A track playing faster covers more of itself in the same width.
             let trackSeconds = visibleSeconds * max(Double(player.tempoRate), Self.minimumTempo)
             Canvas { ctx, size in
-                WaveformRenderer(slices: slices, player: player, progress: progress)
+                WaveformRenderer(slices: slices, palette: waveform, player: player, progress: progress)
                     .drawCentered(in: ctx, size: size, showing: trackSeconds)
             }
             .contentShape(Rectangle())

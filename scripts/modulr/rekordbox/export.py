@@ -512,7 +512,13 @@ def usb_title(path):
 def copy_plan(drive, tracks, tags_io, library=None, unlock=True):
     plan, missing, needed = {}, [], 0
     candidates = {}
-    indexed = False
+    occupied = {}
+    rows = read_library(library, unlock) if library else None
+    for row in rows[0].values() if rows else ():
+        old = row["path"]
+        if old and ".." not in old.split("/"):
+            occupied[fold(old)] = (old, on_drive(drive, old))
+            candidates.setdefault(usb_title(old), []).append(old)
     for key, track in tracks.items():
         path = track["path"]
         if not os.path.exists(path):
@@ -520,27 +526,33 @@ def copy_plan(drive, tracks, tags_io, library=None, unlock=True):
             continue
         artist, album = tags_io.read_artist(path), tags_io.read_frame(path, "album")
         target = device_path(os.path.basename(path), artist, album)
-        destination = on_drive(drive, target)
-        size = os.path.getsize(path)
+        preferred = target
         title = usb_title(path)
-        reused = False
-        if title and not os.path.exists(destination):
-            if library and not indexed:
-                indexed = True
-                rows = read_library(library, unlock)
-                for row in rows[0].values() if rows else ():
-                    old = row["path"]
-                    if old and ".." not in old.split("/"):
-                        candidates.setdefault(usb_title(old), []).append((old, on_drive(drive, old)))
-            for old, candidate in candidates.get(title, ()):
-                if same_audio(path, candidate):
-                    target, destination = old, on_drive(drive, old)
-                    reused = True
+        stem, extension = os.path.splitext(preferred)
+        number = 2
+        checked = set()
+        while True:
+            target, candidate = occupied.get(fold(target), (target, on_drive(drive, target)))
+            if not os.path.exists(candidate):
+                break
+            if same_audio(path, candidate):
+                break
+            checked.add(fold(target))
+            target = f"{stem} ({number}){extension}"
+            number += 1
+
+        copy = not os.path.exists(candidate)
+        if copy and title:
+            for old in candidates.get(title, ()):
+                if fold(old) not in checked and same_audio(path, occupied[fold(old)][1]):
+                    target, copy = old, False
                     break
-        if not reused:
-            candidates.setdefault(title, []).append((target, path))
-        copy = not reused and (not os.path.exists(destination) or os.path.getsize(destination) != size)
-        needed += size if copy else 0
+        if copy:
+            occupied[fold(target)] = (target, path)
+            candidates.setdefault(title, []).append(target)
+            needed += os.path.getsize(path)
+        destination = on_drive(drive, target)
+        reused = not copy and target != preferred
         plan[key] = {"artist": artist, "album": album, "target": target, "on_drive": destination,
                      "copy": copy, "reused": reused}
     return plan, missing, needed

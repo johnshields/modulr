@@ -214,7 +214,7 @@ private struct DJSystemSettings: View {
     @ObservedObject private var profiles = UsbSettingsProfiles.shared
     @AppStorage("dj.showNickname") private var nickname = false
     @AppStorage("dj.background") private var background = "Default"
-    @AppStorage("dj.waveform") private var waveform = "Blue"
+    @AppStorage(WaveformRenderer.Palette.key) private var waveform = WaveformRenderer.Palette.rgb
     @AppStorage("dj.position") private var position = "Centre"
     @AppStorage("dj.column") private var column = "Artist"
 
@@ -266,8 +266,9 @@ private struct DJSystemSettings: View {
             }
             Section("Waveform") {
                 Picker("Colour", selection: $waveform) {
-                    ForEach(["Blue", "RGB", "3Band"], id: \.self) { Text($0).tag($0) }
+                    ForEach(WaveformRenderer.Palette.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
+                SheetNote("Colour updates both Modulr layouts. Apply to rekordbox in My Settings to update Export and Performance.")
                 Picker("Current position", selection: $position) {
                     Text("Left").tag("Left")
                     Text("Centre").tag("Centre")

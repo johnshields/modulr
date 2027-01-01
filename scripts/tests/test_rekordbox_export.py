@@ -347,6 +347,22 @@ class ExportTests(unittest.TestCase):
         rows, nodes = read_library(self.library, unlock=False)
         self.assertEqual(nodes[0]["tracks"], list(rows))
 
+    def test_same_destination_keeps_distinct_recordings(self):
+        pdb = Path(self.library).with_name("export.pdb")
+        pdb.write_bytes(blank())
+        first = Path(self.tracks[0])
+        second = first.parent / "other" / first.name
+        second.parent.mkdir()
+        second.write_bytes(first.read_bytes()[:-2] + bytes([0, 64]))
+        for paths, copies in [([first, second], 2), ([second, first], 0)]:
+            result = self.run_export([self.playlist("Set", list(map(str, paths)))])
+            self.assertEqual((result["tracks"], result["copied"]), (2, copies))
+            for rows, nodes in (parse(pdb.read_bytes()), read_library(self.library, unlock=False)):
+                self.assertEqual(len(rows), 2)
+                self.assertEqual(len({row["anlz"] for row in rows.values()}), 2)
+                audio = [Path(on_drive(self.drive, rows[i]["path"])) for i in nodes[0]["tracks"]]
+                self.assertEqual([file.read_bytes() for file in audio], [file.read_bytes() for file in paths])
+
     def test_different_audio_with_the_same_title_stays_separate(self):
         different = self.audio("one [Am, 128].wav")
         with open(different, "r+b") as audio:

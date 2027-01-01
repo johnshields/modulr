@@ -69,7 +69,8 @@ struct ContentView: View {
         let titles = showsDeckB
             ? [(Deck.a, nameA), (Deck.b, nameB)].map { DeckTitle(deck: $0, name: $1, placeholder: "Deck \($0.label)") }
             : [DeckTitle(deck: .a, name: nameA, placeholder: "Modulr")]
-        return DeckTitles(layout: titleLayout, titles: titles)
+        return DeckTitles(layout: titleLayout, titles: titles, leading: !showsDeckB && !sidebarHidden)
+            .animation(.smooth(duration: DeckTitleLayout.slideDuration), value: sidebarHidden)
     }
 
     @ToolbarContentBuilder
@@ -248,7 +249,8 @@ struct ContentView: View {
 final class DeckTitleLayout: ObservableObject {
     @Published var frame: CGRect = .zero
 
-    private static let settle: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(150)
+    static let slideDuration: TimeInterval = 0.55
+    private static let settle: DispatchQueue.SchedulerTimeType.Stride = .seconds(slideDuration)
 
     private(set) lazy var settledWidth: AnyPublisher<CGFloat, Never> = $frame.map(\.width).removeDuplicates()
         .debounce(for: Self.settle, scheduler: DispatchQueue.main)
@@ -263,10 +265,21 @@ private struct DeckTitle: Identifiable {
     var id: Deck { deck }
 }
 
+// Slide each line from a shared left edge to its own centre.
+private struct TitleSlide: GeometryEffect {
+    var animatableData: CGFloat
+    let leftOffset: CGFloat
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: animatableData * (leftOffset + size.width / 2), y: 0))
+    }
+}
+
 // The title bar: each deck's track.
 private struct DeckTitles: View {
     @ObservedObject var layout: DeckTitleLayout
     let titles: [DeckTitle]
+    let leading: Bool
 
     // Room kept between the two names, and the height of their row.
     private static let titleGap: CGFloat = 16
@@ -284,25 +297,25 @@ private struct DeckTitles: View {
                 let playhead = detailFrame.minX + deckWidth * (CGFloat(title.deck.rawValue) + 0.5) + WaveformView.playheadOffset
                 let parts = title.name.map { TrackText.splitArtistTitle($0) }
                 let width = max(0, min(deckWidth - Self.titleGap, geo.size.width))
-                let leading = titles.count == 1 && detailFrame.minX > 0
-                let alignment: Alignment = leading ? .leading : .center
-                let center = leading ? detailFrame.minX + Self.titleGap + width / 2 : playhead
-                VStack(alignment: alignment.horizontal, spacing: 0) {
+                let slide = TitleSlide(animatableData: leading ? 1 : 0,
+                                       leftOffset: detailFrame.minX + Self.titleGap - playhead)
+                VStack(spacing: 0) {
                     Text(parts?.title ?? title.placeholder)
                         .font(.headline)
                         .endWarningFlash(MixEngine.shared.deck(title.deck))
                         .foregroundStyle(title.name == nil ? .secondary : .primary)
+                        .modifier(slide)
                     if let artist = parts?.artist, !artist.isEmpty {
                         Text(artist)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .modifier(slide)
                     }
                 }
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(maxWidth: width, alignment: alignment)
-                .position(x: center - itemLeft, y: geo.size.height / 2)
-                .animation(.default, value: leading)
+                .frame(width: width)
+                .position(x: playhead - itemLeft, y: geo.size.height / 2)
             }
         }
         // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.

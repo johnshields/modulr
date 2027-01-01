@@ -111,10 +111,22 @@ final class UsbSettingsProfiles: ObservableObject {
         }
         var payload: [String: Any] = ["apply": profile.files,
                                      "values": profile.player.merging(profile.mixer) { current, _ in current }]
-        if let drive { payload["export"] = drive.url.path }
+        if let drive {
+            payload["export"] = drive.url.path
+        } else {
+            let colour = UserDefaults.standard.string(forKey: WaveformRenderer.Palette.key)
+            payload["waveform"] = colour ?? WaveformRenderer.Palette.rgb.rawValue
+        }
         request(payload) { result in
             if let path = result["backup"] as? String {
-                let status = drive.map { "Settings exported to \($0.name)." } ?? "Settings saved for the next rekordbox launch."
+                let status: String
+                if let drive {
+                    status = "Settings exported to \(drive.name)."
+                } else if let count = result["performance"] as? Int, count > 0 {
+                    status = "DJ System and supported Performance deck settings saved for the next rekordbox launch."
+                } else {
+                    status = "DJ System saved. No compatible Performance deck settings found."
+                }
                 completion("\(status) Backup stored in \(path)")
             } else {
                 completion(result["error"] as? String ?? "Could not apply DJ System.")
@@ -269,8 +281,9 @@ private struct UsbSettingsEditor: View {
             }
         } message: { pending in
             let target = pending.drive?.name ?? "rekordbox"
+            let decks = pending.drive == nil ? " This applies waveform colour to Export and Performance and supported settings to all four decks." : ""
             let notice = pending.quit ? "Modulr will quit rekordbox first. " : ""
-            Text("\(notice)Existing settings for \(target) will be backed up on this Mac before applying \(profile.id).")
+            Text("\(notice)Existing settings for \(target) will be backed up on this Mac before applying \(profile.id).\(decks)")
         }
     }
 

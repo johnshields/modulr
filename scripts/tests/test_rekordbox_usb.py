@@ -291,6 +291,51 @@ class MySettingsTests(unittest.TestCase):
             self.assertEqual(player.read_bytes(), b"original")
             self.assertEqual((backup / player.name).read_bytes(), b"original")
 
+    def test_local_profile_updates_performance_decks(self):
+        try:
+            from pyrekordbox.mysettings.file import FILES
+        except ImportError:
+            self.skipTest("pyrekordbox unavailable")
+        from modulr.rekordbox import my_settings as settings
+
+        saved = settings.profile({"MYSETTING.DAT": FILES["MYSETTING.DAT"]().build()})
+        with tempfile.TemporaryDirectory() as root, patch.object(settings, "rekordbox_running", return_value=False), \
+                patch.object(settings, "SETTINGS_JSON", Path(root) / "settings.json"):
+            play = Path(root) / "PlaySettings.xml"
+            prefs = Path(root) / "rekordbox3.settings"
+            original = (b'<PROPERTIES>\r\n  <VALUE name="TempoRange0" val="10"/>'
+                        b'<VALUE name="Vinyl3" val="1"/><VALUE name="Tempo0" val="0.0"/></PROPERTIES>')
+            play.write_bytes(original)
+            prefs.write_bytes(b'<PROPERTIES><VALUE name="Player0_MasterTempo" val="0"/>'
+                              b'<VALUE name="Player4_Quantize" val="1"/>'
+                              b'<VALUE name="AutoCueEnableDeck2" val="0"/></PROPERTIES>')
+            result = settings.apply_profile(saved["files"], {"tempo_range": "six", "jog_mode": "cdj",
+                                            "master_tempo": "on", "quantize": "off", "auto_cue": "on"})
+            self.assertEqual((Path(result["backup"]) / play.name).read_bytes(), original)
+            self.assertEqual(play.read_bytes(), original.replace(b'"10"', b'"6"').replace(b'"1"', b'"0"'))
+            self.assertEqual(prefs.read_bytes(), b'<PROPERTIES><VALUE name="Player0_MasterTempo" val="1"/>'
+                             b'<VALUE name="Player4_Quantize" val="0"/>'
+                             b'<VALUE name="AutoCueEnableDeck2" val="1"/></PROPERTIES>')
+            self.assertEqual(result["performance"], 5)
+
+    def test_shared_waveform_colour_and_unsupported_preferences(self):
+        from modulr.rekordbox.my_settings import performance_settings, update_preferences
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "rekordbox3.settings"
+            path.write_bytes(b'<PROPERTIES><VALUE name="ColorType" val="3"/></PROPERTIES>')
+            for colour, code in [("Blue", 0), ("RGB", 1), ("3Band", 3)]:
+                settings = performance_settings({"beat_jump_beat_value": "half"}, colour)
+                data, count = update_preferences(path, settings[path.name])
+                self.assertEqual(count, 1)
+                self.assertIn(f'name="ColorTypeV600" val="{code}"'.encode(), data)
+                self.assertIn(b'name="ColorType" val="3"', data)
+                path.write_bytes(data)
+                self.assertEqual(update_preferences(path, settings[path.name]), (None, 1))
+            path.write_bytes(b"<PROPERTIES>")
+            with self.assertRaises(ValueError):
+                update_preferences(path, settings[path.name])
+
     def test_edit_player_and_mixer_keeps_other_files_intact(self):
         try:
             from pyrekordbox.mysettings.file import FILES
