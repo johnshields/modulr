@@ -309,20 +309,13 @@ struct SidebarView: View {
             library.openSoulseek()
         } label: {
             HStack(spacing: 6) {
-                if let logo = Theme.sockseekLogo {
-                    Image(nsImage: logo)
-                        .renderingMode(.template)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 18, height: 18)
-                        .foregroundStyle(Theme.accent)
-                } else {
-                    Image(systemName: "bird.fill")
-                        .foregroundStyle(Theme.accent)
-                }
+                Theme.sockseekIcon
+                    .frame(width: 18, height: 18)
+                    .foregroundStyle(Theme.soulseek)
+                    .accessibilityHidden(true)
                 Text("Sockseek")
                     .fontWeight(library.showingSoulseek ? .semibold : .regular)
-                    .foregroundStyle(library.showingSoulseek ? Theme.accent : .primary)
+                    .foregroundStyle(library.showingSoulseek ? Theme.soulseek : .primary)
                 Spacer()
                 let active = soulseek.activeDownloadCount
                 if active > 0 {

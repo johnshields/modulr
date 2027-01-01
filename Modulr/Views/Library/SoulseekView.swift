@@ -103,31 +103,24 @@ struct SoulseekView: View {
      * Banner
      */
     private var banner: some View {
-        HStack(alignment: .center, spacing: 14) {
-            ZStack {
-                if let logo = Theme.sockseekLogo {
-                    Image(nsImage: logo)
-                        .resizable()
-                        .scaledToFit()
-                } else {
-                    Image(systemName: "bird.fill")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(Theme.soulseek)
-                }
-            }
-            .frame(width: 46, height: 46)
+        HStack(spacing: 10) {
+            Theme.sockseekIcon
+                .resizable()
+                .scaledToFit()
+                .frame(width: 22, height: 22)
+                .foregroundStyle(Theme.soulseek)
+                .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Sockseek")
-                    .font(.system(size: 26, weight: .bold, design: .serif))
-                    .foregroundStyle(.white)
-                HStack(spacing: 6) {
-                    Circle().fill(statusColor).frame(width: 6, height: 6)
-                    Text(statusLine)
-                }
-                .font(.system(.caption, design: .serif))
-                .foregroundStyle(.white.opacity(0.75))
+            Text("Sockseek")
+                .font(.system(size: 17, weight: .bold, design: .serif))
+                .foregroundStyle(.white)
+                .fixedSize()
+            HStack(spacing: 6) {
+                Circle().fill(statusColor).frame(width: 6, height: 6)
+                Text(statusLine).lineLimit(1).help(statusLine)
             }
+            .font(.system(.caption, design: .serif))
+            .foregroundStyle(.white.opacity(0.75))
             Spacer()
             if client.accountReady && !client.editingAccount {
                 AppButton(title: "Account", systemImage: "person.crop.circle", size: .small) {
@@ -135,7 +128,7 @@ struct SoulseekView: View {
                 }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 14).padding(.vertical, 6)
         .background(Theme.soulseekDeep)
         .overlay(alignment: .bottom) {
             Rectangle().fill(.black.opacity(0.6)).frame(height: 1)
