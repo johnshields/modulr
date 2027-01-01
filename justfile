@@ -171,40 +171,8 @@ test:
 log:
     tail -f ~/Library/Logs/Modulr/sockseek.log
 
-[positional-arguments]
-_urls target:
-    #!/usr/bin/env python3
-    import json
-    import sys
-    from html import escape
-    from pathlib import Path
-    from string import Template
-    from urllib.parse import urljoin, urlsplit
-
-    urls = json.loads(Path("assets/web/urls.json").read_text())
-    urls["siteName"] = urlsplit(urls["site"]).netloc
-    repo = urlsplit(urls["repository"]).path.strip("/")
-    urls["guidePreview"] = urls["guidePreview"].format(repository=repo)
-    urls["releases"] = urljoin(urls["repository"].rstrip("/") + "/", urls["releases"])
-    for name in ("releaseNotes", "feed"):
-        urls[name] = urljoin(urls["releases"].rstrip("/") + "/", urls[name])
-    for name in ("site", "repository", "releases", "releaseNotes", "coffee", "feed", "guidePreview", "markdownIt"):
-        url = urlsplit(urls[name])
-        if url.scheme != "https" or not url.hostname:
-            sys.exit(f"Invalid URL for {name}")
-    if not urls["guide"].startswith("#") or len(urls["guide"]) == 1:
-        sys.exit("Expected a guide anchor")
-
-    target = sys.argv[1]
-    if target == "html":
-        urls["guideId"] = urls["guide"][1:]
-        template = Template(sys.stdin.read())
-        sys.stdout.write(template.substitute({key: escape(value) for key, value in urls.items()}))
-    elif target == "app":
-        urls["guide"] = urljoin(urls["site"], urls["guide"])
-        print(json.dumps({key: urls[key] for key in ("guide", "repository", "coffee", "releaseNotes", "feed")}))
-    else:
-        print(urls[target])
+sync-config:
+    @python3 scripts/config.py sync
 
 _web-index tag:
     #!/usr/bin/env bash
@@ -224,19 +192,21 @@ web:
     read -r tag dmg extra <<< "$release"
     [[ -n "$dmg" && -z "$extra" ]] || { echo "Expected one DMG for $tag." >&2; exit 1; }
     [[ "$tag" =~ ^v[0-9]+(\.[0-9]+)+$ ]]
-    releases=$(just _urls releases)
+    releases=$(python3 scripts/config.py releases)
     prefix="$releases/download/$tag/"
     [[ "$dmg" == "$prefix"* && "${dmg#"$prefix"}" =~ ^[a-zA-Z0-9._-]+\.dmg$ ]]
     status=$(curl -qfsSL --retry 2 --range 0-0 --max-filesize 1 -o /dev/null -w '%{http_code}' "$dmg")
     [[ "$status" = 206 ]] || { echo "Cannot download $tag anonymously." >&2; exit 1; }
     site=.build/pages
     mkdir -p "$site/img"
-    cp assets/web/{app.js,style.css,modulr.svg} assets/user-guide.md "$site/"
+    cp assets/web/{app.js,style.css,modulr.svg} "$site/"
+    python3 scripts/config.py guide > "$site/user-guide.md"
+    python3 scripts/config.py public > "$site/modulr.json"
     cp assets/img/*.png "$site/img/"
     sed "s|__DMG_URL__|$dmg|" assets/web/_worker.js > "$site/_worker.js"
     css=$(git hash-object "$site/style.css")
     js=$(git hash-object "$site/app.js")
-    just _web-index "$tag" < assets/web/index.html | just _urls html |
+    just _web-index "$tag" < assets/web/index.html | python3 scripts/config.py html |
         sed "s|href=\"style\.css\"|href=\"style.css?v=$css\"|; s|src=\"app\.js\"|src=\"app.js?v=$js\"|" > "$site/index.html"
 
 deploy: web

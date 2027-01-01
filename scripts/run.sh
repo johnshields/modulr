@@ -48,9 +48,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Modulr</string>
   <key>CFBundleExecutable</key><string>Modulr</string>
-  <key>CFBundleDisplayName</key><string>Modulr</string>
   <key>CFBundleIconFile</key><string>Modulr</string>
   <key>CFBundleIdentifier</key><string>com.fromlost.modulr</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
@@ -88,11 +86,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
-PLIST="$APP/Contents/Info.plist"
-URLS="$(just _urls app)"
-plutil -insert ModulrLinks -json "$URLS" "$PLIST"
-FEED_URL="$(plutil -extract ModulrLinks.feed raw "$PLIST")"
-plutil -insert SUFeedURL -string "$FEED_URL" "$PLIST"
+python3 scripts/config.py app "$APP/Contents/Info.plist"
 SIGN_ID="${MODULR_SIGN_IDENTITY:-}"
 if [ -z "$SIGN_ID" ] && [ "${1:-}" != --package ]; then
   if security find-identity -p codesigning | grep -Fq '"Modulr Local Signing"'; then

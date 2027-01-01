@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 APP=".build/package/Modulr.app"
 CASK="Casks/modulr.rb"
 README="README.md"
+GUIDE="assets/user-guide.md"
 INDEX="assets/web/index.html"
 
 command -v gh >/dev/null || { echo "gh CLI required." >&2; exit 1; }
@@ -53,6 +54,10 @@ else
 fi
 [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "Invalid version: $VERSION" >&2; exit 1; }
 TAG="v$VERSION"
+REPO_URL="$(gh repo view --json url -q .url)"
+python3 scripts/config.py check "$TAG" "$REPO_URL"
+NAME="$(python3 scripts/config.py name)"
+DESCRIPTION="$(python3 scripts/config.py description)"
 INDEX_HTML="$(just _web-index "$TAG" < "$INDEX")"
 if $PREVIEW; then
   export MODULR_DIST="temp/release-preview"
@@ -79,7 +84,7 @@ if [ "$STATE" = draft ]; then
   NOTES="$(gh release view "$TAG" --json body -q .body)"
 else
   NOTES="$(git log --first-parent --format=%s "${PUBLISHED:+$PUBLISHED..}$SOURCE" | python3 scripts/release_notes.py)"
-  [ -n "$NOTES" ] || NOTES="Modulr $VERSION"
+  [ -n "$NOTES" ] || NOTES="$NAME $VERSION"
 fi
 
 if $RESUME; then
@@ -94,7 +99,6 @@ fi
 MACOS_NAME="$(brew ruby -e 'puts MacOSVersion.new(ARGV[0]).to_sym' "${MACOS_MIN%%.*}")"
 [ -f "$DMG" ] || { echo "Missing $DMG." >&2; exit 1; }
 SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
-REPO_URL="$(gh repo view --json url -q .url)"
 SPARKLE=".build/artifacts/sparkle/Sparkle/bin"
 ACCOUNT="com.fromlost.modulr"
 FEED_DIR="$(mktemp -d)"
@@ -141,7 +145,7 @@ if ! $RESUME; then
 fi
 git push origin "$TAG"
 if [ "$STATE" != draft ]; then
-  gh release create --draft --verify-tag "$TAG" --title "Modulr $VERSION" --notes "$NOTES"
+  gh release create --draft --verify-tag "$TAG" --title "$NAME $VERSION" --notes "$NOTES"
 fi
 python3 scripts/release_upload.py "$TAG" "$DMG" "$SHA"
 check_source
@@ -150,12 +154,12 @@ REMOTE_SHA="$(gh release view "$TAG" --json assets --jq '.assets[] | select(.nam
 [ "$REMOTE_SHA" = "sha256:$FEED_SHA" ] || { echo "Could not verify appcast.xml. Draft retained." >&2; exit 1; }
 gh release edit "$TAG" --draft=false --latest
 
+python3 scripts/config.py sync "$TAG"
 sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/" "$CASK"
 sed -i '' -E "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
 sed -i '' -E '/^  depends_on formula: "(python@[^"]+|ffmpeg)"$/d' "$CASK"
 sed -i '' -E "s/^  depends_on macos: .*/  depends_on macos: :$MACOS_NAME/" "$CASK"
 
-sed -i '' -E "s|^Latest release: .*|Latest release: [Modulr $VERSION]($REPO_URL/releases/tag/$TAG)|" "$README"
 printf '%s\n' "$INDEX_HTML" > "$INDEX"
 
 if [ "$BRANCH" != main ]; then
@@ -164,7 +168,7 @@ if [ "$BRANCH" != main ]; then
 fi
 RELEASE_BRANCH="release/$TAG"
 git switch -c "$RELEASE_BRANCH"
-git add "$CASK" "$README" "$INDEX"
+git add "$CASK" "$README" "$GUIDE" "$INDEX"
 git commit -m "release: $TAG"
 HEAD_SHA="$(git rev-parse HEAD)"
 just push
@@ -180,6 +184,12 @@ done
 gh pr checks "$RELEASE_BRANCH" --watch
 gh pr merge "$RELEASE_BRANCH" --match-head-commit "$HEAD_SHA" --squash --delete-branch
 git pull --ff-only
+
+if ! CURRENT_DESCRIPTION="$(gh repo view --json description -q .description)"; then
+  echo "Could not check the GitHub description for $TAG." >&2
+elif [ "$CURRENT_DESCRIPTION" != "$DESCRIPTION" ]; then
+  gh repo edit --description "$DESCRIPTION" || echo "Could not update the GitHub description for $TAG." >&2
+fi
 
 echo
 echo "Released $TAG."

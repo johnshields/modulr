@@ -25,6 +25,8 @@ private enum AppLinks {
 @main
 struct ModulrApp: App {
     private static let tooltipDelay = 300
+    private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+        ?? ProcessInfo.processInfo.processName
 
     @StateObject private var player = MixEngine.shared.deck(.a)
     @StateObject private var updates = UpdateController()
@@ -34,7 +36,7 @@ struct ModulrApp: App {
     }
 
     var body: some Scene {
-        Window("Modulr", id: "main") {
+        Window(appName, id: "main") {
             ContentView()
                 .modifier(EditHistory())
                 .environmentObject(player)
@@ -51,13 +53,13 @@ struct ModulrApp: App {
             CommandGroup(replacing: .newItem) {}
             DeckScreenCommands()
             CommandGroup(replacing: .appInfo) {
-                Button("About Modulr") { showAbout() }
+                Button("About \(appName)") { showAbout() }
                 Button("Check for Updates…") { updates.check() }
                     .disabled(!updates.canCheck)
             }
             CommandGroup(replacing: .help) {
                 if let guide = AppLinks.guide {
-                    Button("Modulr Help") { NSWorkspace.shared.open(guide) }
+                    Button("\(appName) Help") { NSWorkspace.shared.open(guide) }
                 }
             }
         }
@@ -68,8 +70,9 @@ struct ModulrApp: App {
 
     private func showAbout() {
         let font = NSFont.systemFont(ofSize: 11)
+        let description = Bundle.main.object(forInfoDictionaryKey: "ModulrDescription") as? String
         let credits = NSMutableAttributedString(
-            string: "Less admin, more mixing.\nAn open-source DJ toolkit for Mac to tidy your library, check audio quality and record your sets.\n\n",
+            string: description.map { $0 + "\n\n" } ?? "",
             attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
         )
         for (index, link) in AppLinks.about.enumerated() {

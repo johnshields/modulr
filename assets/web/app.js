@@ -5,11 +5,12 @@ document.getElementById("currentYear").textContent = new Date().getFullYear();
 
 const views = document.querySelectorAll(".views button");
 const preview = document.querySelector("#preview");
+const appName = document.querySelector("header h1").textContent;
 for (const button of views) {
   button.onclick = () => {
     for (const view of views) view.setAttribute("aria-pressed", view === button);
     preview.src = "../img/modulr-" + button.dataset.image + ".png";
-    preview.alt = "Modulr " + button.textContent;
+    preview.alt = appName + " " + button.textContent;
     document.querySelector("#full").href = preview.src;
   };
 }
