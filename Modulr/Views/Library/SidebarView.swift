@@ -68,6 +68,7 @@ struct SidebarView: View {
         .background(rekordboxResultAlertAnchor)
         .background(ejectErrorAlertAnchor)
         .background(ejectPromptAlertAnchor)
+        .background(exportQuitAlertAnchor)
         .background(exportResultAlertAnchor)
         .background(Color.clear.messageAlert("Import to Crate", message: $library.usbImportMessage))
         .onReceive(MixEngine.shared.recorder.$startedAt.dropFirst().filter { $0 == nil }) { _ in
@@ -89,6 +90,17 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .help(MixRecorder.folder.path)
+    }
+
+    private var exportQuitAlertAnchor: some View {
+        Color.clear
+            .alert("Quit rekordbox to export?", isPresented: Binding(isPresent: $exporter.quitPrompt),
+                   presenting: exporter.quitPrompt) { pending in
+                Button("Quit rekordbox and Export") { exporter.quitAndExport(pending) }
+                Button("Cancel", role: .cancel) {}
+            } message: { pending in
+                Text("Modulr needs to close rekordbox before updating both libraries on \(pending.drive.lastPathComponent). Export will start once rekordbox quits.")
+            }
     }
 
     private var exportResultAlertAnchor: some View {
