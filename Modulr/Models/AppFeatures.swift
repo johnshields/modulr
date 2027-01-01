@@ -87,6 +87,17 @@ final class AppFeatures: ObservableObject {
             }
         }
 
+        var systemImage: String {
+            switch self {
+            case .favorites: return "star"
+            case .crates: return "shippingbox"
+            case .playlists: return "music.note.list"
+            case .usb: return "externaldrive"
+            case .recordings: return "waveform"
+            case .seek: return "magnifyingglass"
+            }
+        }
+
         static func order(from saved: [String]) -> [SidebarSection] {
             var named: [SidebarSection] = []
             for section in saved.compactMap(SidebarSection.init) where !named.contains(section) { named.append(section) }

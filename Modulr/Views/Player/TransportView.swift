@@ -7,6 +7,7 @@ struct TransportView: View {
     @ObservedObject private var naming = NamingSettings.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var recorder = MixEngine.shared.recorder
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var showAnalyze: Bool
     // On a deck screen the row is laid out as in mixer view whatever the main window shows.
     @Environment(\.onDeckScreen) private var onDeckScreen
@@ -30,10 +31,15 @@ struct TransportView: View {
     private static let shuffleColor  = Theme.playlist
 
     private func chip(_ label: String, system: String, on: Bool, tint: Color, tintsIcon: Bool = false,
-                      action: @escaping () -> Void) -> some View {
+                      drawOnEnable: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: system)
+            let icon = Image(systemName: system)
                 .foregroundStyle(on && tintsIcon ? tint : .white.opacity(on ? 1 : 0.6))
+            if #available(macOS 26, *), drawOnEnable && on && !reduceMotion {
+                icon.transition(.symbolEffect(.drawOn))
+            } else {
+                icon.transition(.identity)
+            }
         }
         .buttonStyle(.borderless)
         .transportPill(fill: on && !tintsIcon ? tint.opacity(0.85) : Theme.pillFill)
@@ -44,7 +50,7 @@ struct TransportView: View {
     @ViewBuilder
     private var mixerChip: some View {
         if onDeckScreen {
-            chip("Hide Deck Screen", system: "slider.vertical.3", on: true, tint: Theme.accent) {
+            chip("Hide Deck Screen", system: "rectangle.compress.vertical", on: true, tint: Theme.accent) {
                 DeckScreenState.shared.hide()
             }
         } else {
@@ -65,7 +71,7 @@ struct TransportView: View {
         }
         .flashing(recorder.isRecording)
         .contextMenu {
-            Button("Show Recordings") { MixRecorder.folder.showFolderInFinder(opened: true) }
+            MenuButton("Show Recordings", systemImage: "folder") { MixRecorder.folder.showFolderInFinder(opened: true) }
         }
     }
 
@@ -103,7 +109,8 @@ struct TransportView: View {
                 SectionLine(height: DeckPadStrip.padHeight)
                 Spacer(minLength: 0)
                 chip("AutoPlay", system: "play.circle", on: player.autoPlay, tint: Self.autoPlayColor) { player.autoPlay.toggle() }
-                chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor) { player.isShuffled.toggle() }
+                chip("Shuffle", system: "shuffle", on: player.isShuffled, tint: Self.shuffleColor,
+                     drawOnEnable: true) { player.isShuffled.toggle() }
                 analyzeMenu
                 loudnessMenu
             }

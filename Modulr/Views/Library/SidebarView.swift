@@ -353,7 +353,7 @@ struct SidebarView: View {
                         favoritePlaylistRow(playlist)
                     }
                 }
-            } label: { sectionLabel("Favorites").togglesOnTap(open($favoritesOpen)) }
+            } label: { sectionLabel(section).togglesOnTap(open($favoritesOpen)) }
         case .crates:
             DisclosureGroup(isExpanded: open($folderOpen)) {
                 if library.currentFolder == nil && library.recents.isEmpty {
@@ -369,7 +369,7 @@ struct SidebarView: View {
                         folderRow(url, icon: "clock", tint: Theme.folder)
                     }
                 }
-            } label: { sectionLabel("Crate", add: "Open a folder", action: pickFolder).togglesOnTap(open($folderOpen)) }
+            } label: { sectionLabel(section, add: "Open a folder", action: pickFolder).togglesOnTap(open($folderOpen)) }
         case .playlists:
             DisclosureGroup(isExpanded: open($playlistsOpen)) {
                 if library.playlists.isEmpty && library.playlistFolders.isEmpty {
@@ -379,7 +379,7 @@ struct SidebarView: View {
                     playlistTree(in: nil)
                 }
             } label: {
-                takingPlaylists(sectionHeader("Playlists") {
+                takingPlaylists(sectionHeader(section) {
                     Menu {
                         MenuButton("New Playlist", systemImage: "music.note.list", action: startNewPlaylist)
                         MenuButton("New Folder", systemImage: "folder.badge.plus") { startNewFolder(in: nil) }
@@ -418,25 +418,25 @@ struct SidebarView: View {
                         }
                     }
                 }
-            } label: { sectionLabel("USB").togglesOnTap(open($usbOpen)) }
+            } label: { sectionLabel(section).togglesOnTap(open($usbOpen)) }
         case .recordings:
             DisclosureGroup(isExpanded: open($recordingsOpen)) {
                 recordingsRow
                 RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
-            } label: { sectionLabel("Recordings").togglesOnTap(open($recordingsOpen)) }
+            } label: { sectionLabel(section).togglesOnTap(open($recordingsOpen)) }
         case .seek:
             if features.sockseekEnabled {
                 DisclosureGroup(isExpanded: open($soulseekOpen)) {
                     soulseekRow
-                } label: { sectionLabel("Seek").togglesOnTap(open($soulseekOpen)) }
+                } label: { sectionLabel(section).togglesOnTap(open($soulseekOpen)) }
             }
         }
     }
 
     // Section title, with a trailing + button when the section can grow.
-    private func sectionLabel(_ title: String, add help: String? = nil,
+    private func sectionLabel(_ section: AppFeatures.SidebarSection, add help: String? = nil,
                               action: (() -> Void)? = nil) -> some View {
-        sectionHeader(title) {
+        sectionHeader(section) {
             if let action {
                 Button(action: action) { plusIcon }
                     .buttonStyle(.borderless)
@@ -446,10 +446,14 @@ struct SidebarView: View {
     }
 
     // Section title with whatever control sits at its trailing edge.
-    private func sectionHeader<Accessory: View>(_ title: String,
+    private func sectionHeader<Accessory: View>(_ section: AppFeatures.SidebarSection,
                                                 @ViewBuilder accessory: () -> Accessory) -> some View {
         HStack {
-            Text(title)
+            Image(systemName: section.systemImage)
+                .foregroundStyle(Theme.color(for: section))
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            Text(section == .crates ? "Crate" : section.title)
                 .font(.headline)
                 .foregroundStyle(.secondary)
             Spacer()
