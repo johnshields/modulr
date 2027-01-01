@@ -10,6 +10,7 @@ import AppKit
 struct ModulrApp: App {
     private static let helpURL = URL(string: "https://github.com/johnshields/modulr")!
     private static let guideURL = helpURL.appendingPathComponent("blob/main/assets/user-guide.md")
+    private static let coffeeURL = URL(string: "https://buymeacoffee.com/johnfromlost")!
 
     private static let tooltipDelay = 300
 
@@ -62,6 +63,8 @@ struct ModulrApp: App {
         credits.append(NSAttributedString(string: "User Guide", attributes: [.font: font, .link: Self.guideURL]))
         credits.append(NSAttributedString(string: "\n", attributes: [.font: font]))
         credits.append(NSAttributedString(string: "View on GitHub", attributes: [.font: font, .link: Self.helpURL]))
+        credits.append(NSAttributedString(string: "\n", attributes: [.font: font]))
+        credits.append(NSAttributedString(string: "Buy Me a Coffee", attributes: [.font: font, .link: Self.coffeeURL]))
         credits.setAlignment(.center, range: NSRange(location: 0, length: credits.length))
         NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: credits])
     }
