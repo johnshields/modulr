@@ -15,7 +15,7 @@ enum CueSchema {
         kind       INTEGER NOT NULL,
         ms         INTEGER NOT NULL,
         end_ms     INTEGER DEFAULT NULL,
-        colour     INTEGER DEFAULT NULL,
+        color      INTEGER DEFAULT NULL,
         pending    INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
         updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),

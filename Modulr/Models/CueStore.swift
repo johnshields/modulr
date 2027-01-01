@@ -31,7 +31,7 @@ final class CueStore: ObservableObject {
             guard let uid = row["uid"] as? String, let path = row["path"] as? String,
                   let key = row["path_key"] as? String,
                   let kind = row["kind"] as? Int, let ms = row["ms"] as? Int else { continue }
-            let mark = Mark(ms: ms, kind: kind, endMs: row["end_ms"] as? Int, color: row["colour"] as? Int)
+            let mark = Mark(ms: ms, kind: kind, endMs: row["end_ms"] as? Int, color: row["color"] as? Int)
             cues[key, default: []].append(SavedCue(uid: uid, path: path, mark: mark,
                                                    pending: (row["pending"] as? Int ?? 0) != 0,
                                                    removed: row["deleted_at"] != nil))
@@ -277,7 +277,7 @@ final class CueStore: ObservableObject {
     }
 
     private static func newUID() -> String {
-        "CUE_\(UUID().uuidString)"
+        UID.unique("CUE")
     }
 
     private static func ms(_ time: TimeInterval) -> Int {

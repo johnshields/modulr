@@ -29,18 +29,18 @@ enum LibraryQueries {
     """
 
     static let favoritesByKind = """
-        SELECT path FROM favourites
+        SELECT path FROM favorites
         WHERE kind = ? AND deleted_at IS NULL
         ORDER BY created_at ASC
     """
 
     static let favoriteInsert = """
-        INSERT INTO favourites (uid, kind, path) VALUES (?, ?, ?)
+        INSERT INTO favorites (uid, kind, path) VALUES (?, ?, ?)
         ON CONFLICT(kind, path) DO UPDATE SET deleted_at = NULL
     """
 
     static let favoriteClearKind = """
-        UPDATE favourites
+        UPDATE favorites
         SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
         WHERE kind = ? AND deleted_at IS NULL
     """

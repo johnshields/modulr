@@ -171,6 +171,10 @@ test:
 log:
     tail -f ~/Library/Logs/Modulr/sockseek.log
 
+# Redraw the database diagram from the Swift schema
+db-diagram:
+    @python3 scripts/db_diagram.py
+
 sync-config:
     @python3 scripts/config.py sync
 

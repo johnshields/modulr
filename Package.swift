@@ -25,6 +25,7 @@ let package = Package(
                 .product(name: "Sparkle", package: "Sparkle")
             ],
             path: "Modulr",
+            exclude: ["Data/database.svg"],
             resources: [.process("Resources")],
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
