@@ -6,6 +6,8 @@ import struct
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
@@ -253,6 +255,42 @@ class DriveTests(unittest.TestCase):
 
 
 class MySettingsTests(unittest.TestCase):
+    def test_settings_folder_supports_both_libraries_and_hidden_exports(self):
+        from modulr.rekordbox.my_settings import settings_folder
+
+        with tempfile.TemporaryDirectory() as drive:
+            with self.assertRaises(ValueError):
+                settings_folder(drive)
+            for directory, name in [(".PIONEER", "export.pdb"), ("PIONEER", "exportLibrary.db")]:
+                folder = Path(drive) / directory
+                library = folder / "rekordbox" / name
+                library.parent.mkdir(parents=True)
+                library.touch()
+                self.assertEqual(settings_folder(drive), folder)
+
+    def test_failed_settings_write_restores_originals_and_removes_new_files(self):
+        from modulr.rekordbox.my_settings import replace_files
+
+        with tempfile.TemporaryDirectory() as root:
+            drive, backup, staging = (Path(root) / name for name in ("drive", "backup", "staging"))
+            for folder in (drive, backup, staging):
+                folder.mkdir()
+            player = drive / "MYSETTING.DAT"
+            player.write_bytes(b"original")
+            files = {"MYSETTING.DAT": b"edited", "MYSETTING2.DAT": b"new", "DJMMYSETTING.DAT": b"mixer"}
+            replace = os.replace
+
+            def fail_mixer(source, target):
+                if target.name == "DJMMYSETTING.DAT":
+                    raise OSError("Write failed")
+                replace(source, target)
+
+            with patch.object(os, "replace", side_effect=fail_mixer), self.assertRaisesRegex(OSError, "Write failed"):
+                replace_files(files, drive, backup, staging)
+            self.assertEqual(list(drive.iterdir()), [player])
+            self.assertEqual(player.read_bytes(), b"original")
+            self.assertEqual((backup / player.name).read_bytes(), b"original")
+
     def test_edit_player_and_mixer_keeps_other_files_intact(self):
         try:
             from pyrekordbox.mysettings.file import FILES

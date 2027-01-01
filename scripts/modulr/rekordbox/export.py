@@ -13,6 +13,7 @@ import zlib
 
 from ..logger import emit, load_request
 from .anlz import ANLZ_MAGIC, GRID_TAG, contents, tag, tags
+from .backup import USB_BACKUP_DIR as BACKUP_DIR
 from .backup import backup
 from .cues import HOT_KINDS, MEMORY
 from .grids import grid_tag
@@ -25,7 +26,6 @@ from .writer import FOLDER, FOLDER_ATTRIBUTE, PLAYLIST, rekordbox_running
 
 MARKER = "REKORDBOX_EXPORT: "
 PROGRESS_MARKER = "REKORDBOX_EXPORT_PROGRESS: "
-BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/usb-backups")
 CONTENTS_DIR = "Contents"
 ANLZ_DIR = "USBANLZ"
 FOLDER_MULTIPLIERS, FOLDER_COUNT, WORD = (0x5BC9, 0x93B5), 200003, 0xFFFFFFFF

@@ -723,9 +723,13 @@ final class Library: ObservableObject {
 
     private static func scanInOrder(_ urls: [URL]) async -> [Track] {
         let scanned = await LibraryScanner.scanURLs(urls)
-        return urls.enumerated().compactMap { (idx, url) -> Track? in
-            guard let t = scanned.first(where: { $0.url == url }) else { return nil }
-            return t.with(trackNumber: .some(idx + 1))
+        let indexed = Dictionary(scanned.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+        return playlistRows(urls, using: indexed)
+    }
+
+    private static func playlistRows(_ urls: [URL], using indexed: [URL: Track]) -> [Track] {
+        urls.enumerated().compactMap { index, url in
+            indexed[url]?.with(trackNumber: index + 1)
         }
     }
 
@@ -761,9 +765,7 @@ final class Library: ObservableObject {
                 let info = known[PathKey.fold(track.url.path)]
                 cache.tracks[track.url] = track.with(bpm: info?.bpm.map(Optional.some), key: info?.key.map(Optional.some))
             }
-            self.tracks = playlist.urls.enumerated().compactMap { index, url in
-                cache.tracks[url]?.with(trackNumber: index + 1)
-            }
+            self.tracks = Self.playlistRows(playlist.urls, using: cache.tracks)
         }
     }
 

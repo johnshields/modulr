@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 from ..logger import emit, load_request
+from .backup import USB_BACKUP_DIR
 from .reader import SETTINGS_JSON
 from .usb import library_path, pdb_path
 from .writer import rekordbox_running
@@ -36,18 +37,26 @@ def profile(files):
     return result
 
 
-def read_drive(drive):
+def settings_folder(drive):
     library = library_path(drive) or pdb_path(drive)
     if not library:
         raise ValueError("No rekordbox library found on this USB.")
-    folder = Path(library).parent.parent
+    return Path(library).parent.parent
+
+
+def read_drive(drive):
+    folder = settings_folder(drive)
     return profile({name: (folder / name).read_bytes() for name in SECTIONS if (folder / name).is_file()})
+
+
+def decode_files(encoded):
+    return {name: base64.b64decode(value, validate=True) for name, value in encoded.items()}
 
 
 def edited_files(encoded, values):
     from pyrekordbox.mysettings.file import FILES, compute_checksum
 
-    files = {name: base64.b64decode(value, validate=True) for name, value in encoded.items()}
+    files = decode_files(encoded)
     original = profile(files)
     for name, raw in files.items():
         settings = FILES[name].parse(raw)
@@ -80,13 +89,10 @@ def apply_profile(encoded, values=None, drive=None):
         volume = Path(drive).resolve()
         if volume.parent != Path("/Volumes") or not volume.is_mount():
             raise ValueError("The selected USB is no longer mounted.")
-        library = library_path(drive) or pdb_path(drive)
-        if not library:
-            raise ValueError("No rekordbox library found on this USB.")
-        folder = Path(library).parent.parent
+        folder = settings_folder(drive)
         if folder.resolve().parent != volume:
             raise ValueError("Invalid USB settings folder.")
-        backups = Path.home() / "Library/Application Support/Modulr/usb-backups"
+        backups = Path(USB_BACKUP_DIR)
         backups.mkdir(parents=True, exist_ok=True)
     else:
         folder = backups = Path(SETTINGS_JSON).parent
@@ -130,7 +136,7 @@ def settings_from_file(path):
         if "apply" in request:
             result = apply_profile(request["apply"], request.get("values"), request.get("export"))
         elif "inspect" in request:
-            result = profile({k: base64.b64decode(v, validate=True) for k, v in request["inspect"].items()})
+            result = profile(decode_files(request["inspect"]))
         else:
             result = read_drive(request["drive"])
     except (ImportError, OSError, ValueError, KeyError) as exc:
