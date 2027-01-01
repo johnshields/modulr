@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 
 /**
@@ -53,17 +54,59 @@ enum DuplicateFinder {
     static func usbTitleKey(_ track: Track) -> String {
         let stem = track.url.deletingPathExtension().lastPathComponent
         let base = stem.replacingOccurrences(of: #"( \(\d+\))+$"#, with: "", options: .regularExpression)
-        guard !base.isEmpty, base != stem else { return titleKey(track) }
-        let url = track.url.deletingLastPathComponent().appendingPathComponent(base)
-            .appendingPathExtension(track.url.pathExtension)
-        return titleKey(track.with(url: url))
+        let clean = NamingSettings.stripDecorations(base)
+        let parts = TrackText.splitArtistTitle(clean)
+        let prefix = TrackText.looseWords(parts.artist ?? "")
+        let hasArtist = !artistWords(track).isDisjoint(with: prefix)
+        let title = (hasArtist ? parts.title : clean)
+            .replacingOccurrences(of: #"(?i)(?:\s+|[(\[])(?:feat(?:uring)?|ft)\.?\s+[^()\[\]]*[)\]]?"#,
+                                  with: " ", options: .regularExpression)
+        return TrackText.looseWords(title.replacingOccurrences(of: #"^\d{2,4}[_ -]+|-[2-9]$"#,
+                                                               with: "", options: .regularExpression))
+            .joined(separator: " ")
+    }
+
+    private static func usbArtists(_ track: Track) -> Set<String> {
+        let stem = track.url.deletingPathExtension().lastPathComponent
+        let credit = track.artist ?? TrackText.splitArtistTitle(stem).artist ?? ""
+        let names = credit.replacingOccurrences(of: #"[/;]"#, with: ",", options: .regularExpression)
+            .folding(options: .diacriticInsensitive, locale: nil)
+        return Set(GenreFinder.creditedNames(names))
     }
 
     static func usbMatch(_ incoming: Track, among candidates: [Track]) -> Track? {
-        guard incoming.duration > 0 else { return nil }
-        let matches = candidates.filter { $0.duration > 0 && same(incoming, $0) }
+        guard incoming.duration > 0, !candidates.isEmpty else { return nil }
+        let artists = usbArtists(incoming)
+        let matches = candidates.filter {
+            guard $0.duration > 0, abs(incoming.duration - $0.duration) <= durationTolerance else { return false }
+            return (!artists.isEmpty && artists == usbArtists($0)) || sameAudio(incoming.url, $0.url)
+        }
         return matches.first { $0.url.lastPathComponent == incoming.url.lastPathComponent }
             ?? matches.min { $0.url.lastPathComponent.count < $1.url.lastPathComponent.count }
+    }
+
+    private static func sameAudio(_ lhs: URL, _ rhs: URL) -> Bool {
+        guard let a = try? AVAudioFile(forReading: lhs), let b = try? AVAudioFile(forReading: rhs),
+              a.length > 0, a.length == b.length, a.processingFormat == b.processingFormat else { return false }
+        let block: AVAudioFrameCount = 16_384
+        guard let x = AVAudioPCMBuffer(pcmFormat: a.processingFormat, frameCapacity: block),
+              let y = AVAudioPCMBuffer(pcmFormat: b.processingFormat, frameCapacity: block),
+              let left = x.floatChannelData, let right = y.floatChannelData else { return false }
+        do {
+            while a.framePosition < a.length {
+                try a.read(into: x)
+                try b.read(into: y)
+                guard x.frameLength > 0, x.frameLength == y.frameLength else { return false }
+                for channel in 0..<Int(a.processingFormat.channelCount) {
+                    if memcmp(left[channel], right[channel], Int(x.frameLength) * MemoryLayout<Float>.size) != 0 {
+                        return false
+                    }
+                }
+            }
+            return true
+        } catch {
+            return false
+        }
     }
 
     /**

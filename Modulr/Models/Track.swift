@@ -53,9 +53,13 @@ struct Track: Identifiable, Hashable {
     var trackNumberSort: Int { trackNumber ?? Int.max }
     var trackNumberDisplay: String { trackNumber.map(String.init) ?? "" }
 
-    // True when the filename already follows the naming format picked in the Analyze menu.
+    private static let creditSeparator = #"(?i)(?<!\bAC)/|/(?!DC\b)|;|\s,|,(?! [^\s,])"#
+        + #"|(?<=[^\s,;])\s+(?:[&+×x]|vs\.?|versus|b2b|w/)\s+(?=\S)"#
+        + #"|(?:\s|[(\[{]\s*)(?:feat(?:uring)?|ft)\.?\s+"#
+
     var isDJFormatted: Bool {
         NamingSettings.isNamed(url.deletingPathExtension().lastPathComponent)
+            && artist?.range(of: Self.creditSeparator, options: .regularExpression) == nil
     }
 
     var fileType: String { url.pathExtension.uppercased() }

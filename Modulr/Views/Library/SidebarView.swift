@@ -1,12 +1,6 @@
 import SwiftUI
 import AppKit
 
-/**
- * SidebarView
- * Sidebar listing favorite folders, the current folder + star toggle, recents,
- * playlists and the Soulseek entry point. Section expansion state persists per section via
- * `@AppStorage`.
- */
 struct SidebarView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var soulseek: SoulseekClient
@@ -26,7 +20,7 @@ struct SidebarView: View {
     @State private var settingsError: String?
     @StateObject private var sectionDrag = SectionDragWatch()
     @State private var renamingPlaylist: Playlist?
-    // Playlist, playlist folder or Playlists header a drag is hovering over.
+    @State private var genrePlaylist: Playlist?
     @State private var dropTarget: String?
     @State private var rowHeight: CGFloat = 0
     @State private var renamingName = ""
@@ -57,12 +51,12 @@ struct SidebarView: View {
             ImportPlaylistsSheet().environmentObject(library)
         }
         .sheet(item: $importedSettings) { MySettingsSheet(profile: $0) }
+        .sheet(item: $genrePlaylist) { PlaylistGenreSheet(playlist: $0) }
         .background(Color.clear.messageAlert("Import DJ System", message: $settingsError))
         .sheet(isPresented: $showNewPlaylist) { newPlaylistSheet }
         .sheet(isPresented: Binding(isPresent: $renamingPlaylist)) { renameSheet }
         .sheet(isPresented: Binding(isPresent: $folderPrompt)) { folderSheet }
-        // Each alert sits on its own anchor: multiple .alert modifiers on one
-        // view collapse to a single presentation, silently dropping the rest.
+        // Separate anchors prevent SwiftUI from dropping alerts attached to the same view.
         .background(moveCompleteAlertAnchor)
         .background(rekordboxQuitAlertAnchor)
         .background(rekordboxResultAlertAnchor)
@@ -71,6 +65,7 @@ struct SidebarView: View {
         .background(exportQuitAlertAnchor)
         .background(exportResultAlertAnchor)
         .background(Color.clear.messageAlert("Import to Crate", message: $library.usbImportMessage))
+        .onReceive(MixEngine.shared.recorder.conversionFinished) { library.recordingsChanged() }
         .onReceive(MixEngine.shared.recorder.$startedAt.dropFirst().filter { $0 == nil }) { _ in
             library.recordingsChanged()
         }
@@ -200,10 +195,6 @@ struct SidebarView: View {
         }
     }
 
-    /**
-     * Send to rekordbox
-     * Alerts for the shared RekordboxSendFlow, whichever view started it.
-     */
     private var rekordboxQuitAlertAnchor: some View {
         Color.clear
             .alert("Quit rekordbox to sync now?",
@@ -274,7 +265,7 @@ struct SidebarView: View {
             ForEach(library.nodes(in: folder)) { node in
                 switch node {
                 case .folder(let child):
-                    DisclosureGroup {
+                    SidebarFolder(key: "modulr.sidebar.playlist.\(child.id)") {
                         playlistTree(in: child.id)
                     } label: {
                         playlistFolderLabel(child)
@@ -468,7 +459,6 @@ struct SidebarView: View {
         }
     }
 
-    // Section title, with a trailing + button when the section can grow.
     private func sectionLabel(_ section: AppFeatures.SidebarSection, add help: String? = nil,
                               action: (() -> Void)? = nil) -> some View {
         sectionHeader(section) {
@@ -480,7 +470,6 @@ struct SidebarView: View {
         }
     }
 
-    // Section title with whatever control sits at its trailing edge.
     private func sectionHeader<Accessory: View>(_ section: AppFeatures.SidebarSection,
                                                 @ViewBuilder accessory: () -> Accessory) -> some View {
         HStack {
@@ -497,7 +486,6 @@ struct SidebarView: View {
     }
 
     private func open(_ section: Binding<Bool>) -> Binding<Bool> {
-        // A drag held over a shut section springs it open; that is not kept.
         Binding(get: { section.wrappedValue && !sectionDrag.dragging },
                 set: { if !sectionDrag.dragging { section.wrappedValue = $0 } })
     }
@@ -564,16 +552,13 @@ struct SidebarView: View {
     @ViewBuilder
     private func playlistRowBody(_ playlist: Playlist) -> some View {
         let active = library.currentPlaylist?.id == playlist.id
-        // HStack like the folder rows: a sidebar Label's icon takes the
-        // accent color on newer SDKs and ignores the foreground style.
-        // Not a Button: a button takes the mouse down, so the row could not be dragged.
+        // SwiftUI buttons consume the mouse-down event needed to start dragging.
         HStack(spacing: 6) {
             Image(systemName: "music.note.list")
             Text(playlist.name)
             Spacer(minLength: 0)
         }
         .foregroundStyle(active ? Theme.playlist : .primary)
-        // The whole row takes the drop, not only the icon and name.
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .draggable(PlaylistDrag.payload(id: playlist.id))
@@ -584,6 +569,8 @@ struct SidebarView: View {
         .background(measuringRowHeight)
         .contextMenu {
             favoriteToggle(playlist)
+            MenuButton("Set Genre…", systemImage: "tag") { genrePlaylist = playlist }
+                .disabled(playlist.trackURLs.isEmpty)
             MenuButton("Rename…", systemImage: "pencil") {
                 renamingPlaylist = playlist
                 renamingName = playlist.name

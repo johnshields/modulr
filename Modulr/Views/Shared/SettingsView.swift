@@ -1,14 +1,10 @@
 import SwiftUI
 
-/**
- * SettingsView
- * The Settings window (Cmd+,), one tab per area. Values
- * live in AppFeatures, NamingSettings and UserDefaults.
- */
 struct SettingsView: View {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var sync = RekordboxSync.shared
     @StateObject private var outputs = OutputDeviceList()
+    @AppStorage(MixRecorder.Format.key) private var recordingFormat = MixRecorder.Format.wav
 
     var body: some View {
         TabView {
@@ -38,6 +34,12 @@ struct SettingsView: View {
                 }
                 choiceSwitch("Crossfader", selection: $features.crossfaderCurve,
                              choices: [.off, .smooth, .sharp], label: \.label)
+                Picker("Recording format", selection: $recordingFormat) {
+                    ForEach(MixRecorder.Format.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                if recordingFormat == .mp3 {
+                    SheetNote("Converts to \(MixRecorder.Format.mp3Bitrate) kbps MP3 after recording stops. Keeps the WAV if conversion fails.")
+                }
                 LabeledContent("Recordings folder") {
                     HStack {
                         Text((MixRecorder.folder.path as NSString).abbreviatingWithTildeInPath)
@@ -145,7 +147,6 @@ struct SettingsView: View {
         }
     }
 
-    // One tab of the window: a grouped form.
     private func tab<Content: View>(_ title: String, systemImage: String, hardwareSwitches: Bool = false,
                                     @ViewBuilder content: () -> Content) -> some View {
         Group {
@@ -209,7 +210,7 @@ private struct DJSystemSettings: View {
     @ObservedObject private var profiles = UsbSettingsProfiles.shared
     @AppStorage("dj.showNickname") private var nickname = false
     @AppStorage("dj.background") private var background = "Default"
-    @AppStorage("dj.waveform") private var waveform = "Blue"
+    @AppStorage(WaveformRenderer.Palette.key) private var waveform = WaveformRenderer.Palette.rgb
     @AppStorage("dj.position") private var position = "Centre"
     @AppStorage("dj.column") private var column = "Artist"
 
@@ -261,8 +262,9 @@ private struct DJSystemSettings: View {
             }
             Section("Waveform") {
                 Picker("Colour", selection: $waveform) {
-                    ForEach(["Blue", "RGB", "3Band"], id: \.self) { Text($0).tag($0) }
+                    ForEach(WaveformRenderer.Palette.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
+                SheetNote("Changes apply to both Modulr layouts. Apply to rekordbox in My Settings to update Export and Performance.")
                 Picker("Current position", selection: $position) {
                     Text("Left").tag("Left")
                     Text("Centre").tag("Centre")

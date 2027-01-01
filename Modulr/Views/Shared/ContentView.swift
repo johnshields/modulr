@@ -45,31 +45,12 @@ struct ContentView: View {
         Binding(get: { sidebarHidden ? .detailOnly : .all }, set: { sidebarHidden = $0 == .detailOnly })
     }
 
-    private var sidebarToggle: some View {
-        Button {
-            withAnimation { sidebarHidden.toggle() }
-        } label: {
-            Image(systemName: "sidebar.left")
-        }
-    }
-
-    // The system's sidebar button keeps its glass bubble even with its shared background hidden, so this stands in for
-    // it, in the sidebar's toolbar while that is open and the window's otherwise, so it stays beside the window buttons.
-    @ToolbarContentBuilder
-    private func sidebarToggleItem(_ placement: ToolbarItemPlacement) -> some ToolbarContent {
-        if #available(macOS 26.0, *) {
-            ToolbarItem(placement: placement) { sidebarToggle }
-                .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: placement) { sidebarToggle }
-        }
-    }
-
     private var deckTitles: some View {
         let titles = showsDeckB
             ? [(Deck.a, nameA), (Deck.b, nameB)].map { DeckTitle(deck: $0, name: $1, placeholder: "Deck \($0.label)") }
             : [DeckTitle(deck: .a, name: nameA, placeholder: "Modulr")]
-        return DeckTitles(layout: titleLayout, titles: titles)
+        return DeckTitles(layout: titleLayout, titles: titles, leading: !showsDeckB && !sidebarHidden)
+            .transaction { $0.animation = nil }
     }
 
     @ToolbarContentBuilder
@@ -88,9 +69,6 @@ struct ContentView: View {
                 .environmentObject(library)
                 .environmentObject(soulseek)
                 .toolbar(removing: .sidebarToggle)
-                .toolbar {
-                    if !sidebarHidden { sidebarToggleItem(.automatic) }
-                }
         } detail: {
             VStack(spacing: 0) {
                 if !editingOrder {
@@ -133,8 +111,10 @@ struct ContentView: View {
             .background {
                 GeometryReader { geo in
                     Color.clear
-                        .onAppear { titleLayout.frame = geo.frame(in: .global) }
-                        .onChange(of: geo.frame(in: .global)) { _, frame in titleLayout.frame = frame }
+                        .onChange(of: geo.frame(in: .global), initial: true) { _, frame in
+                            if !sidebarHidden { titleLayout.sidebarEdge = frame.minX }
+                            titleLayout.frame = frame
+                        }
                         .onReceive(titleLayout.settledWidth) { _ in titlesFlip.toggle() }
                 }
             }
@@ -144,10 +124,10 @@ struct ContentView: View {
                 library.reloadCurrent()
             }
         }
+        .background(WindowSidebarToggle(hidden: $sidebarHidden))
         .navigationTitle(windowTitle)
         .toolbarTitleHidden()
         .toolbar {
-            if sidebarHidden { sidebarToggleItem(.navigation) }
             if titlesFlip { deckTitlesItem } else { deckTitlesItem }
         }
         .onAppear {
@@ -245,10 +225,63 @@ struct ContentView: View {
 }
 
 
+private struct WindowSidebarToggle: NSViewRepresentable {
+    @Binding var hidden: Bool
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+
+    func updateNSView(_ view: Anchor, context: Context) {
+        view.toggle = { withAnimation { hidden.toggle() } }
+    }
+
+    final class Anchor: NSView {
+        var toggle: (() -> Void)?
+        private let button = NSButton()
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            button.removeFromSuperview()
+            guard let zoom = window?.standardWindowButton(.zoomButton) else { return }
+            let spacing: CGFloat = 40
+            let side: CGFloat = 32
+            // The traffic lights can sit in a narrow group inside the title bar.
+            var parent = zoom.superview
+            while let view = parent {
+                let center = view.convert(zoom.bounds, from: zoom).midX + spacing
+                if center + side / 2 <= view.bounds.maxX { break }
+                parent = view.superview
+            }
+            guard let parent else { return }
+            let label = "Toggle Sidebar"
+            button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: label)?
+                .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
+            button.isBordered = false
+            button.imagePosition = .imageOnly
+            button.contentTintColor = .labelColor
+            button.toolTip = label
+            button.target = self
+            button.action = #selector(toggleSidebar)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            parent.addSubview(button)
+            NSLayoutConstraint.activate([
+                button.centerXAnchor.constraint(equalTo: zoom.centerXAnchor, constant: spacing),
+                button.centerYAnchor.constraint(equalTo: zoom.centerYAnchor),
+                button.widthAnchor.constraint(equalToConstant: side),
+                button.heightAnchor.constraint(equalToConstant: side)
+            ])
+        }
+
+        @objc private func toggleSidebar() { toggle?() }
+    }
+}
+
 final class DeckTitleLayout: ObservableObject {
     @Published var frame: CGRect = .zero
+    var sidebarEdge: CGFloat = 0
 
-    private static let settle: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(150)
+    static let slideDuration: TimeInterval = 0.55
+    static let closeDelay: TimeInterval = 0.08
+    private static let settle: DispatchQueue.SchedulerTimeType.Stride = .seconds(closeDelay + slideDuration)
 
     private(set) lazy var settledWidth: AnyPublisher<CGFloat, Never> = $frame.map(\.width).removeDuplicates()
         .debounce(for: Self.settle, scheduler: DispatchQueue.main)
@@ -263,10 +296,24 @@ private struct DeckTitle: Identifiable {
     var id: Deck { deck }
 }
 
+private struct TitleSlide: GeometryEffect {
+    var animatableData: CGFloat
+    let leftEdge: CGFloat
+    let center: CGFloat
+    let minimumX: CGFloat
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let centeredEdge = center - size.width / 2
+        let edge = centeredEdge + animatableData * (leftEdge - centeredEdge)
+        return ProjectionTransform(CGAffineTransform(translationX: max(minimumX, edge) - centeredEdge, y: 0))
+    }
+}
+
 // The title bar: each deck's track.
 private struct DeckTitles: View {
     @ObservedObject var layout: DeckTitleLayout
     let titles: [DeckTitle]
+    let leading: Bool
 
     // Room kept between the two names, and the height of their row.
     private static let titleGap: CGFloat = 16
@@ -284,25 +331,30 @@ private struct DeckTitles: View {
                 let playhead = detailFrame.minX + deckWidth * (CGFloat(title.deck.rawValue) + 0.5) + WaveformView.playheadOffset
                 let parts = title.name.map { TrackText.splitArtistTitle($0) }
                 let width = max(0, min(deckWidth - Self.titleGap, geo.size.width))
-                let leading = titles.count == 1 && detailFrame.minX > 0
-                let alignment: Alignment = leading ? .leading : .center
-                let center = leading ? detailFrame.minX + Self.titleGap + width / 2 : playhead
-                VStack(alignment: alignment.horizontal, spacing: 0) {
+                let single = titles.count == 1
+                let center = single ? detailFrame.maxX / 2 + WaveformView.playheadOffset : playhead
+                let slide = TitleSlide(animatableData: leading ? 1 : 0,
+                                       leftEdge: max(Self.titleBarReserve, layout.sidebarEdge) + Self.titleGap,
+                                       center: center, minimumX: single ? Self.titleBarReserve : 0)
+                VStack(spacing: 0) {
                     Text(parts?.title ?? title.placeholder)
                         .font(.headline)
                         .endWarningFlash(MixEngine.shared.deck(title.deck))
                         .foregroundStyle(title.name == nil ? .secondary : .primary)
+                        .modifier(slide)
                     if let artist = parts?.artist, !artist.isEmpty {
                         Text(artist)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .modifier(slide)
                     }
                 }
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(maxWidth: width, alignment: alignment)
+                .animation(.smooth(duration: DeckTitleLayout.slideDuration)
+                    .delay(leading ? 0 : DeckTitleLayout.closeDelay), value: leading)
+                .frame(width: width)
                 .position(x: center - itemLeft, y: geo.size.height / 2)
-                .animation(.default, value: leading)
             }
         }
         // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.

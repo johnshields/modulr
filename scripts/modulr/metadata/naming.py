@@ -297,6 +297,15 @@ def restore_remix(title, artist=None, known=(), album=None):
     return RemixTitle(title, artist, known, album).restored()
 
 
+def artist_list(artist):
+    featured = r"(?:feat(?:uring)?|ft)\.?\s+"
+    text = re.sub(r"[(\[{]\s*" + featured + r"([^)\]}]+)[)\]}]", r", \1", artist, flags=re.IGNORECASE)
+    text = re.sub(r"\s+" + featured, ", ", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<=[^\s,;])\s+(?:[&+×x]|vs\.?|versus|b2b|w/)\s+(?=\S)", ", ", text, flags=re.IGNORECASE)
+    parts = re.split(r"[,;]|(?<!\bAC)/|/(?!DC\b)", text, flags=re.IGNORECASE)
+    return ", ".join(part.strip() for part in parts if part.strip())
+
+
 def filename_artist(artist, title):
     """Artist for the filename: credits already named in the title's remix
     bracket are left out, so "A, Haai" with "(Haai Remix)" reads "A"."""

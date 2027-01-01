@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct TagEditSheet: View {
     let track: Track
+    let suggestions: [String]
     @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss
 
@@ -39,7 +40,10 @@ struct TagEditSheet: View {
                     TextField("Title", text: $meta.title)
                     TextField("Artist", text: $meta.artist)
                     TextField("Album", text: $meta.album)
-                    TextField("Genre", text: $meta.genre)
+                    LabeledContent("Genre") {
+                        GenreField(genre: $meta.genre, suggestions: suggestions)
+                            .labelsHidden()
+                    }
                     TextField("BPM", text: $bpmText)
                     TextField("Year", text: $yearText)
                 }
@@ -72,7 +76,7 @@ struct TagEditSheet: View {
                 bpmText = meta.bpm.map(Formatters.bpm) ?? ""
                 yearText = meta.year.map(String.init) ?? ""
             } catch {
-                self.error = "Read failed: \(error)"
+                self.error = Self.message(for: error, fallback: "Couldn’t read the track info. Check the file and try again.")
             }
             artwork = await ArtworkLoader.load(track.url)
         }
@@ -98,7 +102,26 @@ struct TagEditSheet: View {
             try library.updateTags(track.id, meta: meta)
             dismiss()
         } catch {
-            self.error = "Write failed: \(error)"
+            self.error = Self.message(for: error, fallback: "Couldn’t save the track info. Check the file and try again.")
+        }
+    }
+
+    private static func message(for error: Error, fallback: String) -> String {
+        switch error {
+        case CocoaError.fileWriteFileExists:
+            return "That filename is taken. Choose a different title."
+        case TagEditorError.unsupportedFormat:
+            return "This file type doesn’t support tag editing."
+        case CocoaError.fileNoSuchFile, CocoaError.fileReadNoSuchFile:
+            return "Can’t find this track. Check the file location."
+        case CocoaError.fileReadNoPermission, CocoaError.fileWriteNoPermission, CocoaError.fileWriteVolumeReadOnly:
+            return "Check file permissions in Finder and try again."
+        case CocoaError.fileWriteOutOfSpace:
+            return "The drive is full. Free up some space and try again."
+        case CocoaError.fileWriteInvalidFileName:
+            return "Try a shorter title without special characters."
+        default:
+            return fallback
         }
     }
 }

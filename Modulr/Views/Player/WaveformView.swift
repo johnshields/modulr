@@ -5,6 +5,7 @@ struct WaveformView: View {
     @EnvironmentObject var player: AudioPlayer
     @EnvironmentObject var library: Library
     let monitor: PlaybackMonitor
+    @AppStorage(WaveformRenderer.Palette.key) private var waveform = WaveformRenderer.Palette.rgb
     @State private var slices: [WaveSlice] = []
     @State private var colors: [Color] = []
     @State private var artwork: NSImage?
@@ -150,9 +151,12 @@ struct WaveformView: View {
             async let p = WaveformLoader.slices(from: url)
             async let a = ArtworkLoader.load(url)
             let loaded = await p
-            colors = WaveformRenderer.colors(for: loaded)
+            colors = WaveformRenderer.colors(for: loaded, palette: waveform)
             slices = loaded
             artwork = await a
+        }
+        .onChange(of: waveform) { _, palette in
+            colors = WaveformRenderer.colors(for: slices, palette: palette)
         }
         .onReceive(NotificationCenter.default.publisher(for: .artworkChanged)) { note in
             guard let changed = note.object as? URL, changed == player.currentURL else { return }
@@ -271,7 +275,7 @@ struct WaveformView: View {
 
         return ZStack(alignment: .topLeading) {
             Canvas { ctx, size in
-                WaveformRenderer(slices: slices, colors: colors, player: player, progress: progress, hoverX: hoverX)
+                WaveformRenderer(slices: slices, colors: colors, palette: waveform, player: player, progress: progress, hoverX: hoverX)
                     .draw(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
             }
             .contentShape(Rectangle())

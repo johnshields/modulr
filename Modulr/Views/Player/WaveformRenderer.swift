@@ -7,6 +7,11 @@ import SwiftUI
  * drawn. Shared by the main window's waveform and the deck screens.
  */
 struct WaveformRenderer {
+    enum Palette: String, CaseIterable {
+        case blue = "Blue", rgb = "RGB", threeBand = "3Band"
+        static let key = "dj.waveform"
+    }
+
     let slices: [WaveSlice]
     let duration: TimeInterval
     // Progress through the track, 0 to 1.
@@ -21,6 +26,7 @@ struct WaveformRenderer {
     // The loop the deck is going round, in seconds.
     var loop: ClosedRange<TimeInterval>?
     var colors: [Color] = []
+    var palette: Palette = .rgb
 
     // Fallbacks when neither the cue nor rekordbox's pad scheme gives a colour.
     static let hotCueColor = Color(red: 0.16, green: 0.82, blue: 0.36)
@@ -74,7 +80,7 @@ struct WaveformRenderer {
                 let x = origin + CGFloat(start) * step
                 let h = CGFloat(s.peak) * size.height
                 let rect = CGRect(x: x, y: mid - h/2, width: max(1, barWidth - 0.5), height: h)
-                let color = cached ? colors[loudest] : Self.bandColor(s)
+                let color = cached ? colors[loudest] : Self.bandColor(s, palette: palette)
                 ctx.fill(Path(rect), with: .color(fadesPlayed && rect.maxX <= progressX ? color.opacity(Self.playedOpacity) : color))
             }
         }
@@ -104,11 +110,22 @@ struct WaveformRenderer {
     private static let colorGain = 1.3
     private static let quietBrightness = 0.55
 
-    static func colors(for slices: [WaveSlice]) -> [Color] {
-        slices.map(bandColor)
+    static func colors(for slices: [WaveSlice], palette: Palette) -> [Color] {
+        slices.map { bandColor($0, palette: palette) }
     }
 
-    private static func bandColor(_ s: WaveSlice) -> Color {
+    private static func bandColor(_ s: WaveSlice, palette: Palette) -> Color {
+        guard s.peak > 0 else { return .clear }
+        switch palette {
+        case .blue:
+            let treble = Double(s.high)
+            return Color(red: treble, green: 0.5 + treble * 0.5, blue: 1)
+        case .threeBand:
+            if s.high > max(s.low, s.mid) { return .white }
+            return s.mid > s.low ? .orange : .blue
+        case .rgb:
+            break
+        }
         let gamma = 0.85
         var r = pow(Double(s.low), gamma) * 1.7
         var g = pow(Double(s.mid), gamma) * 0.8
@@ -220,7 +237,7 @@ struct WaveformRenderer {
 
 extension WaveformRenderer {
     // A deck's track as the waveform draws it, with the cue, grid and colour settings applied.
-    init(slices: [WaveSlice], colors: [Color] = [], player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil,
+    init(slices: [WaveSlice], colors: [Color] = [], palette: Palette, player: AudioPlayer, progress: CGFloat, hoverX: CGFloat? = nil,
          showGrid: Bool = true) {
         let features = AppFeatures.shared
         let url = player.currentURL
@@ -234,7 +251,7 @@ extension WaveformRenderer {
             cueColor: { RekordboxCues.shared.color(of: $0).map(RekordboxPalette.color) },
             hoverX: hoverX,
             loop: player.loop?.range,
-            colors: colors
+            colors: colors, palette: palette
         )
     }
 }

@@ -162,7 +162,9 @@ struct TrackActionSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $state.tagTrack) { t in TagEditSheet(track: t).environmentObject(library) }
+            .sheet(item: $state.tagTrack) { t in
+                TagEditSheet(track: t, suggestions: library.genres).environmentObject(library)
+            }
             .sheet(item: $state.spectrumTrack) { t in SpectrumSheet(trackURL: t.url) }
             .sheet(item: $state.convertTrack) { t in withObjects(ConvertSheet(track: t)) }
             .sheet(item: $state.brightenTrack) { t in withObjects(BrightenSheet(track: t)) }

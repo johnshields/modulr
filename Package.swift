@@ -21,7 +21,12 @@ let package = Package(
             resources: [.process("Resources")],
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
-        .target(name: "ModulrDSP", path: "ModulrDSP", exclude: ["beatfx.dsp"])
+        .target(
+            name: "ModulrDSP",
+            path: "ModulrDSP",
+            exclude: ["beatfx.dsp"],
+            cSettings: [.unsafeFlags(["-O2"], .when(configuration: .debug))]
+        )
     ],
     swiftLanguageModes: [.v5]
 )

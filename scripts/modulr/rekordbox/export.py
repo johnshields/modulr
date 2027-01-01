@@ -5,13 +5,19 @@ Both are backed up first. Nothing on the drive is removed except stray
 copies of a playlist.
 """
 import datetime
+import filecmp
 import os
 import re
 import shutil
 import struct
+import subprocess
 import zlib
+from functools import cache
 
 from ..logger import emit, load_request
+from ..mastering.ffmpeg import FfmpegRunner
+from ..metadata.files import slug
+from ..metadata.naming import readable_title
 from .anlz import ANLZ_MAGIC, GRID_TAG, contents, tag, tags
 from .backup import USB_BACKUP_DIR as BACKUP_DIR
 from .backup import backup
@@ -21,7 +27,7 @@ from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, SIDECARS, Unavail
 from .relocate import file_type
 from . import devicesql
 from .blank import Unprepared, setup
-from .usb import LOOP, NO_TIME, library_path, library_rows, on_drive, pdb_path
+from .usb import LOOP, NO_TIME, analysis, library_path, library_rows, on_drive, pdb_path, read_library
 from .writer import FOLDER, FOLDER_ATTRIBUTE, PLAYLIST, rekordbox_running
 
 MARKER = "REKORDBOX_EXPORT: "
@@ -479,8 +485,41 @@ def free_space(drive):
     return shutil.disk_usage(drive).free
 
 
-def copy_plan(drive, tracks, tags_io):
+def audio_digest(path):
+    try:
+        command = FfmpegRunner().command("-v", "error", "-xerror", "-nostdin", "-i", path,
+                                         "-map", "0:a:0", "-c:a", "pcm_f32le", "-f", "hash", "-", write=False)
+        return subprocess.run(command, capture_output=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def same_audio(path, candidate, digest=audio_digest):
+    try:
+        if filecmp.cmp(path, candidate, shallow=False):
+            return True
+    except OSError:
+        return False
+    source = digest(path)
+    return bool(source and source == digest(candidate))
+
+
+def usb_title(path):
+    stem = os.path.splitext(os.path.basename(path))[0]
+    return slug(readable_title(re.sub(r"( \(\d+\))+$", "", stem)))
+
+
+def copy_plan(drive, tracks, tags_io, library=None, unlock=True):
     plan, missing, needed = {}, [], 0
+    digest = cache(audio_digest)
+    candidates = {}
+    occupied = {}
+    rows = read_library(library, unlock) if library else None
+    for row in rows[0].values() if rows else ():
+        old = row["path"]
+        if old and ".." not in old.split("/"):
+            occupied[fold(old)] = (old, on_drive(drive, old))
+            candidates.setdefault(usb_title(old), []).append(old)
     for key, track in tracks.items():
         path = track["path"]
         if not os.path.exists(path):
@@ -488,11 +527,33 @@ def copy_plan(drive, tracks, tags_io):
             continue
         artist, album = tags_io.read_artist(path), tags_io.read_frame(path, "album")
         target = device_path(os.path.basename(path), artist, album)
-        on_drive = os.path.join(drive, target.lstrip("/"))
-        size = os.path.getsize(path)
-        copy = not os.path.exists(on_drive) or os.path.getsize(on_drive) != size
-        needed += size if copy else 0
-        plan[key] = {"artist": artist, "album": album, "target": target, "on_drive": on_drive, "copy": copy}
+        preferred = target
+        title = usb_title(path)
+        stem, extension = os.path.splitext(preferred)
+        number = 2
+        checked = set()
+        while True:
+            target, candidate = occupied.get(fold(target), (target, on_drive(drive, target)))
+            copy = not os.path.exists(candidate)
+            if copy or same_audio(path, candidate, digest):
+                break
+            checked.add(fold(target))
+            target = f"{stem} ({number}){extension}"
+            number += 1
+
+        if copy and title:
+            for old in candidates.get(title, ()):
+                if fold(old) not in checked and same_audio(path, occupied[fold(old)][1], digest):
+                    target, copy = old, False
+                    break
+        if copy:
+            occupied[fold(target)] = (target, path)
+            candidates.setdefault(title, []).append(target)
+            needed += os.path.getsize(path)
+        destination = on_drive(drive, target)
+        reused = not copy and target != preferred
+        plan[key] = {"artist": artist, "album": album, "target": target, "on_drive": destination,
+                     "copy": copy, "reused": reused}
     return plan, missing, needed
 
 
@@ -522,7 +583,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
     for playlist in playlists:
         for track in playlist.get("tracks") or []:
             tracks.setdefault(fold(track["path"]), track)
-    plan, missing, needed = copy_plan(drive, tracks, tags_io)
+    plan, missing, needed = copy_plan(drive, tracks, tags_io, library, unlock)
     room = free(drive)
     if needed > room:
         return {"error": f"Not enough space on {os.path.basename(drive.rstrip(os.sep))}: "
@@ -545,13 +606,16 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         reconnect_analysis(db, models, drive, pioneer, taken)
         today = datetime.datetime.now()
         day = today.strftime("%Y-%m-%d")
-        ids, copied = {}, 0
+        ids, written_paths, copied = {}, {}, 0
         for done, (key, track) in enumerate(tracks.items(), 1):
             path = track["path"]
             progress(done, len(tracks), os.path.basename(path))
             if key not in plan:
                 continue
             artist, album, target, on_drive = (plan[key][k] for k in ("artist", "album", "target", "on_drive"))
+            if target in written_paths:
+                ids[key] = written_paths[target]
+                continue
             if plan[key]["copy"]:
                 os.makedirs(os.path.dirname(on_drive), exist_ok=True)
                 shutil.copyfile(path, on_drive)
@@ -586,8 +650,13 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             linked = source.get(key) or {}
             if linked.get(MASTER_ID):
                 content.masterContentId = linked[MASTER_ID]
-            files = analysis_files(target, track.get("marks") or [], track.get("grid") or [], linked)
             base = os.path.join(drive, content.analysisDataFilePath.lstrip("/"))[:-3]
+            marks, grid = track.get("marks") or [], track.get("grid") or []
+            if plan[key]["reused"] and not added:
+                old_marks, old_grid = analysis(base + "DAT")
+                marks, grid = marks or old_marks, grid or old_grid
+                linked = {**{ext: contents(base + ext) for ext in CARRIED}, **linked}
+            files = analysis_files(target, marks, grid, linked)
             full = "2EX" in files or os.path.exists(base + "2EX")
             content.analysedBits = ANALYSED_FULL if full else ANALYSED_PLAIN
             os.makedirs(os.path.dirname(base), exist_ok=True)
@@ -601,10 +670,10 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
                 # rekordbox stores a plain day and an empty release date, which pyrekordbox's date column cannot write.
                 db.session.execute(text("UPDATE content SET dateCreated = :day, dateAdded = :day, releaseDate = '' "
                                         "WHERE content_id = :id"), {"day": day, "id": content.content_id})
-            ids[key] = content.content_id
+            ids[key] = written_paths[target] = content.content_id
         written = {}
         for playlist in playlists:
-            wanted = [ids[k] for k in dict.fromkeys(fold(t["path"]) for t in playlist.get("tracks") or []) if k in ids]
+            wanted = list(dict.fromkeys(ids[k] for t in playlist.get("tracks") or [] if (k := fold(t["path"])) in ids))
             placed = put_playlist(db, models, playlist["name"], folder_id(db, models, playlist.get("folder") or []), wanted)
             written[placed] = playlist["name"]
         removed = drop_copies(db, models, written)
@@ -615,7 +684,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         db.update_content_count()
         db.commit()
         mirror(db, models, drive, library, saved)
-        return {"playlists": len(playlists), "tracks": len(ids), "copied": copied, "missing": missing,
+        return {"playlists": len(playlists), "tracks": len(written_paths), "copied": copied, "missing": missing,
                 "removed": removed, "backup": saved}
     except Exception as exc:  # reported to the UI; the backup stays in place
         db.rollback()

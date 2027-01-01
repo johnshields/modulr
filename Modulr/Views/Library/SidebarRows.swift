@@ -43,7 +43,7 @@ struct UsbPlaylistRows: View {
     var body: some View {
         ForEach(playlists) { playlist in
             if playlist.isFolder {
-                TapDisclosure(remembered: nil) {
+                TapDisclosure(remembered: "modulr.sidebar.usb.folder.\(playlist.id)") {
                     UsbPlaylistRows(playlists: playlist.children)
                 } label: {
                     SidebarRowLabel(icon: "folder", name: playlist.name)
@@ -78,6 +78,22 @@ struct UsbPlaylistRows: View {
     }
 }
 
+struct SidebarFolder<Content: View, Label: View>: View {
+    @AppStorage private var expanded: Bool
+    private let content: () -> Content
+    private let label: () -> Label
+
+    init(key: String, @ViewBuilder content: @escaping () -> Content, @ViewBuilder label: @escaping () -> Label) {
+        _expanded = AppStorage(wrappedValue: false, key)
+        self.content = content
+        self.label = label
+    }
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded, content: content, label: label)
+    }
+}
+
 struct RecordingFolderRows: View {
     @EnvironmentObject var library: Library
     @ObservedObject private var recorder = MixEngine.shared.recorder
@@ -89,7 +105,7 @@ struct RecordingFolderRows: View {
             if inside.isEmpty {
                 row(folder)
             } else {
-                DisclosureGroup {
+                SidebarFolder(key: "modulr.sidebar.recordings.\(folder.path)") {
                     RecordingFolderRows(folders: inside)
                 } label: {
                     row(folder)
