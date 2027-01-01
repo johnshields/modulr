@@ -196,7 +196,9 @@ To review a profile before applying it, turn off **Apply supported settings to M
 - Drag a track onto a waveform in either view. In the mixer, stop the deck first. You can also right-click a track and choose **Load on Deck A** or **Load on Deck B**.
 - Drag knobs up or down. Double-click to reset. Hover over a shortened tempo label to see the full value.
 - In **Settings > Mixer**, choose a **Recording format** (WAV, AIFF, FLAC, M4A or MP3) and a **Recordings folder**.
-- Click **Record** to capture the master mix. Click the flashing button to stop. Find the recording under **Recordings > All Mixes**.
+- Click **Record** or press ⇧⌘R to start or stop recording the master mix. Find the recording under **Recordings > All Mixes**.
+
+When you’re not typing, **Space** plays or pauses Deck A. The number keys **1** to **8** set or trigger its hot cues **A** to **H**. Hold **Shift** and press the same key to clear a cue.
 
 ## Cues, loops and jumps
 
@@ -205,8 +207,12 @@ Hot cues, memory cues and saved loops sync with rekordbox. The deck’s **CUE** 
 - Click a pad from **A** to **H** to set or play a hot cue. Shift-click to clear it.
 - Hold **CUE** to play from the cue point. Release to return. On a stopped deck, pressing **CUE** elsewhere sets a new point. Shift-click to return to the start.
 - **MEMORY** saves a cue. Use the arrows to jump between cues on a stopped deck. Enable jumps during playback in Settings.
-- **4**, **8** and **16** loop that many beats. **RELOOP** exits or resumes the loop.
+- Click **IN** to mark the start. The orange highlight follows the playhead until you click **OUT** to start looping. **CANCEL** clears the start.
+- While looping, click **IN** or **OUT** to move that end to the playhead. **EXIT** leaves the loop. **RELOOP** jumps back to it.
+- **4**, **8** and **16** set the loop length in beats. Click the lit pad again to exit.
 - **Quantize** snaps new cues and loop ends to the nearest beat.
+
+In a narrow window, hover over the icon beside **16** to see whether it cancels, exits or resumes the loop.
 
 Choose **Smart Cues…** above the track list or in the track menu to set hot cues in bulk. Tracks with cues are skipped unless you select **Replace existing hot cues** in a playlist or the track menu.
 
@@ -236,6 +242,14 @@ Modulr keeps cues at least eight bars apart. If it can’t find a section, it us
 
 On a Pioneer DDJ-FLX4 or DDJ-800, **SHIFT** + **CUE** returns to the start of the track. **Settings > Decks > Jog adjust** controls how much the jog wheel bends the tempo.
 
+- Press **IN** and **OUT** to [set a loop](#cues-loops-and-jumps). Press **SHIFT** + **IN** or **SHIFT** + **OUT**, then turn the jog wheel to fine-tune that end. Press the same combination again to finish.
+- The **CUE/LOOP CALL** arrows halve or double a loop. Outside a loop, they jump between memory cues. Hold **SHIFT** and press an arrow to jump by the selected number of beats.
+- **RELOOP/EXIT** cancels a pending start, exits a loop or returns to the last loop. **SHIFT** + **RELOOP/EXIT** pauses at its start.
+- Hold **SHIFT** + **PLAY** to play backwards. Release to resume where the track would have reached.
+- **SHIFT** + **SYNC** cycles through tempo ranges. **SHIFT** + headphone **CUE** toggles Quantize. **SHIFT** + a hot cue pad clears that cue.
+
+On the DDJ-FLX4, **SHIFT** + **SMART FADER** toggles Deck Screen and **SHIFT** + **SMART CFX** starts or stops recording. Press the browse knob to switch between decks and tracks. **SHIFT** + the browse knob opens crates and playlists.
+
 Hold the browse knob for a second to enter or leave grid adjustment. In this mode, turn the ring to shift the grid or the top to adjust BPM. **CUE** sets a beat at the cue point. **SHIFT** + **CUE** resets the grid.
 
 ## Deck screens
@@ -245,7 +259,8 @@ Hold the browse knob for a second to enter or leave grid adjustment. In this mod
 Choose a display in **Settings > Screens**, then **View > Show Deck Screen** (⇧⌘D). The display stays awake by default.
 
 - Press ⇧⌘L to switch between decks and the track list, or ⇧⌘B to browse crates and playlists.
-- In full screen, select a track with the arrow keys. Return loads it on an empty deck or the first stopped deck if both are loaded.
+- Use **↑** and **↓** to select a crate, playlist or track. **→** or **Return** opens a crate or playlist. **←** goes back.
+- Press **Return** on a track to load it on an empty deck or the first stopped deck if both are loaded. **Esc** closes Deck Screen on that display.
 
 ![Deck screen showing the track list](img/modulr-deck-screen-tracks.png)
 

@@ -20,6 +20,7 @@ struct WaveformRenderer {
     var cueColor: (RekordboxLibrary.Mark) -> Color? = { _ in nil }
     var hoverX: CGFloat?
     var loop: ClosedRange<TimeInterval>?
+    var loopInPoint: TimeInterval?
     var colors: [Color] = []
     var palette: Palette = .rgb
 
@@ -28,6 +29,7 @@ struct WaveformRenderer {
     private static let loopColor = Color(red: 1.0, green: 0.6, blue: 0.1)
     private static let activeLoopFill = 0.3
     private static let activeLoopEdge: CGFloat = 2
+    private static let loopFlag: CGFloat = 8
 
     private static let gridMinGap: CGFloat = 8
     private static let gridFullGap: CGFloat = 60
@@ -40,7 +42,10 @@ struct WaveformRenderer {
     private static let playheadLine: [(opacity: Double, width: CGFloat)] = [(1, 2)]
 
     func draw(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
-        guard !slices.isEmpty else { return }
+        guard !slices.isEmpty else {
+            drawLoop(in: ctx, size: size, contentWidth: contentWidth, origin: origin)
+            return
+        }
         let mid = size.height / 2
         let step = contentWidth / CGFloat(slices.count)
         let progressX = origin + contentWidth * progress
@@ -153,17 +158,30 @@ struct WaveformRenderer {
     }
 
     private func drawLoop(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
-        guard let loop, duration > 0 else { return }
-        let startX = origin + contentWidth * CGFloat(loop.lowerBound / duration)
-        let endX = origin + contentWidth * CGFloat(loop.upperBound / duration)
-        ctx.fill(Path(CGRect(x: startX, y: 0, width: max(1, endX - startX), height: size.height)),
-                 with: .color(Self.loopColor.opacity(Self.activeLoopFill)))
-        for x in [startX, endX] {
-            var line = Path()
-            line.move(to: CGPoint(x: x, y: 0))
-            line.addLine(to: CGPoint(x: x, y: size.height))
-            ctx.stroke(line, with: .color(Self.loopColor), lineWidth: Self.activeLoopEdge)
+        guard duration > 0, let start = loop?.lowerBound ?? loopInPoint else { return }
+        let startX = origin + contentWidth * CGFloat(start / duration)
+        let endX = origin + contentWidth * (loop.map { CGFloat($0.upperBound / duration) } ?? progress)
+        if endX > startX {
+            let band = CGRect(x: startX, y: 0, width: endX - startX, height: size.height)
+            let opacity = loop == nil ? Self.activeLoopFill / 2 : Self.activeLoopFill
+            ctx.fill(Path(band), with: .color(Self.loopColor.opacity(opacity)))
         }
+        drawLoopEdge(in: ctx, x: startX, size: size, isStart: true)
+        if loop != nil { drawLoopEdge(in: ctx, x: endX, size: size, isStart: false) }
+    }
+
+    private func drawLoopEdge(in ctx: GraphicsContext, x: CGFloat, size: CGSize, isStart: Bool) {
+        guard x >= 0, x <= size.width else { return }
+        Self.strokeGlow(in: ctx, x: x, height: size.height, color: Self.loopColor,
+                        layers: [(1, Self.activeLoopEdge)])
+        let flag = Self.loopFlag
+        let pointsLeft = isStart ? x >= flag : x > size.width - flag
+        var marker = Path()
+        marker.move(to: CGPoint(x: x, y: 0))
+        marker.addLine(to: CGPoint(x: x + (pointsLeft ? -flag : flag), y: 0))
+        marker.addLine(to: CGPoint(x: x, y: flag))
+        marker.closeSubpath()
+        ctx.fill(marker, with: .color(Self.loopColor))
     }
 
     private func drawCues(in ctx: GraphicsContext, size: CGSize, contentWidth: CGFloat, origin: CGFloat) {
@@ -212,6 +230,7 @@ extension WaveformRenderer {
             cueColor: { RekordboxCues.shared.color(of: $0).map(RekordboxPalette.color) },
             hoverX: hoverX,
             loop: player.loop?.range,
+            loopInPoint: player.loopInPoint,
             colors: colors, palette: palette
         )
     }

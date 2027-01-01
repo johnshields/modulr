@@ -36,17 +36,27 @@ struct DeckPadStrip: View {
             }
             groupSpacer
             HStack(spacing: padGap) {
-                Image(systemName: "repeat").opacity(0.6).help("Loop")
+                pad("IN", lit: player.loopInPoint != nil || player.loop != nil, tint: Theme.meter[1]) {
+                    player.loopIn()
+                }
+                .help("Set the loop start here")
+                pad("OUT", lit: player.loop != nil, tint: Theme.meter[1]) {
+                    player.loopOut()
+                }
+                .disabled(player.loopInPoint == nil && player.loop == nil)
+                .help("Set the loop end here")
                 ForEach(Self.loopSizes, id: \.self) { beats in
                     pad(Self.label(beats), lit: player.loop?.beats == beats, tint: Theme.meter[1]) {
                         player.beatLoop(beats)
                     }
                     .help("Loop \(Self.label(beats)) beats; again to leave it")
                 }
-                pad(player.loop == nil ? "RELOOP" : "EXIT", lit: player.loop != nil, tint: Theme.meter[1], wide: true) {
+                pad(loopAction.title, lit: player.loop != nil, tint: Theme.meter[1],
+                    wide: !size.isCompact, compactIcon: loopAction.icon) {
                     player.reloopOrExit()
                 }
-                .help("Leave the loop, or go back to the last one")
+                .accessibilityLabel(loopAction.title)
+                .help(loopAction.help)
             }
             groupSpacer
             HStack(spacing: padGap) {
@@ -70,6 +80,12 @@ struct DeckPadStrip: View {
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(.white)
         .disabled(player.currentURL == nil)
+    }
+
+    private var loopAction: (title: String, icon: String, help: String) {
+        if player.loopInPoint != nil { return ("CANCEL", "xmark", "Cancel the loop start") }
+        if player.loop != nil { return ("EXIT", "arrow.right.to.line", "Exit the loop") }
+        return ("RELOOP", "repeat", "Go back to the last loop")
     }
 
     private var groupSpacer: some View {
@@ -103,10 +119,13 @@ struct DeckPadStrip: View {
         .help(mark == nil ? "Set hot cue \(name) here" : "Jump to hot cue \(name); Shift-click clears it")
     }
 
-    private func pad(_ title: String, lit: Bool, tint: Color, wide: Bool = false,
+    private func pad(_ title: String, lit: Bool, tint: Color, wide: Bool = false, compactIcon: String? = nil,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
+            Group {
+                if size.isCompact, let compactIcon { Image(systemName: compactIcon) }
+                else { Text(title) }
+            }
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(lit ? .black : .white)

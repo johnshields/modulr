@@ -64,6 +64,7 @@ final class AudioPlayer: ObservableObject {
     }
     @Published var pitchCents: Float = 0.0 { didSet { applyRateAndPitch() } }
     @Published private(set) var loop: Loop?
+    @Published private(set) var loopInPoint: TimeInterval?
 
     var onPlaybackFinished: (() -> Void)?
 
@@ -96,7 +97,6 @@ final class AudioPlayer: ObservableObject {
     var onCuePointMoved: ((URL, TimeInterval) -> Void)?
     var trackBPM: ((URL) -> Double?)?
     private var lastLoop: Loop?
-    private var loopInPoint: TimeInterval?
     private var rollStart: (time: TimeInterval, date: Date)?
     static let cueTolerance: TimeInterval = 0.05
 
@@ -226,6 +226,7 @@ final class AudioPlayer: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, self.loadCount == load else { return }
                 self.source.setTrack(buffer, at: self.pendingStart)
+                if let loop = self.loop { self.source.setLoop(from: loop.start, to: loop.end) }
             }
         }
     }
@@ -348,31 +349,38 @@ final class AudioPlayer: ObservableObject {
             return
         }
         let now = liveTime
-        let start = loop?.start ?? quantized(now)
+        let start = loop?.start ?? loopInPoint ?? max(0, quantized(now))
         let resized = Loop(start: start, end: start + beats * length, beats: beats)
         guard resized.end <= duration else { return }
-        let wasInside = loop?.range.contains(now) ?? false
+        let shouldWrap = loopInPoint != nil || loop?.range.contains(now) == true
         setLoop(resized)
-        if wasInside, now >= resized.end { seek(to: Self.wrapped(now, into: resized)) }
+        if shouldWrap, now >= resized.end { seek(to: Self.wrapped(now, into: resized)) }
     }
 
     func loopIn() {
         guard audioFile != nil else { return }
-        exitLoop()
-        loopInPoint = quantized(liveTime)
+        let start = max(0, quantized(liveTime))
+        if let loop {
+            guard start != loop.start else { return }
+            replaceLoop(with: Loop(start: start, end: loop.end, beats: nil))
+        } else if duration - start >= Self.shortestLoop {
+            loopInPoint = start
+        }
     }
 
     func loopOut() {
-        guard audioFile != nil, loop == nil, let start = loopInPoint else { return }
+        guard let start = loop?.start ?? loopInPoint else { return }
         let now = liveTime
-        let made = Loop(start: start, end: quantized(now), beats: nil)
-        guard made.end - made.start >= Self.shortestLoop else { return }
+        let made = Loop(start: start, end: min(duration, quantized(now)), beats: nil)
+        guard made.end != loop?.end, made.end - made.start >= Self.shortestLoop else { return }
         setLoop(made)
         if now >= made.end { seek(to: Self.wrapped(now, into: made)) }
     }
 
     func reloopOrExit() {
-        if loop != nil {
+        if loopInPoint != nil {
+            loopInPoint = nil
+        } else if loop != nil {
             exitLoop()
         } else if let lastLoop {
             setLoop(lastLoop)
@@ -411,7 +419,9 @@ final class AudioPlayer: ObservableObject {
         let now = liveTime
         let wasInside = loop.range.contains(now)
         setLoop(new)
-        if wasInside, !new.range.contains(now) { seek(to: now < new.start ? new.start : Self.wrapped(now, into: new)) }
+        if wasInside, now < new.start || now >= new.end {
+            seek(to: now < new.start ? new.start : Self.wrapped(now, into: new))
+        }
     }
 
     func exitLoop() {
@@ -434,6 +444,7 @@ final class AudioPlayer: ObservableObject {
     }
 
     private func setLoop(_ new: Loop) {
+        if loopInPoint != nil { loopInPoint = nil }
         loop = new
         lastLoop = new
         source.setLoop(from: new.start, to: new.end)
