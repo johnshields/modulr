@@ -47,7 +47,9 @@ Screenshots in `assets/img` show the packaged app with descriptive alt text and 
 
 ## Download page
 
-`assets/web/urls.json` supplies links to the app and website. In `assets/web`, `index.html` holds the markup, `style.css` sets the layout and blue link colour, and `app.js` renders the guide and gallery. Gallery order is **Single Deck**, **Mixer**, **Deck Screen**.
+Root `modulr.json` supplies the display name, descriptions and URLs. `just sync-config` updates the README, guide and Homebrew cask. Releases also sync the GitHub description.
+
+In `assets/web`, `index.html` holds the markup, `style.css` sets the layout and blue link colour, and `app.js` renders the guide and gallery. Gallery order is **Single Deck**, **Mixer**, **Deck Screen**.
 
 `just web` builds `.build/pages`. Local previews use a free port and stop after the check. Desktop and phone checks in Orca cover the guide anchor, contents links, images, table wrapping and horizontal scrolling. Reused filenames may need a hard refresh after deployment.
 

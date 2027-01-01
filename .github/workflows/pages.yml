@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
     paths:
+      - "modulr.json"
+      - "scripts/config.py"
       - "assets/web/**"
       - "assets/img/**"
       - "assets/user-guide.md"

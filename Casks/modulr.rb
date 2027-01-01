@@ -7,7 +7,7 @@ cask "modulr" do
 
   url "https://github.com/johnshields/modulr/releases/download/v#{version}/Modulr-#{version}.dmg"
   name "Modulr"
-  desc "Open-source DJ toolkit for library cleanup, audio analysis and mix recording"
+  desc "Open-source DJ toolkit to tidy your library, check audio quality and record sets"
   homepage "https://github.com/johnshields/modulr"
 
   depends_on arch: :arm64
