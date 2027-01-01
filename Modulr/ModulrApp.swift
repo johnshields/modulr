@@ -6,12 +6,24 @@
 import SwiftUI
 import AppKit
 
+private enum AppLinks {
+    private static let links = (Bundle.main.object(forInfoDictionaryKey: "ModulrLinks") as? [String: String] ?? [:])
+        .compactMapValues { URL(string: $0) }
+
+    static let guide = links["guide"]
+    static let about: [(String, URL)] = [
+        ("User Guide", guide),
+        ("View on GitHub", links["repository"]),
+        ("Buy Me a Coffee", links["coffee"])
+    ].compactMap { title, url in url.map { (title, $0) } }
+
+    static func releaseNotes(_ version: String) -> URL? {
+        links["releaseNotes"]?.appendingPathComponent("v\(version)")
+    }
+}
+
 @main
 struct ModulrApp: App {
-    private static let helpURL = URL(string: "https://github.com/johnshields/modulr")!
-    private static let guideURL = helpURL.appendingPathComponent("blob/main/assets/user-guide.md")
-    private static let coffeeURL = URL(string: "https://buymeacoffee.com/johnfromlost")!
-
     private static let tooltipDelay = 300
 
     @StateObject private var player = MixEngine.shared.deck(.a)
@@ -28,9 +40,9 @@ struct ModulrApp: App {
                 .environmentObject(player)
                 .frame(minWidth: 900, minHeight: 600)
                 .overlay(alignment: .bottomTrailing) {
-                    if updates.canCheck, let version = updates.availableVersion {
-                        UpdateNotice(version: version,
-                                     notes: Self.helpURL.appendingPathComponent("releases/tag/v\(version)"),
+                    if updates.canCheck, let version = updates.availableVersion,
+                       let notes = AppLinks.releaseNotes(version) {
+                        UpdateNotice(version: version, notes: notes,
                                      dismiss: updates.dismiss, update: updates.check)
                     }
                 }
@@ -44,8 +56,8 @@ struct ModulrApp: App {
                     .disabled(!updates.canCheck)
             }
             CommandGroup(replacing: .help) {
-                Button("Modulr Help") {
-                    NSWorkspace.shared.open(Self.helpURL)
+                if let guide = AppLinks.guide {
+                    Button("Modulr Help") { NSWorkspace.shared.open(guide) }
                 }
             }
         }
@@ -60,11 +72,11 @@ struct ModulrApp: App {
             string: "Less admin, more mixing.\nAn open-source DJ toolkit for Mac to tidy your library, check audio quality and record your sets.\n\n",
             attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
         )
-        credits.append(NSAttributedString(string: "User Guide", attributes: [.font: font, .link: Self.guideURL]))
-        credits.append(NSAttributedString(string: "\n", attributes: [.font: font]))
-        credits.append(NSAttributedString(string: "View on GitHub", attributes: [.font: font, .link: Self.helpURL]))
-        credits.append(NSAttributedString(string: "\n", attributes: [.font: font]))
-        credits.append(NSAttributedString(string: "Buy Me a Coffee", attributes: [.font: font, .link: Self.coffeeURL]))
+        for (index, link) in AppLinks.about.enumerated() {
+            let (title, url) = link
+            if index > 0 { credits.append(NSAttributedString(string: "\n", attributes: [.font: font])) }
+            credits.append(NSAttributedString(string: title, attributes: [.font: font, .link: url]))
+        }
         credits.setAlignment(.center, range: NSRange(location: 0, length: credits.length))
         NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: credits])
     }

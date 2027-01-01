@@ -55,7 +55,6 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleIdentifier</key><string>com.fromlost.modulr</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
-  <key>SUFeedURL</key><string>https://github.com/johnshields/modulr/releases/latest/download/appcast.xml</string>
   <key>SUPublicEDKey</key><string>xRLdm/pNwrLsc2z5HPlxV+P1Xb4Um1IZ6lw2TtCfsvU=</string>
   <key>SURequireSignedFeed</key><true/>
   <key>SURequireFeedBundleIdentifier</key><true/>
@@ -89,6 +88,11 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
+PLIST="$APP/Contents/Info.plist"
+URLS="$(just _urls app)"
+plutil -insert ModulrLinks -json "$URLS" "$PLIST"
+FEED_URL="$(plutil -extract ModulrLinks.feed raw "$PLIST")"
+plutil -insert SUFeedURL -string "$FEED_URL" "$PLIST"
 SIGN_ID="${MODULR_SIGN_IDENTITY:-}"
 if [ -z "$SIGN_ID" ] && [ "${1:-}" != --package ]; then
   if security find-identity -p codesigning | grep -Fq '"Modulr Local Signing"'; then

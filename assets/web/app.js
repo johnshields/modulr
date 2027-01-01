@@ -1,3 +1,6 @@
+const guideFile = document.getElementById("installation");
+const guideSource = location.protocol === "file:" ? guideFile.dataset.preview : guideFile.href;
+
 document.getElementById("currentYear").textContent = new Date().getFullYear();
 
 const views = document.querySelectorAll(".views button");
@@ -13,16 +16,13 @@ for (const button of views) {
 
 async function loadGuide() {
   if (!window.markdownit) return;
-  const guideURL = document.getElementById("installation").href;
-  const source =
-    location.protocol === "file:"
-      ? "https://raw.githubusercontent.com/johnshields/modulr/main/assets/user-guide.md"
-      : guideURL;
-  const response = await fetch(source);
+  const response = await fetch(guideSource);
   if (!response.ok) return;
   const article = document.querySelector("article");
   const template = document.createElement("template");
   template.innerHTML = window.markdownit().render(await response.text());
+  const title = template.content.querySelector("h1");
+  if (title) title.id = guideFile.querySelector("span").id;
   for (const heading of template.content.querySelectorAll("h2, h3")) {
     heading.id = heading.textContent
       .toLowerCase()
@@ -30,7 +30,7 @@ async function loadGuide() {
       .replace(/ +/g, "-");
   }
   for (const image of template.content.querySelectorAll("img")) {
-    image.src = new URL(image.getAttribute("src"), guideURL);
+    image.src = new URL(image.getAttribute("src"), guideFile.href);
     image.loading = "lazy";
   }
   article.replaceChildren(template.content);
