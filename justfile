@@ -4,7 +4,7 @@
 set lazy
 
 sdk := `bash scripts/sdk.sh`
-busy := "/sockseek( |$)|api/analyze.py"
+busy := "/sockseek( |$)|api/main.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 app_id := "com.fromlost.modulr"
 built := ".build/local-builds"

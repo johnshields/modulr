@@ -73,7 +73,7 @@ struct RekordboxLibrary {
 
     static func load(completion: @escaping (RekordboxLibrary) -> Void) {
         guard PythonRunner.shared.scriptURL() != nil else {
-            completion(RekordboxLibrary(entries: [:], error: "analyze.py not found in the app bundle"))
+            completion(RekordboxLibrary(entries: [:], error: "main.py not found in the app bundle"))
             return
         }
         PythonRunner.shared.runJSON(["--rekordbox-tracks"], marker: AnalyzeOutput.rekordbox) { obj in

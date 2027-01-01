@@ -185,7 +185,7 @@ final class Analyzer: ObservableObject {
 
         if task == nil {
             running = false
-            log.append("ERROR: analyze.py not found or failed to launch")
+            log.append("ERROR: main.py not found or failed to launch")
         }
     }
 

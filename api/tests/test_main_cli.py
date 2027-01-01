@@ -1,4 +1,4 @@
-"""test_analyze_cli
+"""test_main_cli
 
 Checks command dispatch for the analysis CLI.
 """
@@ -9,7 +9,7 @@ import importlib.util
 import os
 import unittest
 
-SCRIPT = os.path.join(os.path.dirname(__file__), os.pardir, "analyze.py")
+SCRIPT = os.path.join(os.path.dirname(__file__), os.pardir, "main.py")
 
 
 class DispatchNameTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class DispatchNameTests(unittest.TestCase):
 
 class ActionTableTests(unittest.TestCase):
     def test_every_action_flag_exists_in_the_parser(self):
-        spec = importlib.util.spec_from_file_location("analyze_cli", SCRIPT)
+        spec = importlib.util.spec_from_file_location("main_cli", SCRIPT)
         cli = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cli)
         dests = vars(cli._build_parser().parse_args([]))

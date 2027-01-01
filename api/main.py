@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""analyze
+"""main
 
 Dispatches audio processing and library commands from Modulr.
 """

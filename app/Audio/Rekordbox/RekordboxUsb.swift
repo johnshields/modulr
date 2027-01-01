@@ -199,7 +199,7 @@ final class UsbDrives: ObservableObject {
         if task == nil && PythonRunner.shared.scriptURL() == nil {
             update(volume) { drive in
                 drive.loading = false
-                drive.error = "analyze.py not found in the app bundle"
+                drive.error = "main.py not found in the app bundle"
             }
         }
     }
