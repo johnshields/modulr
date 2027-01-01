@@ -1,35 +1,39 @@
-document.getElementById('currentYear').textContent = new Date().getFullYear();
+document.getElementById("currentYear").textContent = new Date().getFullYear();
 
-const views = document.querySelectorAll('.views button');
-const preview = document.querySelector('#preview');
+const views = document.querySelectorAll(".views button");
+const preview = document.querySelector("#preview");
 for (const button of views) {
   button.onclick = () => {
-    for (const view of views) view.setAttribute('aria-pressed', view === button);
-    preview.src = '../img/modulr-' + button.dataset.image + '.png';
-    preview.alt = 'Modulr ' + button.textContent;
-    document.querySelector('#full').href = preview.src;
+    for (const view of views) view.setAttribute("aria-pressed", view === button);
+    preview.src = "../img/modulr-" + button.dataset.image + ".png";
+    preview.alt = "Modulr " + button.textContent;
+    document.querySelector("#full").href = preview.src;
   };
 }
 
 async function loadGuide() {
   if (!window.markdownit) return;
-  const guideURL = document.getElementById('installation').href;
-  const source = location.protocol === 'file:'
-    ? 'https://raw.githubusercontent.com/johnshields/modulr/main/assets/user-guide.md'
-    : guideURL;
+  const guideURL = document.getElementById("installation").href;
+  const source =
+    location.protocol === "file:"
+      ? "https://raw.githubusercontent.com/johnshields/modulr/main/assets/user-guide.md"
+      : guideURL;
   const response = await fetch(source);
   if (!response.ok) return;
-  const article = document.querySelector('article');
-  const template = document.createElement('template');
+  const article = document.querySelector("article");
+  const template = document.createElement("template");
   template.innerHTML = window.markdownit().render(await response.text());
-  for (const heading of template.content.querySelectorAll('h2, h3')) {
-    heading.id = heading.textContent.toLowerCase().replace(/[^\w -]/g, '').replace(/ +/g, '-');
+  for (const heading of template.content.querySelectorAll("h2, h3")) {
+    heading.id = heading.textContent
+      .toLowerCase()
+      .replace(/[^\w -]/g, "")
+      .replace(/ +/g, "-");
   }
-  for (const image of template.content.querySelectorAll('img')) {
-    image.src = new URL(image.getAttribute('src'), guideURL);
-    image.loading = 'lazy';
+  for (const image of template.content.querySelectorAll("img")) {
+    image.src = new URL(image.getAttribute("src"), guideURL);
+    image.loading = "lazy";
   }
   article.replaceChildren(template.content);
   document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }
-loadGuide().catch(() => console.warn('Could not load the user guide.'));
+loadGuide().catch(() => console.warn("Could not load the user guide."));
