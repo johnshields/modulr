@@ -46,12 +46,13 @@ struct ModulrApp: App {
     private func showAbout() {
         let font = NSFont.systemFont(ofSize: 11)
         let credits = NSMutableAttributedString(
-            string: "Open-source DJ companion. Analyze, tag, mix.\n\n",
+            string: "Less admin, more mixing.\nAn open-source DJ toolkit for Mac to tidy your library, check audio quality and record your sets.\n\n",
             attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
         )
         credits.append(NSAttributedString(string: "User Guide", attributes: [.font: font, .link: Self.guideURL]))
         credits.append(NSAttributedString(string: "\n", attributes: [.font: font]))
         credits.append(NSAttributedString(string: "View on GitHub", attributes: [.font: font, .link: Self.helpURL]))
+        credits.setAlignment(.center, range: NSRange(location: 0, length: credits.length))
         NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: credits])
     }
 }

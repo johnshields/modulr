@@ -37,7 +37,13 @@ grep -q '^Latest release: ' "$README" || { echo "No 'Latest release:' line in $R
 
 git fetch --quiet --tags origin
 LATEST="$(git tag --list 'v*' --sort=-v:refname | head -1)"
-if [ -n "${1:-}" ]; then
+PUBLISHED="$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')"
+RESUME=false
+REQUESTED="${1:-$LATEST}"
+if ! $PREVIEW && [ -n "$LATEST" ] && [ "$LATEST" != "$PUBLISHED" ] && [ "${REQUESTED#v}" = "${LATEST#v}" ]; then
+  RESUME=true
+  VERSION="${LATEST#v}"
+elif [ -n "${1:-}" ]; then
   VERSION="${1#v}"
 elif [ -n "$LATEST" ]; then
   VERSION="$(echo "${LATEST#v}" | awk -F. -v OFS=. '{ if (NF < 3) print $0 ".1"; else { $NF += 1; print } }')"
@@ -46,27 +52,44 @@ else
 fi
 [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "Invalid version: $VERSION" >&2; exit 1; }
 TAG="v$VERSION"
-if git show-ref --verify --quiet "refs/tags/$TAG" || gh release view "$TAG" >/dev/null 2>&1; then
-  echo "$TAG already exists. Choose a new version." >&2
-  exit 1
-fi
-
-PUBLISHED="$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')"
-NOTES="$(git log --first-parent --format=%s ${PUBLISHED:+"$PUBLISHED..HEAD"} | python3 scripts/release_notes.py)"
-[ -n "$NOTES" ] || NOTES="Modulr $VERSION"
-
-just _build-release
-export SDKROOT
-SDKROOT="$(bash scripts/sdk.sh)"
 if $PREVIEW; then
   export MODULR_DIST="temp/release-preview"
 fi
-MODULR_BUILT=1 MODULR_VERSION="$VERSION" ./scripts/package.sh
-
-MACOS_MIN="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
-MACOS_NAME="$(brew ruby -e 'puts MacOSVersion.new(ARGV[0]).to_sym' "${MACOS_MIN%%.*}")"
-
 DMG="${MODULR_DIST:-dist}/Modulr-$VERSION.dmg"
+SOURCE="$COMMIT"
+if $RESUME; then
+  SOURCE="$(git rev-parse "$TAG^{commit}")"
+  git merge-base --is-ancestor "$SOURCE" "$COMMIT" || { echo "$TAG is outside main." >&2; exit 1; }
+  [ -f "$DMG" ] || { echo "Cannot resume $TAG without the original $DMG." >&2; exit 1; }
+  echo "Unfinished release $TAG at $SOURCE. Reusing $DMG."
+elif git show-ref --verify --quiet "refs/tags/$TAG"; then
+  echo "$TAG already exists." >&2
+  exit 1
+fi
+
+STATE="$(gh api 'repos/{owner}/{repo}/releases?per_page=100' --paginate \
+  --jq ".[] | select(.tag_name == \"$TAG\") | if .draft then \"draft\" else \"published\" end")"
+if [ "$STATE" = published ] || { [ "$STATE" = draft ] && ! $RESUME; }; then
+  echo "$TAG already exists on GitHub." >&2
+  exit 1
+fi
+if [ "$STATE" = draft ]; then
+  NOTES="$(gh release view "$TAG" --json body -q .body)"
+else
+  NOTES="$(git log --first-parent --format=%s "${PUBLISHED:+$PUBLISHED..}$SOURCE" | python3 scripts/release_notes.py)"
+  [ -n "$NOTES" ] || NOTES="Modulr $VERSION"
+fi
+
+if $RESUME; then
+  MACOS_MIN="$(git show "$TAG:Package.swift" | sed -nE 's/.*\.macOS\(\.v([0-9]+)\).*/\1/p')"
+else
+  just _build-release
+  export SDKROOT
+  SDKROOT="$(bash scripts/sdk.sh)"
+  MODULR_BUILT=1 MODULR_VERSION="$VERSION" ./scripts/package.sh
+  MACOS_MIN="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
+fi
+MACOS_NAME="$(brew ruby -e 'puts MacOSVersion.new(ARGV[0]).to_sym' "${MACOS_MIN%%.*}")"
 [ -f "$DMG" ] || { echo "Missing $DMG." >&2; exit 1; }
 SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
 
@@ -91,13 +114,23 @@ prompt="Publish $TAG from $BRANCH and update the local cask and README?"
 if [ "$BRANCH" = main ]; then
   prompt="Publish $TAG and merge the cask bump?"
 fi
+if $RESUME; then
+  prompt="Resume $TAG from $SOURCE and publish the existing DMG?"
+fi
 read -r -p "$prompt [y/N] " reply
 [ "$reply" = "y" ] || { echo "Aborted."; exit 0; }
 
 check_source
-git tag "$TAG" "$COMMIT"
+if ! $RESUME; then
+  git tag "$TAG" "$COMMIT"
+fi
 git push origin "$TAG"
-gh release create --verify-tag "$TAG" "$DMG" --title "Modulr $VERSION" --notes "$NOTES"
+if [ "$STATE" != draft ]; then
+  gh release create --draft --verify-tag "$TAG" --title "Modulr $VERSION" --notes "$NOTES"
+fi
+python3 scripts/release_upload.py "$TAG" "$DMG" "$SHA"
+check_source
+gh release edit "$TAG" --draft=false --latest
 
 sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/" "$CASK"
 sed -i '' -E "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
