@@ -197,7 +197,10 @@ web:
     cp assets/web/{app.js,style.css,modulr.svg} assets/user-guide.md "$site/"
     cp assets/img/*.png "$site/img/"
     sed "s|__DMG_URL__|$dmg|" assets/web/_worker.js > "$site/_worker.js"
-    just _web-index "$tag" < assets/web/index.html > "$site/index.html"
+    css=$(git hash-object "$site/style.css")
+    js=$(git hash-object "$site/app.js")
+    just _web-index "$tag" < assets/web/index.html |
+        sed "s|href=\"style\.css\"|href=\"style.css?v=$css\"|; s|src=\"app\.js\"|src=\"app.js?v=$js\"|" > "$site/index.html"
 
 deploy: web
     npx --yes wrangler@4 pages deploy .build/pages --project-name modulr-web --branch main
