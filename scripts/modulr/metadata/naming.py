@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from ..theory.constants import CAMELOT_TO_MUSICAL
 from ..theory.keys import normalize_musical
 
-FORMATS = ("slug_key_bpm", "title", "title_key_bpm", "artist_title", "artist_title_key_bpm")
+FORMATS = ("title_key_bpm", "title", "slug_key_bpm", "artist_title", "artist_title_key_bpm")
 KEY_NOTATIONS = ("musical", "camelot", "open_key")
 CASES = ("lower", "upper", "title", "sentence", "as_tagged")
 BRACKETS = {"square": ("[", "]"), "round": ("(", ")")}

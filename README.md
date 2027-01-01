@@ -16,7 +16,7 @@ Latest release: [Modulr 1.0.26](https://github.com/johnshields/modulr/releases/t
 - BPM and key detection, from Modulr's analyzer or from rekordbox first with decimals
 - Camelot-compatible key highlighting, search by title, key or BPM
 - Tag editor with iTunes artwork finder
-- DJ-format rename, `title_KEY_BPM` by default; format, case, key notation and brackets set in Settings
+- DJ filenames default to `title (remix) [KEY, BPM]`. Change the format, case, key notation and brackets in **Settings > Analysis**
 - Genres filled from iTunes, set by hand or in bulk
 - Loudness measure and match, tempo + pitch bake
 - Bulk move, add and re-analyze tracks

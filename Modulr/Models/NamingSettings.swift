@@ -109,9 +109,13 @@ final class NamingSettings: ObservableObject {
         static let all = [format, keyNotation, nameCase, brackets, titleTag, artistCase]
     }
 
+    private static var selectedFormat: Format {
+        UserDefaults.standard.string(forKey: Keys.format.0).flatMap(Format.init) ?? .titleKeyBpm
+    }
+
     private init() {
         let d = UserDefaults.standard
-        format = d.string(forKey: Keys.format.0).flatMap(Format.init) ?? .slugKeyBpm
+        format = Self.selectedFormat
         keyNotation = d.string(forKey: Keys.keyNotation.0).flatMap(KeyNotation.init) ?? .musical
         nameCase = d.string(forKey: Keys.nameCase.0).flatMap(Case.init) ?? .lower
         brackets = d.string(forKey: Keys.brackets.0).flatMap(Brackets.init) ?? .square
@@ -149,11 +153,10 @@ final class NamingSettings: ObservableObject {
     }
 
     static func isNamed(_ stem: String) -> Bool {
-        let format = UserDefaults.standard.string(forKey: Keys.format.0).flatMap(Format.init) ?? .slugKeyBpm
         let hasSlugBlock = stem.range(of: slugBlock, options: .regularExpression) != nil
         let hasBracketBlock = stem.range(of: bracketBlock, options: .regularExpression) != nil
         let hasArtist = stem.contains(" - ")
-        switch format {
+        switch selectedFormat {
         case .slugKeyBpm: return hasSlugBlock
         case .titleKeyBpm: return hasBracketBlock
         case .artistTitleKeyBpm: return hasBracketBlock && hasArtist

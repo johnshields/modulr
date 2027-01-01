@@ -35,13 +35,19 @@ def build(fmt, title="Lifetime (Haai Remix)", artist="Romy", key="F", bpm=127, *
 
 
 class SettingsTests(unittest.TestCase):
-    def test_defaults_match_original_names(self):
-        self.assertEqual(settings({}), Settings())
-        self.assertEqual(build("slug_key_bpm"), "lifetime-haai-remix_F_127")
+    def test_default_remix_and_key_brackets(self):
+        s = settings({})
+        self.assertEqual(s, Settings())
+        stem = build_stem(s, "lifetime-remix", "Lifetime [Remix]", "Romy", "F", 127)
+        self.assertEqual(stem, "lifetime (remix) [F, 127]")
+
+    def test_saved_slug_format(self):
+        s = settings({"MODULR_NAME_FORMAT": "slug_key_bpm"})
+        self.assertEqual(build(s.name_format), "lifetime-haai-remix_F_127")
 
     def test_unknown_values_fall_back(self):
         s = settings({"MODULR_NAME_FORMAT": "nope", "MODULR_NAME_CASE": "upper"})
-        self.assertEqual((s.name_format, s.case), ("slug_key_bpm", "upper"))
+        self.assertEqual((s.name_format, s.case), ("title_key_bpm", "upper"))
 
 
 class FormatTests(unittest.TestCase):
@@ -108,7 +114,7 @@ class FormatTests(unittest.TestCase):
     def test_copy_number_sits_before_key(self):
         stem = build_stem(Settings(name_format="title_key_bpm", case="as_tagged"), "", "Lifetime", "", "F", 127, copy=2)
         self.assertEqual(stem, "Lifetime (2) [F, 127]")
-        stem = build_stem(Settings(), "lifetime", "", "", "F", 127, copy=2)
+        stem = build_stem(Settings(name_format="slug_key_bpm"), "lifetime", "", "", "F", 127, copy=2)
         self.assertEqual(stem, "lifetime-2_F_127")
 
     def test_unsafe_characters(self):
