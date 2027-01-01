@@ -94,6 +94,19 @@ fi
 MACOS_NAME="$(brew ruby -e 'puts MacOSVersion.new(ARGV[0]).to_sym' "${MACOS_MIN%%.*}")"
 [ -f "$DMG" ] || { echo "Missing $DMG." >&2; exit 1; }
 SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
+REPO_URL="$(gh repo view --json url -q .url)"
+SPARKLE=".build/artifacts/sparkle/Sparkle/bin"
+ACCOUNT="com.fromlost.modulr"
+FEED_DIR="$(mktemp -d)"
+trap 'rm -rf "$FEED_DIR"' EXIT
+cp "$DMG" "$FEED_DIR/"
+printf '%s\n' "$NOTES" > "$FEED_DIR/Modulr-$VERSION.txt"
+"$SPARKLE/generate_appcast" --account "$ACCOUNT" --embed-release-notes \
+  --download-url-prefix "$REPO_URL/releases/download/$TAG/" "$FEED_DIR"
+FEED="$FEED_DIR/appcast.xml"
+"$SPARKLE/sign_update" --account "$ACCOUNT" --verify "$FEED"
+grep -Fq "url=\"$REPO_URL/releases/download/$TAG/${DMG##*/}\"" "$FEED"
+FEED_SHA="$(shasum -a 256 "$FEED" | awk '{print $1}')"
 
 echo
 echo "  branch  $BRANCH"
@@ -132,6 +145,9 @@ if [ "$STATE" != draft ]; then
 fi
 python3 scripts/release_upload.py "$TAG" "$DMG" "$SHA"
 check_source
+gh release upload "$TAG" "$FEED" --clobber
+REMOTE_SHA="$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "appcast.xml") | .digest')"
+[ "$REMOTE_SHA" = "sha256:$FEED_SHA" ] || { echo "Could not verify appcast.xml. Draft retained." >&2; exit 1; }
 gh release edit "$TAG" --draft=false --latest
 
 sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/" "$CASK"
@@ -139,7 +155,6 @@ sed -i '' -E "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
 sed -i '' -E '/^  depends_on formula: "(python@[^"]+|ffmpeg)"$/d' "$CASK"
 sed -i '' -E "s/^  depends_on macos: .*/  depends_on macos: :$MACOS_NAME/" "$CASK"
 
-REPO_URL="$(gh repo view --json url -q .url)"
 sed -i '' -E "s|^Latest release: .*|Latest release: [Modulr $VERSION]($REPO_URL/releases/tag/$TAG)|" "$README"
 printf '%s\n' "$INDEX_HTML" > "$INDEX"
 

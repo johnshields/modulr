@@ -1,3 +1,5 @@
+document.getElementById('currentYear').textContent = new Date().getFullYear();
+
 const views = document.querySelectorAll('.views button');
 const preview = document.querySelector('#preview');
 for (const button of views) {
