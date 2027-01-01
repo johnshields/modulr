@@ -80,11 +80,35 @@ final class UsbSettingsProfiles: ObservableObject {
         }
     }
 
+    func perform(_ profile: UsbSettingsProfile, drive: UsbDrive?, quit: Bool, completion: @escaping (String) -> Void) {
+        guard !busy else { return }
+        guard quit else {
+            write(profile, drive: drive, completion: completion)
+            return
+        }
+        busy = true
+        RekordboxApp.quit { [self] closed in
+            busy = false
+            guard closed else {
+                completion("rekordbox did not quit. No settings were written.")
+                return
+            }
+            write(profile, drive: drive, completion: completion)
+        }
+    }
+
     func applyToRekordbox(_ profile: UsbSettingsProfile, completion: @escaping (String) -> Void) {
         write(profile, drive: nil, completion: completion)
     }
 
     func write(_ profile: UsbSettingsProfile, drive: UsbDrive?, completion: @escaping (String) -> Void) {
+        if let drive {
+            guard UsbDrives.shared.drives.contains(where: { $0.url == drive.url && !$0.loading && !$0.blank }),
+                  RekordboxExport.shared.exporting != drive.url else {
+                completion("Drive unavailable. Select the destination again.")
+                return
+            }
+        }
         var payload: [String: Any] = ["apply": profile.files,
                                      "values": profile.player.merging(profile.mixer) { current, _ in current }]
         if let drive { payload["export"] = drive.url.path }
@@ -181,8 +205,17 @@ private struct UsbSettingsEditor: View {
     @ObservedObject private var settings = UsbSettingsProfiles.shared
     @ObservedObject private var usb = UsbDrives.shared
     @ObservedObject private var exporter = RekordboxExport.shared
-    @State private var confirm = false
-    @State private var destination: UsbDrive?
+    private struct Confirmation {
+        let drive: UsbDrive?
+        let quit = RekordboxApp.isRunning
+
+        var action: String {
+            let verb = drive == nil ? "Apply" : "Export"
+            return quit ? "Quit rekordbox and \(verb)" : verb
+        }
+    }
+
+    @State private var confirmation: Confirmation?
     @State private var message: String?
     @State private var mixer = false
 
@@ -213,10 +246,10 @@ private struct UsbSettingsEditor: View {
                     message = "Supported player and mixer settings applied."
                 }
                 AppButton(title: "Apply to rekordbox…", systemImage: "arrow.triangle.2.circlepath",
-                          size: .small) { confirm = true }
+                          size: .small) { confirmation = Confirmation(drive: nil) }
                 Menu {
                     ForEach(usb.drives.filter { !$0.blank }) { drive in
-                        Button(drive.name) { destination = drive }
+                        Button(drive.name) { confirmation = Confirmation(drive: drive) }
                             .disabled(drive.loading || exporter.exporting == drive.url)
                     }
                 } label: {
@@ -228,24 +261,16 @@ private struct UsbSettingsEditor: View {
         }
         .disabled(settings.busy)
         .background(Color.clear.messageAlert("DJ System", message: $message))
-        .alert("Export DJ System?", isPresented: Binding(isPresent: $destination), presenting: destination) { drive in
+        .alert(confirmation?.drive == nil ? "Apply DJ System to rekordbox?" : "Export DJ System?",
+               isPresented: Binding(isPresent: $confirmation), presenting: confirmation) { pending in
             Button("Cancel", role: .cancel) {}
-            Button("Export") {
-                guard usb.drives.contains(where: { $0.url == drive.url && !$0.loading && !$0.blank }),
-                      exporter.exporting != drive.url else {
-                    message = "Drive unavailable. Select the destination again."
-                    return
-                }
-                settings.write(profile, drive: drive) { message = $0 }
+            Button(pending.action) {
+                settings.perform(profile, drive: pending.drive, quit: pending.quit) { message = $0 }
             }
-        } message: { drive in
-            Text("Replace matching settings files on \(drive.name) with \(profile.id)? Existing settings will be backed up on this Mac. Quit rekordbox first.")
-        }
-        .alert("Apply DJ System to rekordbox?", isPresented: $confirm) {
-            Button("Cancel", role: .cancel) {}
-            Button("Apply") { settings.applyToRekordbox(profile) { message = $0 } }
-        } message: {
-            Text("Quit rekordbox first. The current settings will be backed up before the imported files replace them.")
+        } message: { pending in
+            let target = pending.drive?.name ?? "rekordbox"
+            let notice = pending.quit ? "Modulr will quit rekordbox first. " : ""
+            Text("\(notice)Existing settings for \(target) will be backed up on this Mac before applying \(profile.id).")
         }
     }
 

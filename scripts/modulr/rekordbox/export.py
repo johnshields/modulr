@@ -16,7 +16,7 @@ from .anlz import ANLZ_MAGIC, GRID_TAG, contents, tag, tags
 from .backup import USB_BACKUP_DIR as BACKUP_DIR
 from .backup import backup
 from .cues import HOT_KINDS, MEMORY
-from .grids import grid_tag
+from .grids import grid_tag, replace
 from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, SIDECARS, Unavailable, fold, open_copy
 from .relocate import file_type
 from . import devicesql
@@ -127,6 +127,27 @@ def rehome(drive, old, new):
 def path_tag(path):
     text = path.encode("utf-16-be") + b"\0\0"
     return tag(PATH_TAG, struct.pack(">I", len(text)), text)
+
+
+def reconnect_analysis(db, models, drive, pioneer, taken):
+    """Recover folder moves left behind by an interrupted export before the library commit."""
+    content = models.Content
+    for ident, path, old in db.query(content.content_id, content.path, content.analysisDataFilePath).all():
+        if not path or not old:
+            continue
+        target = analysis_path(pioneer, path, set())
+        if target in taken or os.path.exists(on_drive(drive, old)):
+            continue
+        data = contents(on_drive(drive, target))
+        if not data.startswith(ANLZ_MAGIC):
+            continue
+        try:
+            embedded = next((data[a:b] for kind, a, _, b in tags(data) if kind == PATH_TAG), None)
+        except struct.error:
+            continue
+        if embedded == path_tag(path):
+            db.query(content).filter_by(content_id=ident).update({content.analysisDataFilePath: target})
+            taken.add(target)
 
 
 def pad_of(mark):
@@ -423,14 +444,35 @@ def put_playlist(db, models, name, parent, content_ids):
     if playlist is None and named.count() == 1:
         playlist = named.one()
         move_playlist(db, models, playlist, parent)
+    wanted = list(enumerate(content_ids, 1))
     if playlist is None:
         playlist = db.add_playlist(name, parent_id=parent)
     else:
-        db.query(models.PlaylistContent).filter_by(playlist_id=playlist.playlist_id).delete()
-    for number, content_id in enumerate(content_ids, 1):
-        db.add_playlist_content(playlist.playlist_id, content_id, seq=number)
+        entry = models.PlaylistContent
+        held = db.query(entry).filter_by(playlist_id=playlist.playlist_id)
+        if held.with_entities(entry.sequenceNo, entry.content_id).order_by(entry.sequenceNo).all() == wanted:
+            return playlist.playlist_id
+        held.delete()
+    # Flush the membership rows together, keeping rekordbox's one-based order.
+    for number, content_id in wanted:
+        db.add(models.PlaylistContent(playlist_id=playlist.playlist_id, content_id=content_id, sequenceNo=number))
     db.flush()
     return playlist.playlist_id
+
+
+def write_analysis(path, data, added):
+    if not added:
+        try:
+            with open(path, "rb") as current:
+                if current.read(len(data) + 1) == data:
+                    return
+        except FileNotFoundError:
+            pass
+        else:
+            replace(path, data)
+            return
+    with open(path, "wb") as output:
+        output.write(data)
 
 
 def free_space(drive):
@@ -500,6 +542,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         tables = Tables(db)
         sample = db.query(models.Content).first()
         taken = {row[0] for row in db.query(models.Content.analysisDataFilePath)}
+        reconnect_analysis(db, models, drive, pioneer, taken)
         today = datetime.datetime.now()
         day = today.strftime("%Y-%m-%d")
         ids, copied = {}, 0
@@ -549,8 +592,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             content.analysedBits = ANALYSED_FULL if full else ANALYSED_PLAIN
             os.makedirs(os.path.dirname(base), exist_ok=True)
             for ext, data in files.items():
-                with open(base + ext, "wb") as f:
-                    f.write(data)
+                write_analysis(base + ext, data, added)
             if added:
                 db.add(content)
             db.flush()
