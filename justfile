@@ -165,14 +165,19 @@ log:
 web:
     #!/usr/bin/env bash
     set -euo pipefail
-    tag=$(gh release view --json tagName --jq .tagName)
+    release=$(gh release view --json tagName,assets --jq '[.tagName, (.assets[] | select(.name | endswith(".dmg")) | .url)] | @tsv')
+    read -r tag dmg extra <<< "$release"
+    [[ -n "$dmg" && -z "$extra" ]] || { echo "Expected one DMG for $tag." >&2; exit 1; }
     [[ "$tag" =~ ^v[0-9]+(\.[0-9]+)+$ ]]
+    [[ "$dmg" =~ ^https://github\.com/johnshields/modulr/releases/download/$tag/[a-zA-Z0-9._-]+\.dmg$ ]]
+    status=$(curl -qfsSL --retry 2 --range 0-0 --max-filesize 1 -o /dev/null -w '%{http_code}' "$dmg")
+    [[ "$status" = 206 ]] || { echo "Cannot download $tag anonymously." >&2; exit 1; }
     site=.build/pages
     mkdir -p "$site/img"
     cp assets/web/{app.js,style.css,modulr.svg} assets/user-guide.md "$site/"
     cp assets/img/*.png "$site/img/"
-    sed -e "s|releases/latest|releases/download/$tag/Modulr-${tag#v}.dmg|" \
-        -e "s|<small>|<small>$tag · |" assets/web/index.html > "$site/index.html"
+    sed "s|__DMG_URL__|$dmg|" assets/web/_worker.js > "$site/_worker.js"
+    sed "s|<small>|<small>$tag · |" assets/web/index.html > "$site/index.html"
 
 deploy: web
     npx --yes wrangler@4 pages deploy .build/pages --project-name modulr-web --branch main
