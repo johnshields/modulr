@@ -236,8 +236,11 @@ struct WaveformView: View {
         }
         .lineLimit(1)
         .foregroundStyle(.white)
-        .padding(.horizontal, 8).padding(.top, 24).padding(.bottom, 6)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+        .padding(.horizontal, 8).padding(.top, 36).padding(.bottom, 6)
+        .background(LinearGradient(
+            colors: [.clear, .black.opacity(0.65), .black.opacity(0.95)],
+            startPoint: .top, endPoint: .bottom
+        ))
         .allowsHitTesting(false)
     }
 

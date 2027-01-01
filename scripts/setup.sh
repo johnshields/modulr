@@ -12,6 +12,43 @@ if ! xcode-select -p >/dev/null 2>&1; then
   exit 1
 fi
 
+packages=(librosa mutagen essentia pyrekordbox coolname faker faker-music)
+check_dependencies() {
+  local cand module
+  missing=()
+  command -v ffmpeg >/dev/null || missing+=(ffmpeg)
+  for cand in $("$(dirname "$0")/brew-pythons.sh"); do
+    if "$cand" -I -c 'import importlib.util as u, sys; sys.exit(u.find_spec("essentia") is None)'; then
+      for module in $("$cand" -I -c '
+import importlib.util, sys
+for name in sys.argv[1:]:
+    if importlib.util.find_spec(name.replace("-", "_")) is None:
+        print(name)
+' numpy madmom "${packages[@]}"); do
+        missing+=("$module")
+      done
+      return
+    fi
+  done
+  missing+=("Python with essentia")
+}
+
+if [ "${1:-}" = --check ]; then
+  check_dependencies
+  [ "${#missing[@]}" -gt 0 ] || exit 0
+  echo "Missing runtime dependencies: ${missing[*]}"
+  read -r -p "Install Modulr's runtime dependencies with Homebrew and pip? [y/N] " answer || exit 1
+  case "$answer" in
+    y|Y|yes|YES|Yes) ;;
+    *) echo "Build cancelled."; exit 1 ;;
+  esac
+  if [ "${missing[*]}" = ffmpeg ]; then
+    brew install ffmpeg
+    command -v ffmpeg >/dev/null
+    exit
+  fi
+fi
+
 brew install python ffmpeg
 
 # Newest Homebrew python@3.x that essentia has wheels for. Matches the
@@ -32,8 +69,16 @@ PIP="$PY -m pip install --break-system-packages"
 $PIP cython numpy
 # madmom from source: the 0.16.1 release on PyPI imports Cython in setup.py
 # without declaring it as a build requirement, so it cannot build.
-$PIP "madmom @ git+https://github.com/CPJKU/madmom"
-$PIP librosa mutagen essentia pyrekordbox coolname faker faker-music
+if [ "${1:-}" != --check ] || ! "$PY" -I -c 'import madmom' 2>/dev/null; then
+  $PIP "madmom @ git+https://github.com/CPJKU/madmom"
+fi
+$PIP "${packages[@]}"
+
+if [ "${1:-}" = --check ]; then
+  check_dependencies
+  [ "${#missing[@]}" -eq 0 ] || { echo "Still missing: ${missing[*]}"; exit 1; }
+  exit 0
+fi
 
 echo "Dependencies installed into $PY."
 

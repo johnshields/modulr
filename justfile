@@ -1,7 +1,6 @@
 set lazy
 
 sdk := `bash scripts/sdk.sh`
-sign := "Modulr Local Signing"
 busy := "/sockseek( |$)|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 app_id := "com.fromlost.modulr"
@@ -17,7 +16,7 @@ install:
 reboot:
     #!/usr/bin/env zsh
     set -eo pipefail
-    export SDKROOT="{{sdk}}" MODULR_SIGN_IDENTITY="{{sign}}"
+    export SDKROOT="{{sdk}}"
     trap 'print "\nReboot canceled"; exit 0' INT
     just _build-release
     if pgrep -f "{{busy}}" >/dev/null; then
@@ -55,8 +54,11 @@ _await-quit:
     for i in {1..40}; do pgrep -f "{{running}}" >/dev/null || break; sleep 0.5; done
     if pgrep -f "{{running}}" >/dev/null; then print "Modulr did not quit"; exit 1; fi
 
+_dependencies:
+    @bash scripts/setup.sh --check
+
 # Debug build
-build:
+build: _dependencies
     SDKROOT="{{sdk}}" swift build
 
 # Publish the next release, asks first
@@ -64,7 +66,7 @@ release version="": _build-release
     @SDKROOT="{{sdk}}" MODULR_BUILT=1 bash scripts/release.sh {{version}}
 
 # Release build with quiet output
-_build-release:
+_build-release: _dependencies
     #!/usr/bin/env zsh
     set -eo pipefail
     export SDKROOT="{{sdk}}"

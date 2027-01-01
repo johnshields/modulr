@@ -27,6 +27,7 @@ struct UsbDrive: Identifiable, Hashable {
     var format: String?
     var blank = false
     var playlists: [UsbPlaylist] = []
+    var trackURLs: [URL] = []
     var loading = true
     var error: String?
 
@@ -39,6 +40,15 @@ struct UsbDrive: Identifiable, Hashable {
 struct UsbTrackInfo {
     let bpm: Double?
     let key: String?
+    let artist: String?
+    let genre: String?
+    let duration: Double
+    let bitrate: Int?
+}
+
+// Shared by playlists from one read of a mounted drive.
+final class UsbTrackCache {
+    var tracks: [URL: Track] = [:]
 }
 
 final class UsbDrives: ObservableObject {
@@ -59,6 +69,7 @@ final class UsbDrives: ObservableObject {
     @Published var ejectPrompt: UsbDrive?
 
     private var trackInfo: [URL: [String: UsbTrackInfo]] = [:]
+    private var caches: [URL: UsbTrackCache] = [:]
     private var grids: [URL: [String: [RekordboxLibrary.GridRun]]] = [:]
     // A volume that never answers stays here, so it is asked only once.
     private var checking: Set<URL> = []
@@ -79,6 +90,10 @@ final class UsbDrives: ObservableObject {
 
     func trackInfo(on drive: URL) -> [String: UsbTrackInfo] {
         trackInfo[drive] ?? [:]
+    }
+
+    func trackCache(on drive: URL) -> UsbTrackCache {
+        caches[drive] ?? UsbTrackCache()
     }
 
     func eject(_ drive: UsbDrive) {
@@ -190,6 +205,7 @@ final class UsbDrives: ObservableObject {
     private func remove(_ volume: URL) {
         drives.removeAll { $0.url == volume }
         trackInfo[volume] = nil
+        caches[volume] = nil
         grids[volume] = nil
         publishGrids()
     }
@@ -204,13 +220,18 @@ final class UsbDrives: ObservableObject {
         var info: [String: UsbTrackInfo] = [:]
         for row in obj["tracks"] as? [[String: Any]] ?? [] {
             guard let path = row["path"] as? String else { continue }
-            info[RekordboxLibrary.key(path)] = UsbTrackInfo(bpm: (row["bpm"] as? NSNumber)?.doubleValue,
-                                                            key: row["key"] as? String)
+            info[PathKey.fold(path)] = UsbTrackInfo(
+                bpm: (row["bpm"] as? NSNumber)?.doubleValue, key: row["key"] as? String,
+                artist: row["artist"] as? String, genre: row["genre"] as? String,
+                duration: (row["duration"] as? NSNumber)?.doubleValue ?? 0,
+                bitrate: (row["bitrate"] as? NSNumber)?.intValue)
         }
         trackInfo[volume] = info
+        caches[volume] = UsbTrackCache()
         let rows = obj["playlists"] as? [[String: Any]] ?? []
         update(volume) { drive in
             drive.playlists = Self.tree(rows, drive: volume)
+            drive.trackURLs = (obj["paths"] as? [String] ?? []).map { URL(fileURLWithPath: $0, isDirectory: false) }
             drive.error = obj["error"] as? String
         }
     }
@@ -239,7 +260,7 @@ final class UsbDrives: ObservableObject {
                 guard let id = row["id"] as? String, let name = row["name"] as? String else { return nil }
                 return UsbPlaylist(id: "\(drive.path)#\(id)", drive: drive, name: name,
                                    isFolder: row["folder"] as? Bool ?? false,
-                                   urls: (row["paths"] as? [String] ?? []).map { URL(fileURLWithPath: $0) },
+                                   urls: (row["paths"] as? [String] ?? []).map { URL(fileURLWithPath: $0, isDirectory: false) },
                                    folders: folders, children: build(id, folders + [name]))
             }
         }

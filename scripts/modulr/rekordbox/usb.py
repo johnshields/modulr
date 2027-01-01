@@ -165,10 +165,10 @@ def playlist_rows(drive, tracks, nodes):
 
 
 def track_rows(drive, tracks):
-    """[{"path", "bpm"?, "key"?}] for the tracks rekordbox analyzed."""
+    """Playlist display fields available before reading audio files."""
     out = []
     for track in tracks.values():
-        row = {k: track[k] for k in ("bpm", "key") if track[k]}
+        row = {k: track[k] for k in ("bpm", "key", "artist", "genre", "duration", "bitrate") if track.get(k)}
         if row and track["path"]:
             out.append({"path": on_drive(drive, track["path"]), **row})
     return out
@@ -258,12 +258,20 @@ def cue_rows(drive, tracks):
     return out
 
 
-def library_rows(db, models):
+def library_rows(db, models, display=False):
     """An open exportLibrary.db in the shape parse gives."""
     keys = {key.key_id: key.name for key in db.query(models.Key)}
-    tracks = {c.content_id: {"path": c.path, "anlz": c.analysisDataFilePath,
-                             "bpm": c.bpmx100 / 100 if c.bpmx100 else None, "key": keys.get(c.key_id) or None}
-              for c in db.query(models.Content)}
+    if display:
+        artists = {a.artist_id: a.name for a in db.query(models.Artist)}
+        genres = {g.genre_id: g.name for g in db.query(models.Genre)}
+    tracks = {}
+    for c in db.query(models.Content):
+        row = {"path": c.path, "anlz": c.analysisDataFilePath,
+               "bpm": c.bpmx100 / 100 if c.bpmx100 else None, "key": keys.get(c.key_id) or None}
+        if display:
+            row.update(artist=artists.get(c.artist_id_artist), genre=genres.get(c.genre_id),
+                       duration=c.length, bitrate=c.bitrate)
+        tracks[c.content_id] = row
     held = {}
     for row in db.query(models.PlaylistContent).order_by(models.PlaylistContent.sequenceNo):
         held.setdefault(row.playlist_id, []).append(row.content_id)
@@ -273,7 +281,7 @@ def library_rows(db, models):
     return tracks, nodes
 
 
-def read_library(path, unlock=True):
+def read_library(path, unlock=True, display=False):
     """exportLibrary.db in the shape parse gives, or None when it cannot be read."""
     try:
         from pyrekordbox.onelibrary import OneLibrary, models
@@ -285,16 +293,16 @@ def read_library(path, unlock=True):
     except (SQLAlchemyError, OSError):
         return None
     try:
-        return library_rows(db, models)
+        return library_rows(db, models, display=display)
     except SQLAlchemyError:
         return None
     finally:
         db.close()
 
 
-def read_export(drive, unlock=True):
+def read_export(drive, unlock=True, display=False):
     library = library_path(drive)
-    found = read_library(library, unlock) if library else None
+    found = read_library(library, unlock, display=display) if library else None
     if found:
         return found
     path = pdb_path(drive)
@@ -309,9 +317,11 @@ def read_export(drive, unlock=True):
 
 def print_drive(drive):
     try:
-        tracks, nodes = read_export(drive)
+        tracks, nodes = read_export(drive, display=True)
     except Unreadable as exc:
         emit(MARKER, {"playlists": [], "tracks": [], "error": str(exc)})
         return
-    emit(MARKER, {"playlists": playlist_rows(drive, tracks, nodes), "tracks": track_rows(drive, tracks)})
+    paths = [on_drive(drive, track["path"]) for track in tracks.values() if track["path"]]
+    emit(MARKER, {"playlists": playlist_rows(drive, tracks, nodes), "tracks": track_rows(drive, tracks),
+                  "paths": paths})
     emit(CUES_MARKER, {"tracks": cue_rows(drive, tracks)})

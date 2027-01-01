@@ -50,6 +50,22 @@ enum DuplicateFinder {
         return x.isEmpty || y.isEmpty || !x.isDisjoint(with: y)
     }
 
+    static func usbTitleKey(_ track: Track) -> String {
+        let stem = track.url.deletingPathExtension().lastPathComponent
+        let base = stem.replacingOccurrences(of: #"( \(\d+\))+$"#, with: "", options: .regularExpression)
+        guard !base.isEmpty, base != stem else { return titleKey(track) }
+        let url = track.url.deletingLastPathComponent().appendingPathComponent(base)
+            .appendingPathExtension(track.url.pathExtension)
+        return titleKey(track.with(url: url))
+    }
+
+    static func usbMatch(_ incoming: Track, among candidates: [Track]) -> Track? {
+        guard incoming.duration > 0 else { return nil }
+        let matches = candidates.filter { $0.duration > 0 && same(incoming, $0) }
+        return matches.first { $0.url.lastPathComponent == incoming.url.lastPathComponent }
+            ?? matches.min { $0.url.lastPathComponent.count < $1.url.lastPathComponent.count }
+    }
+
     /**
      * Title key
      * The filename stem with everything that varies between copies removed:

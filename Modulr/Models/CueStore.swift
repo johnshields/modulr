@@ -162,7 +162,7 @@ final class CueStore: ObservableObject {
         cues = all
     }
 
-    // A saved loop stays where it is: rekordbox is only sent plain cues.
+    // A saved loop stays where it is during grid edits.
     func retime(_ url: URL, by map: GridEdit.TimeMap) {
         guard map != .identity else { return }
         for cue in rows(url) where !cue.removed && cue.mark.endMs == nil {
@@ -170,6 +170,14 @@ final class CueStore: ObservableObject {
             guard ms != cue.mark.ms else { continue }
             if cue.mark.isMemory { clear(cue.mark, for: url) }
             put(Mark(ms: ms, kind: cue.mark.kind, endMs: nil, color: cue.mark.color), for: url)
+        }
+    }
+
+    func importMarks(from source: URL, to target: URL) {
+        // Local pads, memory cues and pending deletions keep their slots.
+        for mark in marks(for: source) {
+            guard !rows(target).contains(where: { Self.sameSlot($0.mark, mark) }) else { continue }
+            put(mark, for: target)
         }
     }
 
@@ -207,7 +215,11 @@ final class CueStore: ObservableObject {
         var clear: [String: [[String: Int]]] = [:]
         for cue in cues.values.joined() where cue.pending {
             uids.insert(cue.uid)
-            let row = ["kind": cue.mark.kind, "ms": cue.mark.ms]
+            var row = ["kind": cue.mark.kind, "ms": cue.mark.ms]
+            if !cue.removed {
+                row["end"] = cue.mark.endMs
+                row["color"] = cue.mark.color
+            }
             if cue.removed { clear[cue.path, default: []].append(row) } else { set[cue.path, default: []].append(row) }
         }
         let request = Set(set.keys).union(clear.keys).map { path -> [String: Any] in

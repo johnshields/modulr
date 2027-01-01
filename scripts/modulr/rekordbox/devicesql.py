@@ -383,11 +383,20 @@ def mirror_tracks(pdb, contents):
             page.remove(slot)
             dropped += 1
             continue
-        title_at = struct.unpack_from("<H", pdb.data, row + TRACK_STRINGS_AT + TITLE * OFFSET_SIZE)[0]
-        if text(pdb.data, row + title_at) != (content.title or ""):
+        offsets = struct.unpack_from(f"<{TRACK_STRINGS}H", pdb.data, row + TRACK_STRINGS_AT)
+        at = row + offsets[ANALYSIS]
+        path = content.analysisDataFilePath or ""
+        moved = text(pdb.data, at) != path
+        encoded = string(path)
+        # Only overwrite a short string of exactly the same size. Other layouts need new offsets.
+        fits = encoded[0] & 1 and pdb.data[at] == encoded[0]
+        if text(pdb.data, row + offsets[TITLE]) != (content.title or "") or (moved and not fits):
             page.remove(slot)
             added.append(content)
             continue
+        if moved:
+            pdb.data[at:at + len(encoded)] = encoded
+            page.touched.add(slot)
         held.add(ident)
         old = TRACK_HEAD.unpack_from(pdb.data, row)
         new = TRACK_HEAD.unpack_from(track_row(content)(slot))

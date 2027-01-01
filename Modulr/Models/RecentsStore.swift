@@ -29,6 +29,11 @@ final class RecentsStore {
         paths(LibraryQueries.recentsAll, [.int(maxRecents)])
     }
 
+    func removeRecent(_ url: URL) {
+        db.exec(LibraryQueries.recentRemove, [.text(url.path)])
+        if settings.read("last_folder") == url.path { settings.delete("last_folder") }
+    }
+
     @discardableResult
     func addRecent(_ url: URL, current: [URL]) -> [URL] {
         db.exec(LibraryQueries.recentUpsert, [.text(UID.gen("RCT")), .text(url.path)])

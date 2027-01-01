@@ -63,6 +63,19 @@ class PlanTests(unittest.TestCase):
 
 
 class ApplyTests(unittest.TestCase):
+    def test_imported_loops_and_pad_colour_survive_sync_and_reimport(self):
+        db = FakeDb({})
+        edits = [{"path": A, "set": [
+            {"kind": PAD_A, "ms": 1000, "end": 3000, "color": 21},
+            {"kind": MEMORY, "ms": 500, "end": 2500},
+        ]}]
+        jobs, _ = plan(edits, {fold(A): FakeContent("1")}, fold)
+        for _ in range(2):
+            apply(db, jobs, make=db.make)
+        hot, memory = db.cues["1"]
+        self.assertEqual((hot.OutMsec, hot.OutFrame, hot.ColorTableIndex), (3000, 450, 21))
+        self.assertEqual((memory.OutMsec, memory.OutFrame), (2500, 375))
+
     def run_edit(self, db, to_set=(), to_clear=()):
         return apply(db, [(A, FakeContent("1"), list(to_set), list(to_clear))], make=db.make)
 

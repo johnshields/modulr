@@ -2,9 +2,12 @@
 Run from project root:  python3 -m unittest scripts.tests.test_rekordbox_export
 """
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
+from contextlib import closing
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
@@ -88,8 +91,26 @@ class AnalysisTests(unittest.TestCase):
         files = analysis_files("/Contents/a/b/c.mp3", [], [], source)
         kinds = [kind for kind, *_ in tags(files["DAT"])]
         self.assertEqual(kinds, [b"PPTH", b"PQTZ", b"PWAV", b"PCOB", b"PCOB"])
-        self.assertEqual([kind for kind, *_ in tags(files["2EX"])], [b"PPTH", b"PWV6"])
+        self.assertEqual([kind for kind, *_ in tags(files["2EX"])], [b"PPTH", b"PWV6", b"PVDI"])
+        self.assertEqual(files["2EX"][-24:], bytes.fromhex("505644490000001800000018000004005622000100000000"))
         self.assertNotIn("2EX", analysis_files("/Contents/a/b/c.mp3", [], []))
+
+    def test_device_tag_order_and_vocal_data(self):
+        vocal = tag(b"PVDI", bytes.fromhex("000004005622000100000002"), b"\x01\x02")
+        source = {
+            "DAT": compose([tag(k, b"") for k in (b"PWV2", b"PWAV", b"PVBR")]),
+            "EXT": compose([tag(k, b"") for k in (b"PSSI", b"PWV4", b"PWV5", b"PQT2", b"PWV3")]),
+            "2EX": compose([vocal, tag(b"PWVC", b""), tag(b"PWV6", b""), tag(b"PWV7", b"")]),
+        }
+        files = analysis_files("/Contents/a/b/c.mp3", MARKS, GRID, source)
+        expected = {
+            "DAT": b"PPTH PVBR PQTZ PWAV PWV2 PCOB PCOB",
+            "EXT": b"PPTH PWV3 PCOB PCOB PCO2 PCO2 PQT2 PWV5 PWV4 PSSI",
+            "2EX": b"PPTH PWV7 PWV6 PWVC PVDI",
+        }
+        for ext, order in expected.items():
+            self.assertEqual([kind for kind, *_ in tags(files[ext])], order.split())
+        self.assertTrue(files["2EX"].endswith(vocal))
 
     def test_files_parse_with_pyrekordbox(self):
         try:
@@ -249,6 +270,47 @@ class ExportTests(unittest.TestCase):
         self.assertEqual({p.image_id for p in db.get_playlist()}, {0})
         self.assertEqual({a.nameForSearch for a in db.query(models.Artist)}, {""})
 
+    def test_repeat_export_skips_identical_analysis_and_playlist_rows(self):
+        playlist = self.playlist("Warm Up", self.tracks)
+        source = {"2EX": compose([tag(b"PWV7", b"", b"wave")])}
+
+        def send():
+            result = export({"drive": self.drive, "rekordbox": True, "playlists": [playlist]},
+                            backup_dir=os.path.join(self.work.name, "backups"), tags_io=FakeTags(),
+                            analysis_of=lambda paths: {fold(p): source for p in paths},
+                            unlock=False, running=lambda: False)
+            self.assertNotIn("error", result)
+
+        send()
+        with closing(sqlite3.connect(self.library)) as db:
+            db.execute("CREATE TRIGGER no_delete BEFORE DELETE ON playlist_content "
+                       "BEGIN SELECT RAISE(ABORT, 'Unexpected playlist rewrite'); END")
+        paths = list(Path(self.drive).rglob("ANLZ0000.*"))
+        self.assertEqual(len(paths), 6)
+        for path in paths:
+            os.utime(path, (1, 1))
+        before = {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in paths}
+        send()
+        self.assertEqual({p: (p.stat().st_mtime_ns, p.read_bytes()) for p in paths}, before)
+
+        paths[0].unlink()
+        paths[1].write_bytes(b"!" + before[paths[1]][1][1:])
+        paths[2].write_bytes(before[paths[2]][1] + b"!")
+        send()
+        for path in paths:
+            self.assertEqual(path.read_bytes(), before[path][1])
+
+    def test_reordering_existing_tracks_updates_both_libraries(self):
+        pdb = Path(self.library).with_name("export.pdb")
+        pdb.write_bytes(blank())
+        for paths in (self.tracks, self.tracks[::-1]):
+            result = self.run_export([self.playlist("Warm Up", paths)])
+            self.assertNotIn("error", result)
+            for tracks, nodes in (parse(pdb.read_bytes()), read_library(self.library, unlock=False)):
+                warm = next(node for node in nodes if node["name"] == "Warm Up")
+                self.assertEqual([os.path.basename(tracks[i]["path"]) for i in warm["tracks"]],
+                                 [os.path.basename(p) for p in paths])
+
     def test_exporting_again_refills_the_playlist_without_copying(self):
         self.run_export([self.playlist("Warm Up", self.tracks)])
         out = self.run_export([self.playlist("Warm Up", self.tracks[1:])])
@@ -258,6 +320,23 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(db.get_content().count(), 2)
         self.assertEqual(db.get_playlist().count(), 1)
         self.assertEqual(db.get_playlist_content().count(), 1)
+
+    def test_missing_analysis_outside_export_only_reconnects_the_matching_file(self):
+        self.run_export([self.playlist("Original", self.tracks)])
+        db = OneLibrary(self.library, unlock=False)
+        one = db.get_content().first()
+        right, ident = one.analysisDataFilePath, one.content_id
+        one.analysisDataFilePath = STRAY_ANALYSIS
+        db.commit()
+        db.close()
+        dat = Path(on_drive(self.drive, right))
+        original = dat.read_bytes()
+        other = self.playlist("Other", self.tracks[1:])
+        for data, expected in [(compose([path_tag("/different.wav")]), STRAY_ANALYSIS), (original, right)]:
+            dat.write_bytes(data)
+            self.assertNotIn("error", self.run_export([other]))
+            self.assertEqual(read_library(self.library, unlock=False)[0][ident]["anlz"], expected)
+            self.assertEqual(dat.read_bytes(), data)
 
     def test_exporting_again_moves_analysis_to_the_folder_rekordbox_expects(self):
         folder = os.path.dirname(self.library)

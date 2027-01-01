@@ -51,10 +51,12 @@ enum SpectrumGenerator {
     struct CutoffResult { let cutoffHz: Double; let sampleRate: Double }
 
     // Detect the spectral cutoff (Hz): average across time, smooth, find the hard shelf.
-    static func findCutoff(url: URL, windowStride: Int = 4) async throws -> CutoffResult {
+    static func findCutoff(url: URL, windowStride: Int = 4) throws -> CutoffResult {
         let pcm = try loadMonoPCM(url: url)
         let bins = fftSize / 2
         var flat: [Float] = []
+        let windows = max(0, (pcm.frames - fftSize) / hopSize + 1)
+        flat.reserveCapacity(((windows + windowStride - 1) / windowStride) * bins)
         var windowCount = 0
 
         try iterateSTFT(mono: pcm.mono, frames: pcm.frames, stride: windowStride) { _, magsDB in
@@ -80,10 +82,37 @@ enum SpectrumGenerator {
         let idx = Int(Double(columns - 1) * pct)
         for b in 0..<bins {
             for c in 0..<columns { col[c] = data[c * bins + b] }
-            col.sort()
-            out[b] = col[idx]
+            out[b] = select(&col, at: idx)
         }
         return out
+    }
+
+    // Three-way partition skips equal values, common at the noise floor.
+    private static func select(_ values: inout [Float], at index: Int) -> Float {
+        var low = 0
+        var high = values.count
+        while high - low > 1 {
+            let pivot = values[low + (high - low) / 2]
+            var left = low
+            var right = high
+            var current = low
+            while current < right {
+                if values[current] < pivot {
+                    values.swapAt(current, left)
+                    left += 1
+                    current += 1
+                } else if values[current] > pivot {
+                    right -= 1
+                    values.swapAt(current, right)
+                } else {
+                    current += 1
+                }
+            }
+            if index < left { high = left }
+            else if index >= right { low = right }
+            else { return pivot }
+        }
+        return values[index]
     }
 
     // Highest hard shelf (>= 20 dB drop over 1 kHz into a flat floor), else Nyquist.

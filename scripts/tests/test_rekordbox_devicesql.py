@@ -89,6 +89,17 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual(list(parse(changed)[0]), [1])
         self.assertEqual(self.mirrored(changed, contents=self.contents[:1], nodes=nodes)[0], changed)
 
+    def test_moved_analysis_changes_the_path_without_retitling_the_track(self):
+        out, _ = self.mirrored(blank())
+        for folder in ("P038/00027A82", "longer/P038/00027A82"):
+            path = f"/PIONEER/USBANLZ/{folder}/ANLZ0000.DAT"
+            self.contents[0].analysisDataFilePath = path
+            changed, stats = self.mirrored(out)
+            self.assertEqual(parse(changed)[0][1]["anlz"], path)
+            self.assertEqual(stats["tracks"], 0)
+            self.assertEqual(self.mirrored(changed)[0], changed)
+            out = changed
+
     def test_a_retitled_track_is_rewritten_once(self):
         out, _ = self.mirrored(blank())
         self.contents[1].title = "Flight from the City (rework)"

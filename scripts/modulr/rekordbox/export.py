@@ -13,9 +13,10 @@ import zlib
 
 from ..logger import emit, load_request
 from .anlz import ANLZ_MAGIC, GRID_TAG, contents, tag, tags
+from .backup import USB_BACKUP_DIR as BACKUP_DIR
 from .backup import backup
 from .cues import HOT_KINDS, MEMORY
-from .grids import grid_tag
+from .grids import grid_tag, replace
 from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, SIDECARS, Unavailable, fold, open_copy
 from .relocate import file_type
 from . import devicesql
@@ -25,7 +26,6 @@ from .writer import FOLDER, FOLDER_ATTRIBUTE, PLAYLIST, rekordbox_running
 
 MARKER = "REKORDBOX_EXPORT: "
 PROGRESS_MARKER = "REKORDBOX_EXPORT_PROGRESS: "
-BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/usb-backups")
 CONTENTS_DIR = "Contents"
 ANLZ_DIR = "USBANLZ"
 FOLDER_MULTIPLIERS, FOLDER_COUNT, WORD = (0x5BC9, 0x93B5), 200003, 0xFFFFFFFF
@@ -48,9 +48,9 @@ NO_NEIGHBOUR = 0xFFFF
 CUE_ENTRY_HEADER, CUE_ENTRY_SIZE = 28, 56
 CUE2_ENTRY_HEADER, CUE2_ENTRY_SIZE = 16, 88
 TIME_SCALE = 1000
-# The tags of rekordbox's own analysis that hold waveforms and phrases, carried over as they are.
-CARRIED = {"DAT": (b"PVBR", b"PWAV", b"PWV2"), "EXT": (b"PWV3", b"PWV4", b"PWV5", b"PQT2", b"PSSI"),
-           "2EX": (b"PWV6", b"PWV7", b"PWVC")}
+CARRIED = ("DAT", "EXT", "2EX")
+# rekordbox's empty vocal detection tag for older analysis without confidence data.
+EMPTY_PVDI = tag(b"PVDI", struct.pack(">III", 0x400, 0x56220001, 0))
 # analysedBits as rekordbox writes it for a track with and without the three-band waveform file.
 ANALYSED_PLAIN, ANALYSED_FULL = 41, 105
 MASTER_ID, ARTWORK = "id", "artwork"
@@ -129,6 +129,27 @@ def path_tag(path):
     return tag(PATH_TAG, struct.pack(">I", len(text)), text)
 
 
+def reconnect_analysis(db, models, drive, pioneer, taken):
+    """Recover folder moves left behind by an interrupted export before the library commit."""
+    content = models.Content
+    for ident, path, old in db.query(content.content_id, content.path, content.analysisDataFilePath).all():
+        if not path or not old:
+            continue
+        target = analysis_path(pioneer, path, set())
+        if target in taken or os.path.exists(on_drive(drive, old)):
+            continue
+        data = contents(on_drive(drive, target))
+        if not data.startswith(ANLZ_MAGIC):
+            continue
+        try:
+            embedded = next((data[a:b] for kind, a, _, b in tags(data) if kind == PATH_TAG), None)
+        except struct.error:
+            continue
+        if embedded == path_tag(path):
+            db.query(content).filter_by(content_id=ident).update({content.analysisDataFilePath: target})
+            taken.add(target)
+
+
 def pad_of(mark):
     return HOT_KINDS.index(mark["kind"]) + 1 if mark["kind"] in HOT_KINDS else 0
 
@@ -166,7 +187,8 @@ def compose(parts):
 
 
 def carried(data, kinds):
-    return [data[start:end] for kind, start, _, end in tags(data) if kind in kinds]
+    found = {kind: data[start:end] for kind, start, _, end in tags(data) if kind in kinds}
+    return [found[kind] for kind in kinds if kind in found]
 
 
 def analysis_files(path, marks, runs, source=None):
@@ -177,16 +199,22 @@ def analysis_files(path, marks, runs, source=None):
     marks = sorted(marks, key=lambda m: (m["ms"], m["kind"]))
     hot = [m for m in marks if m["kind"] in HOT_KINDS]
     memory = [m for m in marks if m["kind"] == MEMORY]
-    grid = [grid_tag(runs)] if runs else carried(source.get("DAT", b""), (GRID_TAG,))
+    dat = source.get("DAT", b"")
+    ext = source.get("EXT", b"")
+    extra = source.get("2EX", b"")
+    grid = [grid_tag(runs)] if runs else carried(dat, (GRID_TAG,))
     old = [cue_tag(hot, True), cue_tag(memory, False)]
+    new = [cue2_tag(hot, True), cue2_tag(memory, False)]
+    prefix = [path_tag(path)]
     out = {
-        "DAT": compose([path_tag(path)] + grid + carried(source.get("DAT", b""), CARRIED["DAT"]) + old),
-        "EXT": compose([path_tag(path)] + carried(source.get("EXT", b""), CARRIED["EXT"]) + old
-                       + [cue2_tag(hot, True), cue2_tag(memory, False)]),
+        "DAT": compose(prefix + carried(dat, (b"PVBR",)) + grid + carried(dat, (b"PWAV", b"PWV2")) + old),
+        "EXT": compose(prefix + carried(ext, (b"PWV3",)) + old + new
+                       + carried(ext, (b"PQT2", b"PWV5", b"PWV4", b"PSSI"))),
     }
-    waves = carried(source.get("2EX", b""), CARRIED["2EX"])
+    waves = carried(extra, (b"PWV7", b"PWV6", b"PWVC"))
     if waves:
-        out["2EX"] = compose([path_tag(path)] + waves)
+        vocal = carried(extra, (b"PVDI",)) or [EMPTY_PVDI]
+        out["2EX"] = compose(prefix + waves + vocal)
     return out
 
 
@@ -416,14 +444,35 @@ def put_playlist(db, models, name, parent, content_ids):
     if playlist is None and named.count() == 1:
         playlist = named.one()
         move_playlist(db, models, playlist, parent)
+    wanted = list(enumerate(content_ids, 1))
     if playlist is None:
         playlist = db.add_playlist(name, parent_id=parent)
     else:
-        db.query(models.PlaylistContent).filter_by(playlist_id=playlist.playlist_id).delete()
-    for number, content_id in enumerate(content_ids, 1):
-        db.add_playlist_content(playlist.playlist_id, content_id, seq=number)
+        entry = models.PlaylistContent
+        held = db.query(entry).filter_by(playlist_id=playlist.playlist_id)
+        if held.with_entities(entry.sequenceNo, entry.content_id).order_by(entry.sequenceNo).all() == wanted:
+            return playlist.playlist_id
+        held.delete()
+    # Flush the membership rows together, keeping rekordbox's one-based order.
+    for number, content_id in wanted:
+        db.add(models.PlaylistContent(playlist_id=playlist.playlist_id, content_id=content_id, sequenceNo=number))
     db.flush()
     return playlist.playlist_id
+
+
+def write_analysis(path, data, added):
+    if not added:
+        try:
+            with open(path, "rb") as current:
+                if current.read(len(data) + 1) == data:
+                    return
+        except FileNotFoundError:
+            pass
+        else:
+            replace(path, data)
+            return
+    with open(path, "wb") as output:
+        output.write(data)
 
 
 def free_space(drive):
@@ -493,6 +542,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         tables = Tables(db)
         sample = db.query(models.Content).first()
         taken = {row[0] for row in db.query(models.Content.analysisDataFilePath)}
+        reconnect_analysis(db, models, drive, pioneer, taken)
         today = datetime.datetime.now()
         day = today.strftime("%Y-%m-%d")
         ids, copied = {}, 0
@@ -542,8 +592,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             content.analysedBits = ANALYSED_FULL if full else ANALYSED_PLAIN
             os.makedirs(os.path.dirname(base), exist_ok=True)
             for ext, data in files.items():
-                with open(base + ext, "wb") as f:
-                    f.write(data)
+                write_analysis(base + ext, data, added)
             if added:
                 db.add(content)
             db.flush()

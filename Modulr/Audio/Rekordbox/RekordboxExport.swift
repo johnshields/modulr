@@ -13,6 +13,12 @@ final class RekordboxExport: ObservableObject {
         let total: Int
     }
 
+    struct PendingExport {
+        let drive: URL
+        let request: [String: Any]
+    }
+
+    @Published var quitPrompt: PendingExport?
     @Published private(set) var exporting: URL?
     @Published private(set) var progress: Progress?
     @Published var summary: String?
@@ -20,7 +26,7 @@ final class RekordboxExport: ObservableObject {
     private static let folderItem = "f", playlistItem = "p"
 
     func export(_ items: [Item], order: [(names: [String], nodes: [PlaylistNode])], to drive: UsbDrive) {
-        guard exporting == nil, !items.isEmpty else { return }
+        guard exporting == nil, quitPrompt == nil, !items.isEmpty else { return }
         let request: [String: Any] = [
             "drive": drive.url.path,
             "format": drive.format ?? "",
@@ -33,7 +39,30 @@ final class RekordboxExport: ObservableObject {
                  "items": level.nodes.map { [$0.isFolder ? Self.folderItem : Self.playlistItem, $0.name] }]
             },
         ]
-        run(request, on: drive.url)
+        if RekordboxApp.isRunning {
+            quitPrompt = PendingExport(drive: drive.url, request: request)
+        } else {
+            run(request, on: drive.url)
+        }
+    }
+
+    func quitAndExport(_ pending: PendingExport) {
+        guard exporting == nil else { return }
+        exporting = pending.drive
+        RekordboxApp.quit { [weak self] closed in
+            guard let self else { return }
+            guard closed else {
+                self.exporting = nil
+                self.summary = "rekordbox did not quit. Nothing was exported."
+                return
+            }
+            guard UsbDrives.shared.drives.contains(where: { $0.url == pending.drive && !$0.loading }) else {
+                self.exporting = nil
+                self.summary = "\(pending.drive.lastPathComponent) is unavailable. Nothing was exported."
+                return
+            }
+            self.run(pending.request, on: pending.drive)
+        }
     }
 
     func remove(_ playlist: UsbPlaylist) {
@@ -44,6 +73,7 @@ final class RekordboxExport: ObservableObject {
 
     private func run(_ request: [String: Any], on drive: URL) {
         guard let file = PythonRunner.writeRequest(request, named: "rekordbox-export") else {
+            exporting = nil
             summary = "Could not write the export request."
             return
         }

@@ -8,6 +8,7 @@ import time
 from .reader import SIDECARS, copy_with_sidecars
 
 BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/rekordbox-backups")
+USB_BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/usb-backups")
 BACKUP_KEEP = 5
 BACKUP_DAYS = 7
 BACKUP_PREFIX = "master-"

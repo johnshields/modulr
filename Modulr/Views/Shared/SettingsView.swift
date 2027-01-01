@@ -139,8 +139,10 @@ struct SettingsView: View {
                 Toggle("Seek screen and Soulseek downloads", isOn: $features.sockseekEnabled)
                 SheetNote(SockseekRunner.binaryPath.map { "Using \($0)" } ?? "Sockseek is not installed. Run just install to add it.")
             }
+            DJSystemSettings()
+                .frame(width: 760, height: 520)
+                .tabItem { Label("DJ System", systemImage: "externaldrive") }
         }
-        .frame(width: 480)
     }
 
     // One tab of the window: a grouped form.
@@ -154,6 +156,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
         .tabItem { Label(title, systemImage: systemImage) }
     }
@@ -180,5 +183,191 @@ struct SettingsView: View {
                 ChoiceSwitch(selection: selection, choices: choices, stopSpacing: SlideSwitch.settingsSpacing)
             }
         }
+    }
+}
+
+private struct DJSystemSettings: View {
+    private enum Page: String, CaseIterable {
+        case general = "General", category = "Category", sort = "Sort", column = "Column"
+        case profile = "My Settings", device = "Device", others = "Others"
+
+        var icon: String {
+            switch self {
+            case .general: return "gearshape"
+            case .category: return "square.grid.2x2"
+            case .sort: return "arrow.up.arrow.down"
+            case .column: return "tablecells"
+            case .profile: return "slider.horizontal.3"
+            case .device: return "externaldrive"
+            case .others: return "ellipsis.circle"
+            }
+        }
+    }
+
+    @State private var selected: Page? = .general
+    @ObservedObject private var usb = UsbDrives.shared
+    @ObservedObject private var profiles = UsbSettingsProfiles.shared
+    @AppStorage("dj.showNickname") private var nickname = false
+    @AppStorage("dj.background") private var background = "Default"
+    @AppStorage("dj.waveform") private var waveform = "Blue"
+    @AppStorage("dj.position") private var position = "Centre"
+    @AppStorage("dj.column") private var column = "Artist"
+
+    private let colours = ["Default", "Pink", "Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple"]
+    private let categories = ["Artist", "Album", "Track", "Key", "Playlist", "History", "Search", "Matching",
+                              "Folder", "Date Added"]
+    private let sorts = ["Default", "Alphabet", "Artist", "Album", "BPM", "Rating", "Key"]
+    private let fields = ["Genre", "Year", "Remixer", "Label", "Original Artist", "Colour", "Time", "Bitrate", "File Name"]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            List(Page.allCases, id: \.self, selection: $selected) { page in
+                Label(page.rawValue, systemImage: page.icon).tag(page)
+            }
+            .listStyle(.sidebar)
+            .frame(width: 158)
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                let page = selected ?? .general
+                Text(page.rawValue).font(.title2.bold()).padding()
+                Divider()
+                if page == .profile {
+                    SavedUsbSettings()
+                } else {
+                    Form {
+                        content(page)
+                        if page == .general || page == .category || page == .sort || page == .column {
+                            SheetNote("Saved on this Mac. USB export currently includes only Player and Mixer settings.")
+                        }
+                    }
+                    .toggleStyle(SlideSwitchToggleStyle())
+                    .formStyle(.grouped)
+                    .id(page)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ page: Page) -> some View {
+        switch page {
+        case .general:
+            Section("CDJ/XDJ display") {
+                Toggle("Show AlphaTheta account nickname", isOn: $nickname)
+                Picker("Background colour", selection: $background) {
+                    ForEach(colours, id: \.self) { Text($0).tag($0) }
+                }
+            }
+            Section("Waveform") {
+                Picker("Colour", selection: $waveform) {
+                    ForEach(["Blue", "RGB", "3Band"], id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Current position", selection: $position) {
+                    Text("Left").tag("Left")
+                    Text("Centre").tag("Centre")
+                }
+            }
+        case .category:
+            DJMenuOrder(key: "dj.categories", defaults: categories,
+                        extra: fields + ["BPM", "Rating", "Hot Cue Bank"])
+        case .sort:
+            DJMenuOrder(key: "dj.sort", defaults: sorts,
+                        extra: fields + ["Comments", "DJ Play Count", "Date Added"])
+        case .column:
+            Picker("Column beside track title", selection: $column) {
+                ForEach(["Artist", "Album", "BPM", "Rating", "Key", "Date Added"] + fields, id: \.self) {
+                    Text($0).tag($0)
+                }
+            }
+            .pickerStyle(.radioGroup)
+        case .device:
+            Section("Connected devices") {
+                if usb.drives.isEmpty { SheetNote("Connect a rekordbox USB to see its library.") }
+                ForEach(usb.drives) { drive in
+                    LabeledContent {
+                        if drive.loading {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text(drive.note ?? "\(drive.allPlaylists.count) playlists · \(drive.trackURLs.count) tracks")
+                        }
+                    } label: {
+                        Label(drive.name, systemImage: "externaldrive")
+                    }
+                }
+            }
+            Toggle("Apply supported settings to Modulr on import", isOn: $profiles.applyOnImport)
+        case .others:
+            Section("Saved profiles") {
+                if profiles.profiles.isEmpty { SheetNote("Import a USB profile in My Settings.") }
+                ForEach(profiles.profiles) { profile in
+                    HStack {
+                        Label(profile.id, systemImage: "slider.horizontal.3")
+                        Spacer()
+                        AppButton(title: "Edit", systemImage: "pencil", size: .small) {
+                            profiles.selected = profile.id
+                            selected = .profile
+                        }
+                    }
+                }
+            }
+            Section("Backups") {
+                AppButton(title: "Show USB Backups", systemImage: "folder", size: .small) {
+                    let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+                        .appendingPathComponent("Modulr/usb-backups", isDirectory: true)
+                    folder?.showFolderInFinder(opened: false)
+                }
+            }
+        case .profile:
+            EmptyView()
+        }
+    }
+}
+
+private struct DJMenuOrder: View {
+    let key: String
+    let defaults: [String]
+    let extra: [String]
+    @State private var enabled: [String]
+
+    init(key: String, defaults: [String], extra: [String]) {
+        self.key = key
+        self.defaults = defaults
+        self.extra = extra
+        _enabled = State(initialValue: SettingsStore().readJSON([String].self, key) ?? defaults)
+    }
+
+    var body: some View {
+        Section("Display order") {
+            ForEach(enabled, id: \.self) { item in
+                HStack {
+                    Text(item)
+                    Spacer()
+                    Button { move(item, by: -1) } label: { Image(systemName: "chevron.up") }
+                        .disabled(item == enabled.first).help("Move up")
+                    Button { move(item, by: 1) } label: { Image(systemName: "chevron.down") }
+                        .disabled(item == enabled.last).help("Move down")
+                    Button { enabled.removeAll { $0 == item } } label: { Image(systemName: "minus.circle") }
+                        .disabled(enabled.count == 1).help("Hide")
+                }
+                .buttonStyle(.borderless)
+            }
+            HStack {
+                Menu("Add item") {
+                    ForEach((defaults + extra).filter { !enabled.contains($0) }, id: \.self) { item in
+                        Button(item) { enabled.append(item) }
+                    }
+                }
+                .disabled(enabled.count == defaults.count + extra.count)
+                Spacer()
+                Button("Restore Defaults") { enabled = defaults }
+            }
+        }
+        .onChange(of: enabled) { _, items in SettingsStore().saveJSON(items, for: key) }
+    }
+
+    private func move(_ item: String, by step: Int) {
+        guard let index = enabled.firstIndex(of: item), enabled.indices.contains(index + step) else { return }
+        enabled.swapAt(index, index + step)
     }
 }
