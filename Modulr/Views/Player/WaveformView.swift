@@ -236,6 +236,7 @@ struct WaveformView: View {
         }
         .lineLimit(1)
         .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.95), radius: 2, y: 1)
         .padding(.horizontal, 8).padding(.top, 24).padding(.bottom, 6)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
         .allowsHitTesting(false)
