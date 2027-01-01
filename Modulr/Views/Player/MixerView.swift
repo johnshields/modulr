@@ -31,6 +31,10 @@ struct MixerView: View {
         ViewThatFits(in: .horizontal) {
             row(knobWidth: Self.knobWidth)
             row(knobWidth: Self.knobSize)
+            ScrollView(.horizontal) {
+                row(knobWidth: Self.knobSize)
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: 10, weight: .semibold))
         .foregroundStyle(.white)
@@ -322,13 +326,17 @@ private struct TempoFader: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            ZStack {
-                ForEach(widestLabels, id: \.self) { Text($0).hidden() }
-                Text(label)
+            ViewThatFits(in: .horizontal) {
+                ZStack {
+                    ForEach(widestLabels, id: \.self) { Text($0).hidden() }
+                    Text(label)
+                }
+                Text(label(rate: Double(player.tempoRate), bpm: nil))
+                Text(Formatters.tempoChange(Double(player.tempoRate)))
             }
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize()
+            .monospacedDigit()
+            .lineLimit(1)
+            .help(label)
             Fader(value: MixerView.snappingToCenter(position), rest: Self.center)
                 .frame(minWidth: MixerView.minimumFader)
                 .frame(height: MixerView.knobSize)
