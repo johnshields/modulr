@@ -14,6 +14,7 @@ struct ModulrApp: App {
     private static let tooltipDelay = 300
 
     @StateObject private var player = MixEngine.shared.deck(.a)
+    @StateObject private var updates = UpdateController()
 
     init() {
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": Self.tooltipDelay])
@@ -25,12 +26,21 @@ struct ModulrApp: App {
                 .modifier(EditHistory())
                 .environmentObject(player)
                 .frame(minWidth: 900, minHeight: 600)
+                .overlay(alignment: .bottomTrailing) {
+                    if updates.canCheck, let version = updates.availableVersion {
+                        UpdateNotice(version: version,
+                                     notes: Self.helpURL.appendingPathComponent("releases/tag/v\(version)"),
+                                     dismiss: updates.dismiss, update: updates.check)
+                    }
+                }
         }
         .commands {
             CommandGroup(replacing: .newItem) {}
             DeckScreenCommands()
             CommandGroup(replacing: .appInfo) {
                 Button("About Modulr") { showAbout() }
+                Button("Check for Updates…") { updates.check() }
+                    .disabled(!updates.canCheck)
             }
             CommandGroup(replacing: .help) {
                 Button("Modulr Help") {

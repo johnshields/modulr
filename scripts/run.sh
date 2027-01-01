@@ -15,6 +15,9 @@ if [ "${1:-}" = --package ]; then APP=".build/package/Modulr.app"; fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$binary" "$APP/Contents/MacOS/Modulr"
+mkdir -p "$APP/Contents/Frameworks"
+cp -R "$(dirname "$binary")/Sparkle.framework" "$APP/Contents/Frameworks/"
+install_name_tool -add_rpath '@executable_path/../Frameworks' "$APP/Contents/MacOS/Modulr"
 ICON_SRC="Modulr/Resources/Modulr.icns"
 if [ ! -f "$ICON_SRC" ] || [ "Modulr/Resources/modulr.svg" -nt "$ICON_SRC" ]; then
   ./scripts/make-icon.swift Modulr/Resources/modulr.svg "$ICON_SRC"
@@ -52,6 +55,13 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleIdentifier</key><string>com.fromlost.modulr</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>SUFeedURL</key><string>https://github.com/johnshields/modulr/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>xRLdm/pNwrLsc2z5HPlxV+P1Xb4Um1IZ6lw2TtCfsvU=</string>
+  <key>SURequireSignedFeed</key><true/>
+  <key>SURequireFeedBundleIdentifier</key><true/>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
+  <key>SUAllowsAutomaticUpdates</key><false/>
+  <key>SUEnableAutomaticChecks</key><true/>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
   <key>LSMinimumSystemVersion</key><string>$MACOS_MIN.0</string>

@@ -13,14 +13,16 @@ let package = Package(
         .executable(name: "Modulr", targets: ["Modulr"])
     ],
     dependencies: [
-        .package(url: "https://github.com/chicio/ID3TagEditor.git", from: "6.0.0")
+        .package(url: "https://github.com/chicio/ID3TagEditor.git", from: "6.0.0"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.2")
     ],
     targets: [
         .executableTarget(
             name: "Modulr",
             dependencies: [
                 "ModulrDSP",
-                .product(name: "ID3TagEditor", package: "ID3TagEditor")
+                .product(name: "ID3TagEditor", package: "ID3TagEditor"),
+                .product(name: "Sparkle", package: "Sparkle")
             ],
             path: "Modulr",
             resources: [.process("Resources")],

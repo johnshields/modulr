@@ -30,6 +30,8 @@ button { background: transparent; border: 0; border-radius: 6px; color: #ddd; fo
 button:hover { background: #414141 }
 button[aria-pressed=true] { background: #606060; color: white; box-shadow: 0 1px 3px #0006 }
 #preview { display: block; width: 100%; border-radius: 13px; outline: 1px solid #ffffff26 }
+footer { border-top: 1px solid #ffffff26; padding-top: 24px; text-align: center; font-size: 12px }
+footer a { color: #aaa }
 @media (max-width: 740px) {
   header, nav { flex-wrap: wrap; gap: 12px }
   header img { width: 62px; height: 62px }
