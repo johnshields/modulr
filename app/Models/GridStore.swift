@@ -201,7 +201,7 @@ final class GridStore: ObservableObject {
 
     private func write(_ grid: SavedGrid, key: String) {
         db.exec(GridQueries.save, [
-            .text(UID.unique(GridSchema.uidPrefix)), .text(grid.path), .text(key),
+            .text(UID.unique(GridQueries.uidPrefix)), .text(grid.path), .text(key),
             .text(Self.text(grid.runs)), .text(Self.text(grid.original)),
             .int(grid.pending ? 1 : 0), .int(grid.sent ? 1 : 0), .text("[\(grid.moved.scale),\(grid.moved.offset)]"),
         ])

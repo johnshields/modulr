@@ -6,6 +6,8 @@
 import Foundation
 
 enum GridQueries {
+    static let uidPrefix = "GRD"
+
     static let findAll = """
         SELECT path, path_key, runs, original, pending, sent, moved
         FROM grids

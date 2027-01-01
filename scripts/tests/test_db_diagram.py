@@ -1,6 +1,6 @@
 """test_db_diagram
 
-Checks the database diagram against the Swift schema.
+Checks the database diagram against the SQL schema.
 """
 
 import os
