@@ -2,17 +2,23 @@
 
 Less admin, more mixing. An open-source DJ toolkit for Mac to tidy your library, check audio quality and record your sets.
 
-![Modulr main window](img/modulr_v1.0.19.png)
+![Modulr playing The Shape of Things to Come from glossy_rototom with Echo and recording active](img/modulr_v1.0.26.png)
 
 ## Installation
 
-The standalone installer after v1.0.19 supports Apple silicon Macs running macOS 14 Sonoma or later. Open the DMG, drag **Modulr** into **Applications**, then open it from there. No Homebrew or Terminal setup is needed.
+The standalone installer supports Apple silicon Macs running macOS 14 Sonoma or later. Open the DMG, drag **Modulr** into **Applications**, then open it from there. No Homebrew or Terminal setup is needed.
 
 If macOS blocks a trusted download, go to **System Settings → Privacy & Security → [Open Anyway](https://support.apple.com/guide/mac-help/mh40617/mac)**.
 
-Version 1.0.19 still needs separate tools for analysis, conversion and downloads.
-
 On first launch, rekordbox sync starts enabled if rekordbox is installed. Sockseek is included and starts enabled. Sign in with a Soulseek account to download tracks. Change either option in **Modulr > Settings**. Updates keep saved choices.
+
+When an update is ready, Modulr waits until both decks and the recorder are idle before showing **Update Available**. Choose **Release notes** to see what changed in that version on GitHub.
+
+![Update Available prompt with Release notes and Update](img/modulr-update.png)
+
+Choose **Update**, then **Install Update**. When the download finishes, choose **Install and Relaunch**. To check manually, choose **Modulr > Check for Updates…**.
+
+Open this guide from **Help > Modulr Help** or **Modulr > About Modulr > User Guide**.
 
 ## Contents
 
@@ -150,11 +156,11 @@ Right-click a USB playlist and choose **Remove from USB** to remove only the pla
 
 1. Choose **+ > Import DJ System…** beside a rekordbox USB. Modulr saves a profile on the Mac under the drive name.
 2. Open **Settings > DJ System > My Settings**. Select the profile and edit **Player** or **Mixer**. Changes save locally.
-3. Choose **Apply to Modulr** for supported controls, **Apply to rekordbox…** to update rekordbox’s settings on the Mac or **Export to USB** for a drive with a rekordbox library. Confirm the destination before writing.
+3. At the bottom of any DJ System page, choose **Apply to Modulr**, **Apply to rekordbox…** or **Export to USB**. Confirm the destination before writing. Only **Player** and **Mixer** settings go to USB.
 
 Supported controls include master tempo, quantise, tempo range, beat jump size and the crossfader curve. To review a profile before applying it, turn off **Apply supported settings to Modulr on import** under **Device** before importing.
 
-**General**, **Category**, **Sort** and **Column** stay on the Mac. Only Player and Mixer settings go to USB. **Others** lists saved profiles and has **Show USB Backups**.
+Choose the column beside track titles in **General**. Use **Browse** to arrange **Category** and **Sort**. These choices stay on the Mac. Find USB backups under **Device > Show USB Backups**.
 
 ## Decks and mixer
 
@@ -164,7 +170,8 @@ Supported controls include master tempo, quantise, tempo range, beat jump size a
 - Right-click a track and choose **Load on Deck A** or **Load on Deck B**. Stop the destination deck before replacing a track.
 - Drag a knob up or down to turn it. Double-click to reset it. If the tempo label shortens, hover over it for the full readout.
 - Drag a track onto a deck's waveform to load it, in single deck too. In mixer view a playing deck keeps its track.
-- **Record** (the circle button) records the master mix to a WAV file and flashes while it runs.
+- In **Modulr > Settings > Mixer**, choose a **Recording format** (WAV, AIFF, FLAC, M4A or MP3) and a **Recordings folder**.
+- Click **Record** to capture the master mix. The button flashes while recording. Click it again to stop, then open **Recordings > All Mixes** to find the take.
 
 ## Cues, loops and jumps
 

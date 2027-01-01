@@ -5,7 +5,7 @@ Less admin, more mixing. An open-source DJ toolkit for Mac to tidy your library,
 Modulr is built with Swift and SwiftUI.
 Audio analysis runs through a Python toolkit invoked as a subprocess; playlists, favorites and recents are persisted to a local SQLite database.
 
-![Modulr 1.0.19 with a playlist and waveform](assets/img/modulr_v1.0.19.png)
+![Modulr playing The Shape of Things to Come from glossy_rototom with Echo and recording active](assets/img/modulr_v1.0.26.png)
 
 Latest release: [Modulr 1.0.26](https://github.com/johnshields/modulr/releases/tag/v1.0.26)
 
@@ -31,7 +31,7 @@ Latest release: [Modulr 1.0.26](https://github.com/johnshields/modulr/releases/t
 
 - rekordbox-style RGB waveform
 - Pioneer DDJ-FLX4 or DDJ-800 as two CDJ-style decks
-- Software mixer for both decks, with headphone cue and REC to record the master mix to a WAV file
+- Software mixer for both decks, with headphone cue and master recording in WAV, AIFF, FLAC, M4A or MP3
 - Mixer view: both decks side by side over stacked beat-matching waveforms and a phase meter
 - Deck screens on an external display
 
@@ -87,6 +87,8 @@ Deck screen track list:
 
 ![DJ System showing the Player profile and USB export controls](assets/img/modulr-dj-system.png)
 
+![Update Available prompt with Release notes and Update](assets/img/modulr-update.png)
+
 ## Components
 
 - **Modulr.app**: entry point to the system. SwiftUI interface for browsing folders, playlists and favorites, tagging tracks and playback. Calls the Python toolkit for analysis and SQLite for persistence.
@@ -99,13 +101,13 @@ All app-to-toolkit communication runs through subprocess calls to `analyze.py`; 
 
 ## Storage
 
-Local SQLite database, no server, no network calls beyond the iTunes artwork and genre lookup and Sockseek downloads:
+Modulr stores the library in a local SQLite database. Network features include iTunes lookups, Sockseek downloads and update checks.
 
 - `playlists` + `playlist_tracks`: ordered track URLs per playlist, soft-deleted via `deleted_at`
 - Recents and favorite folders/tracks persisted the same way
 - `cues`: hot cues, memory cues and the CUE point per track
 
-The next standalone DMG is for Apple silicon Macs running macOS 14 Sonoma or later. Open the DMG, drag **Modulr** to **Applications**, then open Modulr from there. Homebrew and Terminal are only needed for development. The v1.0.19 DMG still needs external tools for analysis, conversion and downloads.
+The standalone DMG supports Apple silicon Macs running macOS 14 Sonoma or later. Open the DMG, drag **Modulr** to **Applications**, then open it from there. Choose **Modulr > Check for Updates…** when both decks and the recorder are idle.
 
 ## Running the Project from Source
 
@@ -164,7 +166,7 @@ brew install --cask modulr
 
 ## User guide
 
-See [assets/user-guide.md](assets/user-guide.md) for a walkthrough with screenshots.
+Open **Help > Modulr Help** in the app or read the [user guide](assets/user-guide.md) for a walkthrough with screenshots.
 
 See [assets/history.md](assets/history.md) for the main window at each release.
 
