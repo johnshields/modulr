@@ -5,6 +5,12 @@ Paths are relative to the repository root. The `justfile` lists build and packag
 ## Working conventions
 
 - Related changes share one branch. After a merge, follow-up work starts from the latest `main`. Staged work and unrelated edits stay intact.
+- Every change lands through a branch and a pull request. Branch names are `<commit-type>/<short-slug>`. A pull request body has `## Changes`, `## Release notes` and `## Testing`. Housekeeping leaves the release notes empty.
+- Mixxx is the reference for how a DJ feature behaves. Its code is not copied.
+- The app and repository are named Modulr, with no earlier name in use.
+- Sockseek is the Soulseek command-line tool Modulr downloads with. Each run logs in, so Modulr runs one job at a time.
+- `just install` runs `scripts/setup.sh`, which asks nothing and never uses `sudo`. rekordbox and Sockseek options live in Settings.
+- The [modulr roadmap](https://github.com/users/johnshields/projects/11) tracks work as `MDR` items with a status, priority and area.
 - Bug reports start with the observed symptom. Trace likely causes through the callers before editing, including every reader of a setting. Record the cause and the focused check in the pull request.
 - Code, filenames and app strings use US spelling. Comments and documentation use UK English. Spelling changes preserve existing preference keys, database fields and names on disk.
 - **Shared components.** Check the shared layout and existing controls first. Add a control used across screens once in their common layout. Pass in the state and actions that vary by screen.
@@ -29,6 +35,24 @@ The track table and controller share the selection in `Library`. **Load** leaves
 
 `Modulr/Models/CueStore.swift` keeps the deck’s **CUE** point local to each track. Hot cues and memory cues sync with rekordbox. Pending local edits survive a refresh until the write succeeds.
 
+A rekordbox USB behaves as it does on a CDJ in mixer view and deck view: playlists, folders, BPM, key, cues and beat grid on load.
+
+Beat grid edits follow Mixxx: shift, set a beat, fine BPM steps, halve, double and reset. A BPM edit flattens a variable-tempo grid to one tempo. A track with no grid gets one from a set beat and its analysed BPM. Edited grids are written back to rekordbox. Edits to a USB track are saved in Modulr only and the drive is left unwritten.
+
+## Interface
+
+The main window is mixer view. Deck view means the Deck Screen windows. A change scoped to one leaves the other alone.
+
+- Mixer view text is never cut short with an ellipsis.
+- A note under a Settings control fits on one line, about 80 characters.
+- Icon-only controls are named with `.help`.
+- Menus use `MenuTitle`, `MenuButton` and `MenuToggle` from `MenuItems.swift`. The icon sits left of the title and a toggle's tick sits right.
+- Name prompts use `NameSheet`.
+- A click area in a spec is a click in the stated place. A touch counts as a click.
+- `SlideSwitch` and `ChoiceSwitch` are for deck and mixer controls. Other settings and sheets keep system toggles, checkboxes and menus.
+- Stacked waveform rows are never taller than the deck waves above them. The 1280x480 bar screen sets the proportions.
+- Single deck shares mixer view behaviour. It keeps its own default waveform zoom and its own transport row with AutoPlay and Shuffle.
+
 ## Verification
 
 A copied rekordbox database can still reference the original audio files. Genre sync in `scripts/modulr/rekordbox/writer.py` writes tags to those paths. Before running `sync()` on a copy, stub both `exists` and the tag writer.
@@ -38,15 +62,29 @@ A copied rekordbox database can still reference the original audio files. Genre 
 | Mac app | `just build` checks compilation. UI checks use the current app packaged by `scripts/run.sh` with the SDK from `scripts/sdk.sh`. Compare the SDK and minimum macOS version separately with `xcrun vtool -show-build` on both the packaged and installed apps. |
 | Python | Run the affected cases in `scripts/tests` with the interpreter that has the analysis dependencies. Fixtures and test doubles stay in the test suite. |
 | Rename, sync or USB export | Work on copies. Read back paths, track order, cues and beat grids. For USB, check both device libraries. |
-| Updater | `Modulr/UpdateController.swift` allows a restart only when both decks and the recorder are idle. Test playback, recording and idle separately. |
+| USB drive | A drive Modulr writes must read the same in rekordbox and on a CDJ: playlists, folders, order, analysis, cues and artwork. Writes to a real DJ drive wait for its owner's go-ahead, with Modulr and rekordbox closed. |
+| Sockseek | Fixtures and test doubles. A live login with a real Soulseek account signs out that account's other session. |
+| Install | The real `just install` path, including a root-owned `/usr/local/bin` and a build of every Python package. |
+| Updater | `Modulr/UpdateController.swift` allows a restart only when both decks and the recorder are idle. Test playback, recording and idle separately. An update test needs an installed release older than the latest tag. A local build is stamped with the latest tag and finds nothing to install. |
 
 ## Guide and screenshots
 
-`assets/user-guide.md` pairs each action with its result. Warnings about replacements, deletions and sync come before the action.
+`assets/user-guide.md` pairs each action with its result. Warnings about replacements, deletions and sync come before the action. The guide and README stay minimal and plain, with no HTML and no em-dashes.
 
 Labels like **Analyze** and **Favorites** match the app. Bold marks controls, backticks mark filenames and tables pair shortcuts or pads with actions. Native accent colours vary, so descriptions use the control’s name and state.
 
 Screenshots in `assets/img` show the packaged app with descriptive alt text and no personal details. Performance shots use different tracks from `glossy_rototom`, with playback, meters, FX and recording active at low volume. After capture, stop recording and playback and restore FX and display settings.
+
+Each performance shot shows:
+
+- Modulr in macOS full screen, with `glossy_rototom` in the track list.
+- Both decks playing from a random point, away from the start and the end. Beat jump moves a freshly loaded track off 00:00.
+- Tempo synced decks with beats aligned.
+- Two tracks with different artists, artwork, adjacent keys and a BPM between 120 and 145. Both are synced to rekordbox and labelled **PUNCHY** or **CRISP**.
+- Tracks and artists that differ from the other shots and from earlier published ones.
+- Mixer knobs visibly turned, one deck's **LOW** all the way down and one headphone **CUE** on.
+- **Record** and Beat FX lit, with the FX depth low.
+- Every hot cue set on one deck and at least three on the other. Hot cues added for a shot come off afterwards, in Modulr and in rekordbox.
 
 ## Download page
 
