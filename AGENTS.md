@@ -7,13 +7,16 @@ Paths are relative to the repository root. The `justfile` lists build and packag
 - Related changes share one branch. After a merge, follow-up work starts from the latest `main`. Staged work and unrelated edits stay intact.
 - Bug reports start with the observed symptom. Trace likely causes through the callers before editing, including every reader of a setting. Record the cause and the focused check in the pull request.
 - Code, filenames and app strings use US spelling. Comments and documentation use UK English. Spelling changes preserve existing preference keys, database fields and names on disk.
-- Clear names usually suffice. Comments explain details such as a MIDI byte or hardware quirk. Design decisions belong in the pull request.
+- **Shared components.** Check the shared layout and existing controls first. Add a control used across screens once in their common layout. Pass in the state and actions that vary by screen.
+- **Object-oriented design (OOP).** Give each type one clear responsibility. Keep state and the rules for changing it together. Views display state and forward actions to the model or service that owns it.
+- **DRY.** Keep each rule in one place. Reuse or extend existing logic before adding a helper. Both `DeckPadStrip` and `MidiController` call `loopIn()` and `loopOut()` on `AudioPlayer`. Check all callers when changing shared behaviour.
+- **Comments.** Default to clear names without comments or docstrings. Only explain details the code cannot convey, such as a MIDI byte or hardware quirk. Skip descriptions of how the UI looks. Design decisions belong in the pull request.
 
 ## App and audio
 
 | Area | Where it lives |
 | --- | --- |
-| Native controls | `Modulr/Views/Shared` contains common layouts, settings and colours. Controls used across screens belong in the shared layout. |
+| Native controls | `Modulr/Views/Shared` contains common layouts, settings and colours. |
 | Library and playlists | `Modulr/Models` owns state and editing rules. `Modulr/Data` holds SQLite schemas and queries. |
 | Decks and recording | `Modulr/Audio/Playback` handles playback, mixing and recording. `just dsp` regenerates the effects header from `ModulrDSP/beatfx.dsp`. |
 | Controllers | `Modulr/Audio/Midi/DDJMap.swift` maps controls and LEDs. `MidiController.swift` applies those actions to the selected deck and mixer. |
