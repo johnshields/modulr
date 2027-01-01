@@ -1,3 +1,8 @@
+/**
+ * StringExtensions
+ * Checks strings for whitespace-only content.
+ */
+
 import Foundation
 
 extension String {

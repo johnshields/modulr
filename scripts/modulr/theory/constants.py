@@ -1,8 +1,10 @@
-"""Static lookup tables used across modules."""
-from mutagen.id3 import TIT2, TPE1, TALB, TCON, TBPM, TKEY, TDRC, TRCK
+"""constants
 
+Maps pitch classes, key labels and ID3 frames.
+"""
 
-# (pitch_class, mode) -> short musical label. major=1, minor=0
+from mutagen.id3 import TALB, TBPM, TCON, TDRC, TIT2, TKEY, TPE1, TRCK
+
 MUSICAL = {
     (0,  1): "C",   (0,  0): "Cm",
     (1,  1): "Db",  (1,  0): "Dbm",
@@ -41,7 +43,6 @@ MADMOM_KEY_TO_MUSICAL = {
     "B minor":"Bm",
 }
 
-# Logical frame name -> mutagen ID3 frame class
 FRAME_MAP = {
     "title": TIT2, "artist": TPE1, "album": TALB,
     "genre": TCON, "bpm": TBPM, "year": TDRC, "key": TKEY,

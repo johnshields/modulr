@@ -1,6 +1,10 @@
+/**
+ * EditHistory
+ * Connects library and deck edits to the window’s undo manager.
+ */
+
 import SwiftUI
 
-// Use the main window's responder chain so text fields keep native undo.
 struct EditHistory: ViewModifier {
     @Environment(\.undoManager) private var manager
     private static weak var windowHistory: UndoManager?

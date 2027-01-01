@@ -1,6 +1,8 @@
-"""Tests for modulr.rekordbox.export, against a library built in a temporary folder.
-Run from project root:  python3 -m unittest scripts.tests.test_rekordbox_export
+"""test_rekordbox_export
+
+Checks USB export consistency across both libraries.
 """
+
 import os
 import sqlite3
 import sys
@@ -24,7 +26,15 @@ from modulr.rekordbox.export import (
 )
 from modulr.rekordbox.grids import beats, tag
 from modulr.rekordbox.reader import fold
-from modulr.rekordbox.usb import analysis, on_drive, parse, playlist_rows, read_export, read_library, tags
+from modulr.rekordbox.usb import (
+    analysis,
+    on_drive,
+    parse,
+    playlist_rows,
+    read_export,
+    read_library,
+    tags,
+)
 
 from tests.fakes import write_wav
 from tests.test_rekordbox_devicesql import blank
@@ -165,7 +175,6 @@ class ExportTests(unittest.TestCase):
         self.library = os.path.join(self.drive, "PIONEER", "rekordbox", "exportLibrary.db")
         from sqlalchemy import create_engine
         engine = create_engine(f"sqlite:///{self.library}")
-        # rekordbox's own tables allow empty columns that pyrekordbox's models mark as required.
         for table in models.Base.metadata.tables.values():
             for column in table.columns:
                 column.nullable = column.nullable or not column.primary_key

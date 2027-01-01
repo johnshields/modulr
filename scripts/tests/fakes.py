@@ -1,3 +1,8 @@
+"""fakes
+
+Provides audio fixtures and in-memory tag backends.
+"""
+
 import os
 import wave
 

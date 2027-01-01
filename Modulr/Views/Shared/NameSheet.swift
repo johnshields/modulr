@@ -1,11 +1,10 @@
-import SwiftUI
-
 /**
  * NameSheet
- * The dialog that asks for a name: a title, the name field and the Cancel
- * and confirming buttons. With `onGenerate` the field holds a button that
- * asks for a generated name. Return confirms a name that is not blank.
+ * Collects a name for a library item.
  */
+
+import SwiftUI
+
 struct NameSheet: View {
     let title: String
     let confirm: String

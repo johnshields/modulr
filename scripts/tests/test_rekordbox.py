@@ -1,6 +1,8 @@
-"""Pure-function tests for modulr.rekordbox.reader.summarize (no rekordbox needed).
-Run from project root:  python3 -m unittest scripts.tests.test_rekordbox
+"""test_rekordbox
+
+Checks rekordbox collection reads.
 """
+
 import os
 import sys
 import unittest
@@ -8,12 +10,19 @@ from types import SimpleNamespace as NS
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.pipelines import AnalyzePipeline
 import json
 import tempfile
 
-from modulr.rekordbox.reader import (analyzed, grid_runs, pad_colors, playlist_rows, preferred, read,
-                                     summarize)
+from modulr.pipelines import AnalyzePipeline
+from modulr.rekordbox.reader import (
+    analyzed,
+    grid_runs,
+    pad_colors,
+    playlist_rows,
+    preferred,
+    read,
+    summarize,
+)
 
 
 def content(cid, path, deleted=0):

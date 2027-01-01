@@ -1,3 +1,8 @@
+/**
+ * ArtworkFinderSheet
+ * Searches for replacement cover art.
+ */
+
 import SwiftUI
 import AppKit
 

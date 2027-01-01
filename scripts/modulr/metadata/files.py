@@ -1,4 +1,8 @@
-"""Filename + folder helpers — listing, slugging, NNN_ prefix preservation."""
+"""files
+
+Finds audio files and resolves filename collisions.
+"""
+
 import os
 import re
 import unicodedata
@@ -15,7 +19,6 @@ def list_audio(folder, exts=AUDIO_EXT_LOUDNESS):
 
 
 def slug(s):
-    """Lowercase hyphenated. Strips trailing -KEY-BPM and leading NNN-."""
     s = unicodedata.normalize("NFKD", s)
     s = "".join(c for c in s if not unicodedata.combining(c))
     s = s.strip().lower()
@@ -34,7 +37,6 @@ NNN_PREFIX = re.compile(r"^\d{2,4}_")
 
 
 def preserve_nnn_prefix(orig_filename, new_name):
-    """Prepend NNN_ from orig if missing on new_name."""
     m = NNN_PREFIX.match(orig_filename)
     if m and not new_name.startswith(m.group(0)):
         return m.group(0) + new_name
@@ -42,8 +44,6 @@ def preserve_nnn_prefix(orig_filename, new_name):
 
 
 def taken_by_other(path, new_path):
-    """True when new_path is a different file. On the default case-insensitive
-    volume a case-only rename ("haai" to "HAAi") points at the same file."""
     if not os.path.exists(new_path):
         return False
     try:

@@ -1,13 +1,13 @@
+/**
+ * ArtworkLoader
+ * Loads embedded cover art from local audio files.
+ */
+
 import Foundation
 import AVFoundation
 import AppKit
 
-/**
- * ArtworkLoader
- * Extract embedded artwork from audio file via AVAsset metadata
- */
 enum ArtworkLoader {
-    // Loaded artwork by file path and modification date.
     private static let stored = NSCache<NSString, NSImage>()
 
     static func load(_ url: URL) async -> NSImage? {

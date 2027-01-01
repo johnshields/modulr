@@ -1,6 +1,8 @@
-"""Tests for modulr.kurlname: music-noun name generation from faker-music.
-Run from project root:  python3 -m unittest scripts.tests.test_kurlname
+"""test_kurlname
+
+Checks generated playlist names.
 """
+
 import os
 import sys
 import unittest

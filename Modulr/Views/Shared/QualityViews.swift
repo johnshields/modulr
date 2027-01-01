@@ -1,12 +1,10 @@
+/**
+ * QualityViews
+ * Presents spectral quality grades and measurement details.
+ */
+
 import SwiftUI
 
-/**
- * QualityBadge
- * The spectral quality verdict for a file (CRISP, PUNCHY, MUDDY, COOKED),
- * with the detail on hover. Requests the verdict when it appears;
- * shows `placeholder` until it arrives. The cache is passed in, not read
- * from the environment: Table cells do not inherit environment objects.
- */
 struct QualityBadge: View {
     let url: URL
     @ObservedObject var quality: QualityCache
@@ -27,11 +25,6 @@ struct QualityBadge: View {
     }
 }
 
-/**
- * TypeQualityCell
- * File type, bitrate and quality verdict in one table cell, as shown in the
- * track list and the Sockseek history.
- */
 struct TypeQualityCell: View {
     let track: Track
     let quality: QualityCache
@@ -49,10 +42,6 @@ struct TypeQualityCell: View {
     }
 }
 
-/**
- * VerdictLabel
- * A quality verdict's label.
- */
 struct VerdictLabel: View {
     let verdict: QualityVerdict
 

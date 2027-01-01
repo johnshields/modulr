@@ -1,3 +1,6 @@
+# modulr
+# Checks pull requests and verifies local builds.
+
 name: modulr CI
 
 on:
@@ -66,7 +69,6 @@ jobs:
         working-directory: scripts
         run: python -m pytest tests -q
 
-  # Fails a pull request whose head commit lacks the "local-build" status `just push` sets after building it on the owner's machine.
   local-build-check:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

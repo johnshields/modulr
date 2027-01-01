@@ -1,10 +1,14 @@
+/**
+ * Track
+ * Represents a library track and its sortable metadata.
+ */
+
 import Foundation
 import CryptoKit
 
 struct Track: Identifiable, Hashable {
     var url: URL { didSet { id = Self.identity(of: url) } }
 
-    // Stable, URL-derived identity, worked out once for each URL.
     private(set) var id: UUID
     var title: String
     var artist: String?
@@ -75,7 +79,6 @@ struct Track: Identifiable, Hashable {
 
     typealias TextRanks = [KeyPath<Track, String>: [String: Int]]
 
-    // Compare distinct labels in Finder order once per library snapshot.
     nonisolated static func textRanks(for tracks: [Track]) async -> TextRanks {
         var result: TextRanks = [:]
         for key in [\Track.artistSort, \Track.genreSort, \Track.keySort, \Track.title] {
@@ -95,7 +98,6 @@ struct Track: Identifiable, Hashable {
         return result
     }
 
-    // Read the primary column once per row, including the locked quality rank.
     static func sortedForList(_ tracks: [Track], using order: [KeyPathComparator<Track>],
                               ranks: TextRanks = [:]) -> [Track] {
         guard let first = order.first, tracks.count > 1 else { return tracks }
@@ -158,7 +160,6 @@ struct Track: Identifiable, Hashable {
     func mixesInKey(with keys: Set<String>) -> Bool {
         !keyDisplay.isEmpty && keys.contains(keyDisplay)
     }
-    // Tempos this close, as a share of the track's own, mix without a large pitch move.
     private static let mixTempoShare = 0.03
 
     func mixesInTempo(with tempo: Double?) -> Bool {

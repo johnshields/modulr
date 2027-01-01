@@ -1,3 +1,8 @@
+/**
+ * EndWarning
+ * Determines when a deck enters the end-of-track warning period.
+ */
+
 import Foundation
 
 struct EndWarning {

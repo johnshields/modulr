@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * PlaylistQueries
- * Named SQL for the playlists + playlist_tracks tables. Soft delete via
- * deleted_at throughout.
+ * Queries playlists, folders and ordered track membership.
  */
+
+import Foundation
+
 enum PlaylistQueries {
     static let findAll = """
         SELECT uid, name FROM playlists

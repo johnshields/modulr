@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * PythonRunner
- * Single bridge for all Python script invocations
- * Owns interpreter path, script discovery, subprocess lifecycle
+ * Launches Python tools and reads the line-based response protocol.
  */
+
+import Foundation
+
 final class PythonRunner {
     static let shared = PythonRunner()
 
@@ -16,13 +16,6 @@ final class PythonRunner {
         set { defaults.set(newValue, forKey: kPython) }
     }
 
-    /**
-     * Interpreter discovery
-     * Homebrew's `python3` tracks the newest release, which can be ahead of the
-     * analysis wheels. Picks the newest Homebrew python@3.x that can import the
-     * analysis engine, falling back to `python3`. Resolved once per launch.
-     */
-    // Homebrew prefixes on Apple silicon and Intel; shared with other tool lookups.
     static let brewPrefixes = ["/opt/homebrew", "/usr/local"]
     private static let requiredModule = "essentia"
 
@@ -54,7 +47,6 @@ final class PythonRunner {
         task.arguments = ["-I", "-c", "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)", module]
         task.standardOutput = FileHandle.nullDevice
         task.standardError = FileHandle.nullDevice
-        // waitUntilExit pumps the run loop and can re-enter interpreter discovery during USB scans.
         let finished = DispatchSemaphore(value: 0)
         task.terminationHandler = { _ in finished.signal() }
         do {
@@ -66,19 +58,12 @@ final class PythonRunner {
         }
     }
 
-    /**
-     * Locate analyze.py inside the bundled Resources/scripts.
-     * Bundle path keeps the modulr/ package sibling so relative imports resolve.
-     */
     func scriptURL() -> URL? {
         guard let resources = Bundle.main.resourceURL else { return nil }
         let path = resources.appendingPathComponent("scripts/analyze.py")
         return FileManager.default.fileExists(atPath: path.path) ? path : nil
     }
 
-    /**
-     * Fire-and-wait subprocess. Optional stdin payload. Discards stdout/stderr.
-     */
     func runSync(_ args: [String], stdin: Data? = nil) {
         guard let script = scriptURL() else { return }
         let task = makeProcess(script: script, args: args)
@@ -98,7 +83,6 @@ final class PythonRunner {
         }
     }
 
-    // analyze.py under the chosen interpreter and Modulr's Python environment.
     private func makeProcess(script: URL, args: [String]) -> Process {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: pythonPath)
@@ -107,10 +91,6 @@ final class PythonRunner {
         return task
     }
 
-    /**
-     * Streaming subprocess. Caller receives each stdout line on main queue.
-     * Returns the Process for cancellation.
-     */
     @discardableResult
     func runStreaming(_ args: [String], onLine: @escaping (String) -> Void, onExit: @escaping () -> Void) -> Process? {
         guard let script = scriptURL() else { return nil }
@@ -137,13 +117,11 @@ final class PythonRunner {
         }
     }
 
-    // runStreaming never calls `onExit` when analyze.py is missing; this calls it at once.
     private func runToExit(_ args: [String], onLine: @escaping (String) -> Void, onExit: @escaping () -> Void) {
         let task = runStreaming(args, onLine: onLine, onExit: onExit)
         if task == nil && scriptURL() == nil { onExit() }
     }
 
-    // A request for analyze.py as a JSON file in the temporary folder, removed by the caller; nil when it cannot be written.
     static func writeRequest(_ request: [String: Any], named name: String) -> URL? {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("modulr-\(name)-\(UUID().uuidString).json")
@@ -152,7 +130,6 @@ final class PythonRunner {
         return file
     }
 
-    // A generated adjective and music noun ("daring_bassoon"), on the main queue; nil when the generator cannot run.
     func generatedName(completion: @escaping (String?) -> Void) {
         var found: String?
         runToExit(
@@ -164,12 +141,6 @@ final class PythonRunner {
         )
     }
 
-    /**
-     * JSON answer subprocess. Decodes the last stdout line starting with
-     * `marker` as a JSON object; nil when there is none or it does not decode.
-     * Always calls completion: on the main queue after the run, or at once
-     * when analyze.py is missing.
-     */
     func runJSON(_ args: [String], marker: String, completion: @escaping ([String: Any]?) -> Void) {
         var payload: String?
         runToExit(

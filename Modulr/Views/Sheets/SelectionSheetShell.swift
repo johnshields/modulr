@@ -1,9 +1,10 @@
+/**
+ * SelectionSheetShell
+ * Shares selection and confirmation controls across batch operations.
+ */
+
 import SwiftUI
 
-/**
- * SelectionAction
- * The footer button of a selection sheet: title, icon, enabled rule and action.
- */
 struct SelectionAction {
     let title: String
     let systemImage: String
@@ -11,12 +12,6 @@ struct SelectionAction {
     let action: () -> Void
 }
 
-/**
- * SelectionSheetShell
- * Common frame of the bulk selection modals (Add to Playlist, Re-analyze,
- * Move): icon header, per-sheet content, then a footer action. A nil action
- * hides the footer.
- */
 struct SelectionSheetShell<Content: View>: View {
     let icon: String
     var iconTint: Color? = nil
@@ -45,7 +40,6 @@ struct SelectionSheetShell<Content: View>: View {
 }
 
 extension Array where Element == Track {
-    // The tracks whose IDs are in `ids`, in list order.
     func selected(by ids: Set<Track.ID>) -> [Track] {
         filter { ids.contains($0.id) }
     }

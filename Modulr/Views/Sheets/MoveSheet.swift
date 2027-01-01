@@ -1,9 +1,10 @@
-import SwiftUI
-
 /**
  * MoveSheet
- * Bulk-move modal: pick a destination folder, select tracks, move, report outcome.
+ * Moves selected tracks to a destination folder.
  */
+
+import SwiftUI
+
 struct MoveSheet: View {
     let playlistID: String
     let playlistName: String

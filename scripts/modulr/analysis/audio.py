@@ -1,8 +1,9 @@
-"""Shared Essentia audio loading, decoded once and reused across detectors."""
+"""audio
 
+Loads a shared mono buffer for Essentia detectors.
+"""
 
 def load_essentia(path, sample_rate=44100):
-    """Mono buffer via Essentia MonoLoader, with Essentia logging silenced."""
     import essentia
     essentia.log.infoActive = False
     essentia.log.warningActive = False

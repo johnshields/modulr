@@ -1,11 +1,11 @@
-import SwiftUI
-
 /**
  * RekordboxPalette
- * rekordbox's 62 hot cue colors as 0xRRGGBB, indexed by palette code 1-62
- * (code 0 is the default color). Values from Deep Symmetry's Beat Link,
- * CueList.findRekordboxColor.
+ * Maps rekordbox hot cue codes to RGB colours.
  */
+
+import SwiftUI
+
+// Palette codes 1–62 from Deep Symmetry’s Beat Link (CueList.findRekordboxColor). Code 0 selects the default.
 enum RekordboxPalette {
     static let hotCue: [UInt32] = [
         0x305AFF, 0x5073FF, 0x508CFF, 0x50A0FF, 0x50B4FF, 0x50B0F2, 0x50AEE8, 0x45ACDB,
@@ -18,10 +18,8 @@ enum RekordboxPalette {
         0xB93CFF, 0xC542FF, 0xAA5AFF, 0xAA72FF, 0x8272FF, 0x6473FF
     ]
 
-    // The palette code rekordbox gives each pad, by cue kind.
     static let padCodes = [1: 43, 2: 8, 3: 23, 5: 60, 6: 19, 7: 38, 8: 1, 9: 32]
 
-    // Red, green and blue (0-1) for a palette code, nil outside 1-62.
     static func rgb(_ code: Int?) -> (red: Double, green: Double, blue: Double)? {
         guard let code, (1...hotCue.count).contains(code) else { return nil }
         return split(hotCue[code - 1])
@@ -31,7 +29,6 @@ enum RekordboxPalette {
         (Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
     }
 
-    // A color from split or rgb, for drawing.
     static func color(_ rgb: (red: Double, green: Double, blue: Double)) -> Color {
         Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
     }

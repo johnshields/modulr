@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Modulr analyze + tag CLI.
-Thin dispatcher over the modulr package. Maintains the stdout protocol
-consumed by Modulr/Audio/Analysis/PythonRunner.swift (PROGRESS / DONE / ERROR lines).
+"""analyze
+
+Dispatches audio processing and library commands from Modulr.
 """
+
 import argparse
 import os
 import sys
@@ -10,7 +11,6 @@ import warnings
 
 warnings.filterwarnings("ignore")
 
-# Allow `python scripts/analyze.py ...` from project root regardless of cwd.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modulr.logger import log_batch, log_error
@@ -84,7 +84,6 @@ def _build_parser():
 
 
 def _require_target(args, missing):
-    """Exits with an error unless --file or --folder is given."""
     if not args.file and not args.folder:
         log_error(missing)
         sys.exit(1)
@@ -148,7 +147,6 @@ def _rekordbox_export(args):
     export_from_file(args.rekordbox_export)
 
 
-# Flag and action, checked in order: the first flag given runs, else analyze.
 ACTIONS = (
     ("rekordbox_sync", _rekordbox_sync),
     ("rekordbox_adopt", lambda a: AdoptRekordboxPipeline().run()),
@@ -158,7 +156,6 @@ ACTIONS = (
     ("rekordbox_settings", _rekordbox_settings),
     ("rekordbox_export", _rekordbox_export),
     ("playlist_name", _playlist_name),
-    # --prepare-files keeps existing tags; --reanalyze-files forces detection.
     ("prepare_files", lambda a: _analyze_files(a.prepare_files, allow_skip=True)),
     ("reanalyze_files", lambda a: _analyze_files(a.reanalyze_files, allow_skip=False)),
     ("normalize", lambda a: LoudnessNormalizer().match_folder(a.normalize, apply=a.apply)),

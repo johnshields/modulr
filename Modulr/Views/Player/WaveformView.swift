@@ -1,3 +1,8 @@
+/**
+ * WaveformView
+ * Handles waveform playback position, zoom and seeking.
+ */
+
 import SwiftUI
 import AppKit
 
@@ -17,9 +22,7 @@ struct WaveformView: View {
     @State private var cueHeld = false
     @State private var platterDrag = PlatterDrag()
     @State private var ownZoom = CGFloat(AppFeatures.shared.singleDeckZoom)
-    // In mixer view both decks share one zoom.
     var sharedZoom: Binding<CGFloat>?
-    // On a deck screen the waveform runs behind the artwork, sized as a share of its height.
     @Environment(\.onDeckScreen) private var onDeckScreen
     private var zoom: CGFloat {
         get { sharedZoom?.wrappedValue ?? ownZoom }
@@ -27,10 +30,8 @@ struct WaveformView: View {
             if let sharedZoom { sharedZoom.wrappedValue = newValue } else { ownZoom = newValue }
         }
     }
-    // Where the waveform's left edge sat when a seek drag began.
     @State private var dragOrigin: CGFloat?
     @State private var transportLeading = CGFloat.infinity
-    // Where the pointer last was over the waveform; a right-click menu acts on this point.
     @State private var menuX: CGFloat?
     @ObservedObject private var cueStore = CueStore.shared
     @ObservedObject private var cues = RekordboxCues.shared
@@ -39,38 +40,29 @@ struct WaveformView: View {
     @ObservedObject private var midi = MidiController.shared
     @ObservedObject private var deckTracks = DeckTracks.shared
 
-    // The view's height, which the square artwork shares as its width, and the level meter's width.
     static let height: CGFloat = 180
     static let meterWidth: CGFloat = 64
-    // The artwork's size lying over a deck screen's waveform, as a share of the waveform's height.
     private static let overlaidArtworkShare: CGFloat = 0.5
-    // The least space between the BPM and the key on the artwork, and how far their text shrinks to stay on one line.
     private static let readoutGap: CGFloat = 4
     private static let readoutShrink: CGFloat = 0.5
     private static let deckSpace = "deck"
-    // How far right of the view's centre its waveform's centre sits, where a zoomed playhead holds.
     static let playheadOffset = (height - meterWidth) / 2
     private static let endFlashesPerSecond = 1.0
     private static let endFlashOpacity = 0.5
     private static let markControlsLinger: TimeInterval = 10
     private static let gridNudgeText = "\(Int((GridEdit.nudge * 1000).rounded())) ms"
 
-    // Zoomed in, a drag jogs the track; this far before a press counts as a drag, in points.
     private static let jogSlop: CGFloat = 2
     private var jogsOnDrag: Bool { zoom > minZoom }
 
     private let minZoom: CGFloat = 1.0
-    // From this zoom up the playhead holds the centre of the view.
     private static let centeredZoom: CGFloat = 2
-    // A track opens at the zoom chosen in Settings for the view it is in.
     private var defaultZoom: CGFloat { CGFloat(MixEngine.twoDecks ? features.mixerZoom : features.singleDeckZoom) }
-    // Zooms in until the closest zoom's span of the track fills the view.
     private var maxZoom: CGFloat { max(minZoom, CGFloat(player.duration / DeckZoom.minimumSeconds)) }
 
     private static let cueTextScale: CGFloat = 0.1
     private static let cueTextInset: CGFloat = 3
 
-    // CUE held and let go; with Shift, back to the start of the track.
     private var cueButton: some View {
         Image(systemName: "circle")
             .font(.title2)
@@ -135,8 +127,6 @@ struct WaveformView: View {
             .padding(.bottom, 8)
         }
         .coordinateSpace(name: Self.deckSpace)
-        // Each step from the controller's zoom control moves to the next set zoom.
-        // A shared zoom is stepped once, by deck A's view.
         .onReceive(midi.zoomSteps) { steps in
             if sharedZoom == nil || player.deck == .a { stepZoom(by: steps) }
         }
@@ -219,10 +209,6 @@ struct WaveformView: View {
         .clipped()
     }
 
-    /**
-     * Deck readout
-     * Live BPM, key and tempo offset of the loaded track.
-     */
     private var deckReadout: some View {
         let bpm = player.playedBPM.map { Formatters.bpm($0) + (onDeckScreen ? "" : " BPM") }
         let key = deckTracks.track(on: player)?.keyDisplay ?? ""
@@ -248,27 +234,17 @@ struct WaveformView: View {
         .allowsHitTesting(false)
     }
 
-    // Left edge of the waveform within the view: zoomed in, the playhead holds
-    // the centre and the waveform passes under it; at 1x the whole track fits.
     private func waveformOrigin(viewWidth: CGFloat, progress: CGFloat) -> CGFloat {
         let contentWidth = viewWidth * zoom
         let centered = viewWidth / 2 - contentWidth * progress
-        // Kept filling the view, as it does at 1x.
         let filling = max(viewWidth - contentWidth, min(0, centered))
-        // From 1x to this zoom the waveform eases from filling the view to holding the playhead at the centre.
         let blend = max(0, min(1, (zoom - minZoom) / (Self.centeredZoom - minZoom)))
         return filling + (centered - filling) * blend
     }
 
-    /**
-     * Waveform canvas
-     * The zoomable waveform (click or drag to seek; zoomed in, a
-     * drag jogs instead) and the hover time tooltip.
-     */
     private func waveformCanvas(viewWidth: CGFloat, height: CGFloat, progress: CGFloat) -> some View {
         let contentWidth = viewWidth * zoom
         let origin = waveformOrigin(viewWidth: viewWidth, progress: progress)
-        // Time at a point of the view, for a waveform whose left edge is at `origin`.
         func time(at x: CGFloat, origin: CGFloat) -> TimeInterval {
             player.duration * Double(max(0, min(1, (x - origin) / contentWidth)))
         }
@@ -296,15 +272,12 @@ struct WaveformView: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        // Zoomed in, each seek slides the waveform, so the drag is
-                        // read against where the waveform sat when it began.
                         let start = dragOrigin ?? origin
                         dragOrigin = start
                         guard jogsOnDrag else {
                             player.seek(to: time(at: value.location.x, origin: start))
                             return
                         }
-                        // A drag holds the platter and moves the track with the pointer.
                         let moved = value.translation.width
                         guard platterDrag.isActive || abs(moved) >= Self.jogSlop, player.duration > 0 else { return }
                         platterDrag.move(to: moved, pointsPerSecond: contentWidth / CGFloat(player.duration), on: player)
@@ -313,13 +286,11 @@ struct WaveformView: View {
                         if platterDrag.isActive {
                             platterDrag.end(on: player)
                         } else if jogsOnDrag, let start = dragOrigin {
-                            // A click that never became a drag still seeks.
                             player.seek(to: time(at: value.location.x, origin: start))
                         }
                         dragOrigin = nil
                     }
             )
-            // The scroll wheel and a pinch zoom smoothly about the playhead; the buttons step through the set zooms.
             .onZoom { zoomTo(zoom * $0) }
 
             if let warning = player.endWarning(at: player.duration * Double(progress)) {
@@ -341,11 +312,6 @@ struct WaveformView: View {
         .frame(width: viewWidth, height: height)
     }
 
-    /**
-     * Cue menu
-     * Right-click on the waveform: set a hot cue, a memory cue or a beat at
-     * that point, and clear the cues the track has.
-     */
     @ViewBuilder
     private func cueMenu(at time: TimeInterval, for url: URL) -> some View {
         let marks = cueStore.marks(for: url)
@@ -522,7 +488,6 @@ struct WaveformView: View {
         withAnimation(.easeInOut(duration: 0.25)) { zoomTo(z) }
     }
 
-    // Sets the zoom at once, kept within its range, for a zoom that follows the hand.
     private func zoomTo(_ z: CGFloat) {
         zoom = max(minZoom, min(maxZoom, z))
     }
@@ -545,7 +510,6 @@ private struct PlayheadTimeline<Content: View>: View {
     @ObservedObject private var features = AppFeatures.shared
     @ViewBuilder let content: (TimeInterval) -> Content
 
-    // Nil when no display refreshes faster than the chosen rate, so every frame is drawn.
     private var frameInterval: Double? {
         guard let rate = features.waveformRate.framesPerSecond,
               let fastest = NSScreen.screens.map(\.maximumFramesPerSecond).max(), Double(fastest) > rate else { return nil }

@@ -1,8 +1,10 @@
+/**
+ * RowDropDelegate
+ * Reorders track rows during a drag.
+ */
+
 import SwiftUI
 
-/**
- * Drop delegate used by edit-mode track list to reorder rows during drag.
- */
 struct RowDropDelegate: DropDelegate {
     let target: Track
     @Binding var items: [Track]

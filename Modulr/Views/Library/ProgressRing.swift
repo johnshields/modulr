@@ -1,9 +1,10 @@
-import SwiftUI
-
 /**
  * ProgressRing
- * Small circular progress indicator for a table cell.
+ * Reports transfer progress within a table cell.
  */
+
+import SwiftUI
+
 struct ProgressRing: View {
     let progress: Double
     private let lineWidth: CGFloat = 2

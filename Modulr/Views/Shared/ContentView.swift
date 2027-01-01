@@ -1,3 +1,8 @@
+/**
+ * ContentView
+ * Coordinates the sidebar, decks, track list and keyboard controls.
+ */
+
 import SwiftUI
 import AppKit
 import Combine
@@ -5,7 +10,6 @@ import Combine
 private enum KeyMonitorState {
     static var installed = false
     static let spaceKeyCode: UInt16 = 49
-    // Key codes of the number-row keys 1 to 8, one per hot cue pad A to H.
     static let padKeyCodes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28]
 }
 
@@ -21,17 +25,14 @@ struct ContentView: View {
     @ObservedObject private var deckTracks = DeckTracks.shared
     @State private var showAnalyze = false
     @State private var editingOrder = false
-    // The track waiting on a choice of deck, in mixer view.
     @State private var deckChoice: URL?
     @State private var titleLayout = DeckTitleLayout()
-    // Flipped when the decks' width changes. A title bar item keeps the width it was made with, and one too
-    // wide for a narrowed window is moved to the overflow menu for good, so each flip makes a new item.
+    // A toolbar item can remain in overflow after the window widens.
     @State private var titlesFlip = false
     @AppStorage("modulr.sidebar.hidden") private var sidebarHidden = false
 
     private var showsDeckB: Bool { MixEngine.twoDecks }
 
-    // Names the window; the title bar shows the deck titles instead.
     var windowTitle: String {
         guard showsDeckB else { return nameA.map { "Now Playing: \($0)" } ?? "Modulr" }
         let names = [nameA, nameB].compactMap { $0 }
@@ -166,7 +167,6 @@ struct ContentView: View {
         }
     }
 
-    // Asking would bring the main window up over a deck screen, so with one up the track goes to a free deck.
     private func open(_ url: URL) {
         if !MixEngine.shared.open(url, asks: !DeckScreenState.isShown(features)) { deckChoice = url }
     }
@@ -189,12 +189,6 @@ struct ContentView: View {
         player.loadAndPlay(url)
     }
 
-    /**
-     * Keys
-     * Space plays and pauses. 1 to 8 jump to hot cues A to H, or set one at the
-     * playhead on an empty pad; with Shift they clear it. Typing in a text
-     * field is left alone.
-     */
     private func installKeyMonitor(player: AudioPlayer) {
         if KeyMonitorState.installed { return }
         KeyMonitorState.installed = true
@@ -202,7 +196,7 @@ struct ContentView: View {
             let pad = KeyMonitorState.padKeyCodes.firstIndex(of: event.keyCode)
             guard event.keyCode == KeyMonitorState.spaceKeyCode || pad != nil else { return event }
             if let resp = NSApp.keyWindow?.firstResponder,
-               resp is NSText || resp is NSTextView ||
+               resp is NSText ||
                (resp as? NSView)?.className.contains("Text") == true {
                 return event
             }
@@ -210,7 +204,6 @@ struct ContentView: View {
                 player?.toggle()
                 return nil
             }
-            // With no track loaded, or with Command, Option or Control held, the key keeps its usual meaning.
             guard let player, let url = player.currentURL,
                   event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return event }
             if event.isARepeat { return nil }
@@ -309,22 +302,18 @@ private struct TitleSlide: GeometryEffect {
     }
 }
 
-// The title bar: each deck's track.
 private struct DeckTitles: View {
     @ObservedObject var layout: DeckTitleLayout
     let titles: [DeckTitle]
     let leading: Bool
 
-    // Room kept between the two names, and the height of their row.
     private static let titleGap: CGFloat = 16
     private static let titleHeight: CGFloat = 32
-    // Room left in the title bar for the window buttons and sidebar toggle.
     private static let titleBarReserve: CGFloat = 200
 
     var body: some View {
         let detailFrame = layout.frame
         GeometryReader { geo in
-            // The item sits somewhere in the title bar; its own left edge places the names against the decks below.
             let itemLeft = geo.frame(in: .global).minX
             let deckWidth = detailFrame.width / CGFloat(titles.count)
             ForEach(titles) { title in
@@ -357,7 +346,6 @@ private struct DeckTitles: View {
                 .position(x: center - itemLeft, y: geo.size.height / 2)
             }
         }
-        // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.
         .frame(width: max(0, detailFrame.width - Self.titleBarReserve), height: Self.titleHeight)
     }
 }

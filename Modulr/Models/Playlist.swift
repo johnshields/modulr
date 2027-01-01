@@ -1,11 +1,10 @@
-import Foundation
-
 /**
  * Playlist
- * Ordered curation of track URLs. Tracks themselves live in folders; the
- * playlist only references the files and owns the order. TRCK / trkn writing is
- * reserved for playlist Edit Order.
+ * Represents an ordered collection of track references.
  */
+
+import Foundation
+
 struct Playlist: Identifiable, Hashable {
     let id: String
     var name: String

@@ -1,6 +1,8 @@
-"""Pure-function tests for modulr.theory.keys.normalize_musical + musical_to_pc_mode.
-Run from project root:  python3 -m unittest scripts.tests.test_keys
+"""test_keys
+
+Checks key notation and normalisation.
 """
+
 import os
 import sys
 import unittest

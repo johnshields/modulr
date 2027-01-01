@@ -1,4 +1,9 @@
 #!/usr/bin/env swift
+/**
+ * make-icon
+ * Generates macOS application icon sizes.
+ */
+
 import AppKit
 import Foundation
 

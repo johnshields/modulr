@@ -1,22 +1,24 @@
+/**
+ * DDJMap
+ * Maps Pioneer DDJ MIDI controls and LEDs for two decks and the mixer.
+ * DDJ-FLX4 addresses follow Mixxx’s Pioneer-DDJ-FLX4.midi.xml and its script.
+ * DDJ-800 differences follow the rekordbox mapping.
+ */
+
 import Foundation
 
-// What a control on a deck asks for, whichever controller sent it.
 enum DeckAction: Equatable {
     case playPause
     case cue(pressed: Bool)
-    // SHIFT and CUE: to the start of the track, stopped.
     case trackStart
     case sync
-    // Tempo fader position, -1 at the slow end to +1 at the fast end.
     case tempo(Double)
     case load
     case jogTouch(Bool)
     case jogPlatter(ticks: Int)
     case jogSide(ticks: Int)
-    // Pads count 0 to 7 for hot cues A to H.
     case hotCue(pad: Int)
     case clearHotCue(pad: Int)
-    // CUE/LOOP CALL: a loop going round is doubled or halved; otherwise to the memory cue after or before the playhead.
     case callCue(forward: Bool)
     case quickJump(forward: Bool)
     case reverseRoll(pressed: Bool)
@@ -29,73 +31,47 @@ enum DeckAction: Equatable {
     case loopIn
     case loopOut
     case reloopExit
-    // A loop this many beats long, on a pad in beat loop mode.
     case beatLoop(beats: Double)
-    // A jump of this many beats, negative for backwards, on a pad in beat jump mode.
     case beatJump(beats: Double)
 }
 
-// What a control on the mixer section asks for. Positions read 0 to 1.
 enum MixerAction: Equatable {
     case fader(Deck, Float)
     case trim(Deck, Float)
     case eq(Deck, EQBand, Float)
-    // The channel's CFX knob, off at 0.5.
     case color(Deck, Float)
     case cue(Deck)
     case crossfader(Float)
     case headMix(Float)
-    // The MASTER LEVEL knob.
     case master(Float)
-    // The Beat FX section: its channel switch, FX SELECT, the BEAT buttons, LEVEL/DEPTH and ON/OFF.
     case beatFXAssign(Deck, Bool)
     case beatFXSelect(steps: Int)
-    // An effect picked outright, on a controller with a selector that has a place for each.
     case beatFXChoose(BeatEffect)
     case beatFXLength(steps: Int)
     case beatFXDepth(Float)
     case beatFXToggle
-    // SHIFT and ON/OFF.
     case beatFXOff
 }
 
-// Anything a controller sends: a deck's control, the mixer, or the shared browse section.
 enum ControllerEvent: Equatable {
     case deck(Deck, DeckAction)
     case mixer(MixerAction)
     case browse(steps: Int)
-    // Waveform zoom, positive to zoom in.
     case zoom(steps: Int)
     case browsePress(down: Bool)
-    // SHIFT and SMART FADER: the deck screen shown or hidden.
     case toggleDeckScreenShown
-    // SHIFT and SMART CFX: recording the mix starts or stops.
     case toggleRecording
-    // The browse knob pressed with SHIFT held: the deck screen back to its crates and playlists.
     case browseBack
-    // SHIFT and a headphone CUE button.
     case toggleQuantize
     case cycleTempoRange
-    // A deck's MASTER TEMPO button, on a controller that has one.
     case toggleMasterTempo
-    // A pad mode button pressed; the message is sent back to the controller, which then lights the button.
     case padMode(MidiMessage)
 }
 
-/**
- * DDJMap
- * MIDI addresses and tuning for two decks and the mixer of a Pioneer DDJ
- * controller. The DDJ-FLX4's are taken from the mapping Mixxx ships
- * (res/controllers/Pioneer-DDJ-FLX4.midi.xml and its script); the DDJ-800
- * shares nearly all of them, and where it differs the address is the one
- * its own mapping for rekordbox lists. Turns raw messages into controller
- * events and names the LEDs to light.
- */
 struct DDJMap {
     enum Model: CaseIterable {
         case flx4, ddj800
 
-        // Part of the endpoint name the controller shows up under in CoreMIDI.
         var deviceName: String {
             switch self {
             case .flx4: return "DDJ-FLX4"
@@ -103,17 +79,14 @@ struct DDJMap {
             }
         }
 
-        // True when `name`, a MIDI endpoint's or an audio device's, is a controller's.
         static func names(_ name: String) -> Bool {
             allCases.contains { name.localizedCaseInsensitiveContains($0.deviceName) }
         }
 
-        // SysEx body (without the F0/F7 frame) asking where the faders, knobs and switches sit;
-        // MASTER LEVEL and the headphone mix are not reported. Confirmed on the DDJ-FLX4 only.
+        // The DDJ-FLX4 omits MASTER LEVEL and headphone mix from the SysEx status reply.
         var positionQuery: [UInt8]? {
             self == .flx4 ? [0x00, 0x40, 0x05, 0x00, 0x00, 0x04, 0x05, 0x00, 0x03, 0x01] : nil
         }
-        // QUANTIZE and MASTER TEMPO buttons with lights of their own on each deck.
         var hasDeckSwitches: Bool { self == .ddj800 }
         // SMART FADER, whose note another button sends on a controller without one.
         var hasSmartFader: Bool { self == .flx4 }
@@ -125,7 +98,7 @@ struct DDJMap {
         self.model = model
     }
 
-    // SysEx body (without the F0/F7 frame) the controller expects every 200 ms.
+    // The SysEx keep-alive body excludes the F0/F7 frame.
     static let keepAlive: [UInt8] = [0x00, 0x40, 0x05, 0x00, 0x00, 0x04, 0x05, 0x00, 0x50, 0x02]
     static let keepAliveInterval: TimeInterval = 0.2
 
@@ -134,8 +107,6 @@ struct DDJMap {
     private static let vinylTurnsPerMinute = 100.0 / 3.0
     static let secondsPerJogTick = 60.0 / vinylTurnsPerMinute / jogTicksPerTurn
 
-    // Tempo bend for each jog tick in a message, its ceiling, and how long it
-    // lasts after the wheel stops; a paused deck's platter is let go after as long.
     static let nudgeRatePerTick: Float = 0.015
     static let nudgeRateLimit: Float = 0.10
     static let nudgeHold: TimeInterval = 0.1
@@ -161,10 +132,9 @@ struct DDJMap {
         static let deckControl: UInt8 = 0xB0
         static let browseNote: UInt8 = 0x96
         static let browseControl: UInt8 = 0xB6
-        // The Beat FX section: its buttons send on the first status with its channel switch on 1 or 1&2, on the next with it on 2.
+        // The Beat FX switch shares a status for 1 and 1&2. Position 2 uses the next status.
         static let beatFXNote: UInt8 = 0x94
         static let beatFXControl: UInt8 = 0xB4
-        // Deck A's pads in hot cue mode, plain and with SHIFT held.
         static let pad: UInt8 = 0x97
         static let padShifted: UInt8 = 0x98
         static let padDeckStep: UInt8 = 2
@@ -175,7 +145,6 @@ struct DDJMap {
     private enum Note {
         static let play: UInt8 = 0x0B
         static let playShifted: UInt8 = 0x0E
-        // PLAY's LED while SHIFT is held.
         static let playShiftedLED: UInt8 = 0x47
         static let cue: UInt8 = 0x0C
         static let cueShifted: UInt8 = 0x48
@@ -195,7 +164,6 @@ struct DDJMap {
         static let loopInShifted: UInt8 = 0x4C
         static let loopOutShifted: UInt8 = 0x4E
         static let reloopExitShifted: UInt8 = 0x50
-        // Sent only by a controller with these buttons.
         static let masterTempo: UInt8 = 0x1A
         static let quantize: UInt8 = 0x35
         // The pad mode buttons: HOT CUE, PAD FX1, BEAT JUMP and SAMPLER, then the same four with SHIFT held.
@@ -204,14 +172,12 @@ struct DDJMap {
         static let beatJumpPad: UInt8 = 0x20
         static let beatLoopPad: UInt8 = 0x60
         static let keyShiftPad: UInt8 = 0x70
-        // Load to deck A, then deck B, on the browse section.
         static let load: [UInt8] = [0x46, 0x47]
         // On the browse section; SMART FADER's note is the one sent with SHIFT held.
         static let browsePress: UInt8 = 0x41
         static let browsePressShifted: UInt8 = 0x42
         static let smartFaderShifted: UInt8 = 0x09
         static let smartCFXShifted: UInt8 = 0x08
-        // On the Beat FX section: the channel switch's note for deck A, then deck B, held down while the deck is chosen.
         static let beatFXAssign: [UInt8] = [0x10, 0x11]
         static let beatFXSelect: UInt8 = 0x63
         static let beatFXSelectShifted: UInt8 = 0x64
@@ -219,7 +185,6 @@ struct DDJMap {
         static let beatFXLonger: UInt8 = 0x4B
         static let beatFXOnOff: UInt8 = 0x47
         static let beatFXOnOffShifted: UInt8 = 0x43
-        // The places on a Beat FX selector for the effects there are here.
         static let beatFXChoices: [UInt8: BeatEffect] = [0x21: .echo, 0x24: .reverb]
     }
 
@@ -234,33 +199,26 @@ struct DDJMap {
         static let jogPlatterVinyl: UInt8 = 0x22
         static let jogPlatter: UInt8 = 0x23
         static let jogSearch: UInt8 = 0x29
-        // The channel level meter, sent to the controller.
         static let level: UInt8 = 0x02
-        // On the browse section.
         static let headMix: UInt8 = 0x0C
         static let masterLevel: UInt8 = 0x08
         static let crossfader: UInt8 = 0x1F
-        // The CFX knob for deck A, then deck B.
         static let color: [UInt8] = [0x17, 0x18]
         static let browse: UInt8 = 0x40
-        // The browse knob turned with SHIFT held.
         static let zoom: UInt8 = 0x64
-        // LEVEL/DEPTH, on the Beat FX section.
         static let beatFXDepth: UInt8 = 0x02
         // A 14-bit control sends its coarse byte on its number and its fine byte this far above.
         static let fineOffset: UInt8 = 0x20
     }
 
     private static let pressed: UInt8 = 0x7F
-    // The eight pads send notes 0 to 7.
     static let padCount = RekordboxLibrary.Mark.padKinds.count
     // Relative controls count from here: above is clockwise, below anticlockwise.
     private static let jogCenter = 64
-    // The 14-bit tempo fader reads this at its center detent.
+    // The 14-bit tempo fader reads this value at the centre detent.
     private static let tempoCenter = 0x2000
     private static let fourteenBitMax = 0x3FFF
 
-    // Each 14-bit control's coarse byte, by status and control number, until its fine byte completes it.
     private var coarse: [UInt16: UInt8] = [:]
 
     mutating func event(for message: MidiMessage) -> ControllerEvent? {
@@ -320,7 +278,6 @@ struct DDJMap {
         return MidiMessage(status: Status.deckControl + UInt8(deck.rawValue), data1: Control.level, data2: value)
     }
 
-    // A deck's QUANTIZE and MASTER TEMPO LEDs.
     static func messages(forQuantize quantize: Bool, masterTempo: Bool, deck: Deck) -> [MidiMessage] {
         let status = Status.deckNote + UInt8(deck.rawValue)
         return [
@@ -329,7 +286,6 @@ struct DDJMap {
         ]
     }
 
-    // The Beat FX ON/OFF LED, on both its plain and SHIFT layers.
     static func beatFXMessages(on: Bool) -> [MidiMessage] {
         [Note.beatFXOnOff, Note.beatFXOnOffShifted].map {
             MidiMessage(status: Status.beatFXNote, data1: $0, data2: on ? pressed : 0)
@@ -353,12 +309,10 @@ struct DDJMap {
         }
     }
 
-    // A pad's LED, on both its plain and SHIFT layers.
     static func messages(forPad pad: Int, deck: Deck, on: Bool) -> [MidiMessage] {
         padMessages(note: UInt8(pad), deck: deck, on: on)
     }
 
-    // The deck a hot cue pad message belongs to, and whether SHIFT was held.
     private static func padDeck(_ status: UInt8) -> (Deck, Bool)? {
         for deck in Deck.allCases {
             let step = Status.padDeckStep * UInt8(deck.rawValue)
@@ -368,15 +322,12 @@ struct DDJMap {
         return nil
     }
 
-    // The shortest beat loop, on the first pad; each pad after doubles it, up to 32 beats.
     private static let shortestBeatLoop = 0.25
 
-    // The length in beats of the loop on a pad in beat loop mode, pads counted 0 to 7.
     static func beatLoopBeats(pad: Int) -> Double {
         shortestBeatLoop * pow(2, Double(pad))
     }
 
-    // A pad's LED in beat loop mode, then in beat jump mode.
     static func messages(forBeatLoopPad pad: Int, deck: Deck, on: Bool) -> [MidiMessage] {
         padMessages(note: Note.beatLoopPad + UInt8(pad), deck: deck, on: on)
     }
@@ -398,7 +349,6 @@ struct DDJMap {
 
     // In beat jump mode with SHIFT held, the last two pads make every jump shorter, then longer.
     private static let beatJumpScalePads = (padCount - beatJumpScalePadCount)..<padCount
-    // The key each pad in key shift mode sets, in semitones, and how far it moves the key with SHIFT held.
     private static let keyShifts = [0, 1, 2, 3, -3, -2, -1, 0]
     private static let keyShiftSteps = [1, 2, 3, 4, -4, -3, -2, -1]
 
@@ -408,7 +358,6 @@ struct DDJMap {
         return Set(keyShifts.indices.filter { keyShifts[$0] != 0 && (keyShifts[$0] > 0) == (semitones > 0) })
     }
 
-    // What a pressed pad asks for in its mode; the notes of the modes not handled are passed over.
     private static func padAction(note: UInt8, shifted: Bool) -> DeckAction? {
         let pads = UInt8(padCount)
         switch note {
@@ -422,7 +371,6 @@ struct DDJMap {
             let pad = Int(note - Note.keyShiftPad)
             return shifted ? .keyShiftBy(semitones: keyShiftSteps[pad]) : .keyShift(semitones: keyShifts[pad])
         case Note.beatJumpPad..<(Note.beatJumpPad + pads) where !shifted:
-            // The pads go in pairs, back then forward: 1, 2, 4 and 8 beats.
             let pad = Int(note - Note.beatJumpPad)
             let beats = pow(2, Double(pad / 2))
             return .beatJump(beats: pad.isMultiple(of: 2) ? -beats : beats)
@@ -457,7 +405,7 @@ struct DDJMap {
         case Note.reloopExitShifted where down: action = .reloopAndStop
         case Note.loopInShifted where down: action = .loopAdjust(.start)
         case Note.loopOutShifted where down: action = .loopAdjust(.end)
-        // The controller changes its pads to a mode once the mode button's own message comes back to it.
+        // Pad mode changes require an echo of the mode button message.
         case _ where down && Note.padModes.contains(note):
             return .padMode(MidiMessage(status: Status.deckNote + UInt8(deck.rawValue), data1: note, data2: Self.pressed))
         default: return nil
@@ -514,7 +462,6 @@ struct DDJMap {
         }
     }
 
-    // A 14-bit control's number and full value, once its fine byte arrives after its coarse byte.
     private mutating func fourteenBit(_ message: MidiMessage) -> (UInt8, Int)? {
         let control = message.data1
         if control < Control.fineOffset {

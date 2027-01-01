@@ -1,22 +1,24 @@
-"""BPM detection. Strategy pattern: each detector implements detect(path).
-Essentia RhythmExtractor2013 (fast), madmom RNN+DBN (slower, robust) and
-librosa beat_track (fallback); FallbackBPMDetector chains the detectors on exception.
+"""bpm
+
+Detects tempo with fallback analysis engines.
 """
+
+import logging
 from abc import ABC, abstractmethod
 
 
 class BPMDetector(ABC):
     @abstractmethod
     def detect(self, path: str, audio=None) -> float:
-        """Raw BPM, no clamping. `audio` is an optional preloaded Essentia buffer."""
+        pass
 
 
 class EssentiaBPMDetector(BPMDetector):
-    """RhythmExtractor2013 multifeature."""
 
     def detect(self, path, audio=None):
-        from .audio import load_essentia
         import essentia.standard as es
+
+        from .audio import load_essentia
         if audio is None:
             audio = load_essentia(path)
         bpm, _beats, _conf, _, _ = es.RhythmExtractor2013(method="multifeature")(audio)
@@ -26,7 +28,6 @@ class EssentiaBPMDetector(BPMDetector):
 
 
 class MadmomBPMDetector(BPMDetector):
-    """RNN beat activations + DBN tracker."""
 
     def __init__(self, min_bpm=55, max_bpm=220, fps=100,
                  transition_lambda=100, num_tempi=60):
@@ -37,10 +38,11 @@ class MadmomBPMDetector(BPMDetector):
         self.num_tempi = num_tempi
 
     def detect(self, path, audio=None):
-        from madmom.features.beats import (
-            RNNBeatProcessor, DBNBeatTrackingProcessor,
-        )
         import numpy as np
+        from madmom.features.beats import (
+            DBNBeatTrackingProcessor,
+            RNNBeatProcessor,
+        )
         proc = DBNBeatTrackingProcessor(
             min_bpm=self.min_bpm, max_bpm=self.max_bpm, fps=self.fps,
             transition_lambda=self.transition_lambda, num_tempi=self.num_tempi,
@@ -52,7 +54,6 @@ class MadmomBPMDetector(BPMDetector):
 
 
 class LibrosaBPMDetector(BPMDetector):
-    """Faster, less robust. Used as fallback when madmom unavailable."""
 
     def detect(self, path, audio=None):
         import librosa
@@ -63,7 +64,6 @@ class LibrosaBPMDetector(BPMDetector):
 
 
 class FallbackBPMDetector(BPMDetector):
-    """Chain two detectors: try primary, fall back on exception."""
 
     def __init__(self, primary: BPMDetector, fallback: BPMDetector):
         self.primary = primary
@@ -73,4 +73,5 @@ class FallbackBPMDetector(BPMDetector):
         try:
             return self.primary.detect(path, audio=audio)
         except Exception:
+            logging.getLogger(__name__).debug("Primary BPM detector failed", exc_info=True)
             return self.fallback.detect(path, audio=audio)

@@ -1,6 +1,8 @@
-"""Pure-function tests for modulr.rekordbox.cues (no rekordbox needed).
-Run from project root:  python3 -m unittest scripts.tests.test_rekordbox_cues
+"""test_rekordbox_cues
+
+Checks cue updates in the rekordbox collection.
 """
+
 import os
 import sys
 import unittest

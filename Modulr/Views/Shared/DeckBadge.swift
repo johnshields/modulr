@@ -1,3 +1,8 @@
+/**
+ * DeckBadge
+ * Identifies the active deck in playback controls.
+ */
+
 import SwiftUI
 
 extension Deck {

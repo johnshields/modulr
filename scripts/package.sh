@@ -1,4 +1,7 @@
 #!/bin/bash
+# package
+# Builds and signs the application bundle and disk image.
+
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

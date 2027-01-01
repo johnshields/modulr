@@ -1,15 +1,33 @@
-"""Pure-function tests for modulr.metadata.naming.
-Run from project root:  python3 -m unittest scripts.tests.test_naming
+"""test_naming
+
+Checks title formatting and artist credits.
 """
+
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.metadata.naming import (Settings, apply_case, artist_list, bpm_text, bpm_value, build_stem, clean_title,
-                                    case_keeping, credited_names, filename_artist, key_label, readable_title, restore_remix, safe, settings,
-                                    strip_decorations, strip_key_remnants)
+from modulr.metadata.naming import (
+    Settings,
+    apply_case,
+    artist_list,
+    bpm_text,
+    bpm_value,
+    build_stem,
+    case_keeping,
+    clean_title,
+    credited_names,
+    filename_artist,
+    key_label,
+    readable_title,
+    restore_remix,
+    safe,
+    settings,
+    strip_decorations,
+    strip_key_remnants,
+)
 
 
 def build(fmt, title="Lifetime (Haai Remix)", artist="Romy", key="F", bpm=127, **kw):

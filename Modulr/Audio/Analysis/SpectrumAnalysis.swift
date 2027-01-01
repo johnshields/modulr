@@ -1,17 +1,16 @@
+/**
+ * SpectrumAnalysis
+ * Grades audio quality from the measured spectral cutoff.
+ */
+
 import Foundation
 import SwiftUI
 
-/**
- * QualityVerdict
- * Label + color + tooltip detail. Carries the detected cutoff.
- */
 struct QualityVerdict: Hashable {
     let label: String
     let color: Color
     let detail: String
-    // Spectral cutoff in Hz. Nil for `.unknown`.
     var cutoffHz: Double? = nil
-    // Source sample rate in Hz.
     var sampleRateHz: Double? = nil
 
     static let unknown = QualityVerdict(
@@ -30,8 +29,6 @@ struct QualityVerdict: Hashable {
         }
     }
 
-    // True when the cutoff sits at or above the healthy floor (default 19 kHz,
-    // proportional for low-Nyquist files).
     var hasHealthyTop: Bool {
         guard let cutoff = cutoffHz, let sampleRate = sampleRateHz else { return false }
         let nyquist = sampleRate / 2
@@ -39,7 +36,6 @@ struct QualityVerdict: Hashable {
         return cutoff >= adjusted
     }
 
-    // A source with its top end intact gains nothing from brightening and can turn harsh.
     enum BrightenAdvice {
         case replace, discard, neutral, harshnessWarning
 
@@ -59,22 +55,12 @@ struct QualityVerdict: Hashable {
     }
 }
 
-/**
- * SpectrumAnalysis
- * Quality verdict from the detected cutoff. Content reaching Nyquist is Crisp;
- * a hard lossy shelf maps to a tier by its frequency: >= 19.5 kHz Punchy
- * (320 MP3 or transparent AAC), >= 17.5 kHz Muddy (192-256 kbps), anything
- * lower Cooked. AAC / m4a containers get a 1.5 kHz leniency offset.
- */
 enum SpectrumAnalysis {
-    // Cutoff floor for the healthy-top check used by BrightenSheet.
     static let healthyCutoffHz: Double = 19_000
 
-    // File extensions treated as AAC for the container offset.
     private static let aacExtensions: Set<String> = ["m4a", "aac", "mp4"]
     private static let aacOffsetHz: Double = 1_500
 
-    // Shelf-frequency minimums (Hz) mapping a lossy ceiling to a codec tier.
     private static let punchyMinHz: Double = 19_500
     private static let muddyMinHz: Double = 17_500
     private static let cookedMinHz: Double = 15_500
@@ -93,7 +79,6 @@ enum SpectrumAnalysis {
                            cutoffHz: cutoffHz, sampleRateHz: sampleRate)
         }
 
-        // Content reaching Nyquist has no lossy shelf: genuine full bandwidth.
         if cutoffHz >= sampleRate / 2 - 500 {
             return build("Crisp",
                          Color(red: 0.40, green: 0.95, blue: 0.55),
@@ -120,7 +105,6 @@ enum SpectrumAnalysis {
                      "\(shelf). Likely 128 kbps or below.")
     }
 
-    // Verdict from an already-rendered Spectrum, using the same cutoff detection as findCutoff.
     static func verdict(spectrum: SpectrumGenerator.Spectrum,
                         sourceURL: URL? = nil) -> QualityVerdict {
         guard spectrum.timeColumns > 0, spectrum.freqBins > 1 else { return .unknown }

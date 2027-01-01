@@ -1,6 +1,10 @@
+/**
+ * SectionLine
+ * Separates groups of controls in a row.
+ */
+
 import SwiftUI
 
-// The line that splits a row of controls into its sections.
 struct SectionLine: View {
     let height: CGFloat
 

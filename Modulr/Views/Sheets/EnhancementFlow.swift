@@ -1,17 +1,12 @@
+/**
+ * EnhancementFlow
+ * Coordinates processing, preview and replacement of audio files.
+ */
+
 import SwiftUI
 
-/**
- * EnhancementPhase
- * Shared finite-state-machine ConvertSheet / BrightenSheet / LoudnessSheet all
- * walk: preview the action -> ffmpeg working -> done with verdict -> error.
- */
 enum EnhancementPhase { case preview, working, done, error }
 
-/**
- * SheetLifecycle
- * Shared open/cancel/finish flow for the enhancement modals, which all reload
- * the open list on success and discard the in-progress sibling on cancel.
- */
 struct SheetLifecycle {
     let library: Library
     let analyzer: Analyzer
@@ -49,8 +44,6 @@ struct SheetLifecycle {
         phase.wrappedValue = .error
     }
 
-    // Reloads the folder, then fails and returns false when the source is no
-    // longer on disk.
     func sourceStillPresent(_ source: URL) -> Bool {
         library.reloadCurrent()
         guard FileManager.default.fileExists(atPath: source.path) else {
@@ -60,17 +53,10 @@ struct SheetLifecycle {
         return true
     }
 
-    // True while previewing and the target file is already on disk.
     var targetExists: Bool {
         phase.wrappedValue == .preview && FileManager.default.fileExists(atPath: targetURL.path)
     }
 
-    /**
-     * Shared start flow: checks the source is still there, moves to working
-     * and runs `process` on it. Back on the main queue, moves to done when
-     * the target was written (after `onSuccess`), else to error with
-     * `failure()`.
-     */
     func run(_ source: URL,
              process: (URL, @escaping () -> Void) -> Void,
              failure: @escaping () -> String,
@@ -95,10 +81,6 @@ struct SheetLifecycle {
         player.loadAndPlay(targetURL)
     }
 
-    /**
-     * Trashes the original, moves the processed sibling into its place, drops
-     * the stale verdict and finishes, or fails with the reason.
-     */
     @MainActor
     func replaceOriginal(_ source: URL, quality: QualityCache) {
         do {
@@ -112,10 +94,6 @@ struct SheetLifecycle {
     }
 }
 
-/**
- * EnhancementTitles
- * Header title for each phase of an enhancement modal.
- */
 struct EnhancementTitles {
     let preview: String
     let working: String
@@ -123,8 +101,6 @@ struct EnhancementTitles {
     let error: String
 }
 
-// Phase icon (or spinner) beside the phase title, captioned with the source
-// file name, or the target's once done.
 @ViewBuilder
 func enhancementHeader(phase: EnhancementPhase, icon: String, titles: EnhancementTitles,
                        source: URL, target: URL) -> some View {
@@ -146,7 +122,6 @@ func enhancementHeader(phase: EnhancementPhase, icon: String, titles: Enhancemen
     }
 }
 
-// Caption shown in place of the buttons while ffmpeg runs.
 func enhancementWorkingNote(_ text: String) -> some View {
     Text(text)
         .font(.caption).foregroundStyle(.secondary)
@@ -154,12 +129,6 @@ func enhancementWorkingNote(_ text: String) -> some View {
         .padding(.vertical, 6)
 }
 
-/**
- * EnhancementSheetShell
- * Common frame of the enhancement modals: phase header, error or
- * target-exists warning, per-sheet details, then the phase's
- * buttons. Reloads the folder on open.
- */
 struct EnhancementSheetShell<Details: View, PreviewButtons: View, DoneButtons: View>: View {
     @Binding var phase: EnhancementPhase
     @Binding var errorMessage: String?
@@ -171,7 +140,6 @@ struct EnhancementSheetShell<Details: View, PreviewButtons: View, DoneButtons: V
     let targetExistsWarning: String
     let workingNote: String
     let lifecycle: SheetLifecycle
-    // What happens to rekordbox's cues if the user goes ahead.
     var rekordboxConsequence = "Keep Both is safest: replacing or trashing the original can leave its cues off the beat or on a missing file."
     @ViewBuilder let details: Details
     @ViewBuilder let previewButtons: PreviewButtons

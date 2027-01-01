@@ -1,5 +1,7 @@
 #!/bin/bash
-# Build + wrap as .app + launch
+# run
+# Bundles the local application and prepares it for launch.
+
 set -e
 cd "$(dirname "$0")/.."
 binary=.build/release/Modulr
@@ -18,7 +20,6 @@ if [ ! -f "$ICON_SRC" ] || [ "Modulr/Resources/modulr.svg" -nt "$ICON_SRC" ]; th
 fi
 cp "$ICON_SRC" "$APP/Contents/Resources/Modulr.icns"
 
-# Bundle Python toolkit (analyze.py + modulr/ package) for runtime discovery.
 mkdir -p "$APP/Contents/Resources/scripts"
 cp scripts/analyze.py "$APP/Contents/Resources/scripts/analyze.py"
 rsync -a --exclude '__pycache__' scripts/modulr/ "$APP/Contents/Resources/scripts/modulr/"
@@ -27,14 +28,11 @@ MUTAGEN_DIR="$(python3 -c 'import mutagen, os; print(os.path.dirname(mutagen.__f
 if [ -n "$MUTAGEN_DIR" ] && [ -d "$MUTAGEN_DIR" ]; then
   rsync -a --exclude '__pycache__' "$MUTAGEN_DIR" "$APP/Contents/Resources/scripts/"
 fi
-# MODULR_VERSION names the version; without it, the latest release's.
 VERSION="${MODULR_VERSION:-$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//')}"
 VERSION="${VERSION:-1.0}"
-# The oldest macOS the package builds for.
 MACOS_MIN="$(sed -nE 's/.*\.macOS\(\.v([0-9]+)\).*/\1/p' Package.swift)"
 [ -n "$MACOS_MIN" ] || { echo "No macOS platform found in Package.swift." >&2; exit 1; }
-# SwiftPM stamps the binary as built with the oldest macOS's SDK, and macOS then draws
-# every control in that era's style. Stamp the SDK it was really built with.
+# SwiftPM can stamp the minimum deployment version as the build SDK.
 BINARY="$APP/Contents/MacOS/Modulr"
 xcrun vtool -set-build-version macos "$MACOS_MIN.0" "$(xcrun --show-sdk-version)" -replace -output "$BINARY" "$BINARY"
 cat > "$APP/Contents/Info.plist" <<EOF
@@ -76,7 +74,6 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
-# Keep local installs on the same signing identity across rebuilds.
 SIGN_ID="${MODULR_SIGN_IDENTITY:-}"
 if [ -z "$SIGN_ID" ] && [ "${1:-}" != --package ]; then
   if security find-identity -p codesigning | grep -Fq '"Modulr Local Signing"'; then

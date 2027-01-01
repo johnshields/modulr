@@ -1,11 +1,11 @@
+/**
+ * WaveformLoader
+ * Builds waveform slices from decoded audio.
+ */
+
 import Foundation
 import AVFoundation
 
-/**
- * WaveSlice
- * One downsampled column of the waveform: overall peak for bar height plus
- * per-band energy (low/mid/high) normalized 0...1 for rekordbox-style RGB.
- */
 struct WaveSlice {
     let peak: Float
     let low: Float
@@ -13,14 +13,7 @@ struct WaveSlice {
     let high: Float
 }
 
-/**
- * WaveformLoader
- * Reads an audio file, splits it into three frequency bands with one-pole
- * crossovers, and returns slices at a fixed rate carrying both amplitude and
- * per-band energy for an RGB waveform render.
- */
 enum WaveformLoader {
-    // Slices for each second of audio, the resolution of rekordbox's detailed waveform.
     static let slicesPerSecond = 150.0
 
     static func slices(from url: URL) async -> [WaveSlice] {
@@ -97,10 +90,6 @@ enum WaveformLoader {
     }
 }
 
-/**
- * WaveformCache
- * Keeps decoded waveforms by file path and modification date, and shares one decode between views asking for the same file.
- */
 private actor WaveformCache {
     static let shared = WaveformCache()
 

@@ -1,10 +1,10 @@
-import SwiftUI
-
 /**
  * AddToPlaylistSheet
- * Bulk-add modal: choose a crate or a source folder, pick tracks, add the picks to the playlist.
- * Tracks already in the playlist are hidden.
+ * Selects tracks from a crate or folder for a playlist.
  */
+
+import SwiftUI
+
 struct AddToPlaylistSheet: View {
     let playlistID: String
     let playlistName: String

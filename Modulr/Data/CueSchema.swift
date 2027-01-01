@@ -1,12 +1,10 @@
-import Foundation
-
 /**
  * CueSchema
- * Cues per track: hot cues, memory cues and loops in rekordbox's kinds, plus
- * the deck's own CUE point. `pending` marks a change rekordbox has not been
- * given yet; a pending row with deleted_at set is a cue waiting to be cleared
- * there. path_key is the folded path rows are matched by.
+ * Defines persistence for hot cues, memory cues and loops.
  */
+
+import Foundation
+
 enum CueSchema {
     static let sql = """
     CREATE TABLE IF NOT EXISTS cues (

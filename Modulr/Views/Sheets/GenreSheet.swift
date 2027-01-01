@@ -1,3 +1,8 @@
+/**
+ * GenreSheet
+ * Applies a genre to selected tracks.
+ */
+
 import SwiftUI
 
 struct GenreField: View {
@@ -21,11 +26,6 @@ struct GenreField: View {
     }
 }
 
-/**
- * GenreSheet
- * Sets one genre on the selected tracks, typed or picked from the genres
- * already in the open list.
- */
 struct GenreSheet: View {
     let tracks: [Track]
     let suggestions: [String]

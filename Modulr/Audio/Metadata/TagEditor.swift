@@ -1,3 +1,8 @@
+/**
+ * TagEditor
+ * Reads and updates track metadata and embedded artwork.
+ */
+
 import Foundation
 import AVFoundation
 import ID3TagEditor
@@ -15,12 +20,6 @@ enum TagEditorError: Error {
     case unsupportedFormat
 }
 
-/**
- * TagService
- * Reads ID3 tags via ID3TagEditor for mp3 and AVFoundation metadata for m4a/wav.
- * Writes are uniformly routed through Python/mutagen, which dispatches by extension
- * so artwork and other frames are preserved across all supported formats.
- */
 enum TagService {
     static let supportedExtensions: Set<String> = ["mp3", "m4a", "wav", "mp4", "aac", "aif", "aiff"]
 
@@ -54,10 +53,6 @@ enum TagService {
         return meta
     }
 
-    /**
-     * AVAsset fallback for m4a/wav. Reads common iTunes-style atoms.
-     * Sync wrapper around the async load(.metadata) call.
-     */
     private static func readViaAVAsset(_ url: URL) -> TrackMeta {
         let asset = AVURLAsset(url: url)
         let items = readMetadataItemsSync(asset)
@@ -68,7 +63,6 @@ enum TagService {
             guard let value = readStringSync(item) else { continue }
             let trimmed = value.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
-            // ID3 (mp3, wav), MP4 (m4a) and common AVAsset keys all surface here.
             if matches(id: id, common: common, needles: ["TIT2", "nam", "title"]) {
                 meta.title = trimmed
             } else if matches(id: id, common: common, needles: ["TPE1", "ART", "artist"]) {
@@ -109,7 +103,6 @@ enum TagService {
         let sema = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var result: String?
         Task {
-            // A numeric value wins, as before; otherwise the string value.
             if let number = try? await item.load(.numberValue) {
                 result = number.stringValue
             } else {
@@ -143,9 +136,6 @@ enum TagService {
         PythonRunner.shared.runSync(["--set-title", url.path, title])
     }
 
-    /**
-     * Write track-number tag (TRCK on ID3, trkn on MP4). Pass "5" or "5/12".
-     */
     static func setTrackNumber(_ url: URL, index: Int, total: Int) {
         let value = "\(index)/\(total)"
         PythonRunner.shared.runSync(["--set-tag", url.path, "tracknum", value])
@@ -159,9 +149,6 @@ enum TagService {
         PythonRunner.shared.runSync(["--remove-artwork", url.path])
     }
 
-    /**
-     * Rename file on disk. Returns new URL.
-     */
     static func rename(_ url: URL, to newBaseName: String) throws -> URL {
         let trimmed = newBaseName.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return url }
@@ -172,9 +159,6 @@ enum TagService {
         return newURL
     }
 
-    /**
-     * Per-frame setter via Python/mutagen — preserves all other frames including artwork.
-     */
     private static func setTag(_ url: URL, frame: String, value: String) {
         PythonRunner.shared.runSync(["--set-tag", url.path, frame, value])
     }

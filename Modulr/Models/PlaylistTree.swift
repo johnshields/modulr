@@ -1,3 +1,8 @@
+/**
+ * PlaylistTree
+ * Builds the playlist hierarchy and resolves folder membership.
+ */
+
 import Foundation
 
 enum PlaylistNode: Identifiable {

@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * LibraryQueries
- * Named SQL for the settings, recents and favorites tables. Inserts carry a
- * uid; upserts touch a column so the updated_at trigger fires.
+ * Queries recent crates, favourites and preferences.
  */
+
+import Foundation
+
 enum LibraryQueries {
     static let getSetting = "SELECT value FROM settings WHERE key = ?"
 

@@ -1,3 +1,8 @@
+/**
+ * EndWarningFlash
+ * Signals the end-of-track warning during playback.
+ */
+
 import SwiftUI
 
 struct EndWarningFlash: ViewModifier {

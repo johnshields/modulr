@@ -1,6 +1,9 @@
-"""Relocation of rekordbox collection entries to a renamed or converted
-file: path updates, the new file's details, and cue and beatgrid shifts.
+"""relocate
+
+Relinks moved files and adjusts cue and grid timings after conversion.
 """
+
+import logging
 import os
 from collections import Counter
 
@@ -17,7 +20,6 @@ def extension(path):
 
 
 def file_type(path):
-    """rekordbox's file type number for a path, from pyrekordbox's own table."""
     try:
         from pyrekordbox.masterdb.models import FileType
         return FileType[extension(path).lstrip(".").upper()].value
@@ -26,12 +28,6 @@ def file_type(path):
 
 
 def plan_relocations(relocations, known, exists=os.path.exists, type_of=file_type):
-    """Split relocations into (content, from, to, offset_ms) moves and skipped rows.
-
-    Files rekordbox does not know are ignored. A format change needs a
-    measured offset (a conversion), and a target that is already another
-    entry is skipped so two entries never share one path.
-    """
     moves, skipped = [], []
     for row in relocations:
         src, dst = row.get("from"), row.get("to")
@@ -66,7 +62,6 @@ CUE_TAGS = ("PCOB", "PCO2")
 
 
 def shift_cue(cue, offset_ms):
-    """Moves one cue (and its loop end) later by offset_ms."""
     cue.InMsec = round(cue.InMsec + offset_ms)
     cue.InFrame = round(cue.InMsec * CUE_FRAMES_PER_MS)
     if (cue.OutMsec or -1) > 0:
@@ -75,8 +70,6 @@ def shift_cue(cue, offset_ms):
 
 
 def shift_grid(anlz_files, offset_ms):
-    """Moves every beatgrid in the ANLZ files later by offset_ms. Returns the
-    paths changed."""
     changed = []
     for path, anlz in anlz_files.items():
         tags = [t for t in anlz.tags if t.type in GRID_TAGS]
@@ -88,13 +81,10 @@ def shift_grid(anlz_files, offset_ms):
 
 
 def analysis_has_cues(anlz_files):
-    """Older libraries keep cue copies in the ANLZ files; those are not shifted."""
     return any(len(t.content.entries) for a in anlz_files.values() for t in a.tags if t.type in CUE_TAGS)
 
 
 def audio_fields(path, bit_depths):
-    """The converted file's details for its collection entry. Bit depth comes
-    from what rekordbox stores for other files of that type (bit_depths)."""
     from mutagen import File
     info = File(path).info
     kind = file_type(path)
@@ -106,7 +96,6 @@ def audio_fields(path, bit_depths):
 
 
 def common_bit_depths(contents):
-    """Most usual BitDepth per FileType across the collection."""
     counts = {}
     for c in contents:
         if c.FileType and c.BitDepth:
@@ -115,10 +104,7 @@ def common_bit_depths(contents):
 
 
 def relocate(db, moves, known, bit_depths=None, details=None):
-    """Point each collection entry at its new path in the database only;
-    save_analysis() follows once the commit has gone through. A conversion
-    also takes the new file's details and shifts its cues. A move that fails
-    is put back and reported, without stopping the rest."""
+    """Stage database moves and cue offsets. Analysis files change only after commit."""
     relocated, skipped = [], []
     for content, src, dst, offset in moves:
         before = {f: getattr(content, f, None) for f in RELOCATED_FIELDS + FILE_FIELDS}
@@ -130,7 +116,8 @@ def relocate(db, moves, known, bit_depths=None, details=None):
             if offset is not None:
                 for field, value in audio_fields(dst, bit_depths or {}).items():
                     setattr(content, field, value)
-        except Exception as exc:  # one unreadable file must not block the others
+        except Exception as exc:
+            logging.getLogger(__name__).debug("Could not relocate track", exc_info=True)
             for field, value in before.items():
                 setattr(content, field, value)
             skipped.append({"from": src, "to": dst, "reason": f"could not relocate: {exc}"})
@@ -147,9 +134,6 @@ def relocate(db, moves, known, bit_depths=None, details=None):
 
 
 def save_analysis(db, moves, relocated):
-    """Writes the new path into each relocated track's ANLZ files. Runs after
-    the commit, so a refused commit never leaves the files ahead of the database.
-    The database row is already right, so a failure here is only a note."""
     done = {fold(r["from"]) for r in relocated}
     notes = []
     for content, src, dst, offset in moves:
@@ -157,7 +141,8 @@ def save_analysis(db, moves, relocated):
             continue
         try:
             db.update_content_path(content, dst, save=True, check_path=False, commit=False)
-        except Exception as exc:  # the track still plays and keeps its cues
+        except Exception as exc:
+            logging.getLogger(__name__).debug("Could not update analysis path", exc_info=True)
             notes.append({"from": src, "to": dst, "note": f"analysis files kept the old path: {exc}"})
             continue
         if offset is None:
@@ -166,14 +151,13 @@ def save_analysis(db, moves, relocated):
             files = db.read_anlz_files(content.ID)
             for path in shift_grid(files, offset):
                 files[path].save(path)
-        except Exception as exc:  # cues already moved; re-analyzing in rekordbox redraws the grid
+        except Exception as exc:
+            logging.getLogger(__name__).debug("Could not shift beat grid", exc_info=True)
             notes.append({"from": src, "to": dst, "note": f"beatgrid not shifted: {exc}"})
     return notes
 
 
 def remap(paths, relocated):
-    """Base paths after the relocations, so a renamed file is not read as
-    one removed and one added."""
     if paths is None or not relocated:
         return paths
     moved = {fold(r["from"]): r["to"] for r in relocated}

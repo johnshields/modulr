@@ -1,3 +1,8 @@
+/**
+ * AnalyzeSheet
+ * Configures track analysis and naming options.
+ */
+
 import SwiftUI
 
 struct AnalyzeSheet: View {

@@ -1,13 +1,11 @@
-import Foundation
-
 /**
  * GenreTidy
- * Turns a messy genre tag into one plain genre: lists split on / ; , and
- * the first specific entry kept, foreign names translated, shorthand and
- * shouting fixed. Beatport genre names pass through as they are.
+ * Reduces compound genre tags to a single label.
  */
+
+import Foundation
+
 enum GenreTidy {
-    // Beatport genres whose names contain a separator.
     private static let kept: Set<String> = [
         "Hip-Hop/Rap", "R&B/Soul", "Singer/Songwriter",
         "Techno (Peak Time / Driving)", "Techno (Raw / Deep / Hypnotic)",
@@ -17,14 +15,12 @@ enum GenreTidy {
         "140 / Deep Dubstep / Grime", "Melodic House & Techno",
     ]
 
-    // Whole tags with a fixed answer; an empty answer clears the genre.
     private static let whole: [String: String] = [
         "melodic house / techno": "Melodic House & Techno",
         "films/games ／ film scores": "Soundtrack",
         "do not sync": "", "mule musiq": "",
     ]
 
-    // Single entries: translations, shorthand and spellings, keyed lowercase.
     private static let names: [String: String] = [
         "электронная музыка": "Electronic", "техно": "Techno", "хаус": "House",
         "électronique": "Electronic", "elektronisch": "Electronic", "electrónica": "Electronic",
@@ -32,10 +28,8 @@ enum GenreTidy {
         "drum and bass": "Drum & Bass", "edm": "EDM", "idm": "IDM", "rnb": "R&B", "uk funky": "UK Funky",
     ]
 
-    // Entries too broad to beat a more specific one later in the list.
     private static let vague: Set<String> = ["electronic", "electronic music", "bass"]
 
-    // The tidied genre; "" when the tag holds no genre at all.
     static func tidy(_ raw: String) -> String {
         let tag = raw.trimmingCharacters(in: .whitespaces)
         if tag.isEmpty || kept.contains(tag) { return tag }
@@ -54,7 +48,6 @@ enum GenreTidy {
         return tidy(raw) != raw
     }
 
-    // Tidies each track's genre on disk. Returns how many changed.
     static func apply(_ tracks: [Track]) async -> Int {
         var changed = 0
         for track in tracks where needsTidy(track.genre) && TagService.supportsTags(track.url) {
@@ -64,7 +57,6 @@ enum GenreTidy {
         return changed
     }
 
-    // One entry translated or respelled; all-lower or all-upper words get capitals.
     private static func name(_ part: String) -> String {
         if let known = names[part.lowercased()] { return known }
         guard part == part.lowercased() || part == part.uppercased() else { return part }

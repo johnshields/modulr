@@ -1,23 +1,19 @@
+/**
+ * Track+ListFilters
+ * Filters track rows by library metadata and analysis state.
+ */
+
 import Foundation
 
-/**
- * Track list filters
- * The predicates behind the track list's search box and its
- * Un-analyzed and Unformatted toggles.
- */
 extension Track {
-    // Missing BPM or key.
     var isUnanalyzed: Bool {
         bpm == nil || key == nil
     }
 
-    // No genre tag yet.
     var needsGenre: Bool {
         (genre ?? "").isEmpty
     }
 
-    // `query` arrives trimmed and lowercased. Title, artist and genre match by
-    // substring; key (raw or musical) and BPM only match exactly.
     func matches(_ query: String) -> Bool {
         if title.lowercased().contains(query) { return true }
         if let a = artist, a.lowercased().contains(query) { return true }

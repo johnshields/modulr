@@ -1,10 +1,8 @@
-"""Read-only view of a rekordbox USB export, as a CDJ reads it: the drive's
-playlists and folders with each track's BPM and key (REKORDBOX_USB line),
-then the tracks' cues and beat grids (REKORDBOX_USB_CUES line), both for
-RekordboxUsb.swift. exportLibrary.db is read when the drive has one, as that
-is the library Modulr's export writes; export.pdb otherwise. The layout of
-export.pdb follows Deep Symmetry's crate-digger analysis.
+"""usb
+
+Reads USB playlists and analysis using Deep Symmetry’s crate-digger layout.
 """
+
 import os
 import struct
 
@@ -25,10 +23,9 @@ TABLE_SIZE = 16
 HEAP_START = 0x28
 ROW_COUNTS_AT = 0x18
 PAGE_FLAGS_AT = 0x1B
-# A page with this flag holds an index, not rows.
 INDEX_PAGE = 0x40
 ROWS_PER_GROUP = 16
-# The low bits of a page's packed counts are the slots handed out; the rest is the rows present.
+# Packed counts store allocated slots in the low bits and present rows in the high bits.
 OFFSETS_MASK, OFFSETS_BITS = 0x1FFF, 13
 GROUP_SIZE = 0x24
 LONG_ASCII, LONG_UTF16 = 0x40, 0x90
@@ -41,7 +38,7 @@ NO_TIME = 0xFFFFFFFF
 
 
 class Unreadable(Exception):
-    """The drive holds no export that can be read; the message says why."""
+    pass
 
 
 def first_on(drive, paths):
@@ -57,7 +54,6 @@ def library_path(drive):
 
 
 def text(data, pos):
-    """A DeviceSQL string: short ASCII, long ASCII or long UTF-16."""
     kind = data[pos]
     if kind in (LONG_ASCII, LONG_UTF16):
         length = struct.unpack_from("<H", data, pos + 1)[0]
@@ -69,7 +65,6 @@ def text(data, pos):
 
 
 def table_at(data, table):
-    """Where a table's pointer sits in the file header, or None."""
     for index in range(struct.unpack_from("<I", data, 8)[0]):
         at = TABLES_START + index * TABLE_SIZE
         if struct.unpack_from("<I", data, at)[0] == table:
@@ -78,7 +73,6 @@ def table_at(data, table):
 
 
 def data_pages(data, table):
-    """Where each page of rows starts, following the table's chain of pages."""
     at = table_at(data, table)
     if at is None:
         return
@@ -100,7 +94,6 @@ def data_pages(data, table):
 
 
 def slots(data, start):
-    """(slot, group base, bit) for every row slot a page has handed out."""
     page_len = struct.unpack_from("<I", data, 4)[0]
     offsets = int.from_bytes(data[start + ROW_COUNTS_AT:start + ROW_COUNTS_AT + 3], "little") & OFFSETS_MASK
     for slot in range(offsets):
@@ -108,7 +101,6 @@ def slots(data, start):
 
 
 def rows(data, table):
-    """Where each present row of a table starts, following its chain of pages."""
     for start in data_pages(data, table):
         for _, base, bit in slots(data, start):
             if struct.unpack_from("<H", data, base - 4)[0] >> bit & 1:
@@ -116,8 +108,6 @@ def rows(data, table):
 
 
 def parse(data):
-    """The export's tracks by id and its playlist tree:
-    ({id: {"path", "anlz", "bpm", "key"}}, [{"id", "parent", "order", "folder", "name", "tracks"}])."""
     keys = {struct.unpack_from("<I", data, row)[0]: text(data, row + 8) for row in rows(data, KEYS)}
     tracks = {}
     for row in rows(data, TRACKS):
@@ -144,8 +134,6 @@ def on_drive(drive, path):
 
 
 def playlist_rows(drive, tracks, nodes):
-    """Playlists and folders in the order a CDJ lists them, each folder ahead of
-    what it holds: [{"id", "parent", "name", "folder", "paths"}]. A top-level row has no parent."""
     children = {}
     for node in sorted(nodes, key=lambda n: n["order"]):
         children.setdefault(node["parent"], []).append(node)
@@ -165,7 +153,6 @@ def playlist_rows(drive, tracks, nodes):
 
 
 def track_rows(drive, tracks):
-    """Playlist display fields available before reading audio files."""
     out = []
     for track in tracks.values():
         row = {k: track[k] for k in ("bpm", "key", "artist", "genre", "duration", "bitrate") if track.get(k)}
@@ -175,7 +162,6 @@ def track_rows(drive, tracks):
 
 
 def mark(pad, loop, ms, end, color=0):
-    """One cue of an analysis file as Modulr holds it, or None when it cannot be used."""
     if ms == NO_TIME or pad > len(HOT_KINDS):
         return None
     out = {"ms": ms, "kind": HOT_KINDS[pad - 1] if pad else MEMORY}
@@ -203,12 +189,10 @@ def new_cue(data, pos):
     return mark(pad, data[pos + 16] == LOOP, ms, end, data[color_at] if color_at < len(data) else 0)
 
 
-# Each cue list tag with its entries' marker and reader, the newer list first.
 CUE_LISTS = ((b"PCO2", b"PCP2", new_cue), (b"PCOB", b"PCPT", old_cue))
 
 
 def marks(data):
-    """Cues in time order from the newer cue list when it holds any, else the older one."""
     for tag, magic, read in CUE_LISTS:
         found = {}
         for kind, start, header, end in tags(data):
@@ -224,7 +208,6 @@ def marks(data):
 
 
 def grid(data):
-    """The beat grid tag as runs of one tempo."""
     for kind, start, header, end in tags(data):
         if kind != GRID_TAG:
             continue
@@ -236,18 +219,15 @@ def grid(data):
 
 
 def analysis(dat_path):
-    """(cues, beat grid) of one track. The grid is the .DAT file's; the cues
-    are the .EXT file's when there is one, as its list carries their colors."""
     dat = contents(dat_path)
     ext = contents(dat_path[:-3] + "EXT")
     try:
         return marks(ext or dat), grid(dat)
-    except (struct.error, IndexError):  # a damaged analysis file only costs that track its cues and grid
+    except (struct.error, IndexError):
         return [], []
 
 
 def cue_rows(drive, tracks):
-    """[{"path", "marks", "grid"}] for the tracks with cues or a beat grid."""
     out = []
     for track in tracks.values():
         if not track["path"] or not track["anlz"]:
@@ -259,7 +239,6 @@ def cue_rows(drive, tracks):
 
 
 def library_rows(db, models, display=False):
-    """An open exportLibrary.db in the shape parse gives."""
     keys = {key.key_id: key.name for key in db.query(models.Key)}
     if display:
         artists = {a.artist_id: a.name for a in db.query(models.Artist)}
@@ -282,7 +261,6 @@ def library_rows(db, models, display=False):
 
 
 def read_library(path, unlock=True, display=False):
-    """exportLibrary.db in the shape parse gives, or None when it cannot be read."""
     try:
         from pyrekordbox.onelibrary import OneLibrary, models
         from sqlalchemy.exc import SQLAlchemyError

@@ -1,3 +1,8 @@
+/**
+ * SettingsView
+ * Manages application preferences and DJ System settings.
+ */
+
 import SwiftUI
 
 struct SettingsView: View {
@@ -237,7 +242,7 @@ private struct DJSystemSettings: View {
                 } else {
                     Form {
                         content(page)
-                        if page == .general || page == .category || page == .sort || page == .column {
+                        if [Page.general, .category, .sort, .column].contains(page) {
                             SheetNote("Saved on this Mac. USB export currently includes only Player and Mixer settings.")
                         }
                     }

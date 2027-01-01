@@ -1,3 +1,8 @@
+/**
+ * GridSchema
+ * Defines beat grid storage and schema upgrades.
+ */
+
 import Foundation
 
 enum GridSchema {
@@ -22,6 +27,5 @@ enum GridSchema {
     END;
     """
 
-    // For a table made before `moved` joined it; a second run fails on the column already being there.
     static let addMoved = "ALTER TABLE grids ADD COLUMN moved TEXT NOT NULL DEFAULT '[1,0]';"
 }

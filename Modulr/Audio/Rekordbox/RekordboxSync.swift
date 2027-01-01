@@ -1,16 +1,12 @@
+/**
+ * RekordboxSync
+ * Reconciles local and rekordbox playlists in both directions.
+ */
+
 import Foundation
 import AppKit
 import Combine
 
-/**
- * RekordboxSync
- * Two-way playlist sync with rekordbox via `analyze.py --rekordbox-sync`,
- * relocating moved files first and sending the cues and beat grids set in
- * Modulr last. Playlist order, deleted playlists, tag edits and trashed
- * files go with it. Runs after edits, when rekordbox quits and at launch;
- * waits while rekordbox is open and never quits it. Each playlist's last
- * synced state is stored so edits on either side merge.
- */
 final class RekordboxSync: ObservableObject {
     static let shared = RekordboxSync()
 
@@ -44,7 +40,6 @@ final class RekordboxSync: ObservableObject {
         }
     }
 
-    // Per-playlist outcome of one run, for Send to rekordbox's summary.
     struct Result {
         var pushed = false
         var pulled = false
@@ -67,13 +62,10 @@ final class RekordboxSync: ObservableObject {
     private static let statePrefix = "rekordbox-sync:"
     private static let orderKey = "rekordbox-order"
     private static let foldersKey = "rekordbox-folders"
-    // rekordbox's id for the library last synced with; another library's missing playlists are not deletions.
     private static let libraryKey = "rekordbox-library"
     private static let folderItem = "f", playlistItem = "p"
-    // Quiet time after the last playlist edit before syncing.
     private static let editDelay: TimeInterval = 4
 
-    // What both sides held after the last sync of one playlist.
     private struct Linked: Codable {
         var id: String
         var name: String
@@ -121,7 +113,6 @@ final class RekordboxSync: ObservableObject {
             .debounce(for: .seconds(Self.editDelay), scheduler: RunLoop.main)
             .sink { [weak self] in self?.sync() }
             .store(in: &cancellables)
-        // Turning sync back on, or switching to rekordbox's analysis, catches up at once.
         features.$rekordboxEnabled.dropFirst().filter { $0 }.map { _ in () }
             .merge(with: features.$analysisSource.dropFirst().filter { $0 == .rekordbox }.map { _ in () })
             .receive(on: RunLoop.main)
@@ -137,11 +128,6 @@ final class RekordboxSync: ObservableObject {
         sync()
     }
 
-    /**
-     * Sync
-     * One run covers every playlist. A request that arrives during a run
-     * queues exactly one more.
-     */
     func sync(completion: (([String: Result], String?) -> Void)? = nil) {
         guard let library else { completion?([:], "Modulr is still starting"); return }
         guard features.rekordboxEnabled else {
@@ -220,7 +206,6 @@ final class RekordboxSync: ObservableObject {
             guard let self else { return }
             try? FileManager.default.removeItem(at: file)
             let (results, error, skipped) = self.apply(obj)
-            // A failed run wrote nothing, so its moves are tried again next time.
             if error == nil {
                 self.relocations.clear(moves)
                 self.edits.clear(edited)
@@ -234,7 +219,6 @@ final class RekordboxSync: ObservableObject {
             }
             self.running = false
             self.status = error.map { .failed($0) } ?? (skipped > 0 ? .syncedWithSkips(skipped) : .synced)
-            // Cues may have changed in rekordbox, or files moved; the waveform rereads the cues.
             if error == nil { RekordboxCues.shared.refresh() }
             completion?(results, error)
             if self.rerun {
@@ -246,11 +230,6 @@ final class RekordboxSync: ObservableObject {
         }
     }
 
-    /**
-     * Adopt
-     * Takes rekordbox's BPM and key for newly analysed files. Runs after a
-     * sync while rekordbox is closed; any rename is relocated by the next sync.
-     */
     private func adopt() {
         guard !adopting, let library else { return }
         adopting = true
@@ -273,8 +252,6 @@ final class RekordboxSync: ObservableObject {
         if task == nil { adopting = false }
     }
 
-    // Stores each playlist's new base, applies rekordbox-side edits to Modulr
-    // and logs the relocations. Returns how many relocations were skipped.
     private func apply(_ obj: [String: Any]?) -> ([String: Result], String?, Int) {
         guard let obj else {
             return ([:], "no answer from the rekordbox writer", 0)
@@ -342,7 +319,6 @@ final class RekordboxSync: ObservableObject {
         library.playlistLevels.map { Level(names: $0.names, nodes: $0.nodes) }
     }
 
-    // Stores each level's new base and takes rekordbox's order where it changed there.
     private func applyOrder(_ rows: [[String: Any]]) {
         guard let library else { return }
         let found = levels(of: library)
@@ -372,12 +348,6 @@ final class RekordboxSync: ObservableObject {
         }
     }
 
-    /**
-     * Import
-     * rekordbox playlists brought in as Modulr playlists, linked from the
-     * start.
-     */
-    // The rekordbox playlists that Modulr playlists are already linked to.
     var linkedRekordboxIDs: Set<String> {
         Set((library?.playlists ?? []).compactMap { linked($0.id)?.id })
     }

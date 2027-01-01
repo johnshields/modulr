@@ -1,6 +1,8 @@
-"""Release notes are built from pull request titles and their release notes sections.
-Run from project root:  python3 -m unittest scripts.tests.test_release_notes
+"""test_release_notes
+
+Checks release note generation.
 """
+
 import os
 import sys
 import unittest

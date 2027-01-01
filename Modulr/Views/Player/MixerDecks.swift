@@ -1,22 +1,17 @@
-import SwiftUI
-
 /**
  * MixerDecks
- * Mixer view's decks, shared by the main window and the bar deck screen: the
- * two decks side by side, each a drop target for a dragged track, over the
- * stacked beat align waveforms and the mixer row. Both decks share one zoom.
- * With `decks` it shows those decks only, as one half of the view.
- * On a deck screen each deck's track is named above it.
+ * Pairs deck waveforms with track loading controls.
  */
+
+import SwiftUI
+
 struct MixerDecks: View {
     @ObservedObject var library: Library
-    // On a deck screen each stacked waveform takes a fixed share of the height and the decks take the rest.
     @Environment(\.onDeckScreen) private var onDeckScreen
     var decks = Deck.allCases
     @ObservedObject private var features = AppFeatures.shared
     @State private var zoom = CGFloat(AppFeatures.shared.mixerZoom)
 
-    // The deck's letter in the corner of its waveform, and its distance from the edges.
     static let badgeSize: CGFloat = 22
     static let badgeInset: CGFloat = 6
 
@@ -44,7 +39,6 @@ struct MixerDecks: View {
         }
     }
 
-    // One deck: its waveform, badge, and a drop target that loads a dragged track onto it.
     private func deckView(_ deck: Deck) -> some View {
         let player = MixEngine.shared.deck(deck)
         return VStack(spacing: 0) {
@@ -85,11 +79,6 @@ extension View {
     }
 }
 
-/**
- * DeckName
- * A deck's track as "Artist - Title", the filename for a track the library
- * does not hold, on one line above the deck.
- */
 struct DeckName: View {
     @ObservedObject var player: AudioPlayer
     @ObservedObject var library: Library

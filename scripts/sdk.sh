@@ -1,5 +1,7 @@
 #!/bin/bash
-# Prints the newest installed macOS SDK this toolchain can build SwiftUI with.
+# sdk
+# Selects a macOS SDK compatible with the installed Swift compiler.
+
 # A newer SDK can need compiler plugins that the command line tools lack.
 set -e
 SDKS="$(dirname "$(xcrun --sdk macosx --show-sdk-path)")"

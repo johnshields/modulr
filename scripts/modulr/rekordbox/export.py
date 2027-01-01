@@ -1,11 +1,11 @@
-"""Writes Modulr playlists into a rekordbox USB: into exportLibrary.db, then
-into export.pdb so both of the drive's libraries hold the same.
+"""export
 
-Both are backed up first. Nothing on the drive is removed except stray
-copies of a playlist.
+Exports playlists, audio and analysis to both rekordbox USB libraries.
 """
+
 import datetime
 import filecmp
+import logging
 import os
 import re
 import shutil
@@ -18,16 +18,33 @@ from ..logger import emit, load_request
 from ..mastering.ffmpeg import FfmpegRunner
 from ..metadata.files import slug
 from ..metadata.naming import readable_title
+from . import devicesql
 from .anlz import ANLZ_MAGIC, GRID_TAG, contents, tag, tags
 from .backup import USB_BACKUP_DIR as BACKUP_DIR
 from .backup import backup
+from .blank import Unprepared, setup
 from .cues import HOT_KINDS, MEMORY
 from .grids import grid_tag, replace
-from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, SIDECARS, Unavailable, fold, open_copy
+from .reader import (
+    DEFAULT_DB,
+    PLAYLIST_ATTRIBUTE,
+    SHARE_DIR,
+    SIDECARS,
+    Unavailable,
+    fold,
+    open_copy,
+)
 from .relocate import file_type
-from . import devicesql
-from .blank import Unprepared, setup
-from .usb import LOOP, NO_TIME, analysis, library_path, library_rows, on_drive, pdb_path, read_library
+from .usb import (
+    LOOP,
+    NO_TIME,
+    analysis,
+    library_path,
+    library_rows,
+    on_drive,
+    pdb_path,
+    read_library,
+)
 from .writer import FOLDER, FOLDER_ATTRIBUTE, PLAYLIST, rekordbox_running
 
 MARKER = "REKORDBOX_EXPORT: "
@@ -37,7 +54,6 @@ ANLZ_DIR = "USBANLZ"
 FOLDER_MULTIPLIERS, FOLDER_COUNT, WORD = (0x5BC9, 0x93B5), 200003, 0xFFFFFFFF
 GROUP_BITS = (0, 2, 6, 7, 9, 13, 16)
 UNKNOWN_ARTIST, UNKNOWN_ALBUM = "UnknownArtist", "UnknownAlbum"
-# Characters a FAT32 or exFAT name cannot hold.
 UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 TOP_LEVEL = 0
@@ -57,29 +73,25 @@ TIME_SCALE = 1000
 CARRIED = ("DAT", "EXT", "2EX")
 # rekordbox's empty vocal detection tag for older analysis without confidence data.
 EMPTY_PVDI = tag(b"PVDI", struct.pack(">III", 0x400, 0x56220001, 0))
-# analysedBits as rekordbox writes it for a track with and without the three-band waveform file.
 ANALYSED_PLAIN, ANALYSED_FULL = 41, 105
 MASTER_ID, ARTWORK = "id", "artwork"
 LIBRARY_ID, TAGS_ID = "library", "tags"
 ID_QUERIES = {LIBRARY_ID: "SELECT DBID FROM djmdProperty",
               TAGS_ID: "SELECT ID FROM djmdCloudProperty WHERE Reserved1 = 'SyncService'"}
-# contentLink as rekordbox sets it on a track it exports.
 CONTENT_LINK = 0xD0700
 ARTWORK_DIR, ARTWORK_PREFIX, ARTWORK_PER_FOLDER = "Artwork", "c", 20
 # rekordbox keeps each cover in three sizes; the device takes the small and medium ones.
 ARTWORK_SMALL, ARTWORK_MEDIUM = "_s", "_m"
 DEFAULT_BIT_DEPTH = 16
-# rekordbox's own list on a device, kept under the exported playlists.
 LAST_PLAYLIST = "CUE Analysis Playlist"
 # rekordbox numbers the playlists of a drive's folder from zero.
 FIRST_SLOT = 0
 RUNNING = "Close rekordbox first, so both libraries on the drive can be written."
 PDB_BACKUP = ".pdb"
 TEMPORARY = ".modulr"
-# rekordbox's merge baseline: a copy of exportLibrary.db as the two libraries last agreed.
+# rekordbox uses the last shared exportLibrary.db as the merge baseline.
 SYNC_CORE = "exportSyncCore.db"
 SYNC_CORE_BACKUP = ".synccore"
-# What rekordbox stores in a field that has no value.
 BLANKS = {
     "content": {"titleForSearch": "", "artist_id_remixer": 0, "artist_id_originalArtist": 0, "artist_id_composer": 0,
                 "album_id": 0, "genre_id": 0, "label_id": 0, "image_id": 0},
@@ -100,7 +112,6 @@ def device_path(file_name, artist, album):
 
 
 def analysis_folder(path):
-    # rekordbox names a track's analysis folder from this hash of its path on the drive.
     number = 0
     for (unit,) in struct.iter_unpack("<H", path.encode("utf-16-le")):
         number = ((number * FOLDER_MULTIPLIERS[0] + unit) & WORD) * FOLDER_MULTIPLIERS[1] + unit & WORD
@@ -136,7 +147,6 @@ def path_tag(path):
 
 
 def reconnect_analysis(db, models, drive, pioneer, taken):
-    """Recover folder moves left behind by an interrupted export before the library commit."""
     content = models.Content
     for ident, path, old in db.query(content.content_id, content.path, content.analysisDataFilePath).all():
         if not path or not old:
@@ -165,7 +175,7 @@ def cue_tag(marks, hot):
     last = len(marks) - 1
     for i, mark in enumerate(marks):
         end = mark.get("end")
-        # Memory cues are chained in time order by the index before and after; hot cues are not.
+        # Only memory cues carry previous and next indices in time order.
         before = NO_NEIGHBOUR if hot or i == 0 else i - 1
         after = NO_NEIGHBOUR if hot or i == last else i + 1
         rows.append(CUE_ENTRY + struct.pack(
@@ -198,9 +208,6 @@ def carried(data, kinds):
 
 
 def analysis_files(path, marks, runs, source=None):
-    """{extension: bytes} of a track's analysis files. `source` holds rekordbox's
-    own files for the track by extension; their waveforms are kept, and their
-    beat grid when Modulr has none."""
     source = source or {}
     marks = sorted(marks, key=lambda m: (m["ms"], m["kind"]))
     hot = [m for m in marks if m["kind"] in HOT_KINDS]
@@ -230,7 +237,8 @@ def rekordbox_analysis(paths):
             wanted = {fold(p) for p in paths}
             found = {fold(c.FolderPath): (c.AnalysisDataPath, c.ID, c.ImagePath) for c in db.get_content()
                      if c.FolderPath and fold(c.FolderPath) in wanted and c.AnalysisDataPath}
-    except Exception:  # no rekordbox on this Mac only costs the export its waveforms
+    except Exception:
+        logging.getLogger(__name__).debug("Could not load rekordbox waveform references", exc_info=True)
         return {}
     share = os.path.join(os.path.dirname(DEFAULT_DB), SHARE_DIR)
     out = {}
@@ -245,7 +253,6 @@ def rekordbox_analysis(paths):
 
 
 def rekordbox_ids():
-    """The ids rekordbox keeps for its library and its My Tags, which a drive made for it carries."""
     from sqlalchemy import text
     from sqlalchemy.exc import SQLAlchemyError
     try:
@@ -456,10 +463,10 @@ def put_playlist(db, models, name, parent, content_ids):
     else:
         entry = models.PlaylistContent
         held = db.query(entry).filter_by(playlist_id=playlist.playlist_id)
-        if held.with_entities(entry.sequenceNo, entry.content_id).order_by(entry.sequenceNo).all() == wanted:
+        members = held.with_entities(entry.sequenceNo, entry.content_id).order_by(entry.sequenceNo)
+        if members.all() == wanted:
             return playlist.playlist_id
         held.delete()
-    # Flush the membership rows together, keeping rekordbox's one-based order.
     for number, content_id in wanted:
         db.add(models.PlaylistContent(playlist_id=playlist.playlist_id, content_id=content_id, sequenceNo=number))
     db.flush()
@@ -510,6 +517,9 @@ def usb_title(path):
 
 
 def copy_plan(drive, tracks, tags_io, library=None, unlock=True):
+    """Reserve destinations across existing files and pending copies.
+    Matching names require an audio match before a path can be reused.
+    """
     plan, missing, needed = {}, [], 0
     digest = cache(audio_digest)
     candidates = {}
@@ -667,7 +677,7 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
             db.flush()
             put_artwork(db, drive, pioneer, content, linked.get(ARTWORK))
             if added:
-                # rekordbox stores a plain day and an empty release date, which pyrekordbox's date column cannot write.
+                # pyrekordbox date columns cannot encode a plain day or an empty release date.
                 db.session.execute(text("UPDATE content SET dateCreated = :day, dateAdded = :day, releaseDate = '' "
                                         "WHERE content_id = :id"), {"day": day, "id": content.content_id})
             ids[key] = written_paths[target] = content.content_id
@@ -686,7 +696,8 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
         mirror(db, models, drive, library, saved)
         return {"playlists": len(playlists), "tracks": len(written_paths), "copied": copied, "missing": missing,
                 "removed": removed, "backup": saved}
-    except Exception as exc:  # reported to the UI; the backup stays in place
+    except Exception as exc:
+        logging.getLogger(__name__).debug("USB export failed", exc_info=True)
         db.rollback()
         return {"error": str(exc), "backup": saved}
     finally:

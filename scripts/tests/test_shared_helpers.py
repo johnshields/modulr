@@ -1,7 +1,8 @@
-"""Shared helpers: ffmpeg argv, trailing-word trimming, MP4 frame reads and
-single-tag writes, without ffmpeg or a real audio file.
-Run from project root:  python3 -m unittest scripts.tests.test_shared_helpers
+"""test_shared_helpers
+
+Checks FFmpeg arguments and shared metadata helpers.
 """
+
 import contextlib
 import io
 import os
@@ -18,6 +19,7 @@ from modulr.metadata.tags import (
     _MP4_TRACKNUM_ATOM,
     TAG_EXTS,
 )
+
 from tests.fakes import FakeMP4Backend
 
 

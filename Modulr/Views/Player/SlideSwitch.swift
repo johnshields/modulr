@@ -1,3 +1,8 @@
+/**
+ * SlideSwitch
+ * Selects a discrete switch position by dragging.
+ */
+
 import SwiftUI
 
 struct SlideSwitch: View {

@@ -1,3 +1,8 @@
+/**
+ * DeckTracks
+ * Tracks the music loaded on each deck.
+ */
+
 import Foundation
 import Combine
 
@@ -53,7 +58,6 @@ final class DeckTracks: ObservableObject {
         let tempo: Double?
     }
 
-    // The decks playing now, or with none playing, the decks with a track loaded.
     var referencePlayers: [AudioPlayer] {
         let loaded = Deck.allCases.map(MixEngine.shared.deck).filter { $0.currentURL != nil }
         let playing = loaded.filter(\.isPlaying)
@@ -67,7 +71,6 @@ final class DeckTracks: ObservableObject {
         }
     }
 
-    // "Artist - Title": the file's tags beat the library's record, which beats the filename. Nil with no track.
     func name(on player: AudioPlayer) -> String? {
         guard let url = player.currentURL else { return nil }
         if let title = titles[player.deck], title.url == url {

@@ -1,3 +1,8 @@
+/**
+ * TransportView
+ * Controls deck playback, seeking and cueing.
+ */
+
 import SwiftUI
 
 struct TransportView: View {
@@ -9,9 +14,7 @@ struct TransportView: View {
     @ObservedObject private var recorder = MixEngine.shared.recorder
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var showAnalyze: Bool
-    // On a deck screen the row is laid out as in mixer view whatever the main window shows.
     @Environment(\.onDeckScreen) private var onDeckScreen
-    // The decks whose pads the row holds in mixer view; the buttons between them go with deck A.
     var decks = Deck.allCases
     static let height: CGFloat = 44
     private var mixerLayout: Bool { onDeckScreen || features.mixerMode }
@@ -46,7 +49,6 @@ struct TransportView: View {
         .help(label)
     }
 
-    // The Mixer switch; on a deck screen it hides the deck screen.
     @ViewBuilder
     private var mixerChip: some View {
         if onDeckScreen {
@@ -60,7 +62,6 @@ struct TransportView: View {
         }
     }
 
-    // Record names the time recorded so far on hover; a right-click opens the folder the mixes are kept in.
     private var recordChip: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let elapsed = recorder.startedAt.map { Formatters.mmss(context.date.timeIntervalSince($0)) }
@@ -88,7 +89,6 @@ struct TransportView: View {
         .frame(height: Self.height)
     }
 
-    // The row, with its pads at the given size.
     private func content(pads: DeckPadStrip.Size) -> some View {
         let compact = pads.isCompact
         return HStack(spacing: compact ? Self.compactSpacing : Self.spacing) {
@@ -127,8 +127,6 @@ struct TransportView: View {
         .background(Theme.playerBackground)
     }
 
-    // The room between two groups of the row.
-    // Drawn over the spacer, which then takes only the room the pads leave.
     private var padsLine: some View {
         Spacer(minLength: 0)
             .overlay { SectionLine(height: DeckPadStrip.padHeight) }
@@ -207,11 +205,6 @@ struct TransportView: View {
         .help("Loudness")
     }
 
-    /**
-     * Menu jobs
-     * Each job runs on the open folder or the playing (taggable) track, then
-     * opens the analyze sheet. Disabled while there is nothing to run on.
-     */
     private func folderButton(_ title: String, systemImage: String, job: @escaping (URL) -> Void) -> some View {
         MenuButton(title, systemImage: systemImage) { runOnFolder(job) }
         .disabled(library.currentFolder == nil)
@@ -234,10 +227,6 @@ struct TransportView: View {
         showAnalyze = true
     }
 
-    /**
-     * Naming
-     * Filename and title conventions used by every rename (NamingSettings).
-     */
     private var namingMenu: some View {
         Menu {
             NamingPickers()

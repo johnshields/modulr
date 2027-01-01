@@ -1,16 +1,14 @@
+/**
+ * BeatFXProcessor
+ * Processes beat-synchronised effects on the mixer send.
+ */
+
 import AVFoundation
 import ModulrDSP
 import os
 
-/**
- * BeatFXProcessor
- * The beat effects the system's units cannot make, as one unit on the
- * send. With no effect of its own chosen it passes the send through.
- * An effect that changes the signal itself is sent as its difference
- * from the dry signal, so LEVEL/DEPTH blends from dry to effect.
- */
 final class BeatFXProcessor: AUAudioUnit {
-    // In the order beatfx.dsp counts them.
+    // Effect indices must match beatfx.dsp.
     enum Effect: Int32 {
         case flanger, pingPong, trans, pan, sweep, phaser, noise, glitch
     }
@@ -47,7 +45,7 @@ final class BeatFXProcessor: AUAudioUnit {
         var capacity: AUAudioFrameCount = 0
         var effects: OpaquePointer?
         var lastEffect: Effect?
-        // The engine can ask for one block more than once; it is worked out once and handed over again.
+        // The engine can request the same render block more than once.
         var renderedTime: Float64?
     }
 

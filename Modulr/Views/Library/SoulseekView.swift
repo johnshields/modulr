@@ -1,13 +1,11 @@
+/**
+ * SoulseekView
+ * Searches Soulseek and manages queued downloads.
+ */
+
 import SwiftUI
 import AppKit
 
-/**
- * SoulseekView
- * Main-pane Sockseek screen: a banner, a header bar and one table, either
- * everything fetched (in progress or failed first, then history) or, during
- * a search, Sockseek's ranked results. Without an account it shows the
- * account panel. State lives in SoulseekClient so downloads continue.
- */
 struct SoulseekView: View {
     @ObservedObject var client: SoulseekClient
     @ObservedObject var processor: DownloadProcessor
@@ -31,12 +29,9 @@ struct SoulseekView: View {
     @State private var reviewing: DuplicateReview?
     @State private var selection: Set<SoulseekClient.Hit.ID> = []
     @State private var downloadSelection: Set<DownloadsRow.ID> = []
-    // Newest download first.
     @State private var downloadSort: [KeyPathComparator<DownloadsRow>] = [.init(\.order)]
-    // Sockseek's own ranking first.
     @State private var sortOrder: [KeyPathComparator<SoulseekClient.Hit>] = [.init(\.rank)]
 
-    // Audio-only keeps the formats the library itself lists.
     private var audibleHits: [SoulseekClient.Hit] {
         guard audioOnly else { return client.hits }
         return client.hits.filter { LibraryScanner.supportedExtensions.contains($0.ext) }
@@ -86,22 +81,17 @@ struct SoulseekView: View {
             if password.isEmpty { password = client.loadSavedPassword() ?? "" }
             client.reloadHistory()
         }
-        // Emptying the search field returns to the downloads table.
         .onChange(of: query) { _, new in
             if new.isBlank { client.clearSearch() }
         }
     }
 
-    // A search swaps the downloads table for its results.
     private var showingResults: Bool { client.searching != nil }
 
     private var showAccount: Bool {
         client.sockseekPath == nil || !client.accountReady || client.editingAccount
     }
 
-    /**
-     * Banner
-     */
     private var banner: some View {
         HStack(spacing: 10) {
             Theme.sockseekIcon
@@ -135,11 +125,6 @@ struct SoulseekView: View {
         }
     }
 
-    /**
-     * Options menu
-     * Settings and housekeeping: download folder, after-download steps,
-     * extended mixes, ignored peers, the log and clearing finished rows.
-     */
     private var optionsMenu: some View {
         Menu {
             MenuButton("Download Folder: \(client.downloadFolder?.lastPathComponent ?? "None")…",
@@ -180,7 +165,6 @@ struct SoulseekView: View {
         .help(optionsHelp)
     }
 
-    // The current settings at a glance, on hover.
     private var optionsHelp: String {
         var lines = ["Saves to \(client.downloadFolder?.path ?? "no folder yet")"]
         lines.append(client.preferExtended ? "Extended mixes first" : "Any version")
@@ -196,10 +180,6 @@ struct SoulseekView: View {
         return parts.joined(separator: ", ")
     }
 
-    /**
-     * Header
-     * Caption count, search pill and actions.
-     */
     private var header: some View {
         HStack(spacing: 10) {
             if !showingResults { downloadsCaption } else { resultsCaption }
@@ -232,7 +212,6 @@ struct SoulseekView: View {
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
 
-    // Downloads table caption: active, downloaded and duplicated counts.
     private var downloadsCaption: some View {
         HStack(spacing: 6) {
             if activeCount > 0 {
@@ -248,7 +227,6 @@ struct SoulseekView: View {
         .font(.caption).foregroundStyle(.secondary)
     }
 
-    // Results table caption: searching or result count, any note and hidden rows.
     private var resultsCaption: some View {
         HStack(spacing: 6) {
             if activeCount > 0 {
@@ -291,7 +269,6 @@ struct SoulseekView: View {
         }
     }
 
-    // Get Best for the typed search, or Get for the selected results.
     @ViewBuilder
     private var getButton: some View {
         if selection.isEmpty || !showingResults {
@@ -308,10 +285,6 @@ struct SoulseekView: View {
         }
     }
 
-    /**
-     * Recent searches
-     * The magnifying glass doubles as a drop-down of past queries.
-     */
     private var recentSearchesMenu: some View {
         Menu {
             if client.recentSearches.isEmpty {
@@ -336,11 +309,6 @@ struct SoulseekView: View {
         .help("Recent searches")
     }
 
-    /**
-     * Audio Only
-     * A plain button in two styles: a button-style Toggle draws its on state
-     * in the system accent color and ignores the Sockseek tint.
-     */
     private var audioOnlyButton: some View {
         filterButton("Audio Only", systemImage: "waveform", isOn: $audioOnly)
             .help("Show only formats Modulr can open (\(LibraryScanner.supportedExtensions.sorted().joined(separator: ", ")))")
@@ -371,12 +339,6 @@ struct SoulseekView: View {
         return client.isBusy ? Theme.soulseek : Theme.keyMatch
     }
 
-    /**
-     * Downloads
-     * One table for everything fetched: rows
-     * still in progress or failed first, then the saved history. Double-click
-     * plays a downloaded track or retries a failed one.
-     */
     private var downloadRows: [DownloadsRow] {
         let active = client.downloads.enumerated().map { index, d in
             DownloadsRow(order: index, download: d, status: statusText(d))
@@ -403,7 +365,6 @@ struct SoulseekView: View {
                 Text(r.track.map { Formatters.mmss($0.duration) } ?? "")
             }
             .width(min: 50, ideal: 60, max: 70)
-            // Type, bitrate and quality verdict.
             TableColumn("Type", value: \.fileType) { r in
                 if let track = r.track { TypeQualityCell(track: track, quality: quality) }
             }
@@ -422,7 +383,6 @@ struct SoulseekView: View {
         .contextMenu(forSelectionType: DownloadsRow.ID.self) { ids in
             let rows = downloadRows.filter { ids.contains($0.id) }
             let files = rows.compactMap(\.file)
-            // One downloaded track: the same menu as the main track list.
             if rows.count == 1, let history = rows[0].history {
                 TrackActionsMenu(
                     tracks: [history.track], state: actions, library: library, analyzer: analyzer,
@@ -459,7 +419,6 @@ struct SoulseekView: View {
         }
     }
 
-    // Icon, status text and, while a download runs, its progress and a cancel button.
     @ViewBuilder
     private func statusCell(_ r: DownloadsRow) -> some View {
         if let d = r.download {
@@ -483,7 +442,6 @@ struct SoulseekView: View {
                 }
             }
         } else if let id = r.history?.id, let copies = client.duplicates[id] {
-            // The crate already held this track; the user picks what stays.
             HStack(spacing: 6) {
                 Image(systemName: "square.on.square.fill").foregroundStyle(.orange).frame(width: 14)
                 Text(copies.count == 2 ? "Duplicate" : "\(copies.count) copies").foregroundStyle(.orange)
@@ -500,10 +458,6 @@ struct SoulseekView: View {
         }
     }
 
-    /**
-     * Results
-     * Double-click or the context menu downloads the selection.
-     */
     private var resultsTable: some View {
         Table(sortedHits, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.name) { h in
@@ -547,7 +501,6 @@ struct SoulseekView: View {
             }
             .width(min: 56, ideal: 64, max: 80)
         }
-        // Each new search starts in Sockseek's ranked order.
         .onChange(of: client.searching) { _, _ in
             sortOrder = [.init(\.rank)]
             type = nil
@@ -559,11 +512,9 @@ struct SoulseekView: View {
         }
     }
 
-    // A download's state icon; while downloading, a ring that fills with progress.
     private func statusGlyph(_ d: SoulseekClient.Download) -> some View {
         Group {
             if d.state == .downloading {
-                // A bulk run reports no per-track percentage, so it spins.
                 if d.batch != nil {
                     ProgressView().controlSize(.mini)
                 } else {
@@ -576,7 +527,6 @@ struct SoulseekView: View {
         .frame(width: 14, height: 14)
     }
 
-    // Download state, or the post-download stage once the file has landed.
     @ViewBuilder
     private func rowIcon(_ d: SoulseekClient.Download) -> some View {
         switch d.state == .complete ? processor.stages[d.id] : nil {
@@ -595,7 +545,6 @@ struct SoulseekView: View {
         d.statusText(stage: processor.stages[d.id])
     }
 
-    // Actions
     private func download(_ ids: Set<SoulseekClient.Hit.ID>) {
         client.get(client.hits.filter { ids.contains($0.id) })
         selection = []
@@ -609,7 +558,6 @@ struct SoulseekView: View {
     }
 }
 
-// The copies of one track handed to DuplicatesSheet.
 private struct DuplicateReview: Identifiable {
     let id = UUID()
     let tracks: [Track]

@@ -1,10 +1,10 @@
-import SwiftUI
-
 /**
  * SoulseekAccountPanel
- * Shown until Sockseek is found and an account is saved, or when editing.
- * Password is prefilled from the saved account.
+ * Manages Soulseek account settings.
  */
+
+import SwiftUI
+
 struct SoulseekAccountPanel: View {
     @ObservedObject var client: SoulseekClient
     @Binding var password: String

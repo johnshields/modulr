@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * RecentSearches
- * Newest first, de-duplicated ignoring case, capped at maxRecentSearches.
- * Kept in UserDefaults.
+ * Stores recent search terms without duplicates.
  */
+
+import Foundation
+
 struct RecentSearches {
     private let defaults = UserDefaults.standard
     private let kRecent = "modulr.soulseek.recentSearches"
@@ -14,7 +14,6 @@ struct RecentSearches {
         defaults.stringArray(forKey: kRecent) ?? []
     }
 
-    // `list` with `query` moved to the front, capped and saved.
     func remembering(_ query: String, in list: [String]) -> [String] {
         var list = list.filter { $0.caseInsensitiveCompare(query) != .orderedSame }
         list.insert(query, at: 0)

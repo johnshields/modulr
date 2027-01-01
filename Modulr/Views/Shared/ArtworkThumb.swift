@@ -1,13 +1,11 @@
+/**
+ * ArtworkThumb
+ * Loads and displays track artwork thumbnails.
+ */
+
 import SwiftUI
 import AppKit
 
-/**
- * ArtworkThumb
- * A track's embedded artwork, with a music note until the artwork loads
- * or when there is none. Loaded
- * images go into the caller's cache so rows recreated by a lazy list do not
- * load again.
- */
 struct ArtworkThumb: View {
     let url: URL
     @Binding var cache: [URL: NSImage]

@@ -1,14 +1,12 @@
+/**
+ * SpectrumGenerator
+ * Computes spectrograms and frequency cutoffs with Accelerate.
+ */
+
 import Foundation
 import Accelerate
 import AVFoundation
 
-/**
- * SpectrumGenerator
- * Offline STFT via vDSP (Accelerate). `generate(url:)` builds the full time x
- * frequency dB matrix (SpectrumSheet); `findCutoff(url:)` finds the hard lossy
- * shelf used by QualityCache. Both share `iterateSTFT`: 4096-sample Hann window,
- * 50% overlap, dB-clamped to [minDB, maxDB].
- */
 enum SpectrumGenerator {
     static let fftSize = 4096
     static let hopSize = 2048
@@ -25,7 +23,6 @@ enum SpectrumGenerator {
 
     enum GenerateError: Error { case openFailed, allocFailed, readFailed }
 
-    // Full spectrum for visualization.
     static func generate(url: URL) async throws -> Spectrum {
         let pcm = try loadMonoPCM(url: url)
         let bins = fftSize / 2
@@ -50,7 +47,6 @@ enum SpectrumGenerator {
 
     struct CutoffResult { let cutoffHz: Double; let sampleRate: Double }
 
-    // Detect the spectral cutoff (Hz): average across time, smooth, find the hard shelf.
     static func findCutoff(url: URL, windowStride: Int = 4) throws -> CutoffResult {
         let pcm = try loadMonoPCM(url: url)
         let bins = fftSize / 2
@@ -73,7 +69,6 @@ enum SpectrumGenerator {
         return CutoffResult(cutoffHz: cutoff, sampleRate: pcm.sampleRate)
     }
 
-    // Per-bin 90th percentile over time.
     static func percentileProfile(data: [Float], columns: Int, bins: Int,
                                   pct: Double = 0.90) -> [Float] {
         guard columns > 0 else { return [Float](repeating: minDB, count: bins) }
@@ -87,7 +82,6 @@ enum SpectrumGenerator {
         return out
     }
 
-    // Three-way partition skips equal values, common at the noise floor.
     private static func select(_ values: inout [Float], at index: Int) -> Float {
         var low = 0
         var high = values.count
@@ -115,7 +109,6 @@ enum SpectrumGenerator {
         return values[index]
     }
 
-    // Highest hard shelf (>= 20 dB drop over 1 kHz into a flat floor), else Nyquist.
     static func detectCutoff(spectrum: [Float], sampleRate: Double) -> Double {
         let bins = spectrum.count
         guard bins > 16 else { return sampleRate / 2 }
@@ -147,7 +140,6 @@ enum SpectrumGenerator {
         var out = [Float](repeating: 0, count: values.count)
         let half = width / 2
         var sum: Float = 0
-        // Prime sum with the first `width` samples.
         for i in 0..<min(width, values.count) { sum += values[i] }
         for i in 0..<values.count {
             if i > half, i + half - width >= 0 {
@@ -183,8 +175,6 @@ enum SpectrumGenerator {
         return MonoPCM(mono: mono, frames: frames, sampleRate: format.sampleRate)
     }
 
-    // Runs the STFT and yields each window's dB magnitudes (length `bins`)
-    // to `onWindow`. `stride` skips windows (1 = every window).
     private static func iterateSTFT(
         mono: [Float],
         frames: Int,
@@ -263,11 +253,6 @@ enum SpectrumGenerator {
     }
 }
 
-/**
- * SpectrumImageRenderer
- * Turns a Spectrum into a CGImage. Each pixel (x, y) maps to one time column +
- * one linearly-spaced frequency bin (Spek convention).
- */
 enum SpectrumImageRenderer {
     static func render(_ spectrum: SpectrumGenerator.Spectrum,
                        width: Int, height: Int) -> CGImage? {

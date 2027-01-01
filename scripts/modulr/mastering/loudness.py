@@ -1,4 +1,8 @@
-"""Folder-level loudness matching + single-file boost."""
+"""loudness
+
+Matches loudness across tracks and calculates gain.
+"""
+
 import os
 import shutil
 
@@ -8,10 +12,6 @@ from .ffmpeg import FfmpegRunner, GainApplier, VolumeMeter, err_excerpt
 
 
 class LoudnessNormalizer:
-    """Folder mode: match every track to the loudest track's mean,
-    capped by per-track headroom. Two-pass (measure all, then apply).
-    Single-file mode: boost one track to safe peak.
-    """
 
     SAFE_HEADROOM_DB = 0.3
     MIN_USEFUL_GAIN_DB = 0.5
@@ -24,13 +24,7 @@ class LoudnessNormalizer:
         self._meter = meter or VolumeMeter(ff)
         self._gain = gain or GainApplier(ff)
 
-    # Single file
-
     def _plan_boost(self, path, name, done_on_unmeasured):
-        """Measure + log the safe-peak boost plan. Returns the gain in dB, or
-        None after logging why there is nothing to apply (DONE included,
-        except for an unmeasurable track when done_on_unmeasured is False).
-        """
         log_progress(1, 1, name)
         try:
             mean, peak = self._meter.measure(path)
@@ -59,9 +53,6 @@ class LoudnessNormalizer:
         log_done()
 
     def boost_to_sibling(self, path):
-        """Write a `<stem>_loud<ext>` next to source with the safe-peak boost
-        applied; leaves original intact.
-        """
         name = os.path.basename(path)
         gain = self._plan_boost(path, name, done_on_unmeasured=True)
         if gain is None:
@@ -78,8 +69,6 @@ class LoudnessNormalizer:
         shutil.move(out, dst)
         log(f"BOOSTED: {os.path.basename(dst)} gain=+{gain:.1f}dB")
         log_done()
-
-    # Folder match
 
     def match_folder(self, folder, apply=False):
         if not self._ffmpeg.available():

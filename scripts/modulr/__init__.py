@@ -1,1 +1,4 @@
-"""Modulr analyze + tag toolkit behind the scripts/analyze.py CLI."""
+"""modulr
+
+Audio processing and library tools for Modulr.
+"""

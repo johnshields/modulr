@@ -1,35 +1,26 @@
+/**
+ * CueStore
+ * Stores cue edits and reconciles imported cue points.
+ */
+
 import Foundation
 import Combine
 
-// One cue as Modulr holds it.
 struct SavedCue: Equatable {
     let uid: String
-    // The file's path when the cue was last touched, for naming the file to rekordbox.
     var path: String
     var mark: RekordboxLibrary.Mark
-    // A change rekordbox has not been given yet.
     var pending: Bool
-    // Cleared here; kept, while pending, so rekordbox's copy is cleared too.
     var removed: Bool
 }
 
-/**
- * CueStore
- * Hot cues, memory cues and the deck's CUE point for every track, saved in
- * the library database. Cues set or cleared here stay pending until a
- * rekordbox sync writes them; everything else mirrors what rekordbox holds,
- * so edits made on either side reach the other.
- */
 final class CueStore: ObservableObject {
     typealias Mark = RekordboxLibrary.Mark
 
     static let shared = CueStore()
-    // The deck's CUE point: Modulr's own kind, never sent to rekordbox.
     static let cuePointKind = -1
 
-    // Every track's cues, by folded path.
     @Published private(set) var cues: [String: [SavedCue]] = [:]
-    // Fires when a change is made that rekordbox should hear about.
     let edited = PassthroughSubject<Void, Never>()
 
     private let db = Database.shared
@@ -52,17 +43,12 @@ final class CueStore: ObservableObject {
             .store(in: &subscriptions)
     }
 
-    /**
-     * Reading
-     */
-    // Hot cues, memory cues and loops to draw, in time order.
     func marks(for url: URL?) -> [Mark] {
         rows(url).filter { !$0.removed && $0.mark.kind != Self.cuePointKind }
             .map(\.mark)
             .sorted { $0.ms < $1.ms }
     }
 
-    // The hot cue on a pad, counted 0 to 7 for A to H.
     func hotCue(_ pad: Int, for url: URL?) -> Mark? {
         rows(url).first { !$0.removed && $0.mark.kind == Mark.padKinds[pad] }?.mark
     }
@@ -75,11 +61,6 @@ final class CueStore: ObservableObject {
         url.flatMap { cues[RekordboxLibrary.key($0.path)] } ?? []
     }
 
-    /**
-     * Editing
-     * A cue takes the place of whatever held its slot: a hot cue's slot is its
-     * pad, a memory cue's is its position.
-     */
     func setHotCue(_ pad: Int, at time: TimeInterval, for url: URL) {
         put(Mark(ms: Self.ms(time), kind: Mark.padKinds[pad], endMs: nil), for: url)
     }
@@ -106,7 +87,6 @@ final class CueStore: ObservableObject {
         put(Mark(ms: Self.ms(time), kind: Self.cuePointKind, endMs: nil), for: url)
     }
 
-    // A pad or number key: jumps to its hot cue, or sets one at the playhead when the pad is empty.
     func triggerHotCue(_ pad: Int, on player: AudioPlayer) {
         guard let url = player.currentURL else { return }
         if let mark = hotCue(pad, for: url) {
@@ -117,21 +97,15 @@ final class CueStore: ObservableObject {
         }
     }
 
-    /**
-     * CUE/LOOP CALL: moves to the memory cue after or before the playhead and waits there, as a CDJ does.
-     * A playing deck is left alone unless that is turned on in Settings.
-     */
     func callMemoryCue(forward: Bool, on player: AudioPlayer) {
         guard !player.isPlaying || AppFeatures.shared.memoryCuesWhilePlaying else { return }
         let now = Self.ms(player.currentTime)
-        // A playhead sitting on a memory cue steps to the one beyond it.
         let near = Self.ms(AudioPlayer.cueTolerance)
         let memory = marks(for: player.currentURL).filter(\.isMemory)
         let target = forward ? memory.first { $0.ms > now + near } : memory.last { $0.ms < now - near }
         if let target { player.callCue(at: Double(target.ms) / 1000) }
     }
 
-    // The deck's CUE point is kept per track, unless that is turned off in Settings.
     func attach(to player: AudioPlayer) {
         player.savedCuePoint = { [weak self] url in
             AppFeatures.shared.keepCuePoints ? self?.cuePoint(for: url) : nil
@@ -141,7 +115,6 @@ final class CueStore: ObservableObject {
         }
     }
 
-    // A renamed or converted file keeps its cues, moved by `offsetMs` when its audio shifted.
     func move(from old: URL, to new: URL, offsetMs: Double? = nil) {
         let oldKey = RekordboxLibrary.key(old.path), newKey = RekordboxLibrary.key(new.path)
         guard let held = cues[oldKey], oldKey != newKey || offsetMs != nil else { return }
@@ -162,7 +135,6 @@ final class CueStore: ObservableObject {
         cues = all
     }
 
-    // A saved loop stays where it is during grid edits.
     func retime(_ url: URL, by map: GridEdit.TimeMap) {
         guard map != .identity else { return }
         for cue in rows(url) where !cue.removed && cue.mark.endMs == nil {
@@ -174,7 +146,6 @@ final class CueStore: ObservableObject {
     }
 
     func importMarks(from source: URL, to target: URL) {
-        // Local pads, memory cues and pending deletions keep their slots.
         for mark in marks(for: source) {
             guard !rows(target).contains(where: { Self.sameSlot($0.mark, mark) }) else { continue }
             replaceSlot(of: mark, for: target, pending: true, removed: false)
@@ -213,7 +184,6 @@ final class CueStore: ObservableObject {
 
     private func replaceSlot(of mark: Mark, for url: URL, pending: Bool, removed: Bool) {
         let key = RekordboxLibrary.key(url.path)
-        // Only deletions awaiting sync need a placeholder.
         let cue = removed && !pending ? nil :
             SavedCue(uid: Self.newUID(), path: url.path, mark: mark, pending: pending, removed: removed)
         var held = cues[key] ?? []
@@ -227,12 +197,6 @@ final class CueStore: ObservableObject {
         if pending { edited.send() }
     }
 
-    /**
-     * rekordbox
-     * Pending changes go out with a sync; what rekordbox then holds comes back
-     * in and replaces everything that is not still pending.
-     */
-    // The pending rows, and the request rows built from them.
     func pendingEdits() -> (uids: Set<String>, request: [[String: Any]]) {
         var uids: Set<String> = []
         var set: [String: [[String: Int]]] = [:]
@@ -252,7 +216,6 @@ final class CueStore: ObservableObject {
         return (uids, request)
     }
 
-    // The rows of `uids` on files rekordbox wrote are no longer pending; a cue changed since then keeps waiting.
     func markSynced(_ uids: Set<String>, written paths: [String]) {
         var all = cues
         db.transaction {
@@ -284,7 +247,6 @@ final class CueStore: ObservableObject {
                 let mirrored = held.filter { !$0.pending && $0.mark.kind != Self.cuePointKind }
                 if theirs.isEmpty && mirrored.isEmpty { continue }
                 let kept = held.filter { $0.pending || $0.mark.kind == Self.cuePointKind }
-                // A pending change holds its slot against rekordbox's cue until it is synced.
                 let wanted = theirs.filter { mark in
                     !kept.contains { $0.pending && Self.sameSlot($0.mark, mark) }
                 }
@@ -314,7 +276,6 @@ final class CueStore: ObservableObject {
         a.kind == b.kind && (a.kind != Mark.memoryKind || a.ms == b.ms)
     }
 
-    // A library's cues run to thousands, too many for the short ids other rows use.
     private static func newUID() -> String {
         "CUE_\(UUID().uuidString)"
     }

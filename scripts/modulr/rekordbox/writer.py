@@ -1,15 +1,9 @@
-"""Two-way sync of Modulr playlists with rekordbox; the only code that writes to it.
+"""writer
 
-Reads a JSON request file, prints one REKORDBOX_SYNC line for RekordboxSync.swift.
-Relocations run first so entries keep cues and slots; playlists then merge
-against `base`, what both sides held last time, so edits on either side survive.
-Playlists deleted on one side are deleted on the other, and the order of
-playlists and folders merges the same way as their tracks. Tag edits and
-trashed files follow. Cues set or cleared in Modulr are written last, onto
-entries rekordbox has, then the beat grids edited in Modulr, into those
-entries' analysis files.
-Nothing is written while rekordbox runs or when it already matches.
+Reconciles playlist edits with the rekordbox collection.
 """
+
+import logging
 import os
 import unicodedata
 
@@ -17,8 +11,22 @@ from ..logger import emit, load_request
 from ..metadata.naming import EDITION_WORDS, drop_trailing, strip_decorations
 from . import cues, grids
 from .backup import BACKUP_DIR, backup
-from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, database_class, fold, folder_names
-from .relocate import common_bit_depths, is_file_path, plan_relocations, relocate, remap, save_analysis
+from .reader import (
+    DEFAULT_DB,
+    PLAYLIST_ATTRIBUTE,
+    SHARE_DIR,
+    database_class,
+    fold,
+    folder_names,
+)
+from .relocate import (
+    common_bit_depths,
+    is_file_path,
+    plan_relocations,
+    relocate,
+    remap,
+    save_analysis,
+)
 
 MARKER = "REKORDBOX_SYNC: "
 FOLDER_ATTRIBUTE = 1
@@ -28,13 +36,8 @@ FOLDER, PLAYLIST = "f", "p"
 
 
 def merge(base, mine, theirs):
-    """Three-way merge of ordered path lists, compared by fold().
-
-    One side unchanged since `base` -> the other side wins outright. Both
-    changed -> `mine` keeps its order, loses what `theirs` removed, and
-    gains what `theirs` added at the end. With no base the two playlists
-    are meeting for the first time and `theirs` (rekordbox) is taken as it
-    is; an empty `theirs` leaves `mine`.
+    """Concurrent edits retain local order, honour deletions on either side
+    and append new rekordbox entries in device order.
     """
     if base is None:
         return list(theirs) if theirs else list(mine)
@@ -68,8 +71,6 @@ def dedupe(paths):
 
 
 def adopt(db, name, claimed):
-    """An unlinked Modulr playlist takes over the one rekordbox playlist of
-    the same name, if there is exactly one and no other playlist claims it."""
     matches = [p for p in db.get_playlist()
                if p.Attribute == PLAYLIST_ATTRIBUTE and str(p.ID) not in claimed
                and (p.Name or "").strip().lower() == name.lower()]
@@ -81,16 +82,12 @@ def stem(path):
 
 
 def is_filename_title(title, path=None):
-    """True for a title that is only a filename: empty, this file's stem, or
-    a Modulr-style name with a key/BPM block. Titles typed by hand are not."""
     if not title:
         return True
     return (path is not None and title == stem(path)) or strip_decorations(title) != title
 
 
 class Details:
-    """Title, artist and genre from a file's tags, as a rekordbox import reads
-    the file; each artist and genre is looked up or created once per sync."""
 
     def __init__(self, db, tags=None):
         self.db, self._artists, self._genres, self._albums = db, {}, {}, {}
@@ -101,15 +98,12 @@ class Details:
 
     @staticmethod
     def needed(content):
-        """Cheap check before any tag is read: no artist, an artist ending in an
-        edition word ("HAAi Extended"), or a stale filename title."""
         path = content.FolderPath
         return (not content.ArtistID or Details.edition_tailed(Details.artist_name(content))
                 or (is_filename_title(content.Title) and content.Title != stem(path)))
 
     @staticmethod
     def nfc(text):
-        """Tags may spell "ö" as o plus a combining mark; rekordbox uses one character."""
         return unicodedata.normalize("NFC", text).strip()
 
     @staticmethod
@@ -119,7 +113,6 @@ class Details:
 
     @staticmethod
     def without_edition(name):
-        """The artist without a trailing edition word an old remix parse added."""
         return " ".join(drop_trailing(name.split(), EDITION_WORDS, keep=1))
 
     @staticmethod
@@ -146,9 +139,6 @@ class Details:
         return (genre.Name or "").strip() if genre is not None and content.GenreID else ""
 
     def genre_plan(self, contents, exists=os.path.exists):
-        """Genres to copy where one side is empty: (to_rekordbox, to_files).
-        to_rekordbox is [(content, name)], to_files is [(path, name)]. A genre
-        set on both sides is never touched."""
         to_rekordbox, to_files = [], []
         for content in contents:
             path = content.FolderPath
@@ -175,7 +165,6 @@ class Details:
         return int(digits) if len(digits) == YEAR_DIGITS and digits.isdigit() else None
 
     def edited(self, content, edit):
-        """The fields of a tag edit made in Modulr that differ from rekordbox's."""
         out = {}
         title, artist = self.nfc(edit.get("title") or ""), self.nfc(edit.get("artist") or "")
         album, genre = self.nfc(edit.get("album") or ""), self.nfc(edit.get("genre") or "")
@@ -198,9 +187,6 @@ class Details:
         return (album.Name or "").strip() if album is not None and content.AlbumID else ""
 
     def changes(self, content, path, old_path=None):
-        """{"title", "artist", "genre", "album", "year"} to set from the file's
-        tags: a missing or edition-tailed artist, a filename-only title and
-        whichever of the rest rekordbox lacks. Empty when right."""
         out = {}
         title = self.nfc(self.tags.read_title(path) or "") or stem(path)
         if is_filename_title(content.Title, old_path or path) and content.Title != title:
@@ -237,15 +223,12 @@ class Details:
             content.ReleaseYear = changes["year"]
 
     def fill(self, content, path, old_path=None):
-        """changes() applied at once, for entries already being written."""
         found = self.changes(content, path, old_path)
         self.apply(content, found)
         return bool(found)
 
 
 def folder_at(db, names, create=True):
-    """The folder at a path of names, None for the top level or, with
-    create off, for a path rekordbox does not have."""
     parent = None
     for name in names:
         found = next((p for p in db.get_playlist(ParentID=parent.ID if parent else TOP_LEVEL)
@@ -265,7 +248,6 @@ def changed_since(base_name, base_paths, name, paths):
 
 
 def forget(db, content):
-    """Removes a track from rekordbox: its playlist slots, its cues and every other row kept for it."""
     from pyrekordbox.masterdb import models
     for song in list(db.get_playlist_songs(ContentID=content.ID)):
         db.remove_from_playlist(song.PlaylistID, song)
@@ -282,9 +264,6 @@ def order_key(item):
 
 
 def merge_order(base, mine, theirs, hand):
-    """One level's order. With no base, an order set by hand in Modulr leads
-    and rekordbox's leads otherwise; after that the side that changed leads,
-    Modulr when both did. Items only the other side lists follow."""
     if base is None:
         lead, rest = (mine, theirs) if hand or not theirs else (theirs, mine)
     elif [order_key(i) for i in mine] == [order_key(i) for i in base]:
@@ -307,8 +286,6 @@ def row_item(row, uids):
 
 
 def arrange(db, rows, items, final):
-    """Puts the rows Modulr knows into `final` order, in the slots those rows
-    already hold, so playlists only rekordbox has keep their place."""
     rank = {order_key(i): n for n, i in enumerate(final)}
     slots = [n for n, item in enumerate(items) if item is not None and order_key(item) in rank]
     ranked = sorted(slots, key=lambda n: rank[order_key(items[n])])
@@ -321,8 +298,6 @@ def arrange(db, rows, items, final):
 
 
 def plan_order(db, levels, uids):
-    """[(rows, items, final, result)] for the levels rekordbox has; result
-    is what Modulr is told, with "pulled" when its own order must change."""
     plans = []
     for level in levels or []:
         names = level.get("folder") or []
@@ -361,7 +336,9 @@ def drop_emptied(db, folder_ids, kept=()):
     waiting = list(folder_ids)
     while waiting:
         folder = db.get_playlist(ID=waiting.pop())
-        if folder is None or folder.Attribute != FOLDER_ATTRIBUTE or db.get_playlist(ParentID=folder.ID).count():
+        if folder is None or folder.Attribute != FOLDER_ATTRIBUTE:
+            continue
+        if db.get_playlist(ParentID=folder.ID).count():
             continue
         if str(folder.ID) in kept:
             continue
@@ -370,7 +347,6 @@ def drop_emptied(db, folder_ids, kept=()):
 
 
 def rekordbox_running():
-    """pyrekordbox's own check, the one its commit refuses on."""
     try:
         from pyrekordbox.utils import get_rekordbox_pid
     except ImportError:
@@ -379,7 +355,6 @@ def rekordbox_running():
 
 
 def library_id(db):
-    """rekordbox's own id for the library, so a different or reset library is never read as deletions."""
     found = db.get_property().first()
     return str(found.DBID) if found is not None and found.DBID else None
 
@@ -390,7 +365,6 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
     relocations = request.get("relocations") or []
     if not os.path.exists(db_path):
         return {"error": "rekordbox library not found"}
-    # Checked before anything is written, not only at commit time.
     if running():
         return {"error": "rekordbox is open"}
     Database = database_class()
@@ -412,15 +386,12 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         removed = []
         for path in request.get("removed") or []:
             content = known.get(fold(path))
-            # A file put back from the Trash keeps its entry.
             if content is None or exists(path):
                 continue
             saved = saved or backup(db_path, backup_dir)
             forget(db, content)
             del known[fold(path)]
             removed.append(path)
-        # Entries Modulr added before titles and artists were carried over, and
-        # titles left on an old filename, are repaired from the file's tags.
         stale = [(c, details.changes(c, c.FolderPath)) for c in known.values()
                  if Details.needed(c) and exists(c.FolderPath)]
         stale = [(c, found) for c, found in stale if found]
@@ -438,7 +409,6 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
             saved = saved or backup(db_path, backup_dir)
             details.apply(content, found)
             tagged.append(edit["path"])
-        # Genres flow both ways, only into a side that has none.
         genres_in, genres_out = details.genre_plan(list(known.values()), exists)
         if genres_in and not saved:
             saved = backup(db_path, backup_dir)
@@ -459,17 +429,16 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         for item in wanted:
             name = (item.get("name") or "").strip()
             mine_all = dedupe(item.get("paths") or [])
-            # Only files rekordbox has, or can be given, take part in the sync.
             mine = [p for p in mine_all if fold(p) in known or exists(p)]
             missing = [p for p in mine_all if p not in mine]
             base = item.get("base") or {}
             base_paths = remap(base.get("paths"), relocated)
             folder = item.get("folder") or []
 
-            playlist = db.get_playlist(ID=item["rekordbox_id"]) if item.get("rekordbox_id") else None
-            # Deleted in rekordbox since the last sync, and not edited in Modulr since.
-            if playlist is None and item.get("rekordbox_id") and same_library and item.get("base") \
-                    and not changed_since(base.get("name"), base_paths, name, mine):
+            linked_id = item.get("rekordbox_id")
+            playlist = db.get_playlist(ID=linked_id) if linked_id else None
+            missing_link = playlist is None and linked_id and same_library and item.get("base")
+            if missing_link and not changed_since(base.get("name"), base_paths, name, mine):
                 gone.append(item.get("uid"))
                 continue
             if playlist is None:
@@ -482,7 +451,6 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
             else:
                 songs = sorted(playlist.Songs, key=lambda s: s.TrackNo)
                 theirs = [s.Content.FolderPath for s in songs if is_file_path(s.Content.FolderPath)]
-                # Streaming and other non-file entries cannot live in Modulr, so those entries stay in rekordbox.
                 other = [s.Content for s in songs if not is_file_path(s.Content.FolderPath)]
                 their_name = playlist.Name
                 final_paths = merge(base_paths, mine, theirs)
@@ -494,7 +462,6 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
                 or final_name != their_name or final_folder != their_folder
             pull = [fold(p) for p in final_paths] != [fold(p) for p in mine] or final_name != name \
                 or final_folder != folder
-            # On a first link rekordbox's list replaces Modulr's, dead entries included.
             if playlist is not None and base_paths is None and theirs:
                 missing = []
             results.append({"uid": item.get("uid"), "name": final_name, "folder": final_folder,
@@ -565,7 +532,6 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
             db.commit()
             notes = save_analysis(db, moves, relocated)
         grids_written, grid_notes = grids.write(grid_jobs, share_dir, backup_dir)
-        # File tags change only after rekordbox's own write has gone through.
         for path, name in genres_out:
             details.tags.set_tag(path, "genre", name)
         out = {"playlists": results, "relocated": relocated, "skipped": skipped, "notes": notes,
@@ -577,7 +543,8 @@ def sync(request, db_path=DEFAULT_DB, backup_dir=BACKUP_DIR, exists=os.path.exis
         if saved:
             out["backup"] = saved
         return out
-    except Exception as exc:  # reported to the UI; any backup stays in place
+    except Exception as exc:
+        logging.getLogger(__name__).debug("Could not save rekordbox changes", exc_info=True)
         out = {"error": str(exc)}
         if saved:
             out["backup"] = saved

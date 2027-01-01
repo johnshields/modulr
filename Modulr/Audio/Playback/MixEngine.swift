@@ -1,56 +1,46 @@
+/**
+ * MixEngine
+ * Routes both decks to the master and headphone outputs.
+ */
+
 import Foundation
 import AVFoundation
 import AudioToolbox
 import CoreAudio
 import Combine
 
-/**
- * MixEngine
- * The one audio engine both decks play through. Each deck's channel strip
- * feeds a master bus and a cue bus. On an output with a second stereo pair
- * (a controller's headphone socket), a matrix mixer sends the master to the
- * first pair and the headphone blend to the second. Otherwise a cued deck
- * is heard on the one pair whatever its fader. The cue joins after the
- * recorder's tap, so a recording holds the master alone.
- */
 final class MixEngine: ObservableObject {
     static let shared = MixEngine()
 
     @Published private(set) var headphonesRouted = false
     let monitor = PlaybackMonitor()
-    // Taken before the master level.
     let recorder = MixRecorder()
 
     private let engine = AVAudioEngine()
     private let masterBus = AVAudioMixerNode()
     private let cueBus = AVAudioMixerNode()
-    // The master level without headphones routed, and where the master meter reads.
     private let outputLevel = AVAudioMixerNode()
     private static let recordTapFrames: AVAudioFrameCount = 4096
-    // 120 BPM, for a beat effect on a track with no BPM.
     private static let fallbackBeat: TimeInterval = 0.5
     private static let masterLevelInput: AVAudioNodeBus = 0
     private static let cueLevelInput: AVAudioNodeBus = 1
     private let players: [AudioPlayer]
     private var busIndex: [Deck: AVAudioNodeBus] = [:]
     private var matrix: AVAudioUnit?
-    // A controller's own master knob sets the level.
     private var outputIsController = false
     private let secondOutput = SecondOutput()
     private var matrixRouted = false
     private var mainChannels: UInt32 = 0
-    // Read from the device: the engine reports an aggregate device as stereo.
+    // AVAudioEngine reports aggregate devices as stereo.
     private var outputChannels: UInt32 = 0
     private var secondChannel: UInt32?
     private var secondRequest = ""
     private var subscriptions: Set<AnyCancellable> = []
 
-    // Channels in a stereo pair, and the first output channel of the headphone pair (outputs 3-4).
     private static let pair: UInt32 = 2
     private static let headphoneChannel: UInt32 = pair
     private static let masterInput: UInt32 = 0
     private static let cueInput: UInt32 = pair
-    // The matrix mixer's element for its overall volume.
     private static let matrixGlobal: AudioUnitElement = 0xFFFF_FFFF
     private static let matrixInputBuses: UInt32 = 2
     private static let matrixOutputBuses: UInt32 = 1
@@ -75,7 +65,6 @@ final class MixEngine: ObservableObject {
 
     let trackLoaded = PassthroughSubject<Deck, Never>()
 
-    // In mixer view a playing deck keeps its track, as a CDJ's load lock does; the single deck is replaced.
     func canLoad(on deck: Deck) -> Bool {
         !(Self.twoDecks && self.deck(deck).isPlaying)
     }
@@ -101,12 +90,6 @@ final class MixEngine: ObservableObject {
         return load(url, on: deck)
     }
 
-    /**
-     * A track chosen in a list plays at once on the single deck. In mixer
-     * view an empty deck A takes it; otherwise the choice of deck is the
-     * caller's to ask for, which false reports, unless `asks` is off and it
-     * goes to a free deck.
-     */
     func open(_ url: URL, asks: Bool) -> Bool {
         guard Self.twoDecks else {
             deck(.a).loadAndPlay(url)
@@ -119,7 +102,6 @@ final class MixEngine: ObservableObject {
         return true
     }
 
-    // A controller turns the Mixer switch on as it connects.
     static var twoDecks: Bool { AppFeatures.shared.mixerMode }
 
     private func add(_ player: AudioPlayer) {
@@ -139,23 +121,15 @@ final class MixEngine: ObservableObject {
         player.monitor.meter(player.strip.meter)
     }
 
-    /**
-     * Mixer
-     * Fader, crossfader and cue are gains on each deck's connections to the
-     * buses; the master level and headphone blend are matrix crosspoints.
-     */
     private func observeMixer() {
-        // Deferred a turn so the published values have landed when they are read.
         Mixer.shared.objectWillChange.merge(with: AppFeatures.shared.objectWillChange)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.applyMixer() }
             .store(in: &subscriptions)
-        // Back on the single deck, deck B is out of sight, so it stops playing.
         AppFeatures.shared.$mixerMode.dropFirst().filter { !$0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.deck(.b).pause() }
             .store(in: &subscriptions)
-        // A beat effect keeps time with its deck as the tempo moves or another track is loaded.
         for player in players {
             player.monitor.$tempoRate.map { _ in () }.merge(with: player.$currentURL.map { _ in () })
                 .receive(on: DispatchQueue.main)
@@ -175,7 +149,6 @@ final class MixEngine: ObservableObject {
 
     private func applyMixer() {
         let mixer = Mixer.shared
-        // With no headphone pair, the cue bus joins the main output at the cue's share of the headphone blend.
         let cueOnMain = !wantsHeadphones
         if cueOnMain { cueBus.outputVolume = AppFeatures.shared.headphoneCue ? 1 : 0 }
         for player in players {
@@ -183,7 +156,6 @@ final class MixEngine: ObservableObject {
             let channel = mixer.channel(player.deck)
             player.strip.apply(channel)
             let toMaster = channel.fader * mixer.crossfaderGain(player.deck)
-            // On the main output a cued deck is topped up to the cue's level, so one both cued and faded up is not doubled.
             let cued: Float = cueOnMain ? max(0, 1 - mixer.headMix - toMaster) : 1
             player.strip.meter.destination(forMixer: masterBus, bus: bus)?.volume = toMaster
             player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? cued : 0
@@ -193,7 +165,6 @@ final class MixEngine: ObservableObject {
         if routed && secondRequest == wantedSecond { applyMasterLevel() } else { reconnect() }
     }
 
-    // The master level is a matrix crosspoint with headphones routed, the output level's volume without.
     private func applyMasterLevel() {
         if matrixRouted { setCrosspoints() } else { outputLevel.outputVolume = masterGain }
     }
@@ -212,11 +183,6 @@ final class MixEngine: ObservableObject {
         return SecondOutput.device(withUID: uid) != nil && SecondOutput.uid(of: main) != uid ? uid : ""
     }
 
-    /**
-     * Output routing
-     * Without headphones or a second output, the master bus plays straight out and the cue bus
-     * joins it at the output level, past the recorder's tap on the master bus.
-     */
     private func connectOutput() {
         let headphones = wantsHeadphones
         engine.disconnectNodeOutput(masterBus)
@@ -225,9 +191,10 @@ final class MixEngine: ObservableObject {
         masterBus.outputVolume = 1
         if let matrix { engine.disconnectNodeOutput(matrix) }
         let hardware = engine.outputNode.outputFormat(forBus: 0)
+        let layoutTag = kAudioChannelLayoutTag_DiscreteInOrder | outputChannels
         if wantsMatrix, let matrix,
            let stereo = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channels: Self.pair),
-           let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | outputChannels) {
+           let layout = AVAudioChannelLayout(layoutTag: layoutTag) {
             let all = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channelLayout: layout)
             outputLevel.outputVolume = 1
             cueBus.outputVolume = headphones || AppFeatures.shared.headphoneCue ? 1 : 0
@@ -270,7 +237,6 @@ final class MixEngine: ObservableObject {
         applyMasterLevel()
     }
 
-    // Matrix volumes start at 0: the overall, every input and output, and the crosspoints in use are opened.
     private func setCrosspoints() {
         guard let unit = matrix?.audioUnit else { return }
         let mixer = Mixer.shared
@@ -294,7 +260,6 @@ final class MixEngine: ObservableObject {
         }
     }
 
-    // Apple's matrix mixer only loads asynchronously; the engine plays stereo until it arrives.
     private func loadMatrix() {
         let description = AudioComponentDescription(
             componentType: kAudioUnitType_Mixer, componentSubType: kAudioUnitSubType_MatrixMixer,
@@ -318,13 +283,6 @@ final class MixEngine: ObservableObject {
         }
     }
 
-    /**
-     * Output device
-     * macOS AVAudioEngine does not follow the system default output when it
-     * changes (e.g. to AirPlay), so the default-device property is watched and
-     * the engine's output unit retargeted. AVAudioEngineConfigurationChange
-     * covers the device disappearing or changing format.
-     */
     private func observeRouteChanges() {
         NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main

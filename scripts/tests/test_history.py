@@ -1,6 +1,8 @@
-"""Pure-function tests for modulr.metadata.history.
-Run from project root:  python3 -m unittest scripts.tests.test_history
+"""test_history
+
+Checks title recovery from download history.
 """
+
 import os
 import sys
 import unittest
@@ -24,7 +26,7 @@ class ParseTests(unittest.TestCase):
 
 
 class LookupTests(unittest.TestCase):
-    known = [("On Hold", "Jamie xx Remix"), ("I Remember", "Luciid Edit"), ("I Remember", "Dankz Sguzr Edit")]
+    known = (("On Hold", "Jamie xx Remix"), ("I Remember", "Luciid Edit"), ("I Remember", "Dankz Sguzr Edit"))
 
     def test_flattened_title_matches_its_original(self):
         self.assertEqual(lookup("on hold jamie remix", "The xx", self.known), "On Hold (Jamie xx Remix)")

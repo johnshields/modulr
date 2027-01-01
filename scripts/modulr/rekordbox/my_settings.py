@@ -1,3 +1,8 @@
+"""my_settings
+
+Transfers player and mixer settings between profiles, USB and rekordbox.
+"""
+
 import base64
 import os
 import tempfile

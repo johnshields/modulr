@@ -1,1 +1,4 @@
-"""rekordbox layer: read-only view of the rekordbox collection."""
+"""rekordbox
+
+Collection sync and USB library support for rekordbox.
+"""

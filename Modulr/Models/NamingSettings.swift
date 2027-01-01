@@ -1,11 +1,10 @@
-import Foundation
-
 /**
  * NamingSettings
- * Filename and title conventions, stored in UserDefaults and passed to
- * analyze.py as environment variables; naming.py builds the names. Raw
- * values match naming.py ids. Defaults keep lowercase `title_KEY_BPM`.
+ * Stores filename and title formatting preferences.
  */
+
+import Foundation
+
 final class NamingSettings: ObservableObject {
     static let shared = NamingSettings()
 
@@ -18,16 +17,12 @@ final class NamingSettings: ObservableObject {
         var id: String { rawValue }
         var label: String { label(case: .asTagged, brackets: .square) }
 
-        // The format as it will come out with the chosen case and brackets,
-        // e.g. "TITLE_KEY_BPM" or "Artist - title (KEY, BPM)". The key block never changes case.
         func label(case nameCase: Case, brackets: Brackets) -> String {
             let block = brackets == .square ? "[KEY, BPM]" : "(KEY, BPM)"
             if self == .slugKeyBpm {
-                // Slugs default to lowercase, as in naming.py.
                 let title = nameCase == .asTagged ? "title" : nameCase.apply(to: "title")
                 return "\(title)_KEY_BPM"
             }
-            // Artist and title are cased separately, as naming.build_stem does.
             let title = nameCase.apply(to: "Title")
             let cased = hasArtist ? "\(nameCase.apply(to: "Artist")) - \(title)" : title
             return hasKey ? "\(cased) \(block)" : cased
@@ -63,7 +58,6 @@ final class NamingSettings: ObservableObject {
             }
         }
 
-        // The case applied to sample words, matching naming.apply_case.
         func apply(to text: String) -> String {
             switch self {
             case .lower: return text.lowercased()
@@ -78,12 +72,9 @@ final class NamingSettings: ObservableObject {
     enum Brackets: String, CaseIterable, Identifiable {
         case square, round
         var id: String { rawValue }
-        // The remix group always takes the other style.
         var label: String { label(case: .asTagged) }
 
-        // The sample remix group in the chosen case; the key block never changes case.
         func label(case nameCase: Case) -> String {
-            // Sentence case only capitalizes the title's first letter, so the remix group stays lower.
             let remix = nameCase == .sentence ? "remix" : nameCase.apply(to: "Remix")
             return self == .square ? "(\(remix)) [F, 127]" : "[\(remix)] (F, 127)"
         }
@@ -106,10 +97,8 @@ final class NamingSettings: ObservableObject {
     @Published var nameCase: Case { didSet { save(nameCase.rawValue, Keys.nameCase) } }
     @Published var brackets: Brackets { didSet { save(brackets.rawValue, Keys.brackets) } }
     @Published var titleTag: TitleTag { didSet { save(titleTag.rawValue, Keys.titleTag) } }
-    // Artist and remixer names keep the credited spelling, or follow the case setting.
     @Published var artistCase: ArtistCase { didSet { save(artistCase.rawValue, Keys.artistCase) } }
 
-    // UserDefaults key and environment variable for each setting.
     private enum Keys {
         static let format = ("modulr.nameFormat", "MODULR_NAME_FORMAT")
         static let keyNotation = ("modulr.keyNotation", "MODULR_KEY_NOTATION")
@@ -134,7 +123,6 @@ final class NamingSettings: ObservableObject {
         UserDefaults.standard.set(value, forKey: key.0)
     }
 
-    // Environment for analyze.py. Read from UserDefaults, so safe off the main thread.
     static var environment: [String: String] {
         var env = ProcessInfo.processInfo.environment
         for (defaultsKey, variable) in Keys.all {
@@ -143,18 +131,11 @@ final class NamingSettings: ObservableObject {
         return env
     }
 
-    /**
-     * Reading names
-     * Key/BPM blocks in every style Modulr writes, in any key notation:
-     * `_KEY_BPM`, ` [KEY, BPM]` and ` (KEY, BPM)`. Mirrors naming.py.
-     */
     private static let key = #"(?:[A-G][#b]?m?|\d{1,2}[ABabmd])"#
-    // Whole or decimal BPM, e.g. 126 or 125.9 from rekordbox's analysis.
     private static let bpm = #"\d{2,3}(?:\.\d{1,2})?"#
     private static let slugBlock = "_\(key)_\(bpm)$"
     private static let bracketBlock = #"\s*[\[(]"# + key + #",?\s+"# + bpm + #"[\])]$"#
 
-    // The stem without any trailing key/BPM blocks.
     static func stripDecorations(_ stem: String) -> String {
         var s = stem
         while true {
@@ -167,7 +148,6 @@ final class NamingSettings: ObservableObject {
         }
     }
 
-    // True when a filename stem already follows the chosen format.
     static func isNamed(_ stem: String) -> Bool {
         let format = UserDefaults.standard.string(forKey: Keys.format.0).flatMap(Format.init) ?? .slugKeyBpm
         let hasSlugBlock = stem.range(of: slugBlock, options: .regularExpression) != nil

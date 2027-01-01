@@ -1,16 +1,14 @@
+/**
+ * SidebarDisclosure
+ * Manages sidebar section expansion and drag state.
+ */
+
 import SwiftUI
 import AppKit
 
-/**
- * SectionDragWatch
- * True while a sidebar section is being dragged to a new place. The list's
- * own reorder drag tells no one that it has begun, so each press of the mouse
- * is followed until it is let go, looking for that drag on the drag pasteboard.
- */
 final class SectionDragWatch: ObservableObject {
     @Published private(set) var dragging = false
 
-    // The type SwiftUI puts on the drag pasteboard for a list row being moved.
     private static let reorderType = NSPasteboard.PasteboardType("com.apple.SwiftUI.listReorder")
     private static let interval: TimeInterval = 1.0 / 30
     private static let dropGrace: TimeInterval = 0.5
@@ -37,7 +35,6 @@ final class SectionDragWatch: ObservableObject {
         timer?.invalidate()
         let pasteboard = NSPasteboard(name: .drag)
         let before = pasteboard.changeCount
-        // Common modes, so it runs while the drag holds the run loop.
         let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] timer in
             guard let self else { return timer.invalidate() }
             if NSEvent.pressedMouseButtons & 1 == 0 {

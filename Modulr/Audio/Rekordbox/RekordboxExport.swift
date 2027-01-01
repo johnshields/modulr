@@ -1,3 +1,8 @@
+/**
+ * RekordboxExport
+ * Sends playlist exports to the USB writer and reports progress.
+ */
+
 import Foundation
 
 final class RekordboxExport: ObservableObject {
@@ -11,6 +16,14 @@ final class RekordboxExport: ObservableObject {
     struct Progress {
         let done: Int
         let total: Int
+
+        init?(line: String) {
+            guard let row = AnalyzeOutput.object(line, AnalyzeOutput.rekordboxExportProgress),
+                  let done = row["done"] as? Int,
+                  let total = row["total"] as? Int else { return nil }
+            self.done = done
+            self.total = total
+        }
     }
 
     struct PendingExport {
@@ -83,9 +96,8 @@ final class RekordboxExport: ObservableObject {
         let task = PythonRunner.shared.runStreaming(
             ["--rekordbox-export", file.path],
             onLine: { [weak self] line in
-                if let row = AnalyzeOutput.object(line, AnalyzeOutput.rekordboxExportProgress),
-                   let done = row["done"] as? Int, let total = row["total"] as? Int {
-                    self?.progress = Progress(done: done, total: total)
+                if let progress = Progress(line: line) {
+                    self?.progress = progress
                 } else if let row = AnalyzeOutput.object(line, AnalyzeOutput.rekordboxExport) {
                     result = row
                 }
@@ -130,8 +142,8 @@ final class RekordboxExport: ObservableObject {
     private func mark(_ mark: RekordboxLibrary.Mark) -> [String: Any] {
         var row: [String: Any] = ["ms": mark.ms, "kind": mark.kind]
         if let end = mark.endMs { row["end"] = end }
-        if let code = mark.color ?? RekordboxPalette.padCodes[mark.kind],
-           RekordboxPalette.hotCue.indices.contains(code - 1) {
+        let code = mark.color ?? RekordboxPalette.padCodes[mark.kind]
+        if let code, RekordboxPalette.hotCue.indices.contains(code - 1) {
             row["color"] = code
             row["rgb"] = Int(RekordboxPalette.hotCue[code - 1])
         }

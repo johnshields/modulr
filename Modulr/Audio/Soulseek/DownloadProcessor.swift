@@ -1,12 +1,11 @@
+/**
+ * DownloadProcessor
+ * Applies metadata and artwork to completed downloads.
+ */
+
 import Foundation
 import Combine
 
-/**
- * DownloadProcessor
- * Optional post-download steps for Soulseek files, the same ones a library
- * track gets: analyze (BPM + key tags), rename to DJ format, iTunes artwork.
- * Files run one at a time on a dedicated subprocess.
- */
 final class DownloadProcessor: ObservableObject {
     enum Stage: Equatable {
         case waiting, analyzing, artwork
@@ -38,9 +37,7 @@ final class DownloadProcessor: ObservableObject {
     @Published var rename: Bool { didSet { defaults.set(rename, forKey: kRename) } }
     @Published var artwork: Bool { didSet { defaults.set(artwork, forKey: kArtwork) } }
 
-    // Called on the main queue with the file's final URL (after any rename).
     var onFinished: ((_ id: String, _ file: URL) -> Void)?
-    // Writes artwork through Library.
     var applyArtwork: ((URL, Data, String) -> Void)?
 
     var anyEnabled: Bool { analyze || artwork }
@@ -131,10 +128,8 @@ final class DownloadProcessor: ObservableObject {
         var error: String?
     }
 
-    // Same CLI path as Analyzer.analyzeFile: forced detection, optional rename.
     @MainActor
     private func runAnalyze(_ url: URL, rename: Bool) async -> AnalyzeResult {
-        // runStreaming returns nil without calling onExit when the script is missing.
         guard PythonRunner.shared.scriptURL() != nil else {
             return AnalyzeResult(error: "analyze.py not found in the app bundle")
         }
@@ -172,7 +167,6 @@ final class DownloadProcessor: ObservableObject {
 
     private enum ArtworkOutcome { case added, existing, notFound }
 
-    // First iTunes match for the track's title + artist, only when none is embedded.
     @MainActor
     private func findArtwork(_ url: URL) async -> ArtworkOutcome {
         if await ArtworkLoader.load(url) != nil { return .existing }

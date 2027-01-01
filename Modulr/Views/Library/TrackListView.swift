@@ -1,3 +1,8 @@
+/**
+ * TrackListView
+ * Presents sortable track rows and manages selection.
+ */
+
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
@@ -17,7 +22,6 @@ struct TrackListView: View {
     @FocusState private var searching: Bool
     @FocusState private var listFocused: Bool
     @State private var filters: Set<TrackFilter> = []
-    // (done, total) while Find Genres runs; nil when idle.
     @State private var genreProgress: (done: Int, total: Int)?
     @State private var showMove = false
     @State private var showAddTracks = false
@@ -63,7 +67,6 @@ struct TrackListView: View {
         } ?? []
     }
 
-    // A musical key that mixes with the playing track: bold and green, else `base`.
     private func keyText(_ text: Text, key: String, compatible: Set<String>, base: Color) -> Text {
         let isCompat = !key.isEmpty && compatible.contains(key)
         return text
@@ -79,7 +82,6 @@ struct TrackListView: View {
             } else {
                 ScrollViewReader { proxy in
                     tableBody
-                        // A row picked from a controller's browse knob is brought into view.
                         .onChange(of: library.selection) { _, picked in
                             if picked.count == 1, let id = picked.first { proxy.scrollTo(id) }
                         }
@@ -100,12 +102,10 @@ struct TrackListView: View {
         }
         .onChange(of: search) { _, _ in refreshRows() }
         .onChange(of: filters) { _, _ in refreshRows() }
-        // A turn later, once the new format is saved where a track's name is checked against it.
         .onReceive(NamingSettings.shared.$format.dropFirst().receive(on: DispatchQueue.main)) { _ in
             refreshCounts()
             refreshRows()
         }
-        // The view is rebuilt when coming back from Seek, so the default sort is set on appear too.
         .onAppear { sortOrder = library.source.defaultSort }
         .onChange(of: library.source) { _, new in sortOrder = new.defaultSort }
         .onChange(of: library.selection) { _, _ in searching = false }
@@ -116,7 +116,6 @@ struct TrackListView: View {
                 filters.remove(filter)
             }
         }
-        // The No Genre filter belongs to the open folder or playlist, not every view after it.
         .onChange(of: viewKey) { _, _ in filters.remove(.noGenre) }
         .modifier(TrackActionSheets(
             state: actions, library: library, analyzer: analyzer, player: player, quality: quality,
@@ -124,7 +123,6 @@ struct TrackListView: View {
         ))
     }
 
-    // Changes whenever a different folder, playlist or favorites opens.
     private var viewKey: String {
         "\(library.source)|\(library.currentFolder?.path ?? "")|\(library.currentPlaylist?.id ?? "")"
             + "|\(library.currentUsbPlaylist?.id ?? "")|\(library.currentRecordingsFolder?.path ?? "")"
@@ -220,11 +218,6 @@ struct TrackListView: View {
         }
     }
 
-    /**
-     * Playlist actions
-     * Add Tracks shows for any playlist; Edit Order, Move and the rekordbox
-     * sync only once the playlist has tracks.
-     */
     @ViewBuilder
     private var playlistActions: some View {
         if let playlist = library.currentPlaylist {
@@ -269,11 +262,6 @@ struct TrackListView: View {
         }
     }
 
-    /**
-     * Folder actions
-     * Duplicates finder, then the Un-analyzed and Unformatted filters, each
-     * followed by a bulk action over its matches while it is on.
-     */
     @ViewBuilder
     private var folderActions: some View {
         if !library.tracks.isEmpty {
@@ -309,7 +297,6 @@ struct TrackListView: View {
         }
     }
 
-    // Fills empty genres for the whole open list from the iTunes lookup, no re-analysis needed.
     private var findGenresButton: some View {
         AppButton(title: genreProgress.map { "Finding \($0.done)/\($0.total)" } ?? "Find Genres \(count(.noGenre))",
                   systemImage: "wand.and.stars", kind: .primary, size: .small,
@@ -340,7 +327,6 @@ struct TrackListView: View {
             .help(filter.help)
     }
 
-    // Prepares every track in the open list that passes `filter`.
     private func filterAction(_ title: String, systemImage: String, help: String,
                               for filter: TrackFilter) -> some View {
         AppButton(title: title, systemImage: systemImage, kind: .primary, size: .small,
@@ -351,7 +337,6 @@ struct TrackListView: View {
         .help(help)
     }
 
-    // Mixer view's rows take the size chosen in Settings.
     private var rowTextSize: AppFeatures.ListTextSize { features.mixerMode ? features.mixerListTextSize : .standard }
     private var rowFont: Font {
         switch rowTextSize {
@@ -451,8 +436,6 @@ struct TrackListView: View {
             }
             .width(min: 100, ideal: 120, max: 150)
         } rows: {
-            // Rows drag as file URLs: onto a sidebar playlist, Finder or rekordbox.
-            // In a playlist shown in its own order, rows also drop back in to reorder.
             if canReorder {
                 ForEach(visible) { t in
                     TableRow(t).itemProvider { TrackDrag.begin(t, selection: library.selection, in: visible) }
@@ -491,7 +474,6 @@ struct TrackListView: View {
                 )
             }
         } primaryAction: { ids in
-            // Double-click or Return plays; a single click only selects.
             if let t = visible.first(where: { ids.contains($0.id) }) { onPlay(t.url) }
         }
     }

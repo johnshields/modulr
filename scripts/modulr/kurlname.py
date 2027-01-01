@@ -1,9 +1,6 @@
-"""
-kurlname
-Adjective-noun names with a music noun, e.g. daring-bassoon, lifted from kurl's
-username generator and used here to suggest playlist names. The adjective comes
-from coolname, the noun from faker-music's instrument and genre lists. Pure
-Python, no data files. Falls back to coolname's own slug if faker-music can't load.
+"""kurlname
+
+Generates playlist names from adjectives and musical terms.
 """
 
 import functools
@@ -15,8 +12,7 @@ MARKER = "PLAYLIST_NAME: "
 
 _MIN_LENGTH, _MAX_LENGTH = 3, 12
 
-# Entries in faker-music that are not music words (names, places, food, abbreviations).
-_STOPLIST = frozenset("ccm leona marfa raison raj sambal".split())
+_STOPLIST = frozenset(["ccm", "leona", "marfa", "raison", "raj", "sambal"])
 
 
 def _fold(word: str) -> str:
@@ -32,7 +28,7 @@ def _nouns() -> tuple[str, ...]:
     try:
         from faker_music.genres import genre_list
         from faker_music.instruments import instrument_list
-    except Exception:  # stdout is Modulr's line protocol, so the fallback is silent
+    except ImportError:
         return ()
 
     words = [w for entry in instrument_list for w in entry["instruments"]]
@@ -43,7 +39,6 @@ def _nouns() -> tuple[str, ...]:
 
 
 def generate() -> str:
-    # Deferred so the other analyze.py commands do not pay for the import.
     from coolname import generate as coolname_words
     from coolname import generate_slug
 
@@ -54,7 +49,6 @@ def generate() -> str:
 
 
 def playlist_name() -> str:
-    """A generated name as a playlist shows it: "daring_bassoon"."""
     return generate().replace("-", "_")
 
 

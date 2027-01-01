@@ -1,12 +1,10 @@
-import SwiftUI
-
 /**
  * LoudnessSheet
- * Measures peak via ffmpeg, computes a safe-headroom boost, and writes a
- * `<stem>_loud` sibling. After a preview, the original is either replaced
- * (trash + rename) or both are kept. Built on EnhancementSheetShell, shared
- * with Brighten and Convert.
+ * Measures audio levels and applies gain with headroom.
  */
+
+import SwiftUI
+
 struct LoudnessSheet: View {
     let track: Track
     @EnvironmentObject var library: Library
@@ -72,8 +70,6 @@ struct LoudnessSheet: View {
             PreviewResultButton(title: "Preview Boosted") { lifecycle.preview(in: player) }
         }
     }
-
-    // Actions
 
     private func startBoost() {
         lifecycle.run(sourceURL,

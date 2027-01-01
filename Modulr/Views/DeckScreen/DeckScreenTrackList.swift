@@ -1,12 +1,11 @@
+/**
+ * DeckScreenTrackList
+ * Browses library tracks on a deck screen.
+ */
+
 import SwiftUI
 import AppKit
 
-/**
- * DeckScreenTrackList
- * The shown track list in large rows for browsing on a deck screen. The row
- * the controller's browse knob selects is lit and kept in view; a tap selects
- * a row. Tracks load onto a deck from the controller's LOAD buttons.
- */
 struct DeckScreenTrackList: View {
     @ObservedObject var library: Library
     let metrics: DeckScreenMetrics
@@ -117,7 +116,6 @@ struct DeckScreenTrackList: View {
     private static let playedOpacity: CGFloat = 0.4
     static let badgeUnits: CGFloat = 4.5
 
-    // Count and how to load.
     private var footer: some View {
         HStack {
             Text("\(library.browseOrder.count) tracks")

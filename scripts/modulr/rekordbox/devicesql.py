@@ -1,23 +1,37 @@
-"""Brings a rekordbox USB's export.pdb in line with its exportLibrary.db, so
-rekordbox, older players and Modulr all list the same playlists and tracks.
+"""devicesql
 
-The file is edited in place the way rekordbox edits it: rows are added to
-pages with room, removed rows are marked absent, and every page touched
-records the edit. Nothing outside the tables written here is changed. The
-layout follows Deep Symmetry's crate-digger analysis.
+Writes DeviceSQL pages using Deep Symmetry’s crate-digger layout.
 """
+
 import struct
 
-from .usb import (GROUP_SIZE, HEAP_START, INDEX_PAGE, KEYS, OFFSETS_BITS, OFFSETS_MASK, PAGE_FLAGS_AT,
-                  PLAYLIST_ENTRIES, PLAYLIST_TREE, ROW_COUNTS_AT, ROWS_PER_GROUP, TABLE_SIZE, TABLES_START,
-                  TRACK_STRINGS_AT, TRACKS, data_pages, slots, table_at, text)
+from .usb import (
+    GROUP_SIZE,
+    HEAP_START,
+    INDEX_PAGE,
+    KEYS,
+    OFFSETS_BITS,
+    OFFSETS_MASK,
+    PAGE_FLAGS_AT,
+    PLAYLIST_ENTRIES,
+    PLAYLIST_TREE,
+    ROW_COUNTS_AT,
+    ROWS_PER_GROUP,
+    TABLE_SIZE,
+    TABLES_START,
+    TRACK_STRINGS_AT,
+    TRACKS,
+    data_pages,
+    slots,
+    table_at,
+    text,
+)
 
 GENRES, ARTISTS, ALBUMS, LABELS, COLORS, ARTWORK, COLUMNS, CATEGORIES, SORTS, PROPERTIES = \
     1, 2, 3, 4, 6, 13, 16, 17, 18, 19
 PAGE_LEN = 4096
 FILE_HEAD = struct.Struct("<7I")
 TABLE_POINTER = struct.Struct("<4I")
-# The fifth field of the file header, the same in every export.
 HEAD_FIFTH = 5
 FIRST_SEQUENCE = 1
 INDEX_FLAGS = 0x64
@@ -41,10 +55,9 @@ NODE = struct.Struct("<5I")
 NODE_ID_AT, NODE_NAME_AT = 12, 20
 TRACK_HEAD = struct.Struct("<HH18I6HBBHH")
 TRACK_ROW, TRACK_ID_AT, TRACK_STRINGS = 0x24, 72, 21
-# rekordbox leaves this much room after a track's strings, and players expect it.
+# Players expect padding after the last track string.
 TRACK_PADDING = 48
 ROW_PADDING = 4
-# A track, artist or album row carries its slot in the page, in steps of this.
 SHIFT_STEP = 0x20
 ARTIST, ARTIST_FAR, ALBUM, ALBUM_FAR = 0x60, 0x64, 0x80, 0x84
 NAME_FOLLOWS = 0x03
@@ -53,21 +66,19 @@ COUNT_AT = 4
 PROPERTY_ROW, PROPERTY_PADDING = 0x280, 8
 # A property row names where its version and device name start, a byte each.
 PROPERTY_OFFSETS = 2
-# What a category or sort row holds when the players do not show it.
 HIDDEN = 1
-# The one row of exportExt.pdb's eighth table; only the id in it is understood.
+# Only the ID of the single row in table 8 of exportExt.pdb is known.
 TAG_OWNER_ROW, TAG_OWNER_STRINGS, TAG_OWNER_PADDING = 0x700, 5, 20
 ON, OFF = "ON", "OFF"
 DATE = "%Y-%m-%d"
 DATE_LENGTH = len("YYYY-MM-DD")
-# What rekordbox writes for a field Modulr has no value for.
 UNKNOWN_3 = "2"
 ISRC, FIELD_3, KUVO, AUTOLOAD, ADDED, RELEASED, ANALYSIS, ANALYSED, COMMENT, TITLE, FILE, PATH = \
     0, 3, 6, 7, 10, 11, 14, 15, 16, 17, 19, 20
 
 
 class NoRoom(Exception):
-    """The file cannot take another page; the message says why."""
+    pass
 
 
 def align(size):
@@ -75,7 +86,6 @@ def align(size):
 
 
 def string(value):
-    """A DeviceSQL string: short ASCII when it fits, UTF-16 otherwise."""
     value = value or ""
     if value.isascii() and len(value) < SHORT_MAX:
         return bytes([(len(value) + 1) << 1 | 1]) + value.encode("ascii")
@@ -155,8 +165,6 @@ class Page:
         return at
 
     def seal(self, sequence):
-        """Records the edit as rekordbox does: the page takes the file's
-        sequence and names the rows touched, overall and group by group."""
         offsets, _ = self.counts
         for first in range(0, offsets, ROWS_PER_GROUP):
             base, _ = self.group(first)
@@ -182,14 +190,12 @@ class Pdb:
         return [self.page(start) for start in data_pages(self.data, table)]
 
     def rows(self, table):
-        """(page, slot, where the row starts) for every present row."""
         for page in self.pages(table):
             for slot, _, _ in slots(self.data, page.start):
                 if page.present(slot):
                     yield page, slot, page.row(slot)
 
     def grow(self, table):
-        """Adds the table's spare page to its chain and names a new spare past the file's end."""
         at = table_at(self.data, table)
         _, spare, first, last = struct.unpack_from("<4I", self.data, at)
         start = spare * self.page_len
@@ -211,7 +217,6 @@ class Pdb:
         return self.page(start)
 
     def add(self, table, build):
-        """Appends the row `build(slot)` returns to the first page with room, a new page if none has."""
         pages = self.pages(table)
         for page in reversed(pages):
             if page.room_for(len(build(page.next_slot()))):
@@ -262,7 +267,6 @@ def day(value):
 
 
 def track_row(content):
-    """A track row from a row of the library's content table."""
     def number(name, limit=0xFFFFFFFF):
         return min(int(getattr(content, name, None) or 0), limit)
 
@@ -347,9 +351,6 @@ def index_page(index, table, spare):
 
 
 def new_file(tables, seeded):
-    """A file of empty tables as rekordbox lays a new drive out, each an index
-    page and a spare. `seeded` is [(table, [row builders])], written a table at
-    a time in the order given, which is the order the pages are numbered in."""
     pages = [bytearray(PAGE_LEN)]
     for number, table in enumerate(tables):
         index = len(pages)
@@ -367,7 +368,6 @@ def new_file(tables, seeded):
 
 
 def fill(pdb, table, id_at, wanted, build):
-    """Adds the rows of a lookup table the file lacks; wanted is {id: what build takes ahead of the id}."""
     held = {struct.unpack_from("<I", pdb.data, row + id_at)[0] for _, _, row in pdb.rows(table)}
     for ident in sorted(set(wanted) - held):
         pdb.add(table, build(wanted[ident], ident))
@@ -388,9 +388,9 @@ def mirror_tracks(pdb, contents):
         path = content.analysisDataFilePath or ""
         moved = text(pdb.data, at) != path
         encoded = string(path)
-        # Only overwrite a short string of exactly the same size. Other layouts need new offsets.
         fits = encoded[0] & 1 and pdb.data[at] == encoded[0]
-        if text(pdb.data, row + offsets[TITLE]) != (content.title or "") or (moved and not fits):
+        title_changed = text(pdb.data, row + offsets[TITLE]) != (content.title or "")
+        if title_changed or (moved and not fits):
             page.remove(slot)
             added.append(content)
             continue
@@ -419,8 +419,12 @@ def mirror_tree(pdb, nodes):
     for page, slot, row in list(pdb.rows(PLAYLIST_TREE)):
         parent, _, order, ident, folder = NODE.unpack_from(pdb.data, row)
         node = wanted.get(ident)
-        if node is None or ident in seen or text(pdb.data, row + NODE_NAME_AT) != node["name"] \
-                or bool(folder) != node["folder"]:
+        if (
+            node is None
+            or ident in seen
+            or text(pdb.data, row + NODE_NAME_AT) != node["name"]
+            or bool(folder) != node["folder"]
+        ):
             page.remove(slot)
             removed += 1
             continue
@@ -446,7 +450,6 @@ def mirror_entries(pdb, nodes, tracks):
                 wanted.discard(entry)
             else:
                 spare.append((page, slot))
-    # Rows no longer wanted are written over first, then the slots rekordbox emptied earlier.
     spare.sort(key=lambda found: not found[0].present(found[1]))
     for entry in sorted(wanted, key=lambda e: (e[2], e[0])):
         if not spare:
@@ -464,8 +467,6 @@ def mirror_entries(pdb, nodes, tracks):
 
 
 def mirror(data, library):
-    """export.pdb's bytes with the library's tracks, playlists and folders in
-    it. `library` is what `snapshot` returns."""
     pdb = Pdb(data)
     fill(pdb, GENRES, 0, library["genres"], named_row)
     fill(pdb, LABELS, 0, library["labels"], named_row)
@@ -480,7 +481,6 @@ def mirror(data, library):
 
 
 def snapshot(db, models, nodes):
-    """What `mirror` needs from an open exportLibrary.db; nodes are the playlists as usb.read_library gives them."""
     def names(model, key, value="name"):
         return {getattr(row, key): getattr(row, value) or "" for row in db.query(model)}
 

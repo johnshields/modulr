@@ -1,3 +1,8 @@
+/**
+ * AudioObjectProperties
+ * Reads Core Audio device properties.
+ */
+
 import CoreAudio
 
 extension AudioObjectID {

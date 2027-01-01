@@ -1,12 +1,10 @@
-import SwiftUI
-
 /**
  * BrightenSheet
- * Runs an ffmpeg harmonic exciter + high-shelf on a track, writing a `_bright`
- * sibling next to the source. After a preview, the original is either replaced
- * (dull one trashed, bright one renamed) or both are kept. Synthesised
- * harmonics add "air" to muddy sources; already crisp tracks tend to get harsh.
+ * Previews and applies high-frequency enhancement.
  */
+
+import SwiftUI
+
 struct BrightenSheet: View {
     let track: Track
     @EnvironmentObject var library: Library
@@ -114,8 +112,6 @@ struct BrightenSheet: View {
             SheetBusyRow("Scoring brightened version…")
         }
     }
-
-    // Actions
 
     private func startBrighten() {
         lifecycle.run(sourceURL,

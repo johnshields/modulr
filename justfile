@@ -1,3 +1,6 @@
+# justfile
+# Provides local build, test and release recipes.
+
 set lazy
 
 sdk := `bash scripts/sdk.sh`
@@ -42,8 +45,6 @@ _reboot configuration:
         print "Sockseek or analysis is running, waiting for it to finish..."
         while pgrep -f "{{busy}}" >/dev/null; do sleep 2; done
     fi
-    # Only when running: osascript fails on an app that is not installed yet.
-    # Modulr refuses to quit while a dialog is open, and is then stopped.
     if pgrep -f "{{running}}" >/dev/null; then
         osascript -e 'quit app id "{{app_id}}"' 2>/dev/null || pkill -TERM -f "{{running}}"
     fi
@@ -105,7 +106,6 @@ push:
     MODULR_PUSH=1 git push -u origin HEAD
     just _confirm-build "$head"
     print "Local build confirmed for CI"
-    # Restarts the CI run of a commit that was pushed before.
     [[ "$upstream" == "$head" ]] || exit 0
     run=$(gh run list --commit "$head" --workflow "{{ci}}" --limit 1 --json databaseId -q '.[0].databaseId')
     [[ -n "$run" ]] || exit 0

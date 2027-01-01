@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * SockseekQueries
- * Named SQL for the sockseek_downloads table. A re-download of the same path
- * revives a soft-deleted row and moves it back to the top.
+ * Queries the Sockseek download history.
  */
+
+import Foundation
+
 enum SockseekQueries {
     static let findAll = """
         SELECT uid, path, username, query, updated_at FROM sockseek_downloads

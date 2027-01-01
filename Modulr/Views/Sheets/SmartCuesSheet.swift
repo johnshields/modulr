@@ -1,3 +1,8 @@
+/**
+ * SmartCuesSheet
+ * Configures automatic cue placement for selected tracks.
+ */
+
 import SwiftUI
 
 struct SmartCuesSheet: View {

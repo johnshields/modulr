@@ -1,3 +1,8 @@
+/**
+ * DeckScreenSource
+ * Identifies the library source selected on a deck screen.
+ */
+
 import Foundation
 
 enum DeckScreenSource: Hashable {

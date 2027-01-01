@@ -1,3 +1,8 @@
+/**
+ * MixRecorder
+ * Records the master bus and finalises each take in the selected format.
+ */
+
 import AVFoundation
 import Combine
 

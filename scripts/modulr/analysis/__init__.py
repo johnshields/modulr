@@ -1,1 +1,4 @@
-"""Analysis layer: BPM and key detection plus the composite track analyzer."""
+"""analysis
+
+Tempo and musical key detection.
+"""

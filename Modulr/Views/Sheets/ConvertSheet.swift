@@ -1,11 +1,10 @@
-import SwiftUI
-
 /**
  * ConvertSheet
- * Converts wav/m4a to 320 kbps MP3 via ffmpeg. After success, the new MP3 can
- * be previewed, then the original is moved to the Trash or both are kept.
- * Built on EnhancementSheetShell, shared with Brighten and Loudness.
+ * Converts selected audio files to MP3.
  */
+
+import SwiftUI
+
 struct ConvertSheet: View {
     let track: Track
     @EnvironmentObject var library: Library
@@ -70,7 +69,6 @@ struct ConvertSheet: View {
         }
     }
 
-    // Whether rekordbox's cues can follow the MP3, from the offset measured after converting.
     private var cueTransferNote: some View {
         let offset = analyzer.conversionOffsets[targetURL]
         return SheetNote(offset.map { String(format: "Same audio, %.1f ms later: rekordbox cues and beatgrid follow the MP3 if the original is trashed.", $0) }
@@ -90,8 +88,6 @@ struct ConvertSheet: View {
             SheetBusyRow("Scoring quality of new MP3…")
         }
     }
-
-    // Actions
 
     private func startConvert() {
         lifecycle.run(sourceURL,

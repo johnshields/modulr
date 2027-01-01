@@ -1,7 +1,9 @@
-"""End-to-end pipelines over analyzers, tag IO and filename ops, one class per
-CLI operation: analyze, reset, sync filename, convert to MP3, brighten and
-adopt rekordbox BPM/key.
+"""pipelines
+
+Runs batch analysis, conversion and metadata operations.
 """
+
+import logging
 import os
 
 from .analysis.analyzer import TrackAnalyzer, default_analyzer
@@ -15,14 +17,11 @@ from .rekordbox import reader as rekordbox_reader
 
 _TAG_EXTS = TAG_EXTS
 
-# Every non-mp3 source ffmpeg can transcode to mp3. Broader than _TAG_EXTS,
-# which is limited to formats the tag backends read/write.
 _CONVERT_SRC_EXTS = (".flac", ".wav", ".m4a", ".mp4", ".aac", ".aif",
                      ".aiff", ".ogg", ".opus", ".wma", ".alac")
 
 
 class _BasePipeline:
-    """Shared dependency wiring + folder iteration plumbing."""
 
     def __init__(self, tag_io: TagIO | None = None):
         self.tag_io = tag_io or TagIO()
@@ -31,9 +30,6 @@ class _BasePipeline:
         log_batch(list_audio(folder, exts=_TAG_EXTS), handler, **kwargs)
 
     def _rename_or_sync_title(self, path, name, new_name):
-        """Rename to new_name, or only sync the title when the name is unchanged.
-        A clashing target is skipped rather than disambiguated.
-        """
         new_path = os.path.join(os.path.dirname(path), new_name)
         if new_path == path:
             self.tag_io.sync_title_to_filename(path)
@@ -45,7 +41,6 @@ class _BasePipeline:
         self._rename(path, new_path, name, new_name)
 
     def _rename(self, path, new_path, name, new_name):
-        """Move and sync the title, logging RENAMED. True when the file moved."""
         moved = self.tag_io.rename_and_sync_title(path, new_path)
         if moved:
             log(f"RENAMED: {name} -> {new_name}")
@@ -53,15 +48,11 @@ class _BasePipeline:
 
 
 class AnalyzePipeline(_BasePipeline):
-    """Detect BPM + key, write tags, optionally rename to DJ format.
-    Already-tagged tracks short-circuit detection but still rename on demand.
-    """
 
     def __init__(self, analyzer: TrackAnalyzer | None = None,
                  tag_io: TagIO | None = None, rekordbox=None):
         super().__init__(tag_io)
         self.analyzer = analyzer or default_analyzer()
-        # rekordbox's own results, read once per run when it is the chosen source.
         self._rekordbox = rekordbox
 
     def _from_rekordbox(self, path):
@@ -85,9 +76,6 @@ class AnalyzePipeline(_BasePipeline):
             self._rename_to_dj(path, filename, musical, bpm)
 
     def run_folder(self, folder, do_rename, only_untagged=False):
-        """Iterate over folder. When `only_untagged` is set, pre-filter the
-        list.
-        """
         files = list_audio(folder, exts=_TAG_EXTS)
         if only_untagged:
             files = [p for p in files if not self.tag_io.has_pair(p)]
@@ -95,7 +83,6 @@ class AnalyzePipeline(_BasePipeline):
                   do_rename=do_rename, allow_skip=not only_untagged)
 
     def _resolve(self, path, filename, allow_skip):
-        """Return (musical, bpm) — either from tags (skip) or fresh detection."""
         if allow_skip and self.tag_io.has_pair(path):
             existing_key, existing_bpm = self.tag_io.read_pair(path)
             if existing_key and existing_bpm:
@@ -114,6 +101,7 @@ class AnalyzePipeline(_BasePipeline):
         try:
             musical, bpm = self.analyzer.analyze(path)
         except Exception as e:
+            logging.getLogger(__name__).debug("Track analysis failed", exc_info=True)
             log_error(f"{filename}: {e}")
             return None, None
         log(f"RESULT: {filename} key={musical} bpm={bpm}")
@@ -122,7 +110,6 @@ class AnalyzePipeline(_BasePipeline):
 
     def _rename_to_dj(self, path, filename, musical, bpm):
         directory = os.path.dirname(path)
-        # Resolve the artist credit before the move.
         artist = self.tag_io.derived_artist(path, filename)
         new_name = self.tag_io.derived_name(path, filename, musical, bpm)
         new_path = os.path.join(directory, new_name)
@@ -130,7 +117,6 @@ class AnalyzePipeline(_BasePipeline):
             self.tag_io.sync_title_to_filename(path)
             self._apply_artist(path, artist)
             return
-        # Number a clashing target, keeping the key/BPM block last.
         n = 2
         while taken_by_other(path, new_path):
             new_name = self.tag_io.derived_name(path, filename, musical, bpm, copy=n)
@@ -140,7 +126,6 @@ class AnalyzePipeline(_BasePipeline):
             self._apply_artist(new_path, artist)
 
     def _apply_artist(self, path, artist):
-        """Write the ARTIST tag only when it changes."""
         if not artist:
             return
         if (self.tag_io.read_artist(path) or "").strip() == artist:
@@ -149,10 +134,6 @@ class AnalyzePipeline(_BasePipeline):
 
 
 class AdoptRekordboxPipeline(_BasePipeline):
-    """Takes rekordbox's BPM and key for every file whose tags disagree, once
-    rekordbox has analyzed it. Tags are rewritten; a file whose name already
-    carries a key/BPM block is renamed to match (its MOVED line lets Modulr
-    relocate it in rekordbox, so cues stay attached). Other names are left."""
 
     def run(self, table=None):
         table = rekordbox_reader.analysis() if table is None else table
@@ -177,7 +158,6 @@ class AdoptRekordboxPipeline(_BasePipeline):
 
 
 class ResetPipeline(_BasePipeline):
-    """Rename to the chosen format without its key/BPM block (naming.py)."""
 
     def run_one(self, path, idx=None, total=None):
         filename = os.path.basename(path)
@@ -195,7 +175,6 @@ class ResetPipeline(_BasePipeline):
 
 
 class SyncFilenamePipeline(_BasePipeline):
-    """Rename to the chosen format using existing TKEY/TBPM tags (naming.py)."""
 
     def run(self, folder):
         self._iterate_folder(folder, self._sync_one)
@@ -207,8 +186,8 @@ class SyncFilenamePipeline(_BasePipeline):
         if not key or not bpm:
             log(f"SKIP: {name} (missing tags)")
             return
-        # The default format leaves any name already ending in _KEY_BPM alone, as before.
-        if naming.settings().is_slug and os.path.splitext(name)[0].lower().endswith(f"_{key}_{bpm}".lower()):
+        stem = os.path.splitext(name)[0].lower()
+        if naming.settings().is_slug and stem.endswith(f"_{key}_{bpm}".lower()):
             log(f"OK: {name} (already has suffix)")
             return
         new_name = self.tag_io.derived_dj_name(path, key, bpm, keep_numbers=True)
@@ -219,10 +198,6 @@ class SyncFilenamePipeline(_BasePipeline):
 
 
 class ConvertPipeline(_BasePipeline):
-    """Transcode wav/m4a to 320 kbps CBR MP3, preserving metadata.
-    Output sits next to the source with the same stem; original is left intact
-    so Swift can move it to Trash atomically after the convert succeeds.
-    """
 
     BITRATE = "320k"
 
@@ -232,7 +207,6 @@ class ConvertPipeline(_BasePipeline):
         self._ffmpeg = ffmpeg or FfmpegRunner()
 
     def convert_folder(self, folder, delete_original=False):
-        """Transcode every non-mp3 file in folder. Skips mp3s and existing targets."""
         files = list_audio(folder, exts=_CONVERT_SRC_EXTS)
         log(f"TOTAL: {len(files)}")
         if not files:
@@ -263,13 +237,6 @@ class ConvertPipeline(_BasePipeline):
             log_error(f"{os.path.basename(dst)} already exists"); return
 
         log(f"CONVERTING: {log_label} -> {os.path.basename(dst)} @ {self.BITRATE}")
-        # -cutoff 22050 disables LAME's default ~19 kHz lowpass so the MP3
-        # keeps the source's full top-end (matters for WAV/m4a -> MP3 fidelity
-        # scoring). Skipping -compression_level since ffmpeg's wrapper inverts
-        # LAME's quality scale and the default (5) is already good.
-        # -write_xing 0 drops the gapless header: rekordbox ignores it and
-        # hears its frame as extra silence, so without it every player hears
-        # the same fixed offset, which align.measure() can then report.
         ok, err = self._ffmpeg.transcode(
             src_path, dst,
             codec="libmp3lame", bitrate=self.BITRATE,
@@ -278,12 +245,8 @@ class ConvertPipeline(_BasePipeline):
         if not ok:
             log_error(f"ffmpeg: {err_excerpt(err)}")
             return
-        # Carry tags + artwork — ffmpeg -map_metadata 0 is unreliable for APIC
-        # across format boundaries (esp. wav/m4a -> mp3).
         self.tag_io.carry_metadata(src_path, dst)
         log(f"CONVERTED: {os.path.basename(dst)}")
-        # Full paths and the measured offset, so rekordbox cues can follow the
-        # MP3 once the original goes. No offset means it is not the same audio.
         offset = align.measure(src_path, dst, self._ffmpeg.binary(), self._ffmpeg.ffprobe())
         src_full, dst_full = os.path.abspath(src_path), os.path.abspath(dst)
         log(f"ALIGNED: {src_full}\t{dst_full}\t{'' if offset is None else offset}")
@@ -292,15 +255,11 @@ class ConvertPipeline(_BasePipeline):
                 os.unlink(src_path)
                 log(f"REMOVED_SOURCE: {log_label}")
                 log(f"REPLACED: {src_full}\t{dst_full}")
-            except Exception as e:
+            except OSError as e:
                 log_error(f"could not remove source: {e}")
 
 
 class BrightenPipeline(_BasePipeline):
-    """ffmpeg exciter + treble shelf for dull / lossy tracks.
-    Writes a `_bright` sibling next to the source. Bitrate matches the source
-    (mp3 / m4a) or PCM for wav.
-    """
 
     BITRATE = "320k"
     EXCITER = "aexciter=amount=2.5:drive=3:blend=0:freq=7500:ceil=11000:listen=disabled"
@@ -324,7 +283,7 @@ class BrightenPipeline(_BasePipeline):
             log_error(f"{os.path.basename(dst)} already exists"); log_done(); return
 
         codec = self._ffmpeg.codec_for(src_path)
-        filters = ",".join([self.EXCITER, self.SHELF, self.LIMITER])
+        filters = f"{self.EXCITER},{self.SHELF},{self.LIMITER}"
         bitrate = None if codec == "pcm_s16le" else self.BITRATE
 
         log(f"BRIGHTENING: {name} -> {os.path.basename(dst)}")

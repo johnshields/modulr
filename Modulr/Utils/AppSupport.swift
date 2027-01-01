@@ -1,10 +1,10 @@
-import Foundation
-
 /**
  * AppSupport
- * Location of Modulr's folder under `~/Library/Application Support/`, shared
- * by the SQLite stores and PrivateFileStore. Callers create it when needed.
+ * Locates Modulr’s application support directory.
  */
+
+import Foundation
+
 enum AppSupport {
     static var directory: URL {
         let support = FileManager.default

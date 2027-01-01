@@ -1,3 +1,8 @@
+/**
+ * SmartCues
+ * Places cue points at musical transitions using the beat grid and energy profile.
+ */
+
 import Foundation
 
 enum SmartCues {
@@ -136,7 +141,7 @@ enum SmartCues {
             let lastBars = end - barsBeforeEnd
             if lastBars >= first + closestCues {
                 found[.lastBars] = lastBars
-                if let last = sections.last, !last.full, last.firstBar < lastBars, sections.dropLast().contains(where: \.full) {
+                if let last = sections.last, !last.full, last.firstBar < lastBars, firstFull != nil {
                     found[.outro] = last.firstBar
                 }
             }

@@ -1,18 +1,15 @@
-import Foundation
-
 /**
  * AppFeatures
- * Integrations that can be switched off in Settings, and the BPM and key
- * source. Stored in UserDefaults, first written by `just install`. All on
- * by default, with Modulr's analyzer as the source.
+ * Manages optional integrations and playback preferences.
  */
+
+import Foundation
+
 final class AppFeatures: ObservableObject {
     static let shared = AppFeatures()
 
     enum DeckScreenLayout: String, CaseIterable, Identifiable {
-        // One screen holding both decks.
         case oneScreen = "bar"
-        // Two screens, one deck each.
         case twoScreens
         var id: String { rawValue }
         var label: String {
@@ -23,7 +20,6 @@ final class AppFeatures: ObservableObject {
         }
     }
 
-    // How far the tempo fader moves the tempo either side of normal speed, as on a CDJ.
     enum TempoRange: String, CaseIterable, Identifiable {
         case six, ten, sixteen, wide
         var id: String { rawValue }
@@ -37,17 +33,13 @@ final class AppFeatures: ObservableObject {
         }
         var label: String { self == .wide ? "Wide" : "±\(Int(amount * 100))%" }
 
-        // `offset` runs from -1 to 1 across the tempo fader's travel.
         func rate(atOffset offset: Double) -> Float { Float(1 + offset * amount) }
         func offset(ofRate rate: Float) -> Double { max(-1, min(1, (Double(rate) - 1) / amount)) }
     }
 
     enum CrossfaderCurve: String, CaseIterable, Identifiable {
-        // Both decks at full level from the center; only the far side fades.
         case sharp
-        // A constant-power blend, each deck about 3 dB down at the center.
         case smooth
-        // The crossfader does nothing: both decks pass at full level, mixed on the channel faders alone.
         case off
         var id: String { rawValue }
         var label: String {
@@ -59,7 +51,6 @@ final class AppFeatures: ObservableObject {
         }
     }
 
-    // How large the track list's text is set in mixer view.
     enum ListTextSize: String, CaseIterable, Identifiable {
         case standard, large, extraLarge
         var id: String { rawValue }
@@ -124,7 +115,6 @@ final class AppFeatures: ObservableObject {
         }
     }
 
-    // The zooms a waveform can open at, and the sizes a beat jump can be, in beats.
     static let zoomChoices: [Double] = [1, 2, 4, 8, 16, 32, 64, 128]
     static let beatJumpSizes: [Double] = [1, 2, 4, 8, 16, 32, 64, 128]
 
@@ -134,69 +124,49 @@ final class AppFeatures: ObservableObject {
         var label: String { self == .modulr ? "Modulr" : "rekordbox, then Modulr" }
     }
 
-    // Two-way playlist sync, relocations and cue transfer with rekordbox.
     @Published var rekordboxEnabled: Bool { didSet { defaults.set(rekordboxEnabled, forKey: Keys.rekordbox) } }
-    // The Seek screen and Sockseek downloads.
     @Published var sockseekEnabled: Bool { didSet { defaults.set(sockseekEnabled, forKey: Keys.sockseek) } }
-    // rekordbox hot cues, memory cues and loops drawn on the waveform.
     @Published var showCues: Bool { didSet { defaults.set(showCues, forKey: Keys.showCues) } }
-    // rekordbox's beat grid drawn on the waveform.
     @Published var showGrid: Bool { didSet { defaults.set(showGrid, forKey: Keys.showGrid) } }
-    // A controller's Load button starts the track playing instead of leaving it cued at its start.
     @Published var playOnLoad: Bool { didSet { defaults.set(playOnLoad, forKey: Keys.playOnLoad) } }
-    // Each track's CUE point is saved and comes back when the track is loaded again.
     @Published var keepCuePoints: Bool { didSet { defaults.set(keepCuePoints, forKey: Keys.keepCuePoints) } }
-    // A set hot cue starts a stopped deck playing from it.
     @Published var hotCuesPlay: Bool { didSet { defaults.set(hotCuesPlay, forKey: Keys.hotCuesPlay) } }
-    // The memory cue arrows also move a deck that is playing.
     @Published var memoryCuesWhilePlaying: Bool {
         didSet { defaults.set(memoryCuesWhilePlaying, forKey: Keys.memoryCuesWhilePlaying) }
     }
-    // The deck screen's layout, and the displays it uses by name; empty for none.
     @Published var deckScreenLayout: DeckScreenLayout {
         didSet { defaults.set(deckScreenLayout.rawValue, forKey: Keys.deckScreenLayout) }
     }
-    // Where recorded mixes are saved; empty for the Recordings folder in Music.
     @Published var recordingsFolder: String { didSet { defaults.set(recordingsFolder, forKey: Keys.recordingsFolder) } }
     @Published var deckScreenDisplay: String { didSet { defaults.set(deckScreenDisplay, forKey: Keys.deckScreenDisplay) } }
     @Published var deckScreenSecondDisplay: String {
         didSet { defaults.set(deckScreenSecondDisplay, forKey: Keys.deckScreenSecondDisplay) }
     }
-    // The displays the deck screen was on when it was last hidden, first screen then second, for showing it again.
     var deckScreenHiddenDisplays: [String] {
         get { defaults.stringArray(forKey: Keys.deckScreenHiddenDisplays) ?? [] }
         set { defaults.set(newValue, forKey: Keys.deckScreenHiddenDisplays) }
     }
-    // After a Load, the deck screen goes from the track list back to the decks.
     @Published var decksAfterLoad: Bool { didSet { defaults.set(decksAfterLoad, forKey: Keys.decksAfterLoad) } }
-    // The display stays awake while a deck screen is shown.
     @Published var deckScreenKeepsAwake: Bool {
         didSet { defaults.set(deckScreenKeepsAwake, forKey: Keys.deckScreenKeepsAwake) }
     }
     @Published var sectionOrder: [SidebarSection] {
         didSet { defaults.set(sectionOrder.map(\.rawValue), forKey: Keys.sectionOrder) }
     }
-    // Do Not Disturb is on while a deck screen is shown.
     @Published var blockNotifications: Bool {
         didSet { defaults.set(blockNotifications, forKey: Keys.blockNotifications) }
     }
-    // Deck B and the mixer show; off is the single deck. A controller turns it on as it connects.
     @Published var mixerMode: Bool { didSet { defaults.set(mixerMode, forKey: Keys.mixerMode) } }
-    // The cue mix plays on the output's second stereo pair, a controller's headphone socket.
     @Published var headphoneCue: Bool { didSet { defaults.set(headphoneCue, forKey: Keys.headphoneCue) } }
     @Published var secondOutput: String { didSet { defaults.set(secondOutput, forKey: Keys.secondOutput) } }
     @Published var tempoRange: TempoRange { didSet { defaults.set(tempoRange.rawValue, forKey: Keys.tempoRange) } }
-    // A tempo change keeps the track's key; off, the key moves with the tempo as a record's does.
     @Published var masterTempo: Bool { didSet { defaults.set(masterTempo, forKey: Keys.masterTempo) } }
     @Published var crossfaderCurve: CrossfaderCurve {
         didSet { defaults.set(crossfaderCurve.rawValue, forKey: Keys.crossfaderCurve) }
     }
-    // New cues and loop ends land on the nearest beat of the track's grid.
     @Published var quantize: Bool { didSet { defaults.set(quantize, forKey: Keys.quantize) } }
-    // The zoom a track's waveform opens at, on the single deck and in mixer view.
     @Published var singleDeckZoom: Double { didSet { defaults.set(singleDeckZoom, forKey: Keys.singleDeckZoom) } }
     @Published var mixerZoom: Double { didSet { defaults.set(mixerZoom, forKey: Keys.mixerZoom) } }
-    // Each deck's hot cue, loop and jump pads in the bottom bar in mixer view, and the jump size they share.
     @Published var showPads: Bool { didSet { defaults.set(showPads, forKey: Keys.showPads) } }
     @Published var beatJumpSize: Double { didSet { defaults.set(beatJumpSize, forKey: Keys.beatJumpSize) } }
     @Published var renameAfter: Bool { didSet { defaults.set(renameAfter, forKey: Keys.renameAfter) } }
@@ -207,7 +177,6 @@ final class AppFeatures: ObservableObject {
         beatJumpSize = sizes[min(sizes.count - 1, max(0, index + steps))]
     }
 
-    // 0 is lightest, 1 heaviest.
     static let jogAdjustMiddle: Float = 0.5
     @Published var jogAdjust: Float { didSet { defaults.set(jogAdjust, forKey: Keys.jogAdjust) } }
     @Published var waveformRate: WaveformRate {
@@ -243,7 +212,6 @@ final class AppFeatures: ObservableObject {
         static let decksAfterLoad = "modulr.decksAfterLoad"
         static let deckScreenKeepsAwake = "modulr.deckScreenKeepsAwake"
         static let blockNotifications = "modulr.blockNotifications"
-        // The setting the section order replaced: the one section the deck screen's list began with.
         static let deckScreenFirstSection = "modulr.deckScreenFirstSection"
         static let sectionOrder = "modulr.sectionOrder"
         static let crossfaderCurve = "modulr.crossfaderCurve"
@@ -280,7 +248,6 @@ final class AppFeatures: ObservableObject {
         decksAfterLoad = d.object(forKey: Keys.decksAfterLoad) as? Bool ?? true
         deckScreenKeepsAwake = d.object(forKey: Keys.deckScreenKeepsAwake) as? Bool ?? true
         blockNotifications = d.bool(forKey: Keys.blockNotifications)
-        // An older build saved the deck screen's first section by its title.
         let firstSection = d.string(forKey: Keys.deckScreenFirstSection)
             .flatMap { saved in SidebarSection.allCases.first { $0.title == saved } }
         sectionOrder = SidebarSection.order(from: d.stringArray(forKey: Keys.sectionOrder)
@@ -300,8 +267,6 @@ final class AppFeatures: ObservableObject {
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }
 
-    // Environment for analyze.py: the naming settings plus the analysis
-    // source. Read from UserDefaults, so safe off the main thread.
     static var pythonEnvironment: [String: String] {
         var env = NamingSettings.environment
         env["MODULR_ANALYSIS_SOURCE"] = UserDefaults.standard.string(forKey: Keys.analysisSource) ?? AnalysisSource.modulr.rawValue

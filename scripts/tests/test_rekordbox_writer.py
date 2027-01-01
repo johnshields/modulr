@@ -1,6 +1,8 @@
-"""Pure-function tests for modulr.rekordbox.writer (no rekordbox needed).
-Run from project root:  python3 -m unittest scripts.tests.test_rekordbox_writer
+"""test_rekordbox_writer
+
+Checks playlist sync and file relocation.
 """
+
 import os
 import sys
 import tempfile
@@ -11,11 +13,33 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
 from modulr.rekordbox.backup import backup, stale_backups
 from modulr.rekordbox.reader import folder_names
-from modulr.rekordbox.relocate import (analysis_has_cues, common_bit_depths, plan_relocations, relocate, remap,
-                                       save_analysis, shift_cue, shift_grid)
-from modulr.rekordbox.writer import (Details, arrange, changed_since, dedupe, drop_emptied, fold, folder_at,
-                                     is_filename_title, merge, merge_name, merge_order, missing_folders, move_to,
-                                     plan_order, sync)
+from modulr.rekordbox.relocate import (
+    analysis_has_cues,
+    common_bit_depths,
+    plan_relocations,
+    relocate,
+    remap,
+    save_analysis,
+    shift_cue,
+    shift_grid,
+)
+from modulr.rekordbox.writer import (
+    Details,
+    arrange,
+    changed_since,
+    dedupe,
+    drop_emptied,
+    fold,
+    folder_at,
+    is_filename_title,
+    merge,
+    merge_name,
+    merge_order,
+    missing_folders,
+    move_to,
+    plan_order,
+    sync,
+)
 
 A, B, C, D = "/m/a.mp3", "/m/b.mp3", "/m/c.mp3", "/m/d.mp3"
 
@@ -34,7 +58,6 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(merge([A, B], [A, B], [B, C]), [B, C])
 
     def test_both_changed_keeps_both_edits(self):
-        # Mine added C and reordered; theirs removed A and added D.
         self.assertEqual(merge([A, B], [B, A, C], [B, D]), [B, C, D])
 
     def test_compares_ignoring_case(self):
@@ -153,7 +176,6 @@ class RelocationTests(unittest.TestCase):
         self.assertIsNone(remap(None, [{"from": A, "to": B}]))
 
     def test_renamed_track_merges_as_one(self):
-        # Base and rekordbox read the new path after relocation; nothing is added twice.
         base = remap([A, C], [{"from": A, "to": B}])
         self.assertEqual(merge(base, [B, C], [B, C]), [B, C])
 

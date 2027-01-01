@@ -1,3 +1,8 @@
+/**
+ * ArrowStepper
+ * Steps through values in either direction.
+ */
+
 import SwiftUI
 
 struct ArrowStepper: View {

@@ -1,3 +1,6 @@
+# dependabot
+# Schedules weekly Swift and GitHub Actions dependency updates.
+
 version: 2
 updates:
   - package-ecosystem: "swift"

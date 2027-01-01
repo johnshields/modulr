@@ -1,10 +1,10 @@
-import SwiftUI
-
 /**
  * MacCloseButton
- * Apple traffic-light style red dot used in every modal.
- * `.keyboardShortcut(.cancelAction)` keeps ESC working.
+ * Dismisses sheets through the shared close control.
  */
+
+import SwiftUI
+
 struct MacCloseButton: View {
     let action: () -> Void
 
@@ -36,7 +36,6 @@ struct MacCloseButton: View {
 }
 
 extension View {
-    // Pins a MacCloseButton to the top-trailing corner of a sheet.
     func sheetCloseButton(_ action: @escaping () -> Void) -> some View {
         overlay(alignment: .topTrailing) {
             MacCloseButton(action: action)

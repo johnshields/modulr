@@ -1,25 +1,21 @@
-import SwiftUI
-
 /**
  * Fader
- * A mixer's fader laid along the row, for a level from 0 to 1. Pressed or
- * dragged anywhere along its length, the cap goes to the pointer. Given a
- * resting value, a double-click returns to it. A level fader lights its
- * slot up to the cap.
+ * Maps fader movement to a bounded control value.
  */
+
+import SwiftUI
+
 struct Fader: View {
     @Binding var value: Float
     var rest: Float?
     var showsLevel = false
 
     static let height: CGFloat = 20
-    // Scale marks along the slot.
     private static let marks = 11
     private static let markLength: (long: CGFloat, short: CGFloat) = (5, 3)
 
     var body: some View {
         GeometryReader { geo in
-            // The cap's center travels the width less half a cap at each end.
             let travel = max(1, geo.size.width - FaderParts.capWidth)
             Canvas { ctx, size in
                 let middle = size.height / 2
