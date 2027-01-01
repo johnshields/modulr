@@ -28,6 +28,8 @@ PROGRESS_MARKER = "REKORDBOX_EXPORT_PROGRESS: "
 BACKUP_DIR = os.path.expanduser("~/Library/Application Support/Modulr/usb-backups")
 CONTENTS_DIR = "Contents"
 ANLZ_DIR = "USBANLZ"
+FOLDER_MULTIPLIERS, FOLDER_COUNT, WORD = (0x5BC9, 0x93B5), 200003, 0xFFFFFFFF
+GROUP_BITS = (0, 2, 6, 7, 9, 13, 16)
 UNKNOWN_ARTIST, UNKNOWN_ALBUM = "UnknownArtist", "UnknownAlbum"
 # Characters a FAT32 or exFAT name cannot hold.
 UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -91,13 +93,34 @@ def device_path(file_name, artist, album):
                            safe_name(file_name, "track")))
 
 
+def analysis_folder(path):
+    # rekordbox and the players find a track's analysis by hashing its path on the drive, not by the stored path.
+    number = 0
+    for (unit,) in struct.iter_unpack("<H", path.encode("utf-16-le")):
+        number = ((number * FOLDER_MULTIPLIERS[0] + unit) & WORD) * FOLDER_MULTIPLIERS[1] + unit & WORD
+    return number % FOLDER_COUNT
+
+
 def analysis_path(pioneer, path, taken):
-    number = zlib.crc32(path.encode("utf-8"))
+    number = analysis_folder(path)
     while True:
-        found = f"/{pioneer}/{ANLZ_DIR}/P{number >> 20 & 0xFFF:03X}/{number & 0xFFFFF:08X}/ANLZ0000.DAT"
+        group = sum((number >> bit & 1) << place for place, bit in enumerate(GROUP_BITS))
+        found = f"/{pioneer}/{ANLZ_DIR}/P{group:03X}/{number:08X}/ANLZ0000.DAT"
         if found not in taken:
             return found
         number += 1
+
+
+def rehome(drive, old, new):
+    source, target = (os.path.dirname(os.path.join(drive, path.lstrip("/"))) for path in (old, new))
+    if not os.path.isdir(source):
+        return
+    os.makedirs(target, exist_ok=True)
+    for name in os.listdir(source):
+        # On FAT, macOS moves a file's AppleDouble companion along with it.
+        if os.path.exists(os.path.join(source, name)):
+            os.replace(os.path.join(source, name), os.path.join(target, name))
+    os.removedirs(source)
 
 
 def path_tag(path):
@@ -495,7 +518,13 @@ def export(request, backup_dir=BACKUP_DIR, tags_io=None, progress=lambda done, t
                     contentLink=sample.contentLink if sample else CONTENT_LINK, hasModified=0, cueUpdateCount=0,
                     analysisDataUpdateCount=0, informationUpdateCount=0,
                     analysisDataFilePath=analysis_path(pioneer, target, taken), **audio_details(path))
-                taken.add(content.analysisDataFilePath)
+            else:
+                taken.discard(content.analysisDataFilePath)
+                wanted = analysis_path(pioneer, target, taken)
+                if wanted != content.analysisDataFilePath:
+                    rehome(drive, content.analysisDataFilePath, wanted)
+                    content.analysisDataFilePath = wanted
+            taken.add(content.analysisDataFilePath)
             content.title = tags_io.read_title(path) or os.path.splitext(os.path.basename(path))[0]
             content.artist_id_artist = tables.row_id("artist", artist)
             content.album_id = tables.row_id("album", album)

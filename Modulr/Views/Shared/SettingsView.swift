@@ -115,6 +115,11 @@ struct SettingsView: View {
                     SheetNote("rekordbox is not installed on this Mac.")
                 } else if features.rekordboxEnabled {
                     HStack {
+                        if sync.status == .syncing {
+                            ProgressView().controlSize(.mini)
+                        } else if let symbol = sync.status.symbol {
+                            Image(systemName: symbol).font(.caption).foregroundStyle(.secondary)
+                        }
                         SheetNote(sync.status.label.isEmpty ? "Syncs by itself while rekordbox is closed." : sync.status.label)
                         Spacer()
                         AppButton(title: "Sync Now", systemImage: "arrow.triangle.2.circlepath", size: .small) { sync.sync() }

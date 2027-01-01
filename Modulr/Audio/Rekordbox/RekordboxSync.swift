@@ -33,6 +33,13 @@ final class RekordboxSync: ObservableObject {
             case .failed(let reason): return "rekordbox: \(reason)"
             }
         }
+
+        var symbol: String? {
+            switch self {
+            case .synced: return "arrow.triangle.2.circlepath.circle"
+            default: return nil
+            }
+        }
     }
 
     // Per-playlist outcome of one run, for Send to rekordbox's summary.
