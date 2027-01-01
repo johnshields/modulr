@@ -14,19 +14,28 @@ struct DeckScreenCommands: Commands {
 
     var body: some Commands {
         CommandGroup(before: .toolbar) {
-            Toggle("Mixer", isOn: $features.mixerMode)
-            Button(recorder.isRecording ? "Stop Recording" : "Start Recording") { recorder.toggle() }
+            Toggle(isOn: $features.mixerMode) {
+                MenuTitle("Mixer", systemImage: "slider.vertical.3")
+            }
+            MenuButton(recorder.isRecording ? "Stop Recording" : "Start Recording",
+                       systemImage: recorder.isRecording ? "stop.circle" : "record.circle") { recorder.toggle() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-            Button(DeckScreenState.isShown(features) ? "Hide Deck Screen" : "Show Deck Screen") { screens.toggleShown() }
+            MenuButton(DeckScreenState.isShown(features) ? "Hide Deck Screen" : "Show Deck Screen",
+                       systemImage: "display") { screens.toggleShown() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
-            Menu("Deck Screen") {
-                Button(screens.mode == .decks ? "Show Track List" : "Show Decks") { screens.toggle() }
+            Menu {
+                MenuButton(screens.mode == .decks ? "Show Track List" : "Show Decks",
+                           systemImage: screens.mode == .decks ? "music.note.list" : "opticaldisc") { screens.toggle() }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
-                Button("Show Crates and Playlists") { screens.showSources() }
+                MenuButton("Show Crates and Playlists", systemImage: "shippingbox") { screens.showSources() }
                     .keyboardShortcut("b", modifiers: [.command, .shift])
                     .disabled(screens.mode == .sources)
-                Toggle("Back to the Decks After a Load", isOn: $features.decksAfterLoad)
+                Toggle(isOn: $features.decksAfterLoad) {
+                    MenuTitle("Back to the Decks After a Load", systemImage: "arrow.uturn.backward")
+                }
                 DeckScreenPickers(inMenu: true)
+            } label: {
+                MenuTitle("Deck Screen", systemImage: "display.2")
             }
             Divider()
         }

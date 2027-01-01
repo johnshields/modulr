@@ -104,12 +104,12 @@ struct TrackActionsMenu: View {
         let urls = tracks.map(\.url)
         Menu {
             ForEach(library.playlists) { p in
-                Button(p.name) {
+                MenuButton(p.name, systemImage: "music.note.list") {
                     library.addToPlaylist(p.id, trackURLs: urls)
                 }
             }
             if !library.playlists.isEmpty { Divider() }
-            Button("New Playlist…") {
+            MenuButton("New Playlist…", systemImage: "plus.circle") {
                 let p = library.createPlaylist()
                 library.addToPlaylist(p.id, trackURLs: urls)
             }

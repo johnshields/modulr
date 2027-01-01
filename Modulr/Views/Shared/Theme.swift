@@ -35,11 +35,7 @@ enum Theme {
     static let wellFill = Color.black.opacity(0.2)
     static let panelRadius: CGFloat = 6
 
-    // Sockseek's logo (github.com/fiso64/sockseek, AGPL-3.0), copied into
-    // the app bundle by run.sh. Nil when running outside the bundle.
-    static let sockseekLogo: NSImage? = Bundle.main
-        .url(forResource: "sockseek-logo", withExtension: "svg")
-        .flatMap { NSImage(contentsOf: $0) }
+    static let sockseekIcon = Image(systemName: "dot.radiowaves.left.and.right")
 
     static func color(for section: AppFeatures.SidebarSection) -> Color {
         switch section {
