@@ -1,0 +1,62 @@
+# sign-release
+# Signs a draft release's update feed with the Sparkle key.
+
+name: Sign Modulr release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release to sign
+        required: true
+        type: string
+      upload:
+        description: Attach the signed feed to the release
+        type: boolean
+        default: true
+
+concurrency: modulr-sign-release
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch the release
+        run: |
+          gh release download "$TAG" --pattern '*.dmg' --dir feed
+          dmg=(feed/*.dmg)
+          gh release view "$TAG" --json body --jq .body > "${dmg[0]%.dmg}.txt"
+
+      - name: Fetch the Sparkle tools
+        run: |
+          version="$(jq -r '.pins[] | select(.identity == "sparkle") | .state.version' Package.resolved)"
+          mkdir sparkle
+          curl -fsSL "https://github.com/sparkle-project/Sparkle/releases/download/$version/Sparkle-$version.tar.xz" |
+            tar -xJ -C sparkle
+
+      - name: Sign the feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          [ -n "$SPARKLE_PRIVATE_KEY" ] || { echo "SPARKLE_PRIVATE_KEY is not set." >&2; exit 1; }
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | sparkle/bin/generate_appcast --ed-key-file - \
+            --embed-release-notes --download-url-prefix "$REPO_URL/releases/download/$TAG/" feed
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | sparkle/bin/sign_update --ed-key-file - --verify feed/appcast.xml
+          dmg=(feed/*.dmg)
+          grep -Fq "url=\"$REPO_URL/releases/download/$TAG/${dmg[0]##*/}\"" feed/appcast.xml
+          grep -o 'sparkle:edSignature="[^"]*"' feed/appcast.xml
+
+      - name: Attach the feed
+        if: inputs.upload
+        run: gh release upload "$TAG" feed/appcast.xml --clobber
