@@ -300,8 +300,9 @@ def restore_remix(title, artist=None, known=(), album=None):
 def artist_list(artist):
     """Keep credit order and spelling, including the slash in AC/DC."""
     featured = r"(?:feat(?:uring)?|ft)\.?\s+"
-    text = re.sub(r"[(\[]" + featured + r"([^)\]]+)[)\]]", r", \1", artist, flags=re.I)
+    text = re.sub(r"[(\[{]\s*" + featured + r"([^)\]}]+)[)\]}]", r", \1", artist, flags=re.I)
     text = re.sub(r"\s+" + featured, ", ", text, flags=re.I)
+    text = re.sub(r"(?<=[^\s,;])\s+(?:[&+×x]|vs\.?|versus|b2b|w/)\s+(?=\S)", ", ", text, flags=re.I)
     parts = re.split(r"[,;]|(?<!\bAC)/|/(?!DC\b)", text, flags=re.I)
     return ", ".join(part.strip() for part in parts if part.strip())
 

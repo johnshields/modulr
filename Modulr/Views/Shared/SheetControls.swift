@@ -128,9 +128,20 @@ struct SheetErrorText: View {
     let tint: Color
 
     init(_ message: String, warningIcon: Bool = false, tint: Color = .red) {
-        self.message = message
+        self.message = Self.summary(message)
         self.warningIcon = warningIcon
         self.tint = tint
+    }
+
+    private static func summary(_ message: String) -> String {
+        if message.hasPrefix("Analyze failed:") {
+            return "Couldn’t analyse this track. Check the file and try again."
+        }
+        if message.contains("Error Domain=") || message.contains("UserInfo={") ||
+            message.contains("Traceback (most recent call last)") {
+            return "Something went wrong. Please try again."
+        }
+        return message
     }
 
     var body: some View {
