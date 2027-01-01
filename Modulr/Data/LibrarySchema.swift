@@ -36,7 +36,7 @@ enum LibrarySchema {
         UPDATE recents SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = OLD.id;
     END;
 
-    CREATE TABLE IF NOT EXISTS favourites (
+    CREATE TABLE IF NOT EXISTS favorites (
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
         uid        TEXT NOT NULL UNIQUE,
         kind       TEXT NOT NULL,
@@ -47,13 +47,13 @@ enum LibrarySchema {
         UNIQUE(kind, path)
     );
 
-    CREATE INDEX IF NOT EXISTS idx_favourites_kind ON favourites(kind);
-    CREATE INDEX IF NOT EXISTS idx_favourites_deleted_at ON favourites(deleted_at);
+    CREATE INDEX IF NOT EXISTS idx_favorites_kind ON favorites(kind);
+    CREATE INDEX IF NOT EXISTS idx_favorites_deleted_at ON favorites(deleted_at);
 
-    CREATE TRIGGER IF NOT EXISTS trg_favourites_updated_at
-    AFTER UPDATE ON favourites FOR EACH ROW
+    CREATE TRIGGER IF NOT EXISTS trg_favorites_updated_at
+    AFTER UPDATE ON favorites FOR EACH ROW
     BEGIN
-        UPDATE favourites SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = OLD.id;
+        UPDATE favorites SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = OLD.id;
     END;
     """
 }

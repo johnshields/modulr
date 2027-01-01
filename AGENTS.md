@@ -12,7 +12,7 @@ Paths are relative to the repository root. The `justfile` lists build and packag
 - `just install` runs `scripts/setup.sh`, which asks nothing and never uses `sudo`. rekordbox and Sockseek options live in Settings.
 - The [modulr roadmap](https://github.com/users/johnshields/projects/11) tracks work as `MDR` items with a status, priority and area.
 - Bug reports start with the observed symptom. Trace likely causes through the callers before editing, including every reader of a setting. Record the cause and the focused check in the pull request.
-- Code, filenames and app strings use US spelling. Comments and documentation use UK English. Spelling changes preserve existing preference keys, database fields and names on disk.
+- Code, filenames and app strings use US spelling. Comments and documentation use UK English. Database tables and columns use US spelling too. Spelling changes preserve existing preference keys and names on disk.
 - **Shared components.** Check the shared layout and existing controls first. Add a control used across screens once in their common layout. Pass in the state and actions that vary by screen.
 - **Object-oriented design (OOP).** Give each type one clear responsibility. Keep state and the rules for changing it together. Views display state and forward actions to the model or service that owns it.
 - **DRY.** Keep each rule in one place. Reuse or extend existing logic before adding a helper. Both `DeckPadStrip` and `MidiController` call `loopIn()` and `loopOut()` on `AudioPlayer`. Check all callers when changing shared behaviour.
@@ -23,13 +23,15 @@ Paths are relative to the repository root. The `justfile` lists build and packag
 | Area | Where it lives |
 | --- | --- |
 | Native controls | `Modulr/Views/Shared` contains common layouts, settings and colours. |
-| Library and playlists | `Modulr/Models` owns state and editing rules. `Modulr/Data` holds SQLite schemas and queries. |
+| Library and playlists | `Modulr/Models` owns state and editing rules. `Modulr/Data` holds SQLite schemas, queries, migrations and the database diagram. |
 | Decks and recording | `Modulr/Audio/Playback` handles playback, mixing and recording. `just dsp` regenerates the effects header from `ModulrDSP/beatfx.dsp`. |
 | Controllers | `Modulr/Audio/Midi/DDJMap.swift` maps controls and LEDs. `MidiController.swift` applies those actions to the selected deck and mixer. |
 | Analysis and tags | `scripts/analyze.py` dispatches commands to `scripts/modulr`. Swift sends arguments through `PythonRunner` and reads progress and results through `AnalyzeOutput`. |
 | rekordbox and USB | `Modulr/Audio/Rekordbox` coordinates requests. `scripts/modulr/rekordbox` reads, backs up and writes libraries. |
 
 Swift and Python share command flags, preferences and output formats. For example, `Modulr/Models/NamingSettings.swift` recognises the filenames that `scripts/modulr/metadata/naming.py` builds. Both need to agree on fresh installs and with saved preferences.
+
+Every table has a `uid`. A change to an existing table is a numbered step in `Modulr/Data/Migrations.swift`, which runs once on the first launch after an update and saves a copy of the library first. Every schema change comes with `just db-diagram`, which redraws `Modulr/Data/database.svg` from the schema files. The Python tests fail while the diagram is out of date.
 
 The track table and controller share the selection in `Library`. **Load** leaves a track cued by default. In mixer mode, a playing deck keeps its track. Holding **CUE** at the cue point previews the track. Releasing it returns to that point.
 

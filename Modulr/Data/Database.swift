@@ -24,6 +24,7 @@ final class Database {
         db.execScript(CueSchema.sql)
         db.execScript(GridSchema.sql)
         db.execScript(GridSchema.addMoved)
+        Migrations.run(on: db)
         return db
     }()
 

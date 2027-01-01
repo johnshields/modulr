@@ -6,9 +6,12 @@
 import Foundation
 
 enum GridSchema {
+    static let uidPrefix = "GRD"
+
     static let sql = """
     CREATE TABLE IF NOT EXISTS grids (
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        uid        TEXT NOT NULL UNIQUE,
         path       TEXT NOT NULL,
         path_key   TEXT NOT NULL UNIQUE,
         runs       TEXT NOT NULL,

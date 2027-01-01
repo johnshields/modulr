@@ -7,13 +7,13 @@ import Foundation
 
 enum CueQueries {
     static let findAll = """
-        SELECT uid, path, path_key, kind, ms, end_ms, colour, pending, deleted_at
+        SELECT uid, path, path_key, kind, ms, end_ms, color, pending, deleted_at
         FROM cues
         ORDER BY id ASC
     """
 
     static let insert = """
-        INSERT INTO cues (uid, path, path_key, kind, ms, end_ms, colour, pending, deleted_at)
+        INSERT INTO cues (uid, path, path_key, kind, ms, end_ms, color, pending, deleted_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?,
                 CASE WHEN ? = 1 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE NULL END)
     """
