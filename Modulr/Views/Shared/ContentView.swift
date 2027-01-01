@@ -53,8 +53,7 @@ struct ContentView: View {
         }
     }
 
-    // The system's sidebar button keeps its glass bubble even with its shared background hidden, so this stands in for
-    // it, in the sidebar's toolbar while that is open and the window's otherwise, so it stays beside the window buttons.
+    // macOS places navigation items after the sidebar divider when the sidebar is visible.
     @ToolbarContentBuilder
     private func sidebarToggleItem(_ placement: ToolbarItemPlacement) -> some ToolbarContent {
         if #available(macOS 26.0, *) {
@@ -70,7 +69,7 @@ struct ContentView: View {
             ? [(Deck.a, nameA), (Deck.b, nameB)].map { DeckTitle(deck: $0, name: $1, placeholder: "Deck \($0.label)") }
             : [DeckTitle(deck: .a, name: nameA, placeholder: "Modulr")]
         return DeckTitles(layout: titleLayout, titles: titles, leading: !showsDeckB && !sidebarHidden)
-            .animation(.smooth(duration: DeckTitleLayout.slideDuration), value: sidebarHidden)
+            .transaction { $0.animation = nil }
     }
 
     @ToolbarContentBuilder
@@ -134,8 +133,10 @@ struct ContentView: View {
             .background {
                 GeometryReader { geo in
                     Color.clear
-                        .onAppear { titleLayout.frame = geo.frame(in: .global) }
-                        .onChange(of: geo.frame(in: .global)) { _, frame in titleLayout.frame = frame }
+                        .onChange(of: geo.frame(in: .global), initial: true) { _, frame in
+                            if !sidebarHidden { titleLayout.sidebarEdge = frame.minX }
+                            titleLayout.frame = frame
+                        }
                         .onReceive(titleLayout.settledWidth) { _ in titlesFlip.toggle() }
                 }
             }
@@ -248,9 +249,11 @@ struct ContentView: View {
 
 final class DeckTitleLayout: ObservableObject {
     @Published var frame: CGRect = .zero
+    var sidebarEdge: CGFloat = 0
 
     static let slideDuration: TimeInterval = 0.55
-    private static let settle: DispatchQueue.SchedulerTimeType.Stride = .seconds(slideDuration)
+    static let closeDelay: TimeInterval = 0.08
+    private static let settle: DispatchQueue.SchedulerTimeType.Stride = .seconds(closeDelay + slideDuration)
 
     private(set) lazy var settledWidth: AnyPublisher<CGFloat, Never> = $frame.map(\.width).removeDuplicates()
         .debounce(for: Self.settle, scheduler: DispatchQueue.main)
@@ -268,10 +271,14 @@ private struct DeckTitle: Identifiable {
 // Slide each line from a shared left edge to its own centre.
 private struct TitleSlide: GeometryEffect {
     var animatableData: CGFloat
-    let leftOffset: CGFloat
+    let leftEdge: CGFloat
+    let centre: CGFloat
+    let minimumX: CGFloat
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(CGAffineTransform(translationX: animatableData * (leftOffset + size.width / 2), y: 0))
+        let centredEdge = centre - size.width / 2
+        let edge = centredEdge + animatableData * (leftEdge - centredEdge)
+        return ProjectionTransform(CGAffineTransform(translationX: max(minimumX, edge) - centredEdge, y: 0))
     }
 }
 
@@ -297,8 +304,12 @@ private struct DeckTitles: View {
                 let playhead = detailFrame.minX + deckWidth * (CGFloat(title.deck.rawValue) + 0.5) + WaveformView.playheadOffset
                 let parts = title.name.map { TrackText.splitArtistTitle($0) }
                 let width = max(0, min(deckWidth - Self.titleGap, geo.size.width))
+                // Keep the last open sidebar edge fixed while the split view collapses.
+                let single = titles.count == 1
+                let centre = single ? detailFrame.maxX / 2 + WaveformView.playheadOffset : playhead
                 let slide = TitleSlide(animatableData: leading ? 1 : 0,
-                                       leftOffset: detailFrame.minX + Self.titleGap - playhead)
+                                       leftEdge: max(Self.titleBarReserve, layout.sidebarEdge) + Self.titleGap,
+                                       centre: centre, minimumX: single ? Self.titleBarReserve : 0)
                 VStack(spacing: 0) {
                     Text(parts?.title ?? title.placeholder)
                         .font(.headline)
@@ -314,8 +325,11 @@ private struct DeckTitles: View {
                 }
                 .lineLimit(1)
                 .truncationMode(.tail)
+                // Animate the text only. AppKit already moves the toolbar item with the sidebar.
+                .animation(.smooth(duration: DeckTitleLayout.slideDuration)
+                    .delay(leading ? 0 : DeckTitleLayout.closeDelay), value: leading)
                 .frame(width: width)
-                .position(x: playhead - itemLeft, y: geo.size.height / 2)
+                .position(x: centre - itemLeft, y: geo.size.height / 2)
             }
         }
         // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.
