@@ -91,7 +91,7 @@ Right-click a track to open its menu.
 
 ## Artwork
 
-Artwork changes save straight to the audio file. Right-click a track, choose **Edit Track Info…** and click **Find** under the cover. **Find Artwork** searches by title and artist. Adjust either field and click **Search** to try again.
+Artwork changes save straight to the audio file. Right-click a track, choose **Edit Track Info…** and click **Find** under the cover. **Find Artwork** searches the iTunes catalogue by title and artist. Adjust either field and click **Search** to try again.
 
 Click a cover to save it, choose **Replace…** for a JPEG or PNG on disk, or **Remove** to clear it. For new downloads, see [Sockseek](#sockseek).
 
@@ -99,9 +99,9 @@ Click a cover to save it, choose **Replace…** for a JPEG or PNG on disk, or **
 
 Genre changes are saved to the audio file. **Set Genre…** and **Tidy Genre** can replace existing tags in every playlist that uses the file.
 
-- Select **No Genre**, then **Find Genres** to look up missing genres in the iTunes catalogue. For selected tracks, right-click and choose **Find Genre**. Existing genres stay intact.
+- Select **No Genre**, then **Find Genres** to look up missing genres in the iTunes catalogue. For selected tracks, right-click and choose **Find Genre**. Modulr needs a matching artist and leaves existing genres intact.
 - Right-click a track, a selection or a playlist and choose **Set Genre…**. Type a genre or pick a suggestion, then click **Set Genre**.
-- Right-click tracks and choose **Tidy Genre** to clean up capitalisation and reduce a list of genres to one.
+- Right-click tracks and choose **Tidy Genre** to keep the first specific genre in a list. It expands `DNB` to `Drum & Bass` and keeps recognised Beatport names such as `Techno (Peak Time / Driving)` together.
 
 Sync fills missing genres in either direction. If the file and rekordbox already have different genres, use **Edit Track Info…** to change the genre in both.
 
@@ -260,7 +260,9 @@ In **Settings > rekordbox**, turn on **Sync playlists, renamed files and convert
 
 ## Sockseek
 
-Enable Sockseek in **Settings > Seek** and sign in with a Soulseek account. Open **Sockseek** in the sidebar, search for `Artist - Title` and click **Get Best**.
+Open **Sockseek** in the sidebar. If it’s hidden, enable it in **Settings > Seek**. Enter your Soulseek username and password, choose a download folder and click **Save**.
+
+Search for `Artist - Title` and click **Get Best** to download a match from Soulseek.
 
 **Best Only** shows lossless or 320 kbps tracks from users with a free slot. Turn it off to see all results.
 
@@ -272,6 +274,6 @@ Open the sliders menu in **Sockseek**. Under **After Download**, choose what Mod
 
 - **Analyze BPM + Key** saves the tempo and key as tags.
 - With analysis on, **Rename to DJ Format** renames the file and updates the title and artist tags using **Settings > Analysis**. Modulr can pick up a missing artist from an `Artist - Title` filename.
-- **Find Artwork** keeps existing covers and saves the first match for missing artwork. It also looks up a missing [genre](#genres) or tidies the existing one.
+- **Find Artwork** keeps existing covers and saves the first iTunes match for missing artwork. It also looks up a missing [genre](#genres) or tidies the existing one.
 
 Modulr skips formats it can’t tag, including FLAC. To tag a copy, [convert it to MP3](#convert-to-mp3). Use **Edit Track Info…** to check the result or fill in the album and year.
