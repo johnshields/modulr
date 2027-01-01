@@ -24,7 +24,7 @@ let package = Package(
                 .product(name: "ID3TagEditor", package: "ID3TagEditor"),
                 .product(name: "Sparkle", package: "Sparkle")
             ],
-            path: "Modulr",
+            path: "app",
             exclude: ["Data/database.svg"],
             resources: [.process("Resources")],
             linkerSettings: [.linkedLibrary("sqlite3")]

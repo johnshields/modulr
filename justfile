@@ -4,7 +4,7 @@
 set lazy
 
 sdk := `bash scripts/sdk.sh`
-busy := "/sockseek( |$)|scripts/analyze.py"
+busy := "/sockseek( |$)|api/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 app_id := "com.fromlost.modulr"
 built := ".build/local-builds"
@@ -156,7 +156,7 @@ _build-key ref="":
         GIT_INDEX_FILE="$index" git add -A
         tree=$(GIT_INDEX_FILE="$index" git write-tree)
     fi
-    objects=$(git rev-parse "${tree}:Modulr" "${tree}:ModulrDSP" "${tree}:Package.swift")
+    objects=$(git rev-parse "${tree}:app" "${tree}:ModulrDSP" "${tree}:Package.swift")
     print -r -- "$objects" | shasum -a 256 | cut -d' ' -f1
 
 # Regenerate the effect code from Faust
@@ -165,6 +165,7 @@ dsp:
 
 # Python unit tests
 test:
+    python3 -m unittest discover -s api/tests
     python3 -m unittest discover -s scripts/tests
 
 # Follow the Sockseek log

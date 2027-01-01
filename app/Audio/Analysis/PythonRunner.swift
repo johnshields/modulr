@@ -66,7 +66,7 @@ final class PythonRunner {
 
     func scriptURL() -> URL? {
         guard let resources = Bundle.main.resourceURL else { return nil }
-        let path = resources.appendingPathComponent("scripts/analyze.py")
+        let path = resources.appendingPathComponent("api/analyze.py")
         return FileManager.default.fileExists(atPath: path.path) ? path : nil
     }
 

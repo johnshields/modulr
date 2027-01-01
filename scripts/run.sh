@@ -18,22 +18,22 @@ cp "$binary" "$APP/Contents/MacOS/Modulr"
 mkdir -p "$APP/Contents/Frameworks"
 cp -R "$(dirname "$binary")/Sparkle.framework" "$APP/Contents/Frameworks/"
 install_name_tool -add_rpath '@executable_path/../Frameworks' "$APP/Contents/MacOS/Modulr"
-ICON_SRC="Modulr/Resources/Modulr.icns"
-if [ ! -f "$ICON_SRC" ] || [ "Modulr/Resources/modulr.svg" -nt "$ICON_SRC" ]; then
-  ./scripts/make-icon.swift Modulr/Resources/modulr.svg "$ICON_SRC"
+ICON_SRC="app/Resources/Modulr.icns"
+if [ ! -f "$ICON_SRC" ] || [ "app/Resources/modulr.svg" -nt "$ICON_SRC" ]; then
+  ./scripts/make-icon.swift app/Resources/modulr.svg "$ICON_SRC"
 fi
 cp "$ICON_SRC" "$APP/Contents/Resources/Modulr.icns"
 
-mkdir -p "$APP/Contents/Resources/scripts"
-cp scripts/analyze.py "$APP/Contents/Resources/scripts/analyze.py"
-rsync -a --exclude '__pycache__' scripts/modulr/ "$APP/Contents/Resources/scripts/modulr/"
+mkdir -p "$APP/Contents/Resources/api"
+cp api/analyze.py "$APP/Contents/Resources/api/analyze.py"
+rsync -a --exclude '__pycache__' api/modulr/ "$APP/Contents/Resources/api/modulr/"
 
 if [ "${1:-}" = --package ]; then
   python3 scripts/bundle_runtime.py "$APP"
 else
   MUTAGEN_DIR="$(python3 -c 'import mutagen, os; print(os.path.dirname(mutagen.__file__))' 2>/dev/null || true)"
   if [ -n "$MUTAGEN_DIR" ] && [ -d "$MUTAGEN_DIR" ]; then
-    rsync -a --exclude '__pycache__' "$MUTAGEN_DIR" "$APP/Contents/Resources/scripts/"
+    rsync -a --exclude '__pycache__' "$MUTAGEN_DIR" "$APP/Contents/Resources/api/"
   fi
 fi
 VERSION="${MODULR_VERSION:-$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//')}"

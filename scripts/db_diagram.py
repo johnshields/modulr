@@ -11,7 +11,7 @@ from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMAS = ROOT / "Modulr" / "Data"
+SCHEMAS = ROOT / "app" / "Data"
 DIAGRAM = SCHEMAS / "database.svg"
 ICONS = Path(__file__).with_name("db_diagram_icons.json")
 
