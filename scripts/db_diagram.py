@@ -1,18 +1,17 @@
 """db_diagram
 
-Draws the library database diagram from the Swift schema files.
+Draws the library database diagram from the SQL schema files.
 """
 
 import json
-import re
 import sqlite3
 import sys
 from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMAS = ROOT / "app" / "Data"
-DIAGRAM = SCHEMAS / "database.svg"
+DATABASE = ROOT / "api" / "db"
+DIAGRAM = DATABASE / "database.svg"
 ICONS = Path(__file__).with_name("db_diagram_icons.json")
 
 BOX_WIDTH, ROW, HEAD, PAD, MARGIN = 262, 19, 32, 8, 96
@@ -61,18 +60,8 @@ text { font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-seri
 
 def database():
     db = sqlite3.connect(":memory:")
-    creates, upgrades = [], []
-    for path in sorted(SCHEMAS.glob("*Schema.swift")):
-        source = path.read_text()
-        creates += re.findall(r'"""\n(.*?)"""', source, re.DOTALL)
-        upgrades += re.findall(r'"(ALTER TABLE [^"]+)"', source)
-    for script in creates:
-        db.executescript(script)
-    for statement in upgrades:
-        try:
-            db.execute(statement)
-        except sqlite3.OperationalError:
-            pass
+    for path in sorted(DATABASE.glob("schemas/*.sql")):
+        db.executescript(path.read_text())
     return db
 
 

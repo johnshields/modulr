@@ -1,0 +1,21 @@
+-- Favorite folders, playlists and tracks.
+
+CREATE TABLE IF NOT EXISTS favorites (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid        TEXT NOT NULL UNIQUE,
+    kind       TEXT NOT NULL,
+    path       TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    deleted_at TEXT DEFAULT NULL,
+    UNIQUE(kind, path)
+);
+
+CREATE INDEX IF NOT EXISTS idx_favorites_kind ON favorites(kind);
+CREATE INDEX IF NOT EXISTS idx_favorites_deleted_at ON favorites(deleted_at);
+
+CREATE TRIGGER IF NOT EXISTS trg_favorites_updated_at
+AFTER UPDATE ON favorites FOR EACH ROW
+BEGIN
+    UPDATE favorites SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = OLD.id;
+END;

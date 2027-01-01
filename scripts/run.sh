@@ -27,6 +27,7 @@ cp "$ICON_SRC" "$APP/Contents/Resources/Modulr.icns"
 mkdir -p "$APP/Contents/Resources/api"
 cp api/main.py "$APP/Contents/Resources/api/main.py"
 rsync -a --exclude '__pycache__' api/modulr/ "$APP/Contents/Resources/api/modulr/"
+rsync -a --include '*/' --include '*.sql' --exclude '*' api/db/ "$APP/Contents/Resources/api/db/"
 
 if [ "${1:-}" = --package ]; then
   python3 scripts/bundle_runtime.py "$APP"

@@ -26,38 +26,18 @@ enum Migrations {
     }
 
     private static func americanNamesAndGridUIDs(_ db: Database) -> Bool {
-        if hasTable("favourites", in: db) {
-            guard db.exec("""
-                INSERT OR IGNORE INTO favorites (uid, kind, path, created_at, updated_at, deleted_at)
-                SELECT uid, kind, path, created_at, updated_at, deleted_at FROM favourites
-                """), db.exec("DROP TABLE favourites") else { return false }
-        }
-        if columns(of: "cues", in: db).contains("colour") {
-            guard db.exec("ALTER TABLE cues RENAME COLUMN colour TO color") else { return false }
-        }
+        if hasTable("favourites", in: db), !run("001_favorites", on: db) { return false }
+        if columns(of: "cues", in: db).contains("colour"), !run("001_cues_color", on: db) { return false }
         let grid = columns(of: "grids", in: db)
         if !grid.isEmpty, !grid.contains("uid") {
-            guard db.exec("ALTER TABLE grids RENAME TO grids_old"),
-                  db.exec("DROP TRIGGER IF EXISTS trg_grids_updated_at") else { return false }
-            db.execScript(GridSchema.sql)
-            let kept = ["path", "path_key", "runs", "original", "pending", "sent", "moved", "created_at", "updated_at"]
-            let insert = """
-                INSERT INTO grids (uid, \(kept.joined(separator: ", ")))
-                VALUES (?\(String(repeating: ", ?", count: kept.count)))
-                """
-            for row in db.fetchAll("SELECT * FROM grids_old ORDER BY id ASC") {
-                let values = kept.map { name -> Database.Value in
-                    switch row[name] {
-                    case let text as String: return .text(text)
-                    case let number as Int: return .int(number)
-                    default: return .null
-                    }
-                }
-                guard db.exec(insert, [.text(UID.unique(GridSchema.uidPrefix))] + values) else { return false }
-            }
-            guard db.exec("DROP TABLE grids_old") else { return false }
+            guard run("001_grids_set_aside", on: db), let schema = SchemaFiles.schema("grids"),
+                  db.execScript(schema), run("001_grids_copy", on: db) else { return false }
         }
         return true
+    }
+
+    private static func run(_ name: String, on db: Database) -> Bool {
+        SchemaFiles.migration(name).map { db.execScript($0) } ?? false
     }
 
     private static func hasTable(_ name: String, in db: Database) -> Bool {

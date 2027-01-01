@@ -17,13 +17,8 @@ final class Database {
 
     static let shared: Database = {
         let db = Database(path: modulrPath)
-        db.execScript(LibrarySchema.sql)
-        db.execScript(PlaylistSchema.sql)
-        db.execScript(PlaylistSchema.addFolderOrder)
-        db.execScript(SockseekSchema.sql)
-        db.execScript(CueSchema.sql)
-        db.execScript(GridSchema.sql)
-        db.execScript(GridSchema.addMoved)
+        SchemaFiles.schemas.forEach { db.execScript($0) }
+        SchemaFiles.upgrades.forEach { db.execScript($0) }
         Migrations.run(on: db)
         return db
     }()
@@ -52,10 +47,11 @@ final class Database {
         return sqlite3_step(stmt) == SQLITE_DONE
     }
 
-    func execScript(_ sql: String) {
+    @discardableResult
+    func execScript(_ sql: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        sqlite3_exec(handle, sql, nil, nil, nil)
+        return sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK
     }
 
     func fetchAll(_ sql: String, _ params: [Value] = []) -> [[String: Any]] {

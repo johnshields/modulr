@@ -23,7 +23,7 @@ Paths are relative to the repository root. The `justfile` lists build and packag
 | Area | Where it lives |
 | --- | --- |
 | Native controls | `app/Views/Shared` contains common layouts, settings and colours. |
-| Library and playlists | `app/Models` owns state and editing rules. `app/Data` holds SQLite schemas, queries, migrations and the database diagram. |
+| Library and playlists | `app/Models` owns state and editing rules. `app/Data` holds the SQLite queries and runs the migrations. `api/db` holds the schema, upgrade and migration SQL and the database diagram. |
 | Decks and recording | `app/Audio/Playback` handles playback, mixing and recording. `just dsp` regenerates the effects header from `ModulrDSP/beatfx.dsp`. |
 | Controllers | `app/Audio/Midi/DDJMap.swift` maps controls and LEDs. `MidiController.swift` applies those actions to the selected deck and mixer. |
 | Analysis and tags | `api/main.py` dispatches commands to `api/modulr`. Swift sends arguments through `PythonRunner` and reads progress and results through `AnalyzeOutput`. |
@@ -31,7 +31,7 @@ Paths are relative to the repository root. The `justfile` lists build and packag
 
 Swift and Python share command flags, preferences and output formats. For example, `app/Models/NamingSettings.swift` recognises the filenames that `api/modulr/metadata/naming.py` builds. Both need to agree on fresh installs and with saved preferences.
 
-Every table has a `uid`. A change to an existing table is a numbered step in `app/Data/Migrations.swift`, which runs once on the first launch after an update and saves a copy of the library first. Every schema change comes with `just db-diagram`, which redraws `app/Data/database.svg` from the schema files. The Python tests fail while the diagram is out of date.
+Every table has a `uid`. Each table has one file in `api/db/schemas`, and the app bundle carries `api/db`. A change to an existing table is a numbered step in `app/Data/Migrations.swift` with its SQL in `api/db/migrations`. It runs once on the first launch after an update and saves a copy of the library first. Every schema change comes with `just db-diagram`, which redraws `api/db/database.svg` from the schema files. The Python tests fail while the diagram is out of date.
 
 The track table and controller share the selection in `Library`. **Load** leaves a track cued by default. In mixer mode, a playing deck keeps its track. Holding **CUE** at the cue point previews the track. Releasing it returns to that point.
 
