@@ -50,6 +50,12 @@ final class Library: ObservableObject {
     @Published var folderOfPlaylist: [String: String] = [:]
     @Published private(set) var playlistOrder: [String: Int] = [:]
     @Published var currentPlaylist: Playlist?
+    @Published var playlistDuplicate: Playlist.Duplicate?
+    @Published var revealPlaylistTrack: URL?
+    @Published var playlistEditError: String?
+    private var playlistAddTask: Task<Void, Never>?
+    private var duplicateDecision: CheckedContinuation<URL?, Never>?
+    private var acceptedTrack: URL?
     @Published var currentUsbPlaylist: UsbPlaylist?
     @Published private(set) var usbImportProgress: (drive: URL, done: Int, total: Int)?
     @Published var usbImportMessage: String?
@@ -243,12 +249,27 @@ final class Library: ObservableObject {
         if currentPlaylist?.id == id, source == .playlist { openPlaylist(updated) }
     }
 
-    private func recordPlaylist(_ action: String, before: Playlist?, after: Playlist?) {
+    private func recordPlaylist(_ action: String, before: Playlist?, after: Playlist?, renames: [URL: URL] = [:]) {
         guard let id = (before ?? after)?.id else { return }
         let folder = folderOfPlaylist[id]
         let favourite = isFavoritePlaylist(id)
+        let fileIDs = renames.compactMapValues { try? $0.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier }
         EditHistory.record(self, action, from: before, to: after) { library, expected, wanted in
             guard library.playlists.first(where: { $0.id == id }) == expected else { return false }
+            if !renames.isEmpty {
+                for (original, renamed) in renames {
+                    let source = expected == after ? renamed : original
+                    let current = URL(fileURLWithPath: source.path)
+                    guard let id = fileIDs[original],
+                          let found = try? current.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier,
+                          id.isEqual(found) else {
+                        library.playlistEditError = "The file at \(source.path) has changed or is missing."
+                        return false
+                    }
+                }
+                let moves = expected == after ? renames.map { ($0.value, $0.key) } : renames.map { ($0.key, $0.value) }
+                guard library.movePlaylistFiles(moves) else { return false }
+            }
             if let wanted {
                 if expected != nil {
                     library.applySyncedPlaylist(id: id, name: wanted.name, urls: wanted.trackURLs)
@@ -332,32 +353,141 @@ final class Library: ObservableObject {
         if currentPlaylist?.id == playlistID { openPlaylist(playlists[idx]) }
     }
 
-    func pasteTracks(_ files: [URL], into id: String) {
+    func pasteTracks(_ files: [URL], into id: String, at index: Int? = nil) {
         guard source == .playlist, currentPlaylist?.id == id else { return }
         let audio = files.filter {
             LibraryScanner.supportedExtensions.contains($0.pathExtension.lowercased())
                 && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
         }
-        appendTracks(audio, to: id, writeTags: false)
+        appendTracks(audio, to: id, writeTags: false, at: index)
     }
 
     func addToPlaylist(_ playlistID: String, trackURLs: [URL]) {
         appendTracks(trackURLs, to: playlistID, writeTags: true)
     }
 
-    private func appendTracks(_ trackURLs: [URL], to playlistID: String, writeTags: Bool) {
+    private func appendTracks(_ trackURLs: [URL], to playlistID: String, writeTags: Bool, at index: Int? = nil) {
+        guard !trackURLs.isEmpty else { return }
+        let previous = playlistAddTask
+        playlistAddTask = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self, let playlist = playlists.first(where: { $0.id == playlistID }) else { return }
+            let existing = Dictionary(playlist.trackURLs.map { ($0.standardizedFileURL.path, $0) },
+                                      uniquingKeysWith: { first, _ in first })
+            var seen = Set<String>()
+            let unique = trackURLs.filter { seen.insert($0.standardizedFileURL.path).inserted }
+            let repeated = unique.compactMap { existing[$0.standardizedFileURL.path] }
+            let incoming = unique.filter { existing[$0.standardizedFileURL.path] == nil }
+            let added = await reviewTracks(incoming, for: playlist)
+            insertTracks(added, to: playlistID, writeTags: writeTags, at: index)
+            if !repeated.isEmpty {
+                _ = await review(Playlist.Duplicate(playlist: playlist, existing: repeated))
+            }
+        }
+    }
+
+    @MainActor
+    private func reviewTracks(_ incoming: [URL], for playlist: Playlist) async -> [Playlist.Addition] {
+        guard !incoming.isEmpty, !playlist.trackURLs.isEmpty || incoming.count > 1 else {
+            return incoming.map { Playlist.Addition(url: $0) }
+        }
+        let indexed = await DuplicateFinder.playlistTracks(playlist.trackURLs, incoming: incoming, loaded: tracks)
+        var candidates = Dictionary(grouping: playlist.trackURLs.compactMap { indexed[$0] }, by: DuplicateFinder.usbTitleKey)
+        var accepted: [Playlist.Addition] = []
+        for url in incoming {
+            guard let track = indexed[url] else { accepted.append(.init(url: url)); continue }
+            let key = DuplicateFinder.usbTitleKey(track)
+            if !key.isEmpty, let match = DuplicateFinder.playlistMatch(track, among: candidates[key] ?? []) {
+                let duplicate = Playlist.Duplicate(playlist: playlist, existing: [match.url], incoming: url)
+                guard let chosen = await review(duplicate) else { continue }
+                accepted.append(.init(url: chosen, reviewed: url))
+            } else {
+                accepted.append(.init(url: url))
+                candidates[key, default: []].append(track)
+            }
+        }
+        return accepted
+    }
+
+    @MainActor
+    private func review(_ duplicate: Playlist.Duplicate) async -> URL? {
+        await withCheckedContinuation { continuation in
+            duplicateDecision = continuation
+            playlistDuplicate = duplicate
+        }
+    }
+
+    func finishDuplicateReview() {
+        duplicateDecision?.resume(returning: acceptedTrack)
+        duplicateDecision = nil
+        acceptedTrack = nil
+    }
+
+    func acceptDuplicate(_ duplicate: Playlist.Duplicate, label: String) throws {
+        guard let url = duplicate.incoming,
+              let playlist = playlists.first(where: { $0.id == duplicate.playlistID }),
+              !playlist.trackURLs.contains(url) else { throw CocoaError(.fileWriteFileExists) }
+        let name = duplicate.filename(label: label)
+        guard !name.contains("/"), !name.contains("\0") else { throw CocoaError(.fileWriteInvalidFileName) }
+        guard FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileNoSuchFile) }
+        let destination = name == url.deletingPathExtension().lastPathComponent ? url : try TagService.rename(url, to: name)
+        if destination != url {
+            playlistFileMoved(from: url, to: destination)
+        }
+        acceptedTrack = destination
+    }
+
+    func showExisting(_ duplicate: Playlist.Duplicate) {
+        guard let playlist = playlists.first(where: { $0.id == duplicate.playlistID }),
+              let url = duplicate.existing.first else { return }
+        selection = []
+        openPlaylist(playlist, revealing: url)
+    }
+
+    private func playlistFileMoved(from old: URL, to new: URL) {
+        trackMoved(from: old, to: new)
+        if let idx = tracks.firstIndex(where: { $0.url == old }) {
+            tracks[idx] = tracks[idx].with(url: new, title: new.deletingPathExtension().lastPathComponent)
+        }
+    }
+
+    private func movePlaylistFiles(_ moves: [(URL, URL)]) -> Bool {
+        var completed: [(URL, URL)] = []
+        do {
+            for (old, new) in moves {
+                try FileManager.default.moveItem(at: old, to: new)
+                completed.append((old, new))
+            }
+        } catch {
+            playlistEditError = error.localizedDescription
+            for (old, new) in completed.reversed() {
+                do { try FileManager.default.moveItem(at: new, to: old) }
+                catch { playlistFileMoved(from: old, to: new) }
+            }
+            return false
+        }
+        for (old, new) in completed { playlistFileMoved(from: old, to: new) }
+        return true
+    }
+
+    private func insertTracks(_ additions: [Playlist.Addition], to playlistID: String, writeTags: Bool, at index: Int?) {
         guard let idx = playlistIndex(playlistID) else { return }
         var existing = Set(playlists[idx].trackURLs.map { $0.standardizedFileURL.path })
-        let added = trackURLs.filter { existing.insert($0.standardizedFileURL.path).inserted }
+        let added = additions.filter { existing.insert($0.url.standardizedFileURL.path).inserted }
         guard !added.isEmpty else { return }
         let before = playlists[idx]
-        playlists[idx].trackURLs.append(contentsOf: added)
-        recordPlaylist(writeTags ? "Add Tracks" : "Paste Tracks", before: before, after: playlists[idx])
+        let startOffset = max(0, min(index ?? before.trackURLs.count, before.trackURLs.count))
+        playlists[idx].trackURLs.insert(contentsOf: added.map(\.url), at: startOffset)
+        var renames: [URL: URL] = [:]
+        for item in added {
+            if let old = item.reviewed, old != item.url { renames[old] = item.url }
+        }
+        recordPlaylist(writeTags || index != nil ? "Add Tracks" : "Paste Tracks",
+                       before: before, after: playlists[idx], renames: renames)
         playlistStore.save(playlists[idx])
         let total = playlists[idx].trackURLs.count
-        let startOffset = total - added.count
-        for (i, url) in added.enumerated() where writeTags && TagService.supportsTags(url) {
-            TagService.setTrackNumber(url, index: startOffset + i + 1, total: total)
+        for (i, item) in added.enumerated() where writeTags && item.reviewed == nil && TagService.supportsTags(item.url) {
+            TagService.setTrackNumber(item.url, index: startOffset + i + 1, total: total)
         }
         if currentPlaylist?.id == playlistID { openPlaylist(playlists[idx]) }
     }
@@ -835,7 +965,7 @@ final class Library: ObservableObject {
         return loadID
     }
 
-    private func loadTracks(_ scan: @escaping () async -> [Track]) {
+    private func loadTracks(revealing url: URL? = nil, _ scan: @escaping () async -> [Track]) {
         tracks = []
         NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
         let load = beginLoad()
@@ -844,16 +974,17 @@ final class Library: ObservableObject {
             await MainActor.run { [weak self] in
                 guard self?.loadID == load else { return }
                 self?.tracks = scanned
+                self?.revealPlaylistTrack = url
             }
         }
     }
 
-    func openPlaylist(_ playlist: Playlist) {
+    func openPlaylist(_ playlist: Playlist, revealing url: URL? = nil) {
         remember(.playlist(playlist.id))
         showingSoulseek = false
         currentPlaylist = playlist
         source = .playlist
-        loadTracks { await Self.scanInOrder(playlist.trackURLs) }
+        loadTracks(revealing: url) { await Self.scanInOrder(playlist.trackURLs) }
     }
 
     private static func scanInOrder(_ urls: [URL]) async -> [Track] {

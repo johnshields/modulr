@@ -24,7 +24,6 @@ final class RekordboxSendFlow: ObservableObject {
                 return
             }
             RekordboxSync.shared.sync { results, error in
-                RekordboxApp.open()
                 self?.finish(playlist, error ?? Self.describe(results[playlist.id]))
             }
         }

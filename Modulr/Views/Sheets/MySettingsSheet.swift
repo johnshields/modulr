@@ -343,7 +343,7 @@ struct UsbSettingsActions: View {
         } message: { pending in
             let target = pending.drive?.name ?? "rekordbox"
             let decks = pending.drive == nil ? " This applies waveform color to Export and Performance and supported settings to all four decks." : ""
-            let notice = pending.quit ? "Modulr will quit rekordbox first. " : ""
+            let notice = pending.quit ? "Modulr will quit rekordbox first and reopen it in the background when done. " : ""
             Text("\(notice)Existing settings for \(target) will be backed up on this Mac before applying \(profile?.id ?? "").\(decks)")
         }
     }

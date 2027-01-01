@@ -120,6 +120,11 @@ struct ContentView: View {
                 }
             }
         }
+        .messageAlert("Couldn’t move track", message: $library.playlistEditError)
+        .sheet(item: $library.playlistDuplicate, onDismiss: library.finishDuplicateReview) { duplicate in
+            PlaylistDuplicateSheet(duplicate: duplicate)
+                .environmentObject(library)
+        }
         .sheet(isPresented: $showAnalyze) {
             AnalyzeSheet(analyzer: analyzer) {
                 library.reloadCurrent()
