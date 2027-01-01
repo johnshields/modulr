@@ -106,6 +106,7 @@ struct SettingsView: View {
             }
 
             tab("rekordbox", systemImage: "arrow.triangle.2.circlepath") {
+                SavedUsbSettings()
                 Toggle("Sync playlists, renamed files and converted cues", isOn: $features.rekordboxEnabled)
                 if features.rekordboxEnabled {
                     Toggle("Show cues on the waveform", isOn: $features.showCues)

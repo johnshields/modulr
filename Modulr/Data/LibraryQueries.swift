@@ -16,6 +16,7 @@ enum LibraryQueries {
     static let deleteSetting = "DELETE FROM settings WHERE key = ?"
 
     static let recentsAll = "SELECT path FROM recents ORDER BY updated_at DESC LIMIT ?"
+    static let recentRemove = "DELETE FROM recents WHERE path = ?"
 
     static let recentUpsert = """
         INSERT INTO recents (uid, path) VALUES (?, ?)

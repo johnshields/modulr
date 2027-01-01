@@ -27,6 +27,7 @@ struct UsbDrive: Identifiable, Hashable {
     var format: String?
     var blank = false
     var playlists: [UsbPlaylist] = []
+    var trackURLs: [URL] = []
     var loading = true
     var error: String?
 
@@ -211,6 +212,7 @@ final class UsbDrives: ObservableObject {
         let rows = obj["playlists"] as? [[String: Any]] ?? []
         update(volume) { drive in
             drive.playlists = Self.tree(rows, drive: volume)
+            drive.trackURLs = (obj["paths"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }
             drive.error = obj["error"] as? String
         }
     }

@@ -21,6 +21,9 @@ struct SidebarView: View {
     @State private var newPlaylistName = ""
     @State private var showNewPlaylist = false
     @State private var showImport = false
+    @StateObject private var mySettings = UsbSettingsProfiles.shared
+    @State private var importedSettings: UsbSettingsProfile?
+    @State private var settingsError: String?
     @StateObject private var sectionDrag = SectionDragWatch()
     @State private var renamingPlaylist: Playlist?
     // Playlist, playlist folder or Playlists header a drag is hovering over.
@@ -53,6 +56,8 @@ struct SidebarView: View {
         .sheet(isPresented: $showImport) {
             ImportPlaylistsSheet().environmentObject(library)
         }
+        .sheet(item: $importedSettings) { MySettingsSheet(profile: $0) }
+        .background(Color.clear.messageAlert("Import My Settings", message: $settingsError))
         .sheet(isPresented: $showNewPlaylist) { newPlaylistSheet }
         .sheet(isPresented: Binding(isPresent: $renamingPlaylist)) { renameSheet }
         .sheet(isPresented: Binding(isPresent: $folderPrompt)) { folderSheet }
@@ -64,6 +69,7 @@ struct SidebarView: View {
         .background(ejectErrorAlertAnchor)
         .background(ejectPromptAlertAnchor)
         .background(exportResultAlertAnchor)
+        .background(Color.clear.messageAlert("Import to Crate", message: $library.usbImportMessage))
         .onReceive(MixEngine.shared.recorder.$startedAt.dropFirst().filter { $0 == nil }) { _ in
             library.recordingsChanged()
         }
@@ -90,16 +96,20 @@ struct SidebarView: View {
             .messageAlert("USB Export", message: $exporter.summary)
     }
 
+    private func exportPlaylists(_ playlists: [Playlist], to drive: UsbDrive) {
+        exporter.export(playlists.map { playlist in
+            RekordboxExport.Item(playlist: playlist, folder: library.playlistFolderNames(
+                library.folderOfPlaylist[playlist.id]))
+        }, order: library.playlistLevels, to: drive)
+    }
+
     @ViewBuilder
     private func exportMenu(_ playlists: [Playlist], title: String = "Export to USB") -> some View {
         if !usb.drives.isEmpty {
             Menu {
                 ForEach(usb.drives) { drive in
                     MenuButton(drive.name, systemImage: "externaldrive") {
-                        exporter.export(playlists.map { playlist in
-                            RekordboxExport.Item(playlist: playlist, folder: library.playlistFolderNames(
-                                library.folderOfPlaylist[playlist.id]))
-                        }, order: library.playlistLevels, to: drive)
+                        exportPlaylists(playlists, to: drive)
                     }
                 }
             } label: {
@@ -136,7 +146,10 @@ struct SidebarView: View {
                         .fontWeight(.semibold)
                         .lineLimit(nil)
                         .fixedSize(horizontal: false, vertical: true)
-                    if exporter.exporting == drive.url, let progress = exporter.progress {
+                    if let progress = library.usbImportProgress, progress.drive == drive.url {
+                        Text("Importing \(progress.done)/\(progress.total)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else if exporter.exporting == drive.url, let progress = exporter.progress {
                         Text("Exporting \(progress.done)/\(progress.total)")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -144,17 +157,34 @@ struct SidebarView: View {
             }
             .help(drive.url.path)
             Spacer(minLength: 0)
-            if drive.loading || exporter.exporting == drive.url {
+            if drive.loading || exporter.exporting == drive.url || library.usbImportProgress?.drive == drive.url {
                 ProgressView().controlSize(.mini)
             }
-            Button {
-                usb.eject(drive)
-            } label: {
-                Image(systemName: "eject.fill")
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.borderless)
-            .help("Eject \(drive.name)")
+            Menu {
+                MenuButton("Export All", systemImage: "square.and.arrow.up") {
+                    exportPlaylists(library.playlistsInTree(), to: drive)
+                }
+                .disabled(drive.loading || exporter.exporting != nil || library.playlists.allSatisfy { $0.trackURLs.isEmpty })
+                if !drive.trackURLs.isEmpty || !drive.playlists.isEmpty {
+                    usbImportMenu(library: library, drive: drive.url, title: "Import All",
+                                  urls: drive.trackURLs, playlists: drive.allPlaylists)
+                }
+                Divider()
+                MenuButton("Import My Settings…", systemImage: "slider.horizontal.3") {
+                    mySettings.read(drive) { profile, error in
+                        importedSettings = profile
+                        settingsError = error
+                    }
+                }
+                .disabled(drive.blank || mySettings.busy || exporter.exporting == drive.url)
+                Divider()
+                MenuButton("Eject", systemImage: "eject.fill") {
+                    usb.eject(drive)
+                }
+                .disabled(exporter.exporting == drive.url || library.usbImportProgress?.drive == drive.url)
+            } label: { plusIcon }
+            .plainMenu()
+            .help("Export, import or eject \(drive.name)")
         }
     }
 
@@ -502,6 +532,13 @@ struct SidebarView: View {
             .help(library.isFavoriteFolder(cur)
                   ? "Remove from favorites" : "Add to favorites")
         }
+        .contextMenu { removeCrateButton(cur) }
+    }
+
+    private func removeCrateButton(_ url: URL) -> some View {
+        MenuButton("Remove from Crates", systemImage: "minus.circle") {
+            library.removeCrate(url)
+        }
     }
 
     private func playlistRow(_ playlist: Playlist) -> some View {
@@ -653,6 +690,7 @@ struct SidebarView: View {
         .help(url.path)
         .contextMenu {
             favoriteToggle(starred: library.isFavoriteFolder(url)) { library.toggleFavoriteFolder(url) }
+            if library.recents.contains(url) { removeCrateButton(url) }
         }
     }
 

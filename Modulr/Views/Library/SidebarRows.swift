@@ -1,5 +1,40 @@
 import SwiftUI
 
+struct UsbImportDestinations: View {
+    @ObservedObject var library: Library
+    let drive: URL
+    let urls: [URL]
+    var playlists: [UsbPlaylist] = []
+
+    var body: some View {
+        ForEach(library.crates, id: \.self) { crate in
+            MenuButton(crate.lastPathComponent, systemImage: "folder") {
+                copy(to: crate)
+            }
+        }
+        if !library.crates.isEmpty { Divider() }
+        MenuButton("Choose Folder…", systemImage: "folder") {
+            guard let folder = FolderPicker.choose(prompt: "Import", message: "Choose a crate on this Mac") else { return }
+            copy(to: folder)
+        }
+    }
+
+    private func copy(to folder: URL) {
+        Task { await library.importUsbTracks(urls, playlists: playlists, from: drive, to: folder) }
+    }
+}
+
+@MainActor
+func usbImportMenu(library: Library, drive: URL, title: String, urls: [URL],
+                   playlists: [UsbPlaylist] = []) -> some View {
+    Menu {
+        UsbImportDestinations(library: library, drive: drive, urls: urls, playlists: playlists)
+    } label: {
+        MenuTitle(library.usbImportProgress?.drive == drive ? "Importing…" : title, systemImage: "square.and.arrow.down")
+    }
+    .disabled(library.usbImportProgress != nil || (urls.isEmpty && playlists.isEmpty))
+}
+
 struct UsbPlaylistRows: View {
     @EnvironmentObject var library: Library
     @ObservedObject private var exporter = RekordboxExport.shared
@@ -30,6 +65,11 @@ struct UsbPlaylistRows: View {
         .buttonStyle(.plain)
         .help("\(playlist.urls.count) tracks")
         .contextMenu {
+            Section("Import to Crate") {
+                UsbImportDestinations(library: library, drive: playlist.drive, urls: [], playlists: [playlist])
+                    .disabled(library.usbImportProgress != nil)
+            }
+            Divider()
             MenuButton("Remove from USB", systemImage: "trash", role: .destructive) {
                 exporter.remove(playlist)
             }

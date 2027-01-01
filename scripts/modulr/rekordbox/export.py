@@ -48,9 +48,9 @@ NO_NEIGHBOUR = 0xFFFF
 CUE_ENTRY_HEADER, CUE_ENTRY_SIZE = 28, 56
 CUE2_ENTRY_HEADER, CUE2_ENTRY_SIZE = 16, 88
 TIME_SCALE = 1000
-# The tags of rekordbox's own analysis that hold waveforms and phrases, carried over as they are.
-CARRIED = {"DAT": (b"PVBR", b"PWAV", b"PWV2"), "EXT": (b"PWV3", b"PWV4", b"PWV5", b"PQT2", b"PSSI"),
-           "2EX": (b"PWV6", b"PWV7", b"PWVC")}
+CARRIED = ("DAT", "EXT", "2EX")
+# rekordbox's empty vocal detection tag for older analysis without confidence data.
+EMPTY_PVDI = tag(b"PVDI", struct.pack(">III", 0x400, 0x56220001, 0))
 # analysedBits as rekordbox writes it for a track with and without the three-band waveform file.
 ANALYSED_PLAIN, ANALYSED_FULL = 41, 105
 MASTER_ID, ARTWORK = "id", "artwork"
@@ -166,7 +166,8 @@ def compose(parts):
 
 
 def carried(data, kinds):
-    return [data[start:end] for kind, start, _, end in tags(data) if kind in kinds]
+    found = {kind: data[start:end] for kind, start, _, end in tags(data) if kind in kinds}
+    return [found[kind] for kind in kinds if kind in found]
 
 
 def analysis_files(path, marks, runs, source=None):
@@ -177,16 +178,22 @@ def analysis_files(path, marks, runs, source=None):
     marks = sorted(marks, key=lambda m: (m["ms"], m["kind"]))
     hot = [m for m in marks if m["kind"] in HOT_KINDS]
     memory = [m for m in marks if m["kind"] == MEMORY]
-    grid = [grid_tag(runs)] if runs else carried(source.get("DAT", b""), (GRID_TAG,))
+    dat = source.get("DAT", b"")
+    ext = source.get("EXT", b"")
+    extra = source.get("2EX", b"")
+    grid = [grid_tag(runs)] if runs else carried(dat, (GRID_TAG,))
     old = [cue_tag(hot, True), cue_tag(memory, False)]
+    new = [cue2_tag(hot, True), cue2_tag(memory, False)]
+    prefix = [path_tag(path)]
     out = {
-        "DAT": compose([path_tag(path)] + grid + carried(source.get("DAT", b""), CARRIED["DAT"]) + old),
-        "EXT": compose([path_tag(path)] + carried(source.get("EXT", b""), CARRIED["EXT"]) + old
-                       + [cue2_tag(hot, True), cue2_tag(memory, False)]),
+        "DAT": compose(prefix + carried(dat, (b"PVBR",)) + grid + carried(dat, (b"PWAV", b"PWV2")) + old),
+        "EXT": compose(prefix + carried(ext, (b"PWV3",)) + old + new
+                       + carried(ext, (b"PQT2", b"PWV5", b"PWV4", b"PSSI"))),
     }
-    waves = carried(source.get("2EX", b""), CARRIED["2EX"])
+    waves = carried(extra, (b"PWV7", b"PWV6", b"PWVC"))
     if waves:
-        out["2EX"] = compose([path_tag(path)] + waves)
+        vocal = carried(extra, (b"PVDI",)) or [EMPTY_PVDI]
+        out["2EX"] = compose(prefix + waves + vocal)
     return out
 
 

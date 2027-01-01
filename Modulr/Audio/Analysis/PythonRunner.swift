@@ -54,9 +54,12 @@ final class PythonRunner {
         task.arguments = ["-I", "-c", "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)", module]
         task.standardOutput = FileHandle.nullDevice
         task.standardError = FileHandle.nullDevice
+        // waitUntilExit pumps the run loop and can re-enter interpreter discovery during USB scans.
+        let finished = DispatchSemaphore(value: 0)
+        task.terminationHandler = { _ in finished.signal() }
         do {
             try task.run()
-            task.waitUntilExit()
+            finished.wait()
             return task.terminationStatus == 0
         } catch {
             return false

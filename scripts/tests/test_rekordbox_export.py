@@ -88,8 +88,26 @@ class AnalysisTests(unittest.TestCase):
         files = analysis_files("/Contents/a/b/c.mp3", [], [], source)
         kinds = [kind for kind, *_ in tags(files["DAT"])]
         self.assertEqual(kinds, [b"PPTH", b"PQTZ", b"PWAV", b"PCOB", b"PCOB"])
-        self.assertEqual([kind for kind, *_ in tags(files["2EX"])], [b"PPTH", b"PWV6"])
+        self.assertEqual([kind for kind, *_ in tags(files["2EX"])], [b"PPTH", b"PWV6", b"PVDI"])
+        self.assertEqual(files["2EX"][-24:], bytes.fromhex("505644490000001800000018000004005622000100000000"))
         self.assertNotIn("2EX", analysis_files("/Contents/a/b/c.mp3", [], []))
+
+    def test_device_tag_order_and_vocal_data(self):
+        vocal = tag(b"PVDI", bytes.fromhex("000004005622000100000002"), b"\x01\x02")
+        source = {
+            "DAT": compose([tag(k, b"") for k in (b"PWV2", b"PWAV", b"PVBR")]),
+            "EXT": compose([tag(k, b"") for k in (b"PSSI", b"PWV4", b"PWV5", b"PQT2", b"PWV3")]),
+            "2EX": compose([vocal, tag(b"PWVC", b""), tag(b"PWV6", b""), tag(b"PWV7", b"")]),
+        }
+        files = analysis_files("/Contents/a/b/c.mp3", MARKS, GRID, source)
+        expected = {
+            "DAT": b"PPTH PVBR PQTZ PWAV PWV2 PCOB PCOB",
+            "EXT": b"PPTH PWV3 PCOB PCOB PCO2 PCO2 PQT2 PWV5 PWV4 PSSI",
+            "2EX": b"PPTH PWV7 PWV6 PWVC PVDI",
+        }
+        for ext, order in expected.items():
+            self.assertEqual([kind for kind, *_ in tags(files[ext])], order.split())
+        self.assertTrue(files["2EX"].endswith(vocal))
 
     def test_files_parse_with_pyrekordbox(self):
         try:

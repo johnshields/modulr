@@ -313,5 +313,7 @@ def print_drive(drive):
     except Unreadable as exc:
         emit(MARKER, {"playlists": [], "tracks": [], "error": str(exc)})
         return
-    emit(MARKER, {"playlists": playlist_rows(drive, tracks, nodes), "tracks": track_rows(drive, tracks)})
+    paths = [on_drive(drive, track["path"]) for track in tracks.values() if track["path"]]
+    emit(MARKER, {"playlists": playlist_rows(drive, tracks, nodes), "tracks": track_rows(drive, tracks),
+                  "paths": paths})
     emit(CUES_MARKER, {"tracks": cue_rows(drive, tracks)})

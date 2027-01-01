@@ -440,6 +440,10 @@ struct TrackListView: View {
         .contextMenu(forSelectionType: Track.ID.self) { ids in
             let picked = visible.filter { ids.contains($0.id) }
             if !picked.isEmpty {
+                if library.source == .usb, let drive = library.currentUsbPlaylist?.drive {
+                    usbImportMenu(library: library, drive: drive, title: "Import to Crate", urls: picked.map(\.url))
+                    Divider()
+                }
                 TrackActionsMenu(
                     tracks: picked, state: actions, library: library, analyzer: analyzer,
                     showAnalyze: $showAnalyze, onPlay: onPlay,
