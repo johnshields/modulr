@@ -69,10 +69,37 @@ struct Track: Identifiable, Hashable {
         order.first?.keyPath == \Track.qualitySort
     }
 
+    typealias TextRanks = [KeyPath<Track, String>: [String: Int]]
+
+    // Compare distinct labels in Finder order once per library snapshot.
+    nonisolated static func textRanks(for tracks: [Track]) async -> TextRanks {
+        var result: TextRanks = [:]
+        for key in [\Track.artistSort, \Track.genreSort, \Track.keySort, \Track.title] {
+            guard !Task.isCancelled else { return [:] }
+            let labels = Set(tracks.map { $0[keyPath: key] })
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            var ranks = [String: Int]()
+            var rank = 0
+            for (index, label) in labels.enumerated() {
+                if index > 0, labels[index - 1].localizedStandardCompare(label) != .orderedSame {
+                    rank = index
+                }
+                ranks[label] = rank
+            }
+            result[key] = ranks
+        }
+        return result
+    }
+
     // Read the primary column once per row, including the locked quality rank.
-    static func sortedForList(_ tracks: [Track], using order: [KeyPathComparator<Track>]) -> [Track] {
+    static func sortedForList(_ tracks: [Track], using order: [KeyPathComparator<Track>],
+                              ranks: TextRanks = [:]) -> [Track] {
         guard let first = order.first, tracks.count > 1 else { return tracks }
         if let key = first.keyPath as? KeyPath<Track, String> {
+            if let labels = ranks[key] {
+                let keys = tracks.map { labels[$0[keyPath: key]] ?? 0 }
+                return sortedRows(tracks, keys: keys, order: order, compare: compareValues)
+            }
             return sortedRows(tracks, by: key, order: order) { $0.localizedStandardCompare($1) }
         }
         if let key = first.keyPath as? KeyPath<Track, Int> {
@@ -96,7 +123,12 @@ struct Track: Identifiable, Hashable {
     private static func sortedRows<Value>(_ tracks: [Track], by key: KeyPath<Track, Value>,
                                           order: [KeyPathComparator<Track>],
                                           compare: (Value, Value) -> ComparisonResult) -> [Track] {
-        let keys = tracks.map { $0[keyPath: key] }
+        sortedRows(tracks, keys: tracks.map { $0[keyPath: key] }, order: order, compare: compare)
+    }
+
+    private static func sortedRows<Value>(_ tracks: [Track], keys: [Value],
+                                          order: [KeyPathComparator<Track>],
+                                          compare: (Value, Value) -> ComparisonResult) -> [Track] {
         let before: ComparisonResult = order[0].order == .forward ? .orderedAscending : .orderedDescending
         let remaining = order.dropFirst()
         return tracks.indices.sorted { left, right in

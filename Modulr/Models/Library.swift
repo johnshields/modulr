@@ -24,7 +24,17 @@ enum LibrarySource: Equatable {
  * and PlaylistStore.
  */
 final class Library: ObservableObject {
-    @Published var tracks: [Track] = []
+    @Published var tracks: [Track] = [] {
+        didSet {
+            rankTask?.cancel()
+            rankTask = nil
+            textRanks = [:]
+            lastSort = nil
+        }
+    }
+    private var textRanks: Track.TextRanks = [:]
+    private var rankTask: Task<Void, Never>?
+    private var lastSort: (order: [KeyPathComparator<Track>], filters: Set<TrackFilter>, query: String)?
     @Published var favoriteTracks: Set<URL> = []
     @Published var recents: [URL] = []
     @Published var favoriteFolders: [URL] = []
@@ -79,11 +89,28 @@ final class Library: ObservableObject {
     @discardableResult
     func show(sortedBy order: [KeyPathComparator<Track>], filters: Set<TrackFilter>, search: String) -> [Track] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
-        let matching = filters.isEmpty && query.isEmpty ? tracks : tracks.filter { track in
-            (query.isEmpty || track.matches(query)) && filters.allSatisfy { $0.matches(track) }
+        if rankTask == nil, tracks.count > 1 {
+            rankTask = Task { @MainActor [weak self, tracks] in
+                let ranks = await Track.textRanks(for: tracks)
+                guard !Task.isCancelled else { return }
+                self?.textRanks = ranks
+            }
         }
-        let shown = Track.sortedForList(matching, using: order)
-        browseOrder = shown
+        let shown: [Track]
+        // A stable sort keeps existing ties when a header moves to the front.
+        if let lastSort, let first = order.first, lastSort.order != order,
+           lastSort.filters == filters, lastSort.query == query,
+           !order.dropFirst().contains(where: { $0.keyPath == \Track.qualitySort }),
+           order.dropFirst().elementsEqual(lastSort.order.filter { $0.keyPath != first.keyPath }) {
+            shown = Track.sortedForList(browseOrder, using: [first], ranks: textRanks)
+        } else {
+            let matching = filters.isEmpty && query.isEmpty ? tracks : tracks.filter { track in
+                (query.isEmpty || track.matches(query)) && filters.allSatisfy { $0.matches(track) }
+            }
+            shown = Track.sortedForList(matching, using: order, ranks: textRanks)
+        }
+        lastSort = (order, filters, query)
+        if browseOrder != shown { browseOrder = shown }
         return shown
     }
 

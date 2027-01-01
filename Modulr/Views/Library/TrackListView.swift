@@ -37,13 +37,13 @@ struct TrackListView: View {
         Track.sortedForList(library.tracks, using: sortOrder)
     }
 
-    @State private var visible: [Track] = []
+    private var visible: [Track] { library.browseOrder }
     @State private var filterCounts: [TrackFilter: Int] = [:]
 
     private func count(_ filter: TrackFilter) -> Int { filterCounts[filter, default: 0] }
 
     private func refreshRows() {
-        visible = library.show(sortedBy: sortOrder, filters: filters, search: search)
+        library.show(sortedBy: sortOrder, filters: filters, search: search)
     }
 
     private func refreshCounts() {
@@ -54,14 +54,17 @@ struct TrackListView: View {
         library.canReorder(sortedBy: sortOrder, filters: filters, search: search)
     }
 
-    private var compatKeys: Set<String> {
-        guard let url = player.currentURL else { return [] }
-        return library.tracks.first { $0.url == url }?.compatibleKeys ?? []
+    @State private var compatKeys: Set<String> = []
+
+    private func refreshCompatibleKeys() {
+        compatKeys = player.currentURL.flatMap { url in
+            library.tracks.first { $0.url == url }?.compatibleKeys
+        } ?? []
     }
 
     // A musical key that mixes with the playing track: bold and green, else `base`.
-    private func keyText(_ text: Text, of track: Track, base: Color) -> Text {
-        let isCompat = track.mixesInKey(with: compatKeys)
+    private func keyText(_ text: Text, key: String, compatible: Set<String>, base: Color) -> Text {
+        let isCompat = !key.isEmpty && compatible.contains(key)
         return text
             .foregroundStyle(isCompat ? Theme.keyMatch : base)
             .fontWeight(isCompat ? .semibold : .regular)
@@ -84,10 +87,12 @@ struct TrackListView: View {
         }
         .tint(Theme.color(for: library.source))
         .onChange(of: library.tracks, initial: true) { _, _ in
+            refreshCompatibleKeys()
             refreshCounts()
             refreshRows()
             quality.requestVerdicts(library.tracks.map(\.url))
         }
+        .onChange(of: player.currentURL) { _, _ in refreshCompatibleKeys() }
         .onChange(of: sortOrder) { _, _ in refreshRows() }
         .onChange(of: quality.verdicts.count) { _, _ in
             if Track.sortsByQuality(sortOrder) { refreshRows() }
@@ -363,7 +368,8 @@ struct TrackListView: View {
     }
 
     private var tableBody: some View {
-        Table(of: Track.self, selection: $library.selection, sortOrder: $sortOrder) {
+        let compatible = compatKeys
+        return Table(of: Track.self, selection: $library.selection, sortOrder: $sortOrder) {
             TableColumn("#", value: \.trackNumberSort) { t in
                 Text(t.trackNumberDisplay)
                     .font(smallRowFont.monospaced())
@@ -402,7 +408,8 @@ struct TrackListView: View {
                 .width(min: 50, ideal: 60, max: 80)
 
             TableColumn("Key", value: \.keySort) { t in
-                keyText(Text(t.keyDisplay), of: t, base: .primary)
+                let key = t.keyDisplay
+                keyText(Text(key), key: key, compatible: compatible, base: .primary)
             }
             .width(min: 50, ideal: 60, max: 80)
 
@@ -519,7 +526,8 @@ struct TrackListView: View {
             HStack(spacing: 8) {
                 if let bpm = t.bpm { Text(Formatters.bpm(bpm)).font(.caption).foregroundStyle(.secondary) }
                 if t.key != nil {
-                    keyText(Text(t.keyDisplay).font(.caption), of: t, base: .secondary)
+                    let key = t.keyDisplay
+                    keyText(Text(key).font(.caption), key: key, compatible: compatKeys, base: .secondary)
                 }
             }
             .padding(.leading, 12)
