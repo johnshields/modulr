@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download Modulr for Mac</title>
+  <meta name="description" content="Prepare tracks, mix on two decks and export playlists to rekordbox USB drives with Modulr for Mac.">
+  <link rel="icon" href="modulr.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <img src="modulr.svg" width="88" height="88" alt="">
+      <div>
+        <h1>Modulr</h1>
+        <p>Prepare tracks, mix on two decks and export to rekordbox USB drives.</p>
+      </div>
+      <div class="release">
+        <a class="download" href="/download" download>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2v13m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/>
+          </svg>
+          Download for Mac
+        </a>
+        <small>Apple silicon · macOS 14+</small>
+      </div>
+    </header>
+    <nav aria-label="Modulr">
+      <div class="views" role="group" aria-label="Screenshots">
+        <button aria-pressed="true" data-image="mixer">Mixer</button>
+        <button aria-pressed="false" data-image="single-deck">Single deck</button>
+        <button aria-pressed="false" data-image="deck-screen">Deck screen</button>
+      </div>
+      <a href="#installation">Install</a>
+      <a href="#contents">User guide</a>
+      <a href="https://github.com/johnshields/modulr/releases">Releases</a>
+      <a href="https://github.com/johnshields/modulr">GitHub</a>
+    </nav>
+    <a id="full" href="../img/modulr-mixer.png">
+      <img id="preview" src="../img/modulr-mixer.png" alt="Modulr Mixer" fetchpriority="high">
+    </a>
+    <article>
+      <a id="installation" href="../user-guide.md">
+        <span id="contents">Open the user guide</span>
+      </a>
+    </article>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/markdown-it@14.1.1/dist/markdown-it.min.js"
+          integrity="sha384-VjNpj0uWy3ya2VFiHXeS6MxjLjWGb1mSZTNAF0xfbZguX+9CXmTkYSmOxEyUWJ9S" crossorigin="anonymous"></script>
+  <script src="app.js"></script>
+</body>
+</html>

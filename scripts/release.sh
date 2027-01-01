@@ -12,9 +12,27 @@ README="README.md"
 command -v gh >/dev/null || { echo "gh CLI required." >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "Run: gh auth login" >&2; exit 1; }
 
-BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-[ "$BRANCH" = "main" ] || { echo "Release from main only (on $BRANCH)." >&2; exit 1; }
-[ -z "$(git status --porcelain)" ] || { echo "Working tree not clean; commit or stash first." >&2; exit 1; }
+BRANCH="$(git symbolic-ref --quiet --short HEAD)" || { echo "Check out a branch before releasing." >&2; exit 1; }
+COMMIT="$(git rev-parse HEAD)"
+PREVIEW=false
+if [ "${1:-}" = "preview" ]; then
+  PREVIEW=true
+  shift
+fi
+
+check_source() {
+  local paths=(.)
+  if [ "$BRANCH" != main ]; then
+    paths+=(":!$CASK" ":!$README")
+  fi
+  [ "$(git branch --show-current)" = "$BRANCH" ] && [ "$(git rev-parse HEAD)" = "$COMMIT" ] &&
+    git diff --cached --quiet && [ -f "$CASK" ] && [ -z "$(git status --porcelain -- "${paths[@]}")" ] || {
+      echo "Commit the changes on $BRANCH before publishing, or run just release preview to package them locally." >&2
+      exit 1
+    }
+}
+
+$PREVIEW || check_source
 grep -q '^Latest release: ' "$README" || { echo "No 'Latest release:' line in $README." >&2; exit 1; }
 
 git fetch --quiet --tags origin
@@ -26,23 +44,34 @@ elif [ -n "$LATEST" ]; then
 else
   VERSION="1.0"
 fi
-gh release view "v$VERSION" >/dev/null 2>&1 && { echo "Release v$VERSION already exists." >&2; exit 1; }
+[[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "Invalid version: $VERSION" >&2; exit 1; }
+TAG="v$VERSION"
+if git show-ref --verify --quiet "refs/tags/$TAG" || gh release view "$TAG" >/dev/null 2>&1; then
+  echo "$TAG already exists. Choose a new version." >&2
+  exit 1
+fi
 
-NOTES="$(git log --first-parent --format=%s ${LATEST:+"$LATEST..HEAD"} | python3 scripts/release_notes.py)"
+PUBLISHED="$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')"
+NOTES="$(git log --first-parent --format=%s ${PUBLISHED:+"$PUBLISHED..HEAD"} | python3 scripts/release_notes.py)"
 [ -n "$NOTES" ] || NOTES="Modulr $VERSION"
 
-MODULR_VERSION="$VERSION" ./scripts/package.sh
+just _build-release
+export SDKROOT
+SDKROOT="$(bash scripts/sdk.sh)"
+if $PREVIEW; then
+  export MODULR_DIST="temp/release-preview"
+fi
+MODULR_BUILT=1 MODULR_VERSION="$VERSION" ./scripts/package.sh
 
 MACOS_MIN="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
 MACOS_NAME="$(brew ruby -e 'puts MacOSVersion.new(ARGV[0]).to_sym' "${MACOS_MIN%%.*}")"
 
-DMG="dist/Modulr-$VERSION.dmg"
-TAG="v$VERSION"
+DMG="${MODULR_DIST:-dist}/Modulr-$VERSION.dmg"
 [ -f "$DMG" ] || { echo "Missing $DMG." >&2; exit 1; }
 SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
 
 echo
-echo "About to publish:"
+echo "  branch  $BRANCH"
 echo "  tag     $TAG"
 echo "  dmg     $DMG"
 echo "  sha256  $SHA"
@@ -54,8 +83,21 @@ if [ -n "$LONG" ]; then
   echo "  notes lines to shorten in their pull requests"
   echo "$LONG" | sed 's/^/    /'
 fi
-read -r -p "Publish and merge the cask bump? [y/N] " reply
+if $PREVIEW; then
+  echo "Preview only. Nothing published."
+  exit 0
+fi
+prompt="Publish $TAG from $BRANCH and update the local cask and README?"
+if [ "$BRANCH" = main ]; then
+  prompt="Publish $TAG and merge the cask bump?"
+fi
+read -r -p "$prompt [y/N] " reply
 [ "$reply" = "y" ] || { echo "Aborted."; exit 0; }
+
+check_source
+git tag "$TAG" "$COMMIT"
+git push origin "$TAG"
+gh release create --verify-tag "$TAG" "$DMG" --title "Modulr $VERSION" --notes "$NOTES"
 
 sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/" "$CASK"
 sed -i '' -E "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
@@ -65,9 +107,10 @@ sed -i '' -E "s/^  depends_on macos: .*/  depends_on macos: :$MACOS_NAME/" "$CAS
 REPO_URL="$(gh repo view --json url -q .url)"
 sed -i '' -E "s|^Latest release: .*|Latest release: [Modulr $VERSION]($REPO_URL/releases/tag/$TAG)|" "$README"
 
-git tag "$TAG"
-git push origin "$TAG"
-gh release create "$TAG" "$DMG" --title "Modulr $VERSION" --notes "$NOTES"
+if [ "$BRANCH" != main ]; then
+  echo "Released $TAG. Cask and README changes are ready to commit on $BRANCH."
+  exit 0
+fi
 RELEASE_BRANCH="release/$TAG"
 git switch -c "$RELEASE_BRANCH"
 git add "$CASK" "$README"

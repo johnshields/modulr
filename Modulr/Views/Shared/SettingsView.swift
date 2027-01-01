@@ -194,23 +194,21 @@ struct SettingsView: View {
 
 private struct DJSystemSettings: View {
     private enum Page: String, CaseIterable {
-        case general = "General", category = "Category", sort = "Sort", column = "Column"
-        case profile = "My Settings", device = "Device", others = "Others"
+        case general = "General", browse = "Browse"
+        case profile = "My Settings", device = "Device"
 
         var icon: String {
             switch self {
             case .general: return "gearshape"
-            case .category: return "square.grid.2x2"
-            case .sort: return "arrow.up.arrow.down"
-            case .column: return "tablecells"
+            case .browse: return "square.grid.2x2"
             case .profile: return "slider.horizontal.3"
             case .device: return "externaldrive"
-            case .others: return "ellipsis.circle"
             }
         }
     }
 
     @State private var selected: Page? = .general
+    @State private var sorting = false
     @ObservedObject private var usb = UsbDrives.shared
     @ObservedObject private var profiles = UsbSettingsProfiles.shared
     @AppStorage("dj.showNickname") private var nickname = false
@@ -240,9 +238,18 @@ private struct DJSystemSettings: View {
                 if page == .profile {
                     SavedUsbSettings()
                 } else {
+                    if page == .browse {
+                        Picker("Browse", selection: $sorting) {
+                            Label("Category", systemImage: "square.grid.2x2").tag(false)
+                            Label("Sort", systemImage: "arrow.up.arrow.down").tag(true)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .padding([.horizontal, .top])
+                    }
                     Form {
                         content(page)
-                        if [Page.general, .category, .sort, .column].contains(page) {
+                        if page == .general || page == .browse {
                             SheetNote("Saved on this Mac. USB export currently includes only Player and Mixer settings.")
                         }
                     }
@@ -250,6 +257,9 @@ private struct DJSystemSettings: View {
                     .formStyle(.grouped)
                     .id(page)
                 }
+                UsbSettingsActions(profile: profiles.current)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -264,6 +274,11 @@ private struct DJSystemSettings: View {
                 Picker("Background colour", selection: $background) {
                     ForEach(colours, id: \.self) { Text($0).tag($0) }
                 }
+                Picker("Column beside track title", selection: $column) {
+                    ForEach(["Artist", "Album", "BPM", "Rating", "Key", "Date Added"] + fields, id: \.self) {
+                        Text($0).tag($0)
+                    }
+                }
             }
             Section("Waveform") {
                 Picker("Colour", selection: $waveform) {
@@ -275,19 +290,14 @@ private struct DJSystemSettings: View {
                     Text("Centre").tag("Centre")
                 }
             }
-        case .category:
-            DJMenuOrder(key: "dj.categories", defaults: categories,
-                        extra: fields + ["BPM", "Rating", "Hot Cue Bank"])
-        case .sort:
-            DJMenuOrder(key: "dj.sort", defaults: sorts,
-                        extra: fields + ["Comments", "DJ Play Count", "Date Added"])
-        case .column:
-            Picker("Column beside track title", selection: $column) {
-                ForEach(["Artist", "Album", "BPM", "Rating", "Key", "Date Added"] + fields, id: \.self) {
-                    Text($0).tag($0)
-                }
+        case .browse:
+            if sorting {
+                DJMenuOrder(key: "dj.sort", defaults: sorts,
+                            extra: fields + ["Comments", "DJ Play Count", "Date Added"])
+            } else {
+                DJMenuOrder(key: "dj.categories", defaults: categories,
+                            extra: fields + ["BPM", "Rating", "Hot Cue Bank"])
             }
-            .pickerStyle(.radioGroup)
         case .device:
             Section("Connected devices") {
                 if usb.drives.isEmpty { SheetNote("Connect a rekordbox USB to see its library.") }
@@ -304,20 +314,6 @@ private struct DJSystemSettings: View {
                 }
             }
             Toggle("Apply supported settings to Modulr on import", isOn: $profiles.applyOnImport)
-        case .others:
-            Section("Saved profiles") {
-                if profiles.profiles.isEmpty { SheetNote("Import a USB profile in My Settings.") }
-                ForEach(profiles.profiles) { profile in
-                    HStack {
-                        Label(profile.id, systemImage: "slider.horizontal.3")
-                        Spacer()
-                        AppButton(title: "Edit", systemImage: "pencil", size: .small) {
-                            profiles.selected = profile.id
-                            selected = .profile
-                        }
-                    }
-                }
-            }
             Section("Backups") {
                 AppButton(title: "Show USB Backups", systemImage: "folder", size: .small) {
                     let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?

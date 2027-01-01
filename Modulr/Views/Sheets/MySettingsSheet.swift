@@ -49,6 +49,10 @@ final class UsbSettingsProfiles: ObservableObject {
         profiles = store.readJSON([UsbSettingsProfile].self, key) ?? []
     }
 
+    var current: UsbSettingsProfile? {
+        profiles.first { $0.id == selected } ?? profiles.first
+    }
+
     func read(_ drive: UsbDrive, completion: @escaping (UsbSettingsProfile?, String?) -> Void) {
         request(["drive": drive.url.path]) { [self] result in
             guard let player = result["player"] as? [String: String],
@@ -161,7 +165,7 @@ struct SavedUsbSettings: View {
     @State private var message: String?
 
     var body: some View {
-        let current = settings.profiles.first { $0.id == settings.selected } ?? settings.profiles.first
+        let current = settings.current
         VStack(spacing: 8) {
             HStack {
                 if let current {
@@ -211,6 +215,7 @@ struct MySettingsSheet: View {
                     .disabled(settings.busy)
             }
             UsbSettingsEditor(id: profile.id)
+            UsbSettingsActions(profile: settings.profiles.first { $0.id == profile.id })
         }
         .padding()
         .frame(width: 540, height: 520)
@@ -221,19 +226,6 @@ struct MySettingsSheet: View {
 private struct UsbSettingsEditor: View {
     let id: String
     @ObservedObject private var settings = UsbSettingsProfiles.shared
-    @ObservedObject private var usb = UsbDrives.shared
-    @ObservedObject private var exporter = RekordboxExport.shared
-    private struct Confirmation {
-        let drive: UsbDrive?
-        let quit = RekordboxApp.isRunning
-
-        var action: String {
-            let verb = drive == nil ? "Apply" : "Export"
-            return quit ? "Quit rekordbox and \(verb)" : verb
-        }
-    }
-
-    @State private var confirmation: Confirmation?
     @State private var message: String?
     @State private var mixer = false
 
@@ -257,40 +249,9 @@ private struct UsbSettingsEditor: View {
             }
             .toggleStyle(SlideSwitchToggleStyle())
             .formStyle(.grouped)
-            SheetNote("Edits save to this Mac. Apply or export to update a destination.")
-            HStack {
-                AppButton(title: "Apply to Modulr", systemImage: "play.circle", size: .small) {
-                    profile.applyToModulr()
-                    message = "Supported player and mixer settings applied."
-                }
-                AppButton(title: "Apply to rekordbox…", systemImage: "arrow.triangle.2.circlepath",
-                          size: .small) { confirmation = Confirmation(drive: nil) }
-                Menu {
-                    ForEach(usb.drives.filter { !$0.blank }) { drive in
-                        Button(drive.name) { confirmation = Confirmation(drive: drive) }
-                            .disabled(drive.loading || exporter.exporting == drive.url)
-                    }
-                } label: {
-                    Label("Export to USB", systemImage: "square.and.arrow.up")
-                }
-                .controlSize(.small)
-                .disabled(!usb.drives.contains { !$0.blank })
-            }
         }
         .disabled(settings.busy)
-        .background(Color.clear.messageAlert("DJ System", message: $message))
-        .alert(confirmation?.drive == nil ? "Apply DJ System to rekordbox?" : "Export DJ System?",
-               isPresented: Binding(isPresent: $confirmation), presenting: confirmation) { pending in
-            Button("Cancel", role: .cancel) {}
-            Button(pending.action) {
-                settings.perform(profile, drive: pending.drive, quit: pending.quit) { message = $0 }
-            }
-        } message: { pending in
-            let target = pending.drive?.name ?? "rekordbox"
-            let decks = pending.drive == nil ? " This applies waveform color to Export and Performance and supported settings to all four decks." : ""
-            let notice = pending.quit ? "Modulr will quit rekordbox first. " : ""
-            Text("\(notice)Existing settings for \(target) will be backed up on this Mac before applying \(profile.id).\(decks)")
-        }
+        .messageAlert("DJ System", message: $message)
     }
 
     private func section(_ profile: UsbSettingsProfile,
@@ -325,6 +286,65 @@ private struct UsbSettingsEditor: View {
                     }
                 }
             }
+        }
+    }
+}
+
+struct UsbSettingsActions: View {
+    let profile: UsbSettingsProfile?
+    @ObservedObject private var settings = UsbSettingsProfiles.shared
+    @ObservedObject private var usb = UsbDrives.shared
+    @ObservedObject private var exporter = RekordboxExport.shared
+    private struct Confirmation {
+        let drive: UsbDrive?
+        let quit = RekordboxApp.isRunning
+
+        var action: String {
+            let verb = drive == nil ? "Apply" : "Export"
+            return quit ? "Quit rekordbox and \(verb)" : verb
+        }
+    }
+
+    @State private var confirmation: Confirmation?
+    @State private var message: String?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            SheetNote("Edits save to this Mac. Apply or export to update a destination.")
+            HStack {
+                AppButton(title: "Apply to Modulr", systemImage: "play.circle", size: .small) {
+                    guard let profile else { return }
+                    profile.applyToModulr()
+                    message = "Supported player and mixer settings applied."
+                }
+                AppButton(title: "Apply to rekordbox…", systemImage: "arrow.triangle.2.circlepath",
+                          size: .small) { confirmation = Confirmation(drive: nil) }
+                Menu {
+                    ForEach(usb.drives.filter { !$0.blank }) { drive in
+                        Button(drive.name) { confirmation = Confirmation(drive: drive) }
+                            .disabled(drive.loading || exporter.exporting == drive.url)
+                    }
+                } label: {
+                    Label("Export to USB", systemImage: "square.and.arrow.up")
+                }
+                .controlSize(.small)
+                .disabled(!usb.drives.contains { !$0.blank })
+            }
+        }
+        .disabled(settings.busy || profile == nil)
+        .background(Color.clear.messageAlert("DJ System", message: $message))
+        .alert(confirmation?.drive == nil ? "Apply DJ System to rekordbox?" : "Export DJ System?",
+               isPresented: Binding(isPresent: $confirmation), presenting: confirmation) { pending in
+            Button("Cancel", role: .cancel) {}
+            Button(pending.action) {
+                guard let profile else { return }
+                settings.perform(profile, drive: pending.drive, quit: pending.quit) { message = $0 }
+            }
+        } message: { pending in
+            let target = pending.drive?.name ?? "rekordbox"
+            let decks = pending.drive == nil ? " This applies waveform color to Export and Performance and supported settings to all four decks." : ""
+            let notice = pending.quit ? "Modulr will quit rekordbox first. " : ""
+            Text("\(notice)Existing settings for \(target) will be backed up on this Mac before applying \(profile?.id ?? "").\(decks)")
         }
     }
 }
