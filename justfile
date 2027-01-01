@@ -84,8 +84,8 @@ build: _dependencies
     SDKROOT="{{sdk}}" swift build --scratch-path "{{debug_cache}}" 2>&1 | awk -f scripts/build-output.awk
 
 # Publish the next release, asks first
-release version="": _build-release
-    @SDKROOT="{{sdk}}" MODULR_BUILT=1 bash scripts/release.sh {{version}}
+release version="":
+    @bash scripts/release.sh {{quote(version)}}
 
 # Release build with quiet output
 _build-release: _dependencies
@@ -161,3 +161,18 @@ test:
 # Follow the Sockseek log
 log:
     tail -f ~/Library/Logs/Modulr/sockseek.log
+
+web:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tag=$(gh release view --json tagName --jq .tagName)
+    [[ "$tag" =~ ^v[0-9]+(\.[0-9]+)+$ ]]
+    site=.build/pages
+    mkdir -p "$site/img"
+    cp assets/web/{app.js,style.css,modulr.svg} assets/user-guide.md "$site/"
+    cp assets/img/*.png "$site/img/"
+    sed -e "s|releases/latest|releases/download/$tag/Modulr-${tag#v}.dmg|" \
+        -e "s|<small>|<small>$tag · |" assets/web/index.html > "$site/index.html"
+
+deploy: web
+    npx --yes wrangler@4 pages deploy .build/pages --project-name modulr-web --branch main

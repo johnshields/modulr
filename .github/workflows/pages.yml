@@ -1,0 +1,37 @@
+name: Deploy Modulr Pages
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - "assets/web/**"
+      - "assets/img/**"
+      - "assets/user-guide.md"
+      - "justfile"
+      - ".github/workflows/pages.yml"
+
+permissions:
+  contents: read
+
+concurrency: modulr-pages
+
+jobs:
+  deploy-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: extractions/setup-just@v3
+      - run: just web
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
+          command: pages deploy .build/pages --project-name modulr-web --branch main
