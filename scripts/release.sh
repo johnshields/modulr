@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 APP=".build/package/Modulr.app"
 CASK="Casks/modulr.rb"
 README="README.md"
+INDEX="assets/web/index.html"
 
 command -v gh >/dev/null || { echo "gh CLI required." >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "Run: gh auth login" >&2; exit 1; }
@@ -52,6 +53,7 @@ else
 fi
 [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "Invalid version: $VERSION" >&2; exit 1; }
 TAG="v$VERSION"
+INDEX_HTML="$(just _web-index "$TAG" < "$INDEX")"
 if $PREVIEW; then
   export MODULR_DIST="temp/release-preview"
 fi
@@ -110,9 +112,9 @@ if $PREVIEW; then
   echo "Preview only. Nothing published."
   exit 0
 fi
-prompt="Publish $TAG from $BRANCH and update the local cask and README?"
+prompt="Publish $TAG from $BRANCH and update the cask, README and download page?"
 if [ "$BRANCH" = main ]; then
-  prompt="Publish $TAG and merge the cask bump?"
+  prompt="Publish $TAG and merge the cask, README and download page updates?"
 fi
 if $RESUME; then
   prompt="Resume $TAG from $SOURCE and publish the existing DMG?"
@@ -139,19 +141,29 @@ sed -i '' -E "s/^  depends_on macos: .*/  depends_on macos: :$MACOS_NAME/" "$CAS
 
 REPO_URL="$(gh repo view --json url -q .url)"
 sed -i '' -E "s|^Latest release: .*|Latest release: [Modulr $VERSION]($REPO_URL/releases/tag/$TAG)|" "$README"
+printf '%s\n' "$INDEX_HTML" > "$INDEX"
 
 if [ "$BRANCH" != main ]; then
-  echo "Released $TAG. Cask and README changes are ready to commit on $BRANCH."
+  echo "Released $TAG. Cask, README and download page changes are ready to commit on $BRANCH."
   exit 0
 fi
 RELEASE_BRANCH="release/$TAG"
 git switch -c "$RELEASE_BRANCH"
-git add "$CASK" "$README"
+git add "$CASK" "$README" "$INDEX"
 git commit -m "release: $TAG"
-git push -u origin "$RELEASE_BRANCH"
-gh pr create --base main --head "$RELEASE_BRANCH" --title "release: $TAG" --body "Bump the cask and README to $VERSION."
+HEAD_SHA="$(git rev-parse HEAD)"
+just push
+gh pr create --base main --head "$RELEASE_BRANCH" --title "release: $TAG" --body "Update the cask, README and download page to $VERSION."
 git switch main
-gh pr merge "$RELEASE_BRANCH" --squash --delete-branch
+CI_ATTEMPTS="${MODULR_CI_ATTEMPTS:-30}"
+for ((attempt = 1; ; attempt++)); do
+  checks="$(gh api "repos/{owner}/{repo}/commits/$HEAD_SHA/check-runs" --jq '.check_runs[].name')"
+  grep -qx 'local-build-check' <<< "$checks" && break
+  [ "$attempt" -lt "$CI_ATTEMPTS" ] || { echo "CI has not started. Left $RELEASE_BRANCH open." >&2; exit 1; }
+  sleep 2
+done
+gh pr checks "$RELEASE_BRANCH" --watch
+gh pr merge "$RELEASE_BRANCH" --match-head-commit "$HEAD_SHA" --squash --delete-branch
 git pull --ff-only
 
 echo
