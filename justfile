@@ -31,7 +31,7 @@ reboot:
     fi
     just _await-quit
     MODULR_BUILT=1 bash scripts/run.sh --install
-    print "Modulr rebooted"
+    print "Modulr rebooted at $(date +%H:%M:%S)"
 
 # Delete the local database, asks first
 [confirm("Delete Modulr's database (playlists, recents, favorites, settings, Sockseek history)? [y/N]")]

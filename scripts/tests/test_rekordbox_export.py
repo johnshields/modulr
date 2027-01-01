@@ -16,11 +16,12 @@ from modulr.rekordbox.export import (
     device_path,
     export,
     path_tag,
+    rehome,
     remove_playlists,
 )
 from modulr.rekordbox.grids import beats, tag
 from modulr.rekordbox.reader import fold
-from modulr.rekordbox.usb import analysis, parse, playlist_rows, read_export, read_library, tags
+from modulr.rekordbox.usb import analysis, on_drive, parse, playlist_rows, read_export, read_library, tags
 
 from tests.fakes import write_wav
 from tests.test_rekordbox_devicesql import blank
@@ -33,6 +34,7 @@ except ImportError:
 MARKS = [{"ms": 500, "kind": 0}, {"ms": 1000, "kind": 1, "color": 43, "rgb": 0xFF376F},
          {"ms": 4000, "kind": 2, "end": 8000, "color": 8, "rgb": 0x45ACDB}, {"ms": 9000, "kind": 9}]
 GRID = [[0.25, 120.0, 8, 3]]
+STRAY_ANALYSIS = "/PIONEER/USBANLZ/P123/000ABCDE/ANLZ0000.DAT"
 
 
 class FakeTags:
@@ -108,10 +110,28 @@ class PathTests(unittest.TestCase):
         self.assertEqual(device_path("a:b.mp3", "Some/Artist", None), "/Contents/Some_Artist/UnknownAlbum/a_b.mp3")
         self.assertEqual(device_path("a.mp3", " ", "LP."), "/Contents/UnknownArtist/LP/a.mp3")
 
+    def test_analysis_path_is_the_folder_rekordbox_gives_the_track(self):
+        for path, folder in (("/Contents/Leo Portela/Bon Vibrant - Leo Portela.flac", "P00E/000281CE"),
+                             ("/Contents/Daniela Cast/Jazzy - Daniela Cast.flac", "P00A/0000CC9C")):
+            self.assertEqual(analysis_path("PIONEER", path, set()), f"/PIONEER/USBANLZ/{folder}/ANLZ0000.DAT")
+
     def test_analysis_path_moves_off_a_taken_folder(self):
         first = analysis_path("PIONEER", "/Contents/a/b/c.mp3", set())
         self.assertRegex(first, r"^/PIONEER/USBANLZ/P[0-9A-F]{3}/[0-9A-F]{8}/ANLZ0000\.DAT$")
         self.assertNotEqual(analysis_path("PIONEER", "/Contents/a/b/c.mp3", {first}), first)
+
+
+    def test_a_half_moved_analysis_folder_is_finished(self):
+        with tempfile.TemporaryDirectory() as drive:
+            old, new = STRAY_ANALYSIS, "/PIONEER/USBANLZ/P001/00000001/ANLZ0000.DAT"
+            for path in (new, old[:-3] + "EXT"):
+                os.makedirs(os.path.dirname(drive + path), exist_ok=True)
+                with open(drive + path, "wb") as f:
+                    f.write(b"x")
+            rehome(drive, old, new)
+            self.assertEqual(sorted(os.listdir(os.path.dirname(drive + new))), ["ANLZ0000.DAT", "ANLZ0000.EXT"])
+            self.assertFalse(os.path.exists(os.path.dirname(drive + old)))
+            rehome(drive, old, new)
 
 
 @unittest.skipIf(OneLibrary is None, "pyrekordbox is not installed")
@@ -238,6 +258,27 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(db.get_content().count(), 2)
         self.assertEqual(db.get_playlist().count(), 1)
         self.assertEqual(db.get_playlist_content().count(), 1)
+
+    def test_exporting_again_moves_analysis_to_the_folder_rekordbox_expects(self):
+        folder = os.path.dirname(self.library)
+        with open(os.path.join(folder, "export.pdb"), "wb") as f:
+            f.write(blank())
+        self.run_export([self.playlist("Warm Up", self.tracks)])
+        db = OneLibrary(self.library, unlock=False)
+        one = db.get_content().first()
+        right = one.analysisDataFilePath
+        rehome(self.drive, right, STRAY_ANALYSIS)
+        one.analysisDataFilePath = STRAY_ANALYSIS
+        db.commit()
+        db.close()
+        self.run_export([self.playlist("Warm Up", self.tracks)])
+        tracks, _ = read_library(self.library, unlock=False)
+        with open(os.path.join(folder, "export.pdb"), "rb") as f:
+            self.assertEqual(parse(f.read())[0], tracks)
+        self.assertIn(right, [t["anlz"] for t in tracks.values()])
+        moved = on_drive(self.drive, right)
+        self.assertTrue(os.path.exists(moved) and os.path.exists(moved[:-3] + "EXT"))
+        self.assertFalse(os.path.exists(os.path.dirname(on_drive(self.drive, STRAY_ANALYSIS))))
 
     def test_a_playlist_filed_in_a_folder_moves_instead_of_doubling(self):
         self.run_export([self.playlist("Solo", self.tracks[:1]), self.playlist("Other", self.tracks)])
