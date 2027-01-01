@@ -20,7 +20,7 @@ enum PlaylistQueries {
 
     static let upsertPlaylist = """
         INSERT INTO playlists (uid, name) VALUES (?, ?)
-        ON CONFLICT(uid) DO UPDATE SET name = excluded.name
+        ON CONFLICT(uid) DO UPDATE SET name = excluded.name, deleted_at = NULL
     """
 
     static let clearTracks = """
@@ -56,7 +56,7 @@ enum PlaylistQueries {
 
     static let upsertFolder = """
         INSERT INTO playlist_folders (uid, name, parent_uid) VALUES (?, ?, ?)
-        ON CONFLICT(uid) DO UPDATE SET name = excluded.name, parent_uid = excluded.parent_uid
+        ON CONFLICT(uid) DO UPDATE SET name = excluded.name, parent_uid = excluded.parent_uid, deleted_at = NULL
     """
 
     static let softDeleteFolder = """

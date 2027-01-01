@@ -62,7 +62,36 @@ final class GridStore: ObservableObject {
         save(SavedGrid(path: url.path, runs: changed.runs, original: held?.original ?? current, pending: true,
                        sent: held?.sent ?? false, moved: (held?.moved ?? .identity).then(changed.map)), key: key)
         CueStore.shared.retime(url, by: changed.map)
+        recordGrid(key, before: held)
         edited.send()
+    }
+
+    // The window groups the grid and the exact cue slot changes in one edit.
+    private func recordGrid(_ key: String, before: SavedGrid?) {
+        EditHistory.record(self, "Beat Grid", from: before, to: grids[key]) { store, expected, wanted in
+            let live = store.grids[key]
+            if let live {
+                guard live.runs == (expected?.runs ?? live.original) else { return false }
+            } else if let expected {
+                // A synced reset is removed once the original grid is read back.
+                guard expected.runs == expected.original,
+                      RekordboxCues.shared.grid(for: URL(fileURLWithPath: expected.path)) == expected.runs
+                else { return false }
+            }
+            let sent = live?.sent == true || expected?.sent == true
+            if var restored = wanted {
+                restored.pending = true
+                restored.sent = restored.sent || sent
+                store.save(restored, key: key)
+            } else if sent, let live, !live.original.isEmpty {
+                store.save(SavedGrid(path: live.path, runs: live.original, original: live.original,
+                                     pending: true, sent: true), key: key)
+            } else {
+                store.remove(key)
+            }
+            store.edited.send()
+            return true
+        }
     }
 
     func shift(_ url: URL, steps: Int) {
@@ -89,6 +118,7 @@ final class GridStore: ObservableObject {
     func reset(_ url: URL) {
         let key = RekordboxLibrary.key(url.path)
         guard let held = grids[key] else { return }
+        defer { recordGrid(key, before: held) }
         CueStore.shared.retime(url, by: held.moved.inverse)
         guard held.sent, !held.original.isEmpty else { return remove(key) }
         save(SavedGrid(path: held.path, runs: held.original, original: held.original, pending: true, sent: true), key: key)

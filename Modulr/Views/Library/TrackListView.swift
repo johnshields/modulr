@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 struct TrackListView: View {
     @EnvironmentObject var library: Library
@@ -367,8 +368,30 @@ struct TrackListView: View {
         }
     }
 
+    private var localPlaylistID: String? {
+        library.source == .playlist ? library.currentPlaylist?.id : nil
+    }
+
+    private func clipboardItems(cut: Bool) -> [NSItemProvider] {
+        let urls = visible.filter { library.selection.contains($0.id) }.map(\.url)
+        let items = urls.map { NSItemProvider(object: $0.absoluteURL as NSURL) }
+        if cut, let id = localPlaylistID {
+            library.removeFromPlaylist(id, trackURLs: urls, action: "Cut Tracks")
+            library.selection.removeAll()
+        }
+        return items
+    }
+
+    private func pasteTracks(into id: String) {
+        guard localPlaylistID == id,
+              let files = NSPasteboard.general.readObjects(forClasses: [NSURL.self],
+                  options: [.urlReadingFileURLsOnly: true]) as? [URL] else { return }
+        library.pasteTracks(files, into: id)
+    }
+
     private var tableBody: some View {
         let compatible = compatKeys
+        let hasRows = !library.selection.isEmpty && visible.contains { library.selection.contains($0.id) }
         return Table(of: Track.self, selection: $library.selection, sortOrder: $sortOrder) {
             TableColumn("#", value: \.trackNumberSort) { t in
                 Text(t.trackNumberDisplay)
@@ -446,6 +469,9 @@ struct TrackListView: View {
         .font(rowFont)
         .id(rowTextSize)
         .focused($listFocused)
+        .onCopyCommand(perform: hasRows ? { clipboardItems(cut: false) } : nil)
+        .onCutCommand(perform: hasRows && localPlaylistID != nil ? { clipboardItems(cut: true) } : nil)
+        .onPasteCommand(of: [.fileURL], validator: { _ in localPlaylistID }, perform: pasteTracks)
         .contextMenu(forSelectionType: Track.ID.self) { ids in
             let picked = visible.filter { ids.contains($0.id) }
             if !picked.isEmpty {
@@ -459,7 +485,7 @@ struct TrackListView: View {
                     onChanged: { library.reloadCurrent() },
                     removeFromPlaylist: library.source == .playlist
                         ? library.currentPlaylist.map { p in {
-                            picked.forEach { library.removeFromPlaylist(p.id, trackURL: $0.url) }
+                            library.removeFromPlaylist(p.id, trackURLs: picked.map(\.url))
                         } }
                         : nil
                 )
