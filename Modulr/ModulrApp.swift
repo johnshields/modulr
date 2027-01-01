@@ -19,6 +19,7 @@ struct ModulrApp: App {
     var body: some Scene {
         Window("Modulr", id: "main") {
             ContentView()
+                .modifier(EditHistory())
                 .environmentObject(player)
                 .frame(minWidth: 900, minHeight: 600)
         }

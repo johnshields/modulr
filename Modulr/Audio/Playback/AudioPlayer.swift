@@ -100,6 +100,10 @@ final class AudioPlayer: ObservableObject {
 
     // Deck cue point of the loaded track: its saved point, else the track start, until CUE moves it.
     private(set) var cuePoint: TimeInterval = 0
+
+    func restoreCuePoint(_ time: TimeInterval, for url: URL) {
+        if currentURL == url { cuePoint = time }
+    }
     // True while CUE is held on the cue point and the track plays for as long as it is held.
     private(set) var cuePreviewing = false
     // Passing tempo offset from a jog nudge, on top of `tempoRate`.

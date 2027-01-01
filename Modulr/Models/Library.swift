@@ -176,7 +176,9 @@ final class Library: ObservableObject {
     var genres: [String] { Array(Set(tracks.compactMap(\.genre))).sorted() }
 
     func createPlaylist(name: String = Library.defaultPlaylistName) -> Playlist {
-        importPlaylist(name: name, urls: [])
+        let playlist = importPlaylist(name: name, urls: [])
+        recordPlaylist("New Playlist", before: nil, after: playlist)
+        return playlist
     }
 
     // A playlist brought in whole, such as one imported from rekordbox. The files' own tags are left alone.
@@ -186,7 +188,7 @@ final class Library: ObservableObject {
         playlists.append(playlist)
         sortPlaylists()
         playlistStore.save(playlist)
-        place(playlist.id, .into(nil))
+        position(playlist.id, .into(nil))
         return playlist
     }
 
@@ -240,26 +242,65 @@ final class Library: ObservableObject {
         if currentPlaylist?.id == id, source == .playlist { openPlaylist(updated) }
     }
 
+    private func recordPlaylist(_ action: String, before: Playlist?, after: Playlist?) {
+        guard let id = (before ?? after)?.id else { return }
+        let folder = folderOfPlaylist[id]
+        let favourite = isFavoritePlaylist(id)
+        EditHistory.record(self, action, from: before, to: after) { library, expected, wanted in
+            guard library.playlists.first(where: { $0.id == id }) == expected else { return false }
+            if let wanted {
+                if expected != nil {
+                    library.applySyncedPlaylist(id: id, name: wanted.name, urls: wanted.trackURLs)
+                } else {
+                    library.playlists.append(wanted)
+                    library.sortPlaylists()
+                    library.playlistStore.save(wanted)
+                    library.movePlaylist(id: id, toFolder: folder)
+                    if favourite && !library.isFavoritePlaylist(id) { library.toggleFavoritePlaylist(id) }
+                }
+            } else {
+                library.discardPlaylist(id: id)
+            }
+            return true
+        }
+    }
+
     func renamePlaylist(id: String, to newName: String) {
         let trimmed = newName.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty,
               let idx = playlistIndex(id) else { return }
+        let before = playlists[idx]
         playlists[idx].name = trimmed
         sortPlaylists()
         // Re-find after the sort: the previous index now points at a different playlist.
         guard let renamed = playlists.first(where: { $0.id == id }) else { return }
         playlistStore.save(renamed)
+        recordPlaylist("Rename Playlist", before: before, after: renamed)
         if currentPlaylist?.id == id { currentPlaylist = renamed }
     }
 
-    func deletePlaylist(id: String) {
+    func deletePlaylist(id: String, record: Bool = true) {
+        if record {
+            recordPlaylist("Delete Playlist", before: playlists.first { $0.id == id }, after: nil)
+        }
+        discardPlaylist(id: id)
+    }
+
+    private func discardPlaylist(id: String) {
         playlists.removeAll { $0.id == id }
         playlistStore.delete(id: id)
         if isFavoritePlaylist(id) { toggleFavoritePlaylist(id) }
         movePlaylist(id: id, toFolder: nil)
         if currentPlaylist?.id == id {
             currentPlaylist = nil
-            if source == .playlist, let folder = currentFolder { openFolder(folder) }
+            if source == .playlist {
+                if let folder = currentFolder { openFolder(folder) }
+                else {
+                    _ = beginLoad()
+                    tracks = []
+                    source = .folder
+                }
+            }
         }
     }
 
@@ -270,26 +311,51 @@ final class Library: ObservableObject {
         playlists.append(copy)
         sortPlaylists()
         playlistStore.save(copy)
-        place(copy.id, .after(id))
+        position(copy.id, .after(id))
+        recordPlaylist("Duplicate Playlist", before: nil, after: copy)
         return copy
     }
 
     func removeFromPlaylist(_ playlistID: String, trackURL: URL) {
+        removeFromPlaylist(playlistID, trackURLs: [trackURL])
+    }
+
+    func removeFromPlaylist(_ playlistID: String, trackURLs: [URL], action: String = "Remove Tracks") {
         guard let idx = playlistIndex(playlistID) else { return }
-        playlists[idx].trackURLs.removeAll { $0 == trackURL }
+        let removed = Set(trackURLs.map { $0.standardizedFileURL.path })
+        let before = playlists[idx]
+        playlists[idx].trackURLs.removeAll { removed.contains($0.standardizedFileURL.path) }
+        guard before != playlists[idx] else { return }
+        recordPlaylist(action, before: before, after: playlists[idx])
         playlistStore.save(playlists[idx])
         if currentPlaylist?.id == playlistID { openPlaylist(playlists[idx]) }
     }
 
+    func pasteTracks(_ files: [URL], into id: String) {
+        guard source == .playlist, currentPlaylist?.id == id else { return }
+        let audio = files.filter {
+            LibraryScanner.supportedExtensions.contains($0.pathExtension.lowercased())
+                && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        }
+        appendTracks(audio, to: id, writeTags: false)
+    }
+
     func addToPlaylist(_ playlistID: String, trackURLs: [URL]) {
+        appendTracks(trackURLs, to: playlistID, writeTags: true)
+    }
+
+    private func appendTracks(_ trackURLs: [URL], to playlistID: String, writeTags: Bool) {
         guard let idx = playlistIndex(playlistID) else { return }
-        let existing = Set(playlists[idx].trackURLs)
-        let added = trackURLs.filter { !existing.contains($0) }
+        var existing = Set(playlists[idx].trackURLs.map { $0.standardizedFileURL.path })
+        let added = trackURLs.filter { existing.insert($0.standardizedFileURL.path).inserted }
+        guard !added.isEmpty else { return }
+        let before = playlists[idx]
         playlists[idx].trackURLs.append(contentsOf: added)
+        recordPlaylist(writeTags ? "Add Tracks" : "Paste Tracks", before: before, after: playlists[idx])
         playlistStore.save(playlists[idx])
         let total = playlists[idx].trackURLs.count
         let startOffset = total - added.count
-        for (i, url) in added.enumerated() where TagService.supportsTags(url) {
+        for (i, url) in added.enumerated() where writeTags && TagService.supportsTags(url) {
             TagService.setTrackNumber(url, index: startOffset + i + 1, total: total)
         }
         if currentPlaylist?.id == playlistID { openPlaylist(playlists[idx]) }
@@ -402,7 +468,30 @@ final class Library: ObservableObject {
         ([nil] + playlistFolders.map(\.id)).map { (playlistFolderNames($0), nodes(in: $0)) }
     }
 
+    private struct Position: Equatable {
+        let parent: String?
+        let siblings: [String]
+    }
+
+    private func location(of id: String) -> Position {
+        let folder = parent(of: id)
+        return Position(parent: folder, siblings: nodes(in: folder).map(\.id))
+    }
+
     func place(_ id: String, _ drop: PlaylistDrop) {
+        let before = location(of: id)
+        position(id, drop)
+        EditHistory.record(self, "Move Playlist Item", from: before, to: location(of: id)) { library, expected, wanted in
+            guard library.location(of: id) == expected, !library.isInside(wanted.parent, folder: id) else {
+                return false
+            }
+            library.setParent(of: id, to: wanted.parent)
+            library.applyOrder(wanted.siblings)
+            return true
+        }
+    }
+
+    private func position(_ id: String, _ drop: PlaylistDrop) {
         guard playlists.contains(where: { $0.id == id }) || playlistFolders.contains(where: { $0.id == id }) else { return }
         let level: String?
         switch drop {
@@ -465,20 +554,21 @@ final class Library: ObservableObject {
     }
 
     @discardableResult
-    func createPlaylistFolder(name: String, in parent: String? = nil) -> PlaylistFolder {
+    func createPlaylistFolder(name: String, in parent: String? = nil, record: Bool = true) -> PlaylistFolder {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let folder = PlaylistFolder(name: trimmed.isEmpty ? "New Folder" : trimmed, parentID: parent)
         playlistFolders.append(folder)
         sortPlaylistFolders()
         playlistStore.saveFolder(folder)
-        place(folder.id, .into(parent))
+        position(folder.id, .into(parent))
+        if record { recordFolder("New Folder", before: nil, after: folder) }
         return folder
     }
 
     func playlistFolder(at names: [String]) -> String? {
         names.reduce(nil) { parent, name in
             (childFolders(of: parent).first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
-                ?? createPlaylistFolder(name: name, in: parent)).id
+                ?? createPlaylistFolder(name: name, in: parent, record: false)).id
         }
     }
 
@@ -488,19 +578,44 @@ final class Library: ObservableObject {
         movePlaylist(id: id, toFolder: playlistFolder(at: names))
         while let folder = left, childFolders(of: folder).isEmpty, playlists(inFolder: folder).isEmpty {
             left = playlistFolders.first { $0.id == folder }?.parentID
-            deletePlaylistFolder(id: folder)
+            discardFolder(id: folder)
         }
     }
 
     func renamePlaylistFolder(id: String, to newName: String) {
         let trimmed = newName.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, let index = playlistFolders.firstIndex(where: { $0.id == id }) else { return }
+        let before = playlistFolders[index]
         playlistFolders[index].name = trimmed
+        recordFolder("Rename Folder", before: before, after: playlistFolders[index])
         playlistStore.saveFolder(playlistFolders[index])
         sortPlaylistFolders()
     }
 
+    private func recordFolder(_ action: String, before: PlaylistFolder?, after: PlaylistFolder?) {
+        guard let id = (before ?? after)?.id else { return }
+        let children = after == nil ? nodes(in: id).map(\.id) : []
+        EditHistory.record(self, action, from: before, to: after) { library, expected, wanted in
+            guard library.playlistFolders.first(where: { $0.id == id }) == expected else { return false }
+            if let wanted {
+                library.playlistFolders.removeAll { $0.id == id }
+                library.playlistFolders.append(wanted)
+                library.sortPlaylistFolders()
+                library.playlistStore.saveFolder(wanted)
+                for child in children { library.setParent(of: child, to: id) }
+            } else {
+                library.discardFolder(id: id)
+            }
+            return true
+        }
+    }
+
     func deletePlaylistFolder(id: String) {
+        recordFolder("Delete Folder", before: playlistFolders.first { $0.id == id }, after: nil)
+        discardFolder(id: id)
+    }
+
+    private func discardFolder(id: String) {
         for index in playlistFolders.indices where playlistFolders[index].parentID == id {
             playlistFolders[index].parentID = nil
             playlistStore.saveFolder(playlistFolders[index])
@@ -588,7 +703,9 @@ final class Library: ObservableObject {
         order.removeAll(where: movingSet.contains)
         order.insert(contentsOf: moving, at: min(max(index - above, 0), order.count))
         guard order != playlists[idx].trackURLs else { return }
+        let before = playlists[idx]
         playlists[idx].trackURLs = order
+        recordPlaylist("Reorder Tracks", before: before, after: playlists[idx])
         playlistStore.save(playlists[idx])
         currentPlaylist = playlists[idx]
         let byURL = Dictionary(tracks.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
@@ -608,8 +725,10 @@ final class Library: ObservableObject {
         let filtered = orderedURLs.filter { existing.contains($0) }
         let missing = playlist.trackURLs.filter { !filtered.contains($0) }
         playlist.trackURLs = filtered + missing
+        let before = playlists[idx]
         playlists[idx] = playlist
         playlistStore.save(playlist)
+        recordPlaylist("Reorder Tracks", before: before, after: playlists[idx])
         currentPlaylist = playlist
     }
 
@@ -844,7 +963,7 @@ final class Library: ObservableObject {
             }) { continue }
             let name = siblings.contains { $0.name == item.name } ? unusedPlaylistName(item.name) : item.name
             let playlist = importPlaylist(name: name, urls: members)
-            if let parent { place(playlist.id, .into(parent)) }
+            if let parent { position(playlist.id, .into(parent)) }
             imported += 1
         }
         usbImportMessage = "Copied \(copied) · Reused \(local.count - copied) · Failed \(total - local.count)"

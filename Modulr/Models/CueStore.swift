@@ -177,29 +177,53 @@ final class CueStore: ObservableObject {
         // Local pads, memory cues and pending deletions keep their slots.
         for mark in marks(for: source) {
             guard !rows(target).contains(where: { Self.sameSlot($0.mark, mark) }) else { continue }
-            put(mark, for: target)
+            replaceSlot(of: mark, for: target, pending: true, removed: false)
         }
     }
 
     private func put(_ mark: Mark, for url: URL) {
-        replaceSlot(of: mark, for: url, pending: mark.kind != Self.cuePointKind, removed: false)
+        editSlot(mark, for: url, remove: false)
     }
 
     private func clear(_ mark: Mark, for url: URL) {
-        replaceSlot(of: mark, for: url, pending: true, removed: true)
+        editSlot(mark, for: url, remove: true)
+    }
+
+    private func activeSlot(_ mark: Mark, for url: URL) -> Mark? {
+        rows(url).first { !$0.removed && Self.sameSlot($0.mark, mark) }?.mark
+    }
+
+    private func editSlot(_ mark: Mark, for url: URL, remove: Bool) {
+        let previous = activeSlot(mark, for: url)
+        let next = remove ? nil : mark
+        guard previous != next else { return }
+        let local = mark.kind == Self.cuePointKind
+        EditHistory.record(self, mark.isMemory ? "Memory Cue" : local ? "Cue Point" : "Hot Cue",
+                           from: previous, to: next) { store, expected, wanted in
+            guard store.activeSlot(mark, for: url) == expected else { return false }
+            store.replaceSlot(of: wanted ?? mark, for: url, pending: !local, removed: wanted == nil)
+            if local {
+                let time = Double(wanted?.ms ?? 0) / 1000
+                for deck in Deck.allCases { MixEngine.shared.deck(deck).restoreCuePoint(time, for: url) }
+            }
+            return true
+        }
+        replaceSlot(of: mark, for: url, pending: !local, removed: remove)
     }
 
     private func replaceSlot(of mark: Mark, for url: URL, pending: Bool, removed: Bool) {
         let key = RekordboxLibrary.key(url.path)
-        let cue = SavedCue(uid: Self.newUID(), path: url.path, mark: mark, pending: pending, removed: removed)
+        // Only deletions awaiting sync need a placeholder.
+        let cue = removed && !pending ? nil :
+            SavedCue(uid: Self.newUID(), path: url.path, mark: mark, pending: pending, removed: removed)
         var held = cues[key] ?? []
         db.transaction {
             for old in held where Self.sameSlot(old.mark, mark) { db.exec(CueQueries.delete, [.text(old.uid)]) }
-            insert(cue, key: key)
+            if let cue { insert(cue, key: key) }
         }
         held.removeAll { Self.sameSlot($0.mark, mark) }
-        held.append(cue)
-        cues[key] = held
+        if let cue { held.append(cue) }
+        cues[key] = held.isEmpty ? nil : held
         if pending { edited.send() }
     }
 

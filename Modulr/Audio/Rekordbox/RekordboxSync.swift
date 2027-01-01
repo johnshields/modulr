@@ -308,7 +308,7 @@ final class RekordboxSync: ObservableObject {
             let name = library?.playlists.first { $0.id == uid }?.name ?? uid
             Self.log.write("playlist deleted in rekordbox, deleted in Modulr: \(name)")
             settings.delete(Self.statePrefix + uid)
-            library?.deletePlaylist(id: uid)
+            library?.deletePlaylist(id: uid, record: false)
         }
         var results: [String: Result] = [:]
         for row in obj["playlists"] as? [[String: Any]] ?? [] {
