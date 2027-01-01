@@ -20,7 +20,7 @@ from .reader import DEFAULT_DB, PLAYLIST_ATTRIBUTE, SHARE_DIR, SIDECARS, Unavail
 from .relocate import file_type
 from . import devicesql
 from .blank import Unprepared, setup
-from .usb import LOOP, NO_TIME, library_path, library_rows, pdb_path
+from .usb import LOOP, NO_TIME, library_path, library_rows, on_drive, pdb_path
 from .writer import FOLDER, FOLDER_ATTRIBUTE, PLAYLIST, rekordbox_running
 
 MARKER = "REKORDBOX_EXPORT: "
@@ -94,7 +94,7 @@ def device_path(file_name, artist, album):
 
 
 def analysis_folder(path):
-    # rekordbox and the players find a track's analysis by hashing its path on the drive, not by the stored path.
+    # rekordbox names a track's analysis folder from this hash of its path on the drive.
     number = 0
     for (unit,) in struct.iter_unpack("<H", path.encode("utf-16-le")):
         number = ((number * FOLDER_MULTIPLIERS[0] + unit) & WORD) * FOLDER_MULTIPLIERS[1] + unit & WORD
@@ -112,14 +112,15 @@ def analysis_path(pioneer, path, taken):
 
 
 def rehome(drive, old, new):
-    source, target = (os.path.dirname(os.path.join(drive, path.lstrip("/"))) for path in (old, new))
+    source, target = (os.path.dirname(on_drive(drive, path)) for path in (old, new))
     if not os.path.isdir(source):
         return
     os.makedirs(target, exist_ok=True)
     for name in os.listdir(source):
         # On FAT, macOS moves a file's AppleDouble companion along with it.
-        if os.path.exists(os.path.join(source, name)):
-            os.replace(os.path.join(source, name), os.path.join(target, name))
+        held = os.path.join(source, name)
+        if os.path.exists(held):
+            os.replace(held, os.path.join(target, name))
     os.removedirs(source)
 
 

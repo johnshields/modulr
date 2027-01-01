@@ -21,7 +21,7 @@ from modulr.rekordbox.export import (
 )
 from modulr.rekordbox.grids import beats, tag
 from modulr.rekordbox.reader import fold
-from modulr.rekordbox.usb import analysis, parse, playlist_rows, read_export, read_library, tags
+from modulr.rekordbox.usb import analysis, on_drive, parse, playlist_rows, read_export, read_library, tags
 
 from tests.fakes import write_wav
 from tests.test_rekordbox_devicesql import blank
@@ -34,6 +34,7 @@ except ImportError:
 MARKS = [{"ms": 500, "kind": 0}, {"ms": 1000, "kind": 1, "color": 43, "rgb": 0xFF376F},
          {"ms": 4000, "kind": 2, "end": 8000, "color": 8, "rgb": 0x45ACDB}, {"ms": 9000, "kind": 9}]
 GRID = [[0.25, 120.0, 8, 3]]
+STRAY_ANALYSIS = "/PIONEER/USBANLZ/P123/000ABCDE/ANLZ0000.DAT"
 
 
 class FakeTags:
@@ -122,7 +123,7 @@ class PathTests(unittest.TestCase):
 
     def test_a_half_moved_analysis_folder_is_finished(self):
         with tempfile.TemporaryDirectory() as drive:
-            old, new = "/PIONEER/USBANLZ/P123/000ABCDE/ANLZ0000.DAT", "/PIONEER/USBANLZ/P001/00000001/ANLZ0000.DAT"
+            old, new = STRAY_ANALYSIS, "/PIONEER/USBANLZ/P001/00000001/ANLZ0000.DAT"
             for path in (new, old[:-3] + "EXT"):
                 os.makedirs(os.path.dirname(drive + path), exist_ok=True)
                 with open(drive + path, "wb") as f:
@@ -265,12 +266,9 @@ class ExportTests(unittest.TestCase):
         self.run_export([self.playlist("Warm Up", self.tracks)])
         db = OneLibrary(self.library, unlock=False)
         one = db.get_content().first()
-        right, wrong = one.analysisDataFilePath, "/PIONEER/USBANLZ/P123/000ABCDE/ANLZ0000.DAT"
-        on_drive = lambda path: os.path.join(self.drive, path.lstrip("/"))
-        os.makedirs(os.path.dirname(on_drive(wrong)))
-        for name in os.listdir(os.path.dirname(on_drive(right))):
-            os.replace(os.path.join(os.path.dirname(on_drive(right)), name), os.path.join(os.path.dirname(on_drive(wrong)), name))
-        one.analysisDataFilePath = wrong
+        right = one.analysisDataFilePath
+        rehome(self.drive, right, STRAY_ANALYSIS)
+        one.analysisDataFilePath = STRAY_ANALYSIS
         db.commit()
         db.close()
         self.run_export([self.playlist("Warm Up", self.tracks)])
@@ -278,8 +276,9 @@ class ExportTests(unittest.TestCase):
         with open(os.path.join(folder, "export.pdb"), "rb") as f:
             self.assertEqual(parse(f.read())[0], tracks)
         self.assertIn(right, [t["anlz"] for t in tracks.values()])
-        self.assertTrue(os.path.exists(on_drive(right)) and os.path.exists(on_drive(right)[:-3] + "EXT"))
-        self.assertFalse(os.path.exists(os.path.dirname(on_drive(wrong))))
+        moved = on_drive(self.drive, right)
+        self.assertTrue(os.path.exists(moved) and os.path.exists(moved[:-3] + "EXT"))
+        self.assertFalse(os.path.exists(os.path.dirname(on_drive(self.drive, STRAY_ANALYSIS))))
 
     def test_a_playlist_filed_in_a_folder_moves_instead_of_doubling(self):
         self.run_export([self.playlist("Solo", self.tracks[:1]), self.playlist("Other", self.tracks)])

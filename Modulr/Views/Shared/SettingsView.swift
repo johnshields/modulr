@@ -116,11 +116,14 @@ struct SettingsView: View {
                 } else if features.rekordboxEnabled {
                     HStack {
                         if sync.status == .syncing {
-                            ProgressView().controlSize(.mini)
+                            SheetNote(RekordboxSync.Status.subject)
+                            ProgressView().controlSize(.mini).help(sync.status.label)
                         } else if let symbol = sync.status.symbol {
-                            Image(systemName: symbol).font(.caption).foregroundStyle(.secondary)
+                            SheetNote(RekordboxSync.Status.subject)
+                            Image(systemName: symbol).font(.caption).foregroundStyle(.secondary).help(sync.status.label)
+                        } else {
+                            SheetNote(sync.status.label.isEmpty ? "Syncs by itself while rekordbox is closed." : sync.status.label)
                         }
-                        SheetNote(sync.status.label.isEmpty ? "Syncs by itself while rekordbox is closed." : sync.status.label)
                         Spacer()
                         AppButton(title: "Sync Now", systemImage: "arrow.triangle.2.circlepath", size: .small) { sync.sync() }
                     }

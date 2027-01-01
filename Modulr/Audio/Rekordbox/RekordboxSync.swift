@@ -34,6 +34,8 @@ final class RekordboxSync: ObservableObject {
             }
         }
 
+        static let subject = "rekordbox:"
+
         var symbol: String? {
             switch self {
             case .synced: return "arrow.triangle.2.circlepath.circle"
