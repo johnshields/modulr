@@ -17,9 +17,6 @@ BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 [ -z "$(git status --porcelain)" ] || { echo "Working tree not clean; commit or stash first." >&2; exit 1; }
 grep -q '^Latest release: ' "$README" || { echo "No 'Latest release:' line in $README." >&2; exit 1; }
 
-: "${DEVELOPER_ID:?Set the Developer ID Application signing identity}"
-: "${NOTARY_PROFILE:?Set the notarytool keychain profile}"
-
 git fetch --quiet --tags origin
 LATEST="$(git tag --list 'v*' --sort=-v:refname | head -1)"
 if [ -n "${1:-}" ]; then
