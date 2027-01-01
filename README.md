@@ -7,7 +7,7 @@ Audio analysis runs through a Python toolkit invoked as a subprocess; playlists,
 
 ![Modulr 1.0.19 with a playlist and waveform](assets/img/modulr_v1.0.19.png)
 
-Latest release: [Modulr 1.0.23](https://github.com/johnshields/modulr/releases/tag/v1.0.23)
+Latest release: [Modulr 1.0.24](https://github.com/johnshields/modulr/releases/tag/v1.0.24)
 
 ## Features
 
