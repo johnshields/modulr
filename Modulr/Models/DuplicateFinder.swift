@@ -85,7 +85,6 @@ enum DuplicateFinder {
             ?? matches.min { $0.url.lastPathComponent.count < $1.url.lastPathComponent.count }
     }
 
-    // Conflicting artist names need a full audio match. Ignore container tags.
     private static func sameAudio(_ lhs: URL, _ rhs: URL) -> Bool {
         guard let a = try? AVAudioFile(forReading: lhs), let b = try? AVAudioFile(forReading: rhs),
               a.length > 0, a.length == b.length, a.processingFormat == b.processingFormat else { return false }

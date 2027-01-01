@@ -13,10 +13,10 @@ ci := "modulr CI"
 install:
     bash scripts/setup.sh
 
-# Rebuild incrementally and relaunch the app
+[doc: "Rebuild incrementally and relaunch the app"]
 reboot: (_reboot "debug")
 
-# Rebuild and relaunch the production app
+[doc: "Rebuild and relaunch the production app"]
 reboot-release: (_reboot "release")
 
 _reboot configuration:
@@ -76,7 +76,7 @@ _await-quit:
 _dependencies:
     @bash scripts/setup.sh --check
 
-# Keep incremental builds warm across release builds and pushes.
+[doc: "Build the debug app incrementally"]
 build: _dependencies
     #!/usr/bin/env zsh
     set -eo pipefail

@@ -83,7 +83,7 @@ def edited_files(encoded, values):
 
 
 WAVEFORM_KEY = "ColorTypeV600"
-WAVEFORM_COLOURS = {"Blue": 0, "RGB": 1, "3Band": 3}
+WAVEFORM_COLORS = {"Blue": 0, "RGB": 1, "3Band": 3}
 
 
 def performance_settings(player, waveform=None):
@@ -92,9 +92,9 @@ def performance_settings(player, waveform=None):
     jumps = {"one": 1, "two": 2, "four": 4, "eight": 8, "sixteen": 16, "thirtytwo": 32, "sixtyfour": 64}
     play, preferences = {}, {}
     if waveform is not None:
-        if waveform not in WAVEFORM_COLOURS:
-            raise ValueError("Unknown waveform colour.")
-        preferences[WAVEFORM_KEY] = WAVEFORM_COLOURS[waveform]
+        if waveform not in WAVEFORM_COLORS:
+            raise ValueError("Unknown waveform color.")
+        preferences[WAVEFORM_KEY] = WAVEFORM_COLORS[waveform]
     for index in range(4):
         deck = index + 1
         play[f"TempoRange{index}"] = tempo.get(player.get("tempo_range"))
@@ -115,14 +115,13 @@ def update_preferences(path, settings):
     except ET.ParseError as exc:
         raise ValueError(f"Could not read {path.name}. No settings changed.") from exc
     if root.tag != "PROPERTIES":
-        raise ValueError(f"Unrecognised {path.name}. No settings changed.")
+        raise ValueError(f"Unrecognized {path.name}. No settings changed.")
     updated, matched = raw, 0
     for entry in root.findall("VALUE"):
         key = entry.get("name")
         value = settings.get(key)
         if value is None or "val" not in entry.attrib:
             continue
-        # Preserve unrelated preferences, XML escaping and line endings.
         prefix = f'<VALUE name="{key}" val="'.encode()
         old = prefix + entry.get("val").encode() + b'"/>'
         if raw.count(old) != 1:
@@ -134,7 +133,7 @@ def update_preferences(path, settings):
         ending = b"</PROPERTIES>"
         before, close, after = updated.rpartition(ending)
         if not close:
-            raise ValueError("Could not apply waveform colour.")
+            raise ValueError("Could not apply waveform color.")
         newline = b"\r\n" if b"\r\n" in raw else b"\n"
         entry = f'  <VALUE name="{WAVEFORM_KEY}" val="{settings[WAVEFORM_KEY]}"/>'.encode()
         updated = before + entry + newline + close + after

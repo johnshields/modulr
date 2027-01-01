@@ -2,7 +2,6 @@
 # Build + wrap as .app + launch
 set -e
 cd "$(dirname "$0")/.."
-# Local reboots supply the built executable. Packages always use release.
 binary=.build/release/Modulr
 if [ -z "${MODULR_BUILT:-}" ]; then
   swift build -c release

@@ -12,6 +12,7 @@ import shutil
 import struct
 import subprocess
 import zlib
+from functools import cache
 
 from ..logger import emit, load_request
 from ..mastering.ffmpeg import FfmpegRunner
@@ -485,7 +486,6 @@ def free_space(drive):
 
 
 def audio_digest(path):
-    """Compare decoded audio independently of tags, artwork and container headers."""
     try:
         command = FfmpegRunner().command("-v", "error", "-xerror", "-nostdin", "-i", path,
                                          "-map", "0:a:0", "-c:a", "pcm_f32le", "-f", "hash", "-", write=False)
@@ -494,14 +494,14 @@ def audio_digest(path):
         return None
 
 
-def same_audio(path, candidate):
+def same_audio(path, candidate, digest=audio_digest):
     try:
         if filecmp.cmp(path, candidate, shallow=False):
             return True
     except OSError:
         return False
-    digest = audio_digest(path)
-    return bool(digest and digest == audio_digest(candidate))
+    source = digest(path)
+    return bool(source and source == digest(candidate))
 
 
 def usb_title(path):
@@ -511,6 +511,7 @@ def usb_title(path):
 
 def copy_plan(drive, tracks, tags_io, library=None, unlock=True):
     plan, missing, needed = {}, [], 0
+    digest = cache(audio_digest)
     candidates = {}
     occupied = {}
     rows = read_library(library, unlock) if library else None
@@ -533,18 +534,16 @@ def copy_plan(drive, tracks, tags_io, library=None, unlock=True):
         checked = set()
         while True:
             target, candidate = occupied.get(fold(target), (target, on_drive(drive, target)))
-            if not os.path.exists(candidate):
-                break
-            if same_audio(path, candidate):
+            copy = not os.path.exists(candidate)
+            if copy or same_audio(path, candidate, digest):
                 break
             checked.add(fold(target))
             target = f"{stem} ({number}){extension}"
             number += 1
 
-        copy = not os.path.exists(candidate)
         if copy and title:
             for old in candidates.get(title, ()):
-                if fold(old) not in checked and same_audio(path, occupied[fold(old)][1]):
+                if fold(old) not in checked and same_audio(path, occupied[fold(old)][1], digest):
                     target, copy = old, False
                     break
         if copy:

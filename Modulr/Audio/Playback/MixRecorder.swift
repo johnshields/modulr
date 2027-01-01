@@ -1,14 +1,8 @@
 import AVFoundation
 import Combine
 
-/**
- * MixRecorder
- * Capture the master bus before the master level control. The first buffer sets the sample rate.
- * File takes by year and day, then add a generated name and duration on stop.
- */
 final class MixRecorder: ObservableObject {
     @Published private(set) var startedAt: Date?
-    // Last recording or conversion error.
     @Published private(set) var failure: String?
 
     private static let bitDepth = 24
@@ -22,6 +16,7 @@ final class MixRecorder: ObservableObject {
 
         static let key = "modulr.recordingFormat"
         static let mp3Bitrate = 320
+        private static let aacBitrate = 256_000
         var captureExtension: String { self == .mp3 ? Format.wav.rawValue : rawValue }
         var label: String { self == .m4a ? "M4A (AAC)" : rawValue.uppercased() }
 
@@ -41,13 +36,12 @@ final class MixRecorder: ObservableObject {
                 settings[AVEncoderBitDepthHintKey] = MixRecorder.bitDepth
             case .m4a:
                 settings[AVFormatIDKey] = kAudioFormatMPEG4AAC
-                settings[AVEncoderBitRateKey] = 256_000
+                settings[AVEncoderBitRateKey] = Self.aacBitrate
             }
             return settings
         }
     }
 
-    // Default to Music/Modulr/Recordings unless a custom folder is set.
     static var folder: URL {
         let chosen = AppFeatures.shared.recordingsFolder
         return chosen.isEmpty ? defaultFolder : URL(fileURLWithPath: chosen, isDirectory: true)
@@ -73,13 +67,10 @@ final class MixRecorder: ObservableObject {
     }
 
     private let lock = NSLock()
-    // The lock protects the destination and file shared with the audio tap.
     private var destination: (url: URL, format: Format)?
     private var file: AVAudioFile?
-    // Keep the selected format fixed for the entire take.
     private var current: (url: URL, stamp: String, format: Format)?
     private var generatedName: String?
-    // Ignore late names from earlier recordings.
     private var takes = 0
 
     var isRecording: Bool { startedAt != nil }
@@ -125,7 +116,6 @@ final class MixRecorder: ObservableObject {
     }
 
     func stop() {
-        // Close the file before renaming.
         lock.withLock {
             destination = nil
             file = nil
@@ -137,7 +127,6 @@ final class MixRecorder: ObservableObject {
         startedAt = nil
     }
 
-    // A take without audio buffers has no file to rename.
     private func rename(_ url: URL, stamp: String, format: Format, length: TimeInterval) {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         let minutes = Int((length / 60).rounded())
@@ -154,9 +143,8 @@ final class MixRecorder: ObservableObject {
 
     let conversionFinished = PassthroughSubject<Void, Never>()
 
-    // Keep the playable WAV until ffmpeg finishes and the MP3 is safely in place.
     private func encodeMP3(_ wav: URL) {
-        let temporary = wav.deletingLastPathComponent().appendingPathComponent(".\(UUID()).mp3")
+        let temporary = wav.deletingLastPathComponent().appendingPathComponent(".\(UUID()).\(Format.mp3.rawValue)")
         DispatchQueue.global(qos: .utility).async {
             let manager = FileManager.default
             var problem: String?
@@ -193,12 +181,10 @@ final class MixRecorder: ObservableObject {
         }
     }
 
-    // Number collisions without overwriting earlier takes.
     private static func unused(_ preferred: URL) -> URL {
         FileManager.default.freeURL(preferred, startingAt: 2) { preferred.sibling(suffix: "_\($0)") }
     }
 
-    // Called on the master audio tap thread.
     func write(_ buffer: AVAudioPCMBuffer) {
         let problem: String? = lock.withLock {
             guard let destination else { return nil }

@@ -25,7 +25,6 @@ let package = Package(
             name: "ModulrDSP",
             path: "ModulrDSP",
             exclude: ["beatfx.dsp"],
-            // Keep real-time beat effects optimised during incremental Swift builds.
             cSettings: [.unsafeFlags(["-O2"], .when(configuration: .debug))]
         )
     ],

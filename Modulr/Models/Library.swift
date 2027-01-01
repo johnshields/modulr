@@ -15,7 +15,6 @@ private extension PlaylistNode {
 enum LibrarySource: Equatable {
     case folder, playlist, favorites, usb, recordings
 
-    // Local and USB playlists preserve running order. Other sources show newest tracks first.
     var numbersTracks: Bool { self == .playlist || self == .usb }
 
     var defaultSort: [KeyPathComparator<Track>] {
@@ -23,11 +22,6 @@ enum LibrarySource: Equatable {
     }
 }
 
-/**
- * Library
- * Manages the active track list, playlists, favourites and recent folders.
- * TagService handles file changes. Local stores persist library and sidebar state.
- */
 final class Library: ObservableObject {
     @Published var tracks: [Track] = [] {
         didSet {
@@ -57,12 +51,10 @@ final class Library: ObservableObject {
     @Published var currentRecordingsFolder: URL?
     @Published private(set) var recordingsVersion = 0
     @Published var source: LibrarySource = .folder
-    // Soulseek temporarily replaces the track list until another source opens.
     @Published var showingSoulseek = false
 
     // Selected rows of the track list.
     @Published var selection: Set<Track.ID> = []
-    // Visible rows in display order after sorting and filtering.
     @Published private(set) var browseOrder: [Track] = []
 
     private enum SidebarSelection: Codable {
@@ -97,10 +89,6 @@ final class Library: ObservableObject {
             .store(in: &subscriptions)
     }
 
-    /**
-     * Browsing
-     * Track selection for the controller browse knob and Load button.
-     */
     @discardableResult
     func show(sortedBy order: [KeyPathComparator<Track>], filters: Set<TrackFilter>, search: String) -> [Track] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
@@ -135,15 +123,10 @@ final class Library: ObservableObject {
         })
     }
 
-    // Drag reordering requires an unfiltered playlist in running order.
     func canReorder(sortedBy order: [KeyPathComparator<Track>], filters: Set<TrackFilter>, search: String) -> Bool {
         source == .playlist && order == source.defaultSort && search.isBlank && filters.isEmpty
     }
 
-    /**
-     * Save playlist order before writing track numbers off the main queue.
-     * Progress and completion callbacks run on the main queue.
-     */
     func applyOrder(_ ordered: [Track], progress: @escaping (Int, Int) -> Void, completion: @escaping () -> Void) {
         let ids = ordered.map(\.id)
         let urls = ordered.map(\.url)
@@ -200,7 +183,6 @@ final class Library: ObservableObject {
         return playlist
     }
 
-    // Import the complete playlist without changing file tags.
     func importPlaylist(name: String, urls: [URL]) -> Playlist {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let playlist = Playlist(name: trimmed.isEmpty ? Self.defaultPlaylistName : trimmed, trackURLs: urls)
@@ -211,10 +193,6 @@ final class Library: ObservableObject {
         return playlist
     }
 
-    /**
-     * Naming
-     * Number generated playlist names to avoid collisions. Return nil if generation fails.
-     */
     func suggestPlaylistName(completion: @escaping (String?) -> Void) {
         PythonRunner.shared.generatedName { [weak self] name in
             completion(name.flatMap { self?.unusedPlaylistName($0) })
@@ -229,7 +207,6 @@ final class Library: ObservableObject {
         return "\(name)_\(number)"
     }
 
-    // Apply the merged rekordbox playlist and append bulk imports in list order.
     func appendLanded(_ landed: [URL], toPlaylist id: String) {
         guard let playlist = playlists.first(where: { $0.id == id }) else { return }
         let landedPaths = Set(landed.map(\.path))
@@ -237,7 +214,6 @@ final class Library: ObservableObject {
         applySyncedPlaylist(id: id, name: playlist.name, urls: others + landed)
     }
 
-    // Rescan the active download folder unless Soulseek is open.
     func refreshAfterDownload(_ file: URL) {
         let folder = file.deletingLastPathComponent().standardizedFileURL
         guard !showingSoulseek, source == .folder, currentFolder?.standardizedFileURL == folder else { return }
@@ -285,7 +261,6 @@ final class Library: ObservableObject {
         let before = playlists[idx]
         playlists[idx].name = trimmed
         sortPlaylists()
-        // Sorting can invalidate the previous playlist index.
         guard let renamed = playlists.first(where: { $0.id == id }) else { return }
         playlistStore.save(renamed)
         recordPlaylist("Rename Playlist", before: before, after: renamed)
@@ -375,7 +350,6 @@ final class Library: ObservableObject {
         if currentPlaylist?.id == playlistID { openPlaylist(playlists[idx]) }
     }
 
-    // Update playlists and favourites after a move. Queue the path change for the next rekordbox sync.
     func trackMoved(from old: URL, to new: URL) {
         updatePlaylistURL(from: old, to: new)
         cuesFollow(from: old, to: new)
@@ -387,10 +361,6 @@ final class Library: ObservableObject {
         RekordboxRelocations.shared.record(from: old, to: new)
     }
 
-    /**
-     * After conversion, a measured offset allows rekordbox cues and beat grids to follow the audio.
-     * Without a match, update only playlist references.
-     */
     func trackConverted(from old: URL, to new: URL, offsetMs: Double?) {
         updatePlaylistURL(from: old, to: new)
         if let offsetMs {
@@ -414,7 +384,6 @@ final class Library: ObservableObject {
         }
     }
 
-    // Move rekordbox cues only when the original and replacement audio align.
     func replaceWithConverted(_ original: URL, by converted: URL, offsetMs: Double?) throws {
         try FileManager.default.trashItem(at: original, resultingItemURL: nil)
         trackConverted(from: original, to: converted, offsetMs: offsetMs)
@@ -429,7 +398,6 @@ final class Library: ObservableObject {
         remapPlaylistURLs { $0 == old ? new : nil }
     }
 
-    // Save changed playlist URLs and refresh the active playlist.
     private func remapPlaylistURLs(_ mapped: (URL) -> URL?) {
         for (idx, var playlist) in playlists.enumerated() {
             var dirty = false
@@ -662,10 +630,6 @@ final class Library: ObservableObject {
 
     static let duplicatesFolderName = "_duplicates"
 
-    /**
-     * Move extra copies into sibling _duplicates folders and point playlists and favourites at the original.
-     * Move each rekordbox entry to the retained copy unless already linked, then follow the duplicate.
-     */
     @discardableResult
     func moveDuplicates(_ moves: [DuplicateFinder.Move]) -> (moved: Int, failed: [String]) {
         let fm = FileManager.default
@@ -696,12 +660,10 @@ final class Library: ObservableObject {
         return (moved, failed)
     }
 
-    // Insert tracks in the supplied order, moving existing rows in place.
     func placeInCurrentPlaylist(_ urls: [URL], at index: Int) {
         guard let cur = currentPlaylist,
               let idx = playlistIndex(cur.id) else { return }
         var order = playlists[idx].trackURLs
-        // Match by path because stored and dragged URLs can differ in form.
         let stored = Dictionary(order.map { ($0.standardizedFileURL.path, $0) }, uniquingKeysWith: { a, _ in a })
         var moving: [URL] = []
         for url in urls {
@@ -836,14 +798,12 @@ final class Library: ObservableObject {
         case .soulseek where AppFeatures.shared.sockseekEnabled:
             openSoulseek()
         case .usb(let drive, let id):
-            // Wait only for a drive present at launch. New navigation cancels the wait.
             if FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil)?
                 .contains(where: { $0.standardizedFileURL == drive }) == true {
                 pendingUsb = (drive, id)
             }
         default: break
         }
-        // Restore the underlying crate without changing recent folder order.
         if !showingSoulseek && pendingUsb == nil { remember(.folder) }
         if let folder = currentFolder { loadTracks { await LibraryScanner.scan(folder) } }
     }
@@ -853,7 +813,6 @@ final class Library: ObservableObject {
         showingSoulseek = true
     }
 
-    // A new load ID invalidates outstanding scans.
     private var loadID = UUID()
     private var usbScan: Task<Void, Never>?
 
@@ -864,7 +823,6 @@ final class Library: ObservableObject {
         return loadID
     }
 
-    // Clear rows immediately and publish only the latest scan.
     private func loadTracks(_ scan: @escaping () async -> [Track]) {
         tracks = []
         NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
@@ -1163,7 +1121,6 @@ final class Library: ObservableObject {
         trackMoved(from: oldURL, to: newURL)
     }
 
-    // Move the file to the Trash and remove list and favourite references.
     func trashTrack(at url: URL) throws {
         var resultingURL: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
@@ -1174,7 +1131,6 @@ final class Library: ObservableObject {
         }
     }
 
-    // Remove every occurrence of the trashed file from the playlist.
     func deleteTrack(_ id: UUID) throws {
         guard let url = tracks.first(where: { $0.id == id })?.url else { return }
         try trashTrack(at: url)
@@ -1213,7 +1169,6 @@ final class Library: ObservableObject {
         NotificationCenter.default.post(name: .artworkChanged, object: url)
     }
 
-    // Write track numbers off the main thread from a snapshot captured on the main queue.
     func renumberByTag(orderedIDs: [UUID], snapshot: [Track], onProgress: ((Int, Int) -> Void)? = nil) {
         let total = orderedIDs.count
         var newOrder: [Track] = []

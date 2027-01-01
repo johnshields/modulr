@@ -53,7 +53,6 @@ struct Track: Identifiable, Hashable {
     var trackNumberSort: Int { trackNumber ?? Int.max }
     var trackNumberDisplay: String { trackNumber.map(String.init) ?? "" }
 
-    // Match the artist separators in naming.artist_list, preserving AC/DC.
     private static let creditSeparator = #"(?i)(?<!\bAC)/|/(?!DC\b)|;|\s,|,(?! [^\s,])"#
         + #"|(?<=[^\s,;])\s+(?:[&+×x]|vs\.?|versus|b2b|w/)\s+(?=\S)"#
         + #"|(?:\s|[(\[{]\s*)(?:feat(?:uring)?|ft)\.?\s+"#

@@ -1,10 +1,6 @@
 import SwiftUI
 import AppKit
 
-/**
- * SidebarView
- * Library and device navigation with persistent section order and expansion.
- */
 struct SidebarView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var soulseek: SoulseekClient
@@ -25,7 +21,6 @@ struct SidebarView: View {
     @StateObject private var sectionDrag = SectionDragWatch()
     @State private var renamingPlaylist: Playlist?
     @State private var genrePlaylist: Playlist?
-    // Current playlist drop target.
     @State private var dropTarget: String?
     @State private var rowHeight: CGFloat = 0
     @State private var renamingName = ""
@@ -200,10 +195,6 @@ struct SidebarView: View {
         }
     }
 
-    /**
-     * Send to rekordbox
-     * Shared alerts for transfers started from any view.
-     */
     private var rekordboxQuitAlertAnchor: some View {
         Color.clear
             .alert("Quit rekordbox to sync now?",
@@ -468,7 +459,6 @@ struct SidebarView: View {
         }
     }
 
-    // Show the add button only for sections that accept new items.
     private func sectionLabel(_ section: AppFeatures.SidebarSection, add help: String? = nil,
                               action: (() -> Void)? = nil) -> some View {
         sectionHeader(section) {
@@ -496,7 +486,6 @@ struct SidebarView: View {
     }
 
     private func open(_ section: Binding<Bool>) -> Binding<Bool> {
-        // Keep drag-triggered expansion temporary.
         Binding(get: { section.wrappedValue && !sectionDrag.dragging },
                 set: { if !sectionDrag.dragging { section.wrappedValue = $0 } })
     }
@@ -563,17 +552,13 @@ struct SidebarView: View {
     @ViewBuilder
     private func playlistRowBody(_ playlist: Playlist) -> some View {
         let active = library.currentPlaylist?.id == playlist.id
-        /**
-         * Use an HStack to preserve the icon colour on newer SDKs.
-         * A Button consumes the mouse-down event needed to start dragging.
-         */
+        // SwiftUI buttons consume the mouse-down event needed to start dragging.
         HStack(spacing: 6) {
             Image(systemName: "music.note.list")
             Text(playlist.name)
             Spacer(minLength: 0)
         }
         .foregroundStyle(active ? Theme.playlist : .primary)
-        // Accept drops across the entire row.
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .draggable(PlaylistDrag.payload(id: playlist.id))

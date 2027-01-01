@@ -252,12 +252,13 @@ private struct WindowSidebarToggle: NSViewRepresentable {
                 parent = view.superview
             }
             guard let parent else { return }
-            button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Toggle Sidebar")?
+            let label = "Toggle Sidebar"
+            button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: label)?
                 .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
             button.isBordered = false
             button.imagePosition = .imageOnly
             button.contentTintColor = .labelColor
-            button.toolTip = "Toggle Sidebar"
+            button.toolTip = label
             button.target = self
             button.action = #selector(toggleSidebar)
             button.translatesAutoresizingMaskIntoConstraints = false
@@ -295,17 +296,16 @@ private struct DeckTitle: Identifiable {
     var id: Deck { deck }
 }
 
-// Slide each line from a shared left edge to its own centre.
 private struct TitleSlide: GeometryEffect {
     var animatableData: CGFloat
     let leftEdge: CGFloat
-    let centre: CGFloat
+    let center: CGFloat
     let minimumX: CGFloat
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        let centredEdge = centre - size.width / 2
-        let edge = centredEdge + animatableData * (leftEdge - centredEdge)
-        return ProjectionTransform(CGAffineTransform(translationX: max(minimumX, edge) - centredEdge, y: 0))
+        let centeredEdge = center - size.width / 2
+        let edge = centeredEdge + animatableData * (leftEdge - centeredEdge)
+        return ProjectionTransform(CGAffineTransform(translationX: max(minimumX, edge) - centeredEdge, y: 0))
     }
 }
 
@@ -331,12 +331,11 @@ private struct DeckTitles: View {
                 let playhead = detailFrame.minX + deckWidth * (CGFloat(title.deck.rawValue) + 0.5) + WaveformView.playheadOffset
                 let parts = title.name.map { TrackText.splitArtistTitle($0) }
                 let width = max(0, min(deckWidth - Self.titleGap, geo.size.width))
-                // Keep the last open sidebar edge fixed while the split view collapses.
                 let single = titles.count == 1
-                let centre = single ? detailFrame.maxX / 2 + WaveformView.playheadOffset : playhead
+                let center = single ? detailFrame.maxX / 2 + WaveformView.playheadOffset : playhead
                 let slide = TitleSlide(animatableData: leading ? 1 : 0,
                                        leftEdge: max(Self.titleBarReserve, layout.sidebarEdge) + Self.titleGap,
-                                       centre: centre, minimumX: single ? Self.titleBarReserve : 0)
+                                       center: center, minimumX: single ? Self.titleBarReserve : 0)
                 VStack(spacing: 0) {
                     Text(parts?.title ?? title.placeholder)
                         .font(.headline)
@@ -352,11 +351,10 @@ private struct DeckTitles: View {
                 }
                 .lineLimit(1)
                 .truncationMode(.tail)
-                // Animate the text only. AppKit already moves the toolbar item with the sidebar.
                 .animation(.smooth(duration: DeckTitleLayout.slideDuration)
                     .delay(leading ? 0 : DeckTitleLayout.closeDelay), value: leading)
                 .frame(width: width)
-                .position(x: centre - itemLeft, y: geo.size.height / 2)
+                .position(x: center - itemLeft, y: geo.size.height / 2)
             }
         }
         // A title bar item is only as wide as it asks to be, so the width is given: the decks' width, less the window buttons.

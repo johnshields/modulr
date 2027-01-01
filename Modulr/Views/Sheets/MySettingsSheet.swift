@@ -114,8 +114,8 @@ final class UsbSettingsProfiles: ObservableObject {
         if let drive {
             payload["export"] = drive.url.path
         } else {
-            let colour = UserDefaults.standard.string(forKey: WaveformRenderer.Palette.key)
-            payload["waveform"] = colour ?? WaveformRenderer.Palette.rgb.rawValue
+            let color = UserDefaults.standard.string(forKey: WaveformRenderer.Palette.key)
+            payload["waveform"] = color ?? WaveformRenderer.Palette.rgb.rawValue
         }
         request(payload) { result in
             if let path = result["backup"] as? String {
@@ -281,7 +281,7 @@ private struct UsbSettingsEditor: View {
             }
         } message: { pending in
             let target = pending.drive?.name ?? "rekordbox"
-            let decks = pending.drive == nil ? " This applies waveform colour to Export and Performance and supported settings to all four decks." : ""
+            let decks = pending.drive == nil ? " This applies waveform color to Export and Performance and supported settings to all four decks." : ""
             let notice = pending.quit ? "Modulr will quit rekordbox first. " : ""
             Text("\(notice)Existing settings for \(target) will be backed up on this Mac before applying \(profile.id).\(decks)")
         }

@@ -1,9 +1,5 @@
 import SwiftUI
 
-/**
- * SettingsView
- * Grouped preferences for analysis, playback and connected services.
- */
 struct SettingsView: View {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var sync = RekordboxSync.shared
@@ -268,7 +264,7 @@ private struct DJSystemSettings: View {
                 Picker("Colour", selection: $waveform) {
                     ForEach(WaveformRenderer.Palette.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                SheetNote("Colour updates both Modulr layouts. Apply to rekordbox in My Settings to update Export and Performance.")
+                SheetNote("Changes apply to both Modulr layouts. Apply to rekordbox in My Settings to update Export and Performance.")
                 Picker("Current position", selection: $position) {
                     Text("Left").tag("Left")
                     Text("Centre").tag("Centre")

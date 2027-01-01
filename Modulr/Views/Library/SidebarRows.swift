@@ -78,7 +78,6 @@ struct UsbPlaylistRows: View {
     }
 }
 
-// Reserve row gestures for selection and dragging. Only the arrow expands the folder.
 struct SidebarFolder<Content: View, Label: View>: View {
     @AppStorage private var expanded: Bool
     private let content: () -> Content
