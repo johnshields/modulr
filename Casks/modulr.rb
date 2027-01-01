@@ -2,8 +2,8 @@
 # Installs the Modulr macOS release through Homebrew.
 
 cask "modulr" do
-  version "1.0.19"
-  sha256 "9087f978aeba89c1a8ee81a3487c2db04246449859abe83bc2b01dbcdcf7d94e"
+  version "1.0.23"
+  sha256 "6c6acecbc25af9bd8c297163578999223218bb9d0934a820b64643f1be202c12"
 
   url "https://github.com/johnshields/modulr/releases/download/v#{version}/Modulr-#{version}.dmg"
   name "Modulr"
@@ -11,8 +11,6 @@ cask "modulr" do
   homepage "https://github.com/johnshields/modulr"
 
   depends_on arch: :arm64
-  depends_on formula: "ffmpeg"
-  depends_on formula: "python@3.14"
   depends_on macos: :sonoma
 
   app "Modulr.app"

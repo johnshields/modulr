@@ -171,6 +171,17 @@ test:
 log:
     tail -f ~/Library/Logs/Modulr/sockseek.log
 
+_web-index tag:
+    #!/usr/bin/env bash
+    awk -v tag={{quote(tag)}} '
+        { count += gsub(/<small>v[0-9.]+ · /, "<small>" tag " · "); print }
+        END {
+            if (count == 1) exit 0
+            print "Expected one release tag in the download page." > "/dev/stderr"
+            exit 1
+        }
+    '
+
 web:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -186,7 +197,7 @@ web:
     cp assets/web/{app.js,style.css,modulr.svg} assets/user-guide.md "$site/"
     cp assets/img/*.png "$site/img/"
     sed "s|__DMG_URL__|$dmg|" assets/web/_worker.js > "$site/_worker.js"
-    sed "s|<small>|<small>$tag · |" assets/web/index.html > "$site/index.html"
+    just _web-index "$tag" < assets/web/index.html > "$site/index.html"
 
 deploy: web
     npx --yes wrangler@4 pages deploy .build/pages --project-name modulr-web --branch main
