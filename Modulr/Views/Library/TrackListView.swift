@@ -82,6 +82,14 @@ struct TrackListView: View {
             } else {
                 ScrollViewReader { proxy in
                     tableBody
+                        .onChange(of: library.revealPlaylistTrack, initial: true) { _, url in
+                            guard let url else { return }
+                            library.revealPlaylistTrack = nil
+                            search = ""
+                            filters.removeAll()
+                            refreshRows()
+                            library.selection = [Track.identity(of: url)]
+                        }
                         .onChange(of: library.selection) { _, picked in
                             if picked.count == 1, let id = picked.first { proxy.scrollTo(id) }
                         }
@@ -441,7 +449,13 @@ struct TrackListView: View {
                     TableRow(t).itemProvider { TrackDrag.begin(t, selection: library.selection, in: visible) }
                 }
                 .dropDestination(for: URL.self) { index, urls in
-                    library.placeInCurrentPlaylist(TrackDrag.take(urls), at: index)
+                    let internalDrag = !TrackDrag.urls.isEmpty && urls.allSatisfy(TrackDrag.urls.contains)
+                    let dropped = TrackDrag.take(urls)
+                    if internalDrag {
+                        library.placeInCurrentPlaylist(dropped, at: index)
+                    } else if let id = localPlaylistID {
+                        library.pasteTracks(dropped, into: id, at: index)
+                    }
                 }
             } else {
                 ForEach(visible) { t in

@@ -10,7 +10,9 @@ Modulr runs on Apple silicon Macs with macOS 14 Sonoma or later. Open the DMG, d
 
 If macOS blocks a trusted download, go to **System Settings → Privacy & Security → [Open Anyway](https://support.apple.com/guide/mac-help/mh40617/mac)**.
 
-Sockseek starts enabled. If rekordbox is installed, sync starts enabled too. Change either in **Modulr > Settings**. Updates keep these settings.
+If rekordbox is installed, [sync](#rekordbox) is on by default. **Library edits in Modulr also apply to rekordbox, including deletions.** If rekordbox is open, Modulr waits until you quit it.
+
+Sockseek also starts enabled. Change either setting in **Modulr > Settings**. Updates keep these settings.
 
 **Update Available** appears when both decks and the recorder are idle. **Release notes** opens the changes for that version on GitHub.
 
@@ -27,6 +29,9 @@ Open this guide from **Help > Modulr Help** or **Modulr > About Modulr > User Gu
 - [Analyzing tracks](#analyzing-tracks)
 - [Harmonic mixing](#harmonic-mixing)
 - [Per-track actions](#per-track-actions)
+- [Artwork](#artwork)
+- [Genres](#genres)
+- [Convert to MP3](#convert-to-mp3)
 - [Quality and the spectrum](#quality-and-the-spectrum)
 - [Playlists and favorites](#playlists-and-favorites)
 - [Edit menu](#edit-menu)
@@ -64,6 +69,8 @@ In single-deck view, click the waveform and magnifying glass icon to open **Anal
 - Turn on **Rename file after analyze**. For names like `lifetime (remix) [F, 127]`, set **Filename** and **Brackets** in **Settings > Analysis**.
 - **Reset Names (clean)** removes the key and tempo from filenames.
 
+When Modulr renames or moves a track, the next sync updates its file path in rekordbox.
+
 **Un-analyzed** shows only tracks missing BPM or key. The filter clears when none remain.
 
 ## Harmonic mixing
@@ -76,10 +83,35 @@ While a track plays, the **Key** column shows compatible keys in bold green usin
 
 Right-click a track to open its menu.
 
-- **Edit Track Info…** opens the tag editor. For untagged tracks, the filename fills in the title.
+- **Edit Track Info…** opens the tag editor. For untagged tracks, the filename fills in the title. Sync sends changes to the title, artist, album, genre and year to rekordbox. Blank fields don’t overwrite existing values.
 - Use **Re-analyze BPM/Key** or **Show Spectrum** to check a track.
-- **Convert to MP3…**, **Brighten Track…** and **Normalize Loudness…** change the audio. **Trim End Silence** removes trailing silence longer than ten seconds.
-- Choose **Add to Playlist**, **Show in Finder** or **Move to Trash** to organise files.
+- **Brighten Track…** and **Normalize Loudness…** change the audio. **Trim End Silence** removes trailing silence longer than ten seconds.
+- Choose **Add to Playlist** or **Show in Finder** to organise files.
+- After **Move to Trash**, the next sync removes the track and its cues from rekordbox and drops the track from every playlist.
+
+## Artwork
+
+Artwork changes save straight to the audio file. Right-click a track, choose **Edit Track Info…** and click **Find** under the cover. **Find Artwork** searches by title and artist. Adjust either field and click **Search** to try again.
+
+Click a cover to save it, choose **Replace…** for a JPEG or PNG on disk, or **Remove** to clear it. For new downloads, see [Sockseek](#sockseek).
+
+## Genres
+
+Genre changes are saved to the audio file. **Set Genre…** and **Tidy Genre** can replace existing tags in every playlist that uses the file.
+
+- Select **No Genre**, then **Find Genres** to look up missing genres in the iTunes catalogue. For selected tracks, right-click and choose **Find Genre**. Existing genres stay intact.
+- Right-click a track, a selection or a playlist and choose **Set Genre…**. Type a genre or pick a suggestion, then click **Set Genre**.
+- Right-click tracks and choose **Tidy Genre** to clean up capitalisation and reduce a list of genres to one.
+
+Sync fills missing genres in either direction. If the file and rekordbox already have different genres, use **Edit Track Info…** to change the genre in both.
+
+## Convert to MP3
+
+Right-click a track and choose **Convert to MP3…**. Click **Convert to MP3** to create a 320 kbps copy in the same folder. Modulr copies the tags and artwork it can read and won’t overwrite an existing MP3.
+
+Click **Preview MP3** and check the cue message. If Modulr can’t match the audio, cues stay with the original. Choose **Keep Both** to keep them.
+
+**Move Original to Trash** switches playlists and favourites to the MP3. If the audio matches, cues and the beat grid follow the MP3 in Modulr and in rekordbox at the next sync.
 
 ## Quality and the spectrum
 
@@ -96,10 +128,14 @@ Choose **Show Spectrum** to see the spectrogram. Black marks silence and red mar
 
 ## Playlists and favorites
 
+With sync on, changes to playlist names, folders, tracks and their order carry over to rekordbox and back. **Deleting a linked playlist in either app removes it from both.**
+
 Click **+** beside **Playlists**. Drag tracks onto the new playlist or use **Add Tracks…** to select several from a crate or folder.
 
+- **Already in playlist** means the same file is there. Click **Show Existing** to select it.
+- **Possible duplicate** means a different file looks like the same track. **Add Anyway** renames the incoming file on disk, for example to `Track (Edit) [F, 127].mp3`. Type a different label or clear the field to keep the filename. **Skip** leaves the file and playlist alone.
 - Drag playlists and folders in the sidebar. Drop on the top or bottom half of a playlist to place an item before or after it. Drop on a folder to move it inside, or on **Playlists** to return it to the top level.
-- Star a track to add it to **Favorites > Tracks**. Star a folder to pin it. Modulr saves playlists, favourites and recents on the Mac.
+- Star a track to add it to **Favorites > Tracks**. Star a folder to pin it. Favourites and recents stay in Modulr.
 - In **Edit Order > Sort**, choose **Key** to follow the Camelot wheel. **BPM up, keys matched** and **BPM down, keys matched** group compatible keys as the tempo rises or falls.
 - **Move…** gathers the playlist’s files in one folder. **Re-analyze…** backs up filenames before checking BPM and key again.
 
@@ -114,13 +150,17 @@ Click the track table first. In a search box, the same shortcuts edit text.
 | Select All | ⌘A | Select all visible rows. |
 | Copy | ⌘C | Copy file references in display order. |
 | Cut | ⌘X | Copy tracks and remove them from the playlist. Files stay on disk. |
-| Paste | ⌘V | Add audio files to the open playlist, skipping duplicate paths. |
+| Paste | ⌘V | Add audio files to the open playlist and review duplicates. |
 | Undo | ⌘Z | Reverse a playlist, playlist folder, cue or beat grid edit. |
 | Redo | ⇧⌘Z | Reapply the edit. |
 
-**Cut** and **Paste** work only in local playlists. For USB tracks, use **Import to Crate**. **Undo** restores playlist tracks and their order. It can’t reverse file moves or tag edits.
+**Cut** and **Paste** work only in local playlists. The next sync updates the matching playlist in rekordbox. Cutting a track leaves it in the rekordbox collection. For USB tracks, use **Import to Crate**.
+
+**Undo** restores playlist tracks and their order. For **Add Anyway**, it also restores the incoming filename. Other file moves and tag edits can’t be undone.
 
 ## USB drives
+
+Library sync updates rekordbox on your Mac. To update a USB drive, export the playlist again.
 
 Expand a drive under **USB** to browse its playlists. Click **+** beside the drive to import, export or eject.
 
@@ -132,7 +172,7 @@ Modulr reuses matching tracks and imports cues, saved loops and beat grids. Loca
 
 Right-click a playlist or folder and choose **Export to USB**. To export everything in sidebar order, choose **+ > Export All** beside the drive or **+ > Export All to USB** beside **Playlists**.
 
-The first export sets up a blank FAT32, exFAT or Mac-formatted drive. If rekordbox is open, choose **Quit rekordbox and Export** to update both device libraries. Exporting again can fix blank previews and skips unchanged analysis files.
+The first export sets up a blank FAT32, exFAT or Mac-formatted drive. If rekordbox is open, choose **Quit rekordbox and Export** to update both device libraries. Modulr reopens rekordbox in the background afterwards. Exporting again can fix blank previews and skips unchanged analysis files.
 
 **Remove from USB** in the playlist’s right-click menu removes only the playlist. Once transfers finish, choose **+ > Eject**.
 
@@ -143,7 +183,7 @@ The first export sets up a blank FAT32, exFAT or Mac-formatted drive. If rekordb
 To review a profile before applying it, turn off **Apply supported settings to Modulr on import** in **Settings > DJ System > Device**.
 
 1. Choose **+ > Import DJ System…** beside a rekordbox USB. Modulr saves the profile on the Mac under the drive name.
-2. In **DJ System > My Settings**, select the profile and edit **Player** or **Mixer**. Changes save locally.
+2. In **DJ System > My Settings**, select the profile and edit **Player** or **Mixer**. Profiles save on your Mac and don’t sync automatically.
 3. At the foot of any DJ System page, choose **Apply to Modulr**, **Apply to rekordbox…** or **Export to USB**. Check the destination before confirming. Only **Player** and **Mixer** settings go to USB.
 
 **General** sets the column beside track titles. **Browse** sets the order of **Category** and **Sort**. Both choices stay on the Mac. Find backups under **Device > Show USB Backups**.
@@ -159,6 +199,8 @@ To review a profile before applying it, turn off **Apply supported settings to M
 - Click **Record** to capture the master mix. Click the flashing button to stop. Find the recording under **Recordings > All Mixes**.
 
 ## Cues, loops and jumps
+
+Hot cues, memory cues and saved loops sync with rekordbox. The deck’s **CUE** point stays in Modulr.
 
 - Click a pad from **A** to **H** to set or play a hot cue. Shift-click to clear it.
 - Hold **CUE** to play from the cue point. Release to return. On a stopped deck, pressing **CUE** elsewhere sets a new point. Shift-click to return to the start.
@@ -188,7 +230,7 @@ Modulr keeps cues at least eight bars apart. If it can’t find a section, it us
 - Right-click the waveform and choose **Set Beat Here**. This creates a grid if the track has a BPM but no grid.
 - Use the same menu or the waveform sliders to shift the grid or adjust, halve or double the BPM.
 - Cues follow the grid. **Reset Grid** moves them back.
-- With sync on, Modulr backs up the rekordbox library before saving grid edits to it.
+- Grid edits sync once rekordbox has analysed the track. For a single-tempo grid, the BPM updates too.
 
 ## Controller
 
@@ -209,14 +251,27 @@ Choose a display in **Settings > Screens**, then **View > Show Deck Screen** (�
 
 ## rekordbox
 
-Enable sync in **Settings > rekordbox** and close rekordbox. Playlists, track order, cues and genres sync both ways. Modulr backs up the library before each write.
+In **Settings > rekordbox**, turn on **Sync playlists, renamed files and converted cues**. Modulr applies pending edits when you enable sync. Leave Modulr running and quit rekordbox to let it sync automatically.
 
-- Deleting a playlist in either app deletes it in both.
-- Tag edits in Modulr replace the track’s tags in rekordbox.
-- Moving a track to the Trash in Modulr removes it and its cues from rekordbox.
+- Check the sync status in **Settings > rekordbox** or choose **Sync Now** with rekordbox closed.
+- To sync from a playlist, click **Sync rekordbox**. If Modulr asks to quit rekordbox for a sync, USB export or DJ System update, it reopens it in the background afterwards. If rekordbox was closed, it stays closed.
+- See [Genres](#genres) for how sync handles missing and conflicting tags.
+- Modulr backs up the library before writing to it. Choose **Show Backups** in **Settings > rekordbox** to find a copy.
 
 ## Sockseek
 
 Enable Sockseek in **Settings > Seek** and sign in with a Soulseek account. Open **Sockseek** in the sidebar, search for `Artist - Title` and click **Get Best**.
 
 **Best Only** shows lossless or 320 kbps tracks from users with a free slot. Turn it off to see all results.
+
+For a Spotify playlist, click **Bulk…**. The first time, enter the **Client ID** and **Client Secret** from a Spotify developer app owned by a Premium account and click **Save**.
+
+Paste a public playlist link and click **Add Tracks**. Review the list, choose a destination under **Add to Playlist** and click **Get** beside the track count. Spotify supplies the list. Sockseek searches Soulseek for the audio. For private or Spotify-curated playlists, use **Import…** with a CSV or text file instead.
+
+Open the sliders menu in **Sockseek**. Under **After Download**, choose what Modulr writes to each new file.
+
+- **Analyze BPM + Key** saves the tempo and key as tags.
+- With analysis on, **Rename to DJ Format** renames the file and updates the title and artist tags using **Settings > Analysis**. Modulr can pick up a missing artist from an `Artist - Title` filename.
+- **Find Artwork** keeps existing covers and saves the first match for missing artwork. It also looks up a missing [genre](#genres) or tidies the existing one.
+
+Modulr skips formats it can’t tag, including FLAC. To tag a copy, [convert it to MP3](#convert-to-mp3). Use **Edit Track Info…** to check the result or fill in the album and year.

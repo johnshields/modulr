@@ -16,6 +16,22 @@ enum DuplicateFinder {
 
     static let lossless: Set<String> = ["flac", "wav", "aif", "aiff"]
 
+    static func playlistTracks(_ urls: [URL], incoming: [URL], loaded: [Track]) async -> [URL: Track] {
+        let cached = Dictionary(loaded.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+        let words = Set(incoming.flatMap { TrackText.looseWords(NamingSettings.stripDecorations($0.deletingPathExtension().lastPathComponent)) })
+        let possible = urls.filter {
+            !words.isDisjoint(with: TrackText.looseWords($0.deletingPathExtension().lastPathComponent))
+        }
+        let missing = (possible + incoming).filter { cached[$0] == nil }
+        let scanned = await LibraryScanner.scanURLs(missing)
+        return cached.merging(scanned.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    static func playlistMatch(_ track: Track, among candidates: [Track]) -> Track? {
+        guard track.duration > 0 else { return nil }
+        return candidates.first { $0.duration > 0 && same($0, track) }
+    }
+
     static func groups(in tracks: [Track]) -> [Group] {
         var buckets: [String: [Track]] = [:]
         for track in tracks {

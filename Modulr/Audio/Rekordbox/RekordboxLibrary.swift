@@ -5,6 +5,7 @@
 
 import Foundation
 import AppKit
+import Combine
 
 struct RekordboxLibrary {
     struct Entry: Hashable {
@@ -116,6 +117,7 @@ enum RekordboxApp {
     static let bundleID = "com.pioneerdj.rekordboxdj"
     private static let quitTimeout: TimeInterval = 20
     private static let quitPoll: TimeInterval = 0.5
+    private static var pendingReopen: AnyCancellable?
 
     static var isInstalled: Bool {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
@@ -128,18 +130,39 @@ enum RekordboxApp {
 
     static func quit(_ done: @escaping (Bool) -> Void) {
         guard let app = running else { done(true); return }
-        app.terminate()
+        let url = app.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        guard app.terminate() else { done(false); return }
         let deadline = Date().addingTimeInterval(quitTimeout)
         func poll() {
-            if !isRunning { done(true) }
-            else if Date() > deadline { done(false) }
-            else { DispatchQueue.main.asyncAfter(deadline: .now() + quitPoll, execute: poll) }
+            if !isRunning {
+                done(true)
+                if let url { whenIdle { reopenInBackground(at: url) } }
+            } else if Date() > deadline {
+                done(false)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + quitPoll, execute: poll)
+            }
         }
         poll()
     }
 
-    static func open() {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    private static func whenIdle(_ action: @escaping () -> Void) {
+        let sync = RekordboxSync.shared
+        let export = RekordboxExport.shared
+        let settings = UsbSettingsProfiles.shared
+        pendingReopen = sync.$status.combineLatest(export.$exporting, settings.$busy)
+            .receive(on: DispatchQueue.main)
+            .first { _ in sync.status != .syncing && export.exporting == nil && !settings.busy }
+            .sink { _ in
+                pendingReopen = nil
+                action()
+            }
+    }
+
+    private static func reopenInBackground(at url: URL) {
+        guard !isRunning else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration)
     }
 }

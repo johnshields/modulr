@@ -99,7 +99,7 @@ struct SidebarView: View {
                 Button("Quit rekordbox and Export") { exporter.quitAndExport(pending) }
                 Button("Cancel", role: .cancel) {}
             } message: { pending in
-                Text("Modulr needs to close rekordbox before updating both libraries on \(pending.drive.lastPathComponent). Export will start once rekordbox quits.")
+                Text("Modulr will quit rekordbox before updating both libraries on \(pending.drive.lastPathComponent) and reopen it in the background after the export.")
             }
     }
 
@@ -212,7 +212,7 @@ struct SidebarView: View {
                 }
                 Button("Cancel", role: .cancel) { rekordbox.quitPrompt = nil }
             } message: {
-                Text("rekordbox must be closed while its library is updated. It reopens when the sync is done. Without this, the sync happens by itself the next time rekordbox closes.")
+                Text("Modulr will quit rekordbox and reopen it in the background after syncing. If you cancel, sync will wait until you quit rekordbox.")
             }
     }
 
