@@ -138,7 +138,7 @@ Builds a release binary, wraps it as `Modulr.app`, installs to `/Applications` a
 bash scripts/package.sh
 ```
 
-Packaging requires Apple silicon, [uv](https://docs.astral.sh/uv/), Sockseek on the build path and an internet connection. The DMG includes a private Python runtime, analysis packages, FFmpeg, FFprobe and Sockseek. Public releases require a Developer ID Application identity in `DEVELOPER_ID` and a notarytool keychain profile in `NOTARY_PROFILE`.
+Packaging requires Apple silicon, [uv](https://docs.astral.sh/uv/), Sockseek on the build path and an internet connection. The DMG includes a private Python runtime, analysis packages, FFmpeg, FFprobe and Sockseek. The app uses ad hoc signing by default. For Developer ID signing and notarisation, set `DEVELOPER_ID` and `NOTARY_PROFILE`.
 
 ### Commands
 
