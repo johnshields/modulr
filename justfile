@@ -85,7 +85,16 @@ build: _dependencies
 
 # Publish the next release, asks first
 release version="":
-    @bash scripts/release.sh {{quote(version)}}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version={{quote(version)}}
+    if [[ "$version" != preview ]]; then
+        [[ -z "$(git status --porcelain)" ]] || { echo "Commit or stash changes before releasing." >&2; exit 1; }
+        git switch main
+        git pull --ff-only origin main
+        [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "Local main is ahead of origin/main." >&2; exit 1; }
+    fi
+    exec bash scripts/release.sh "$version"
 
 # Release build with quiet output
 _build-release: _dependencies
