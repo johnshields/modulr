@@ -24,6 +24,7 @@ struct SidebarView: View {
     @State private var settingsError: String?
     @StateObject private var sectionDrag = SectionDragWatch()
     @State private var renamingPlaylist: Playlist?
+    @State private var genrePlaylist: Playlist?
     // Current playlist drop target.
     @State private var dropTarget: String?
     @State private var rowHeight: CGFloat = 0
@@ -55,6 +56,7 @@ struct SidebarView: View {
             ImportPlaylistsSheet().environmentObject(library)
         }
         .sheet(item: $importedSettings) { MySettingsSheet(profile: $0) }
+        .sheet(item: $genrePlaylist) { PlaylistGenreSheet(playlist: $0) }
         .background(Color.clear.messageAlert("Import DJ System", message: $settingsError))
         .sheet(isPresented: $showNewPlaylist) { newPlaylistSheet }
         .sheet(isPresented: Binding(isPresent: $renamingPlaylist)) { renameSheet }
@@ -582,6 +584,8 @@ struct SidebarView: View {
         .background(measuringRowHeight)
         .contextMenu {
             favoriteToggle(playlist)
+            MenuButton("Set Genre…", systemImage: "tag") { genrePlaylist = playlist }
+                .disabled(playlist.trackURLs.isEmpty)
             MenuButton("Rename…", systemImage: "pencil") {
                 renamingPlaylist = playlist
                 renamingName = playlist.name

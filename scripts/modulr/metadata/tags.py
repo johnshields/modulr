@@ -613,9 +613,9 @@ class TagIO:
         else:
             halves = naming.ARTIST_DASH.split(raw, maxsplit=1)
             original = halves[0].strip() if len(halves) == 2 else ""
-        if not remixer or remixer.lower() in original.lower():
-            return original
-        return f"{original}, {remixer}" if original else remixer
+        if remixer and remixer.lower() not in original.lower():
+            original = f"{original}, {remixer}" if original else remixer
+        return naming.artist_list(original)
 
     def derived_name(self, path, filename, key=None, bpm=None, copy=None):
         """Filename in the user's chosen format (naming.py), keeping the
@@ -626,6 +626,8 @@ class TagIO:
         title = naming.readable_title(self.read_title(path) or os.path.splitext(filename)[0], artist or None)
         if not artist:
             artist = self.derived_artist(path, filename)
+        else:
+            artist = naming.artist_list(artist)
         if not s.is_slug:
             title = naming.strip_key_remnants(title, key)
             title = naming.restore_remix(title, artist, self._history(), self.read_album(path))

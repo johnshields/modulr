@@ -321,6 +321,43 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(db.get_playlist().count(), 1)
         self.assertEqual(db.get_playlist_content().count(), 1)
 
+    def test_changed_artist_and_filename_reuse_audio_and_analysis(self):
+        before = self.audio("Disclosure feat. London Grammar - Help [Am, 128].wav")
+        after = self.audio("help_Am_128.wav")
+        self.run_export([self.playlist("Original", [before])])
+        playlist = self.playlist("Again", [after])
+        playlist["tracks"] = [{"path": after}]
+        result = export({"drive": self.drive, "playlists": [playlist]},
+                        backup_dir=os.path.join(self.work.name, "backups"),
+                        tags_io=FakeTags("Disclosure, London Grammar"), unlock=False,
+                        free=lambda _: 0, running=lambda: False)
+        self.assertEqual(result.get("copied"), 0, result)
+        rows, nodes = read_library(self.library, unlock=False)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual([node["tracks"] for node in nodes], [list(rows), list(rows)])
+        row = next(iter(rows.values()))
+        self.assertTrue(row["path"].endswith(os.path.basename(before)))
+        cues, grid = analysis(on_drive(self.drive, row["anlz"]))
+        self.assertEqual((len(cues), grid), (len(MARKS), GRID))
+
+    def test_two_names_in_one_export_share_one_playlist_entry(self):
+        renamed = self.audio("one [Am, 128].wav")
+        result = self.run_export([self.playlist("Set", [self.tracks[0], renamed])])
+        self.assertEqual((result["tracks"], result["copied"]), (1, 1))
+        rows, nodes = read_library(self.library, unlock=False)
+        self.assertEqual(nodes[0]["tracks"], list(rows))
+
+    def test_different_audio_with_the_same_title_stays_separate(self):
+        different = self.audio("one [Am, 128].wav")
+        with open(different, "r+b") as audio:
+            audio.seek(-2, os.SEEK_END)
+            audio.write(b"\x00\x40")
+        self.run_export([self.playlist("First", [self.tracks[0]])])
+        result = self.run_export([self.playlist("Second", [different])])
+        self.assertEqual(result["copied"], 1)
+        rows, _ = read_library(self.library, unlock=False)
+        self.assertEqual(len(rows), 2)
+
     def test_missing_analysis_outside_export_only_reconnects_the_matching_file(self):
         self.run_export([self.playlist("Original", self.tracks)])
         db = OneLibrary(self.library, unlock=False)

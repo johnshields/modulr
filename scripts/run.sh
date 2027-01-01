@@ -2,12 +2,17 @@
 # Build + wrap as .app + launch
 set -e
 cd "$(dirname "$0")/.."
-# MODULR_BUILT=1 wraps a build that is already there.
-[ -n "${MODULR_BUILT:-}" ] || swift build -c release
+# Local reboots supply the built executable. Packages always use release.
+binary=.build/release/Modulr
+if [ -z "${MODULR_BUILT:-}" ]; then
+  swift build -c release
+elif [ "${1:-}" = --install ] && [ -n "${2:-}" ]; then
+  binary="$2"
+fi
 APP=".build/Modulr.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/Modulr "$APP/Contents/MacOS/Modulr"
+cp "$binary" "$APP/Contents/MacOS/Modulr"
 ICON_SRC="Modulr/Resources/Modulr.icns"
 if [ ! -f "$ICON_SRC" ] || [ "Modulr/Resources/modulr.svg" -nt "$ICON_SRC" ]; then
   ./scripts/make-icon.swift Modulr/Resources/modulr.svg "$ICON_SRC"

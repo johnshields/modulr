@@ -5,6 +5,7 @@ busy := "/sockseek( |$)|scripts/analyze.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 app_id := "com.fromlost.modulr"
 built := ".build/local-builds"
+debug_cache := ".build/dev"
 build_status := "local-build"
 ci := "modulr CI"
 
@@ -12,13 +13,31 @@ ci := "modulr CI"
 install:
     bash scripts/setup.sh
 
-# Rebuild and relaunch the app
-reboot:
+# Rebuild incrementally and relaunch the app
+reboot: (_reboot "debug")
+
+# Rebuild and relaunch the production app
+reboot-release: (_reboot "release")
+
+_reboot configuration:
     #!/usr/bin/env zsh
     set -eo pipefail
-    export SDKROOT="{{sdk}}"
+    zmodload zsh/system
+    mkdir -p .build
+    : >> .build/reboot.lock
+    if ! zsystem flock -t 0 .build/reboot.lock 2>/dev/null; then
+        print -u2 "Another Modulr reboot is in progress."
+        exit 1
+    fi
     trap 'print "\nReboot canceled"; exit 0' INT
-    just _build-release
+    export SDKROOT="{{sdk}}"
+    if [[ "{{configuration}}" == debug ]]; then
+        just build
+        binary="{{debug_cache}}/debug/Modulr"
+    else
+        just _build-release
+        binary=".build/release/Modulr"
+    fi
     if pgrep -f "{{busy}}" >/dev/null; then
         print "Sockseek or analysis is running, waiting for it to finish..."
         while pgrep -f "{{busy}}" >/dev/null; do sleep 2; done
@@ -29,7 +48,7 @@ reboot:
         osascript -e 'quit app id "{{app_id}}"' 2>/dev/null || pkill -TERM -f "{{running}}"
     fi
     just _await-quit
-    MODULR_BUILT=1 bash scripts/run.sh --install
+    MODULR_BUILT=1 bash scripts/run.sh --install "$binary" 2>&1 | awk -f scripts/build-output.awk
     print "Modulr rebooted at $(date +%H:%M:%S)"
 
 # Delete the local database, asks first
@@ -57,9 +76,11 @@ _await-quit:
 _dependencies:
     @bash scripts/setup.sh --check
 
-# Debug build
+# Keep incremental builds warm across release builds and pushes.
 build: _dependencies
-    SDKROOT="{{sdk}}" swift build
+    #!/usr/bin/env zsh
+    set -eo pipefail
+    SDKROOT="{{sdk}}" swift build --scratch-path "{{debug_cache}}" 2>&1 | awk -f scripts/build-output.awk
 
 # Publish the next release, asks first
 release version="": _build-release
@@ -71,12 +92,7 @@ _build-release: _dependencies
     set -eo pipefail
     export SDKROOT="{{sdk}}"
     key=$(just _build-key)
-    swift build -c release 2>&1 | sed -l -E \
-        -e '/^\[[0-9]+[^]0-9]*\/[^]0-9]*[0-9]+\][[:space:]]*$/d' \
-        -e '/ld: warning: search path .* not found$/d' \
-        -e 's|^.*/Package\.swift: Modulr-product: ||' \
-        -e $'s/(finished execution\\.\\.\\.)(.)/\\1\\\n\\2/' \
-        -e 's/^Another instance of SwiftPM.*finished execution\.\.\./Waiting for the drop.../'
+    swift build -c release 2>&1 | awk -f scripts/build-output.awk
     print "$key" >> "{{built}}"
 
 # Build, push and confirm the build for CI

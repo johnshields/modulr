@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct TagEditSheet: View {
     let track: Track
+    let suggestions: [String]
     @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss
 
@@ -39,7 +40,10 @@ struct TagEditSheet: View {
                     TextField("Title", text: $meta.title)
                     TextField("Artist", text: $meta.artist)
                     TextField("Album", text: $meta.album)
-                    TextField("Genre", text: $meta.genre)
+                    LabeledContent("Genre") {
+                        GenreField(genre: $meta.genre, suggestions: suggestions)
+                            .labelsHidden()
+                    }
                     TextField("BPM", text: $bpmText)
                     TextField("Year", text: $yearText)
                 }

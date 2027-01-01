@@ -187,7 +187,9 @@ final class Library: ObservableObject {
         favoriteFolders + recentCrates.filter { !favoriteFolders.contains($0) }
     }
 
-    var genres: [String] {
+    var genres: [String] { Self.genres(in: tracks) }
+
+    static func genres(in tracks: [Track]) -> [String] {
         let tags = Set(tracks.compactMap(\.genre))
         return Set(tags.map(GenreTidy.tidy)).filter { !$0.isEmpty }.sorted()
     }

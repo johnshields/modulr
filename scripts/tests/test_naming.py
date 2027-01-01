@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir))
 
-from modulr.metadata.naming import (Settings, apply_case, bpm_text, bpm_value, build_stem, clean_title,
+from modulr.metadata.naming import (Settings, apply_case, artist_list, bpm_text, bpm_value, build_stem, clean_title,
                                     case_keeping, credited_names, filename_artist, key_label, readable_title, restore_remix, safe, settings,
                                     strip_decorations, strip_key_remnants)
 
@@ -27,6 +27,21 @@ class SettingsTests(unittest.TestCase):
 
 
 class FormatTests(unittest.TestCase):
+    def test_artist_list(self):
+        for raw, expected in [
+            ("1991/Pirapus", "1991, Pirapus"),
+            ("Blue Foundation/Zeds Dead", "Blue Foundation, Zeds Dead"),
+            ("Disclosure feat. London Grammar", "Disclosure, London Grammar"),
+            ("A (ft. B); C/D", "A, B, C, D"),
+            ("A [featuring B]", "A, B"),
+            ("AC/DC / Guest", "AC/DC, Guest"),
+            ("Little Feat", "Little Feat"),
+            ("David Guetta, Kid Cudi, Cerulo", "David Guetta, Kid Cudi, Cerulo"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(artist_list(raw), expected)
+                self.assertEqual(artist_list(expected), expected)
+
     def test_every_format(self):
         kw = {"case": "as_tagged"}
         self.assertEqual(build("title", **kw), "Lifetime (Haai Remix)")

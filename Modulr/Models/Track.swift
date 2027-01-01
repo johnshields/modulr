@@ -53,9 +53,12 @@ struct Track: Identifiable, Hashable {
     var trackNumberSort: Int { trackNumber ?? Int.max }
     var trackNumberDisplay: String { trackNumber.map(String.init) ?? "" }
 
-    // True when the filename already follows the naming format picked in the Analyze menu.
+    // Match the artist separators in naming.artist_list, preserving AC/DC.
+    private static let creditSeparator = #"(?i)(?<!\bAC)/|/(?!DC\b)|;|(?:\s|[(\[])(?:feat(?:uring)?|ft)\.?\s+|\s,|,(?! [^\s,])"#
+
     var isDJFormatted: Bool {
         NamingSettings.isNamed(url.deletingPathExtension().lastPathComponent)
+            && artist?.range(of: Self.creditSeparator, options: .regularExpression) == nil
     }
 
     var fileType: String { url.pathExtension.uppercased() }
