@@ -35,7 +35,7 @@ enum LibraryScanner {
     static func scanURLs(_ urls: [URL]) async -> [Track] {
         let fm = FileManager.default
         let files = urls.filter { file in
-            fm.fileExists(atPath: file.path)
+            !Task.isCancelled && fm.fileExists(atPath: file.path)
                 && supportedExtensions.contains(file.pathExtension.lowercased())
         }
         return await buildConcurrently(files)
@@ -53,6 +53,7 @@ enum LibraryScanner {
                 next += 1
             }
             for await (index, track) in group {
+                if Task.isCancelled { break }
                 results[index] = track
                 if next < files.count {
                     let i = next

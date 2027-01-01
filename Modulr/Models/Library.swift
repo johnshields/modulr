@@ -79,9 +79,10 @@ final class Library: ObservableObject {
     @discardableResult
     func show(sortedBy order: [KeyPathComparator<Track>], filters: Set<TrackFilter>, search: String) -> [Track] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
-        var shown = tracks.sorted(using: order)
-        for filter in filters { shown = shown.filter(filter.matches) }
-        if !query.isEmpty { shown = shown.filter { $0.matches(query) } }
+        let matching = filters.isEmpty && query.isEmpty ? tracks : tracks.filter { track in
+            (query.isEmpty || track.matches(query)) && filters.allSatisfy { $0.matches(track) }
+        }
+        let shown = Track.sortedForList(matching, using: order)
         browseOrder = shown
         return shown
     }
@@ -650,7 +651,7 @@ final class Library: ObservableObject {
         case .favorites:
             openFavorites()
         case .usb:
-            if let p = currentUsbPlaylist { openUsbPlaylist(p) }
+            if let p = currentUsbPlaylist { openUsbPlaylist(p, refresh: true) }
         case .recordings:
             openRecordings(in: currentRecordingsFolder)
         }
@@ -662,8 +663,11 @@ final class Library: ObservableObject {
 
     // Each open gets a new id; a scan only lands if no later open has started.
     private var loadID = UUID()
+    private var usbScan: Task<Void, Never>?
 
     private func beginLoad() -> UUID {
+        usbScan?.cancel()
+        usbScan = nil
         loadID = UUID()
         return loadID
     }
@@ -698,16 +702,40 @@ final class Library: ObservableObject {
         }
     }
 
-    func openUsbPlaylist(_ playlist: UsbPlaylist) {
+    func openUsbPlaylist(_ playlist: UsbPlaylist, refresh: Bool = false) {
         showingSoulseek = false
         currentPlaylist = nil
         currentUsbPlaylist = playlist
         source = .usb
-        let known = UsbDrives.shared.trackInfo(on: playlist.drive)
-        loadTracks {
-            await Self.scanInOrder(playlist.urls).map { track in
-                guard let info = known[RekordboxLibrary.key(track.url.path)] else { return track }
-                return track.with(bpm: info.bpm.map(Optional.some), key: info.key.map(Optional.some))
+        let load = beginLoad()
+        let usb = UsbDrives.shared
+        let known = usb.trackInfo(on: playlist.drive)
+        let cache = usb.trackCache(on: playlist.drive)
+        var missing = [URL]()
+        var seen = Set<URL>()
+        NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
+        // Show the device index before opening any audio files.
+        tracks = playlist.urls.enumerated().compactMap { index, url in
+            guard LibraryScanner.supportedExtensions.contains(url.pathExtension.lowercased()) else { return nil }
+            if !refresh, let track = cache.tracks[url] { return track.with(trackNumber: index + 1) }
+            if seen.insert(url).inserted { missing.append(url) }
+            let info = known[PathKey.fold(url.path)]
+            return Track(url: url, title: url.deletingPathExtension().lastPathComponent,
+                         artist: info?.artist, duration: info?.duration ?? 0, bpm: info?.bpm,
+                         key: info?.key, genre: info?.genre, bitrate: info?.bitrate, trackNumber: index + 1)
+        }
+        guard !missing.isEmpty else { return }
+        usbScan = Task { @MainActor [weak self] in
+            let scanned = await LibraryScanner.scanURLs(missing)
+            guard !Task.isCancelled, let self, self.loadID == load,
+                  usb.trackCache(on: playlist.drive) === cache else { return }
+            if refresh { for url in missing { cache.tracks[url] = nil } }
+            for track in scanned {
+                let info = known[PathKey.fold(track.url.path)]
+                cache.tracks[track.url] = track.with(bpm: info?.bpm.map(Optional.some), key: info?.key.map(Optional.some))
+            }
+            self.tracks = playlist.urls.enumerated().compactMap { index, url in
+                cache.tracks[url]?.with(trackNumber: index + 1)
             }
         }
     }
@@ -727,6 +755,12 @@ final class Library: ObservableObject {
         defer { usbImportProgress = nil }
         recents = store.addRecent(destination, current: recents)
         let existing = await LibraryScanner.scan(destination)
+        // Playlists arrive before the reader finishes loading cues and grids.
+        for await drives in UsbDrives.shared.$drives.values {
+            if !drives.contains(where: { $0.url == drive && $0.loading }) { break }
+        }
+        guard !Task.isCancelled else { return }
+        let usbGrids = RekordboxCues.shared.usbGrids
         var byTitle = Dictionary(grouping: existing, by: DuplicateFinder.usbTitleKey)
         var seen = Set<String>()
         var local = [String: URL]()
@@ -745,6 +779,14 @@ final class Library: ObservableObject {
                     let candidates = title.isEmpty ? [] : byTitle[title] ?? []
                     let result = try await Self.copyUsbTrack(incomingTrack, to: destination, candidates: candidates)
                     local[key] = result.track.url
+                    let target = result.track.url
+                    CueStore.shared.importMarks(from: url, to: target)
+                    let grids = GridStore.shared
+                    let runs = grids.grid(for: url, over: usbGrids[key] ?? [])
+                    if !runs.isEmpty, !grids.hasEdit(for: target),
+                       RekordboxCues.shared.library?.entry(for: target)?.grid.isEmpty != false {
+                        grids.edit(target) { _ in GridEdit.Change(runs: runs) }
+                    }
                     if result.copied {
                         copied += 1
                         byTitle[title, default: []].append(result.track)
@@ -803,6 +845,7 @@ final class Library: ObservableObject {
     private func usbDrivesChanged(_ drives: [UsbDrive]) {
         guard source == .usb, let open = currentUsbPlaylist,
               !drives.contains(where: { $0.url == open.drive }) else { return }
+        _ = beginLoad()
         currentUsbPlaylist = nil
         if let folder = currentFolder {
             openFolder(folder)

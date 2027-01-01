@@ -57,7 +57,7 @@ struct SidebarView: View {
             ImportPlaylistsSheet().environmentObject(library)
         }
         .sheet(item: $importedSettings) { MySettingsSheet(profile: $0) }
-        .background(Color.clear.messageAlert("Import My Settings", message: $settingsError))
+        .background(Color.clear.messageAlert("Import DJ System", message: $settingsError))
         .sheet(isPresented: $showNewPlaylist) { newPlaylistSheet }
         .sheet(isPresented: Binding(isPresent: $renamingPlaylist)) { renameSheet }
         .sheet(isPresented: Binding(isPresent: $folderPrompt)) { folderSheet }
@@ -170,7 +170,7 @@ struct SidebarView: View {
                                   urls: drive.trackURLs, playlists: drive.allPlaylists)
                 }
                 Divider()
-                MenuButton("Import My Settings…", systemImage: "slider.horizontal.3") {
+                MenuButton("Import DJ System…", systemImage: "slider.horizontal.3") {
                     mySettings.read(drive) { profile, error in
                         importedSettings = profile
                         settingsError = error
@@ -181,7 +181,7 @@ struct SidebarView: View {
                 MenuButton("Eject", systemImage: "eject.fill") {
                     usb.eject(drive)
                 }
-                .disabled(exporter.exporting == drive.url || library.usbImportProgress?.drive == drive.url)
+                .disabled(mySettings.busy || exporter.exporting == drive.url || library.usbImportProgress?.drive == drive.url)
             } label: { plusIcon }
             .plainMenu()
             .help("Export, import or eject \(drive.name)")

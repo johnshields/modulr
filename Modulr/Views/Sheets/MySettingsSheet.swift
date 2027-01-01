@@ -2,9 +2,10 @@ import SwiftUI
 
 struct UsbSettingsProfile: Codable, Identifiable {
     let id: String
-    let player: [String: String]
-    let mixer: [String: String]
+    var player: [String: String]
+    var mixer: [String: String]
     let files: [String: String]
+    var choices: [String: [String]]?
 
     func applyToModulr() {
         let features = AppFeatures.shared
@@ -32,8 +33,13 @@ final class UsbSettingsProfiles: ObservableObject {
     private let key = "usb_settings_profiles"
     @Published private(set) var profiles: [UsbSettingsProfile] = []
     @Published private(set) var busy = false
+    @Published var selected = ""
+    @Published var applyOnImport: Bool {
+        didSet { store.saveJSON(applyOnImport, for: "usb_apply_on_import") }
+    }
 
     private init() {
+        applyOnImport = store.readJSON(Bool.self, "usb_apply_on_import") ?? true
         profiles = store.readJSON([UsbSettingsProfile].self, key) ?? []
     }
 
@@ -42,23 +48,52 @@ final class UsbSettingsProfiles: ObservableObject {
             guard let player = result["player"] as? [String: String],
                   let mixer = result["mixer"] as? [String: String],
                   let files = result["files"] as? [String: String] else {
-                completion(nil, result["error"] as? String ?? "Could not read My Settings.")
+                completion(nil, result["error"] as? String ?? "Could not read DJ System.")
                 return
             }
-            let profile = UsbSettingsProfile(id: drive.name, player: player, mixer: mixer, files: files)
+            let profile = UsbSettingsProfile(id: drive.name, player: player, mixer: mixer, files: files,
+                                             choices: result["choices"] as? [String: [String]])
             profiles = [profile] + profiles.filter { $0.id != profile.id }
             store.saveJSON(profiles, for: key)
-            profile.applyToModulr()
+            selected = profile.id
+            if applyOnImport { profile.applyToModulr() }
             completion(profile, nil)
         }
     }
 
+    func save(_ profile: UsbSettingsProfile) {
+        guard let index = profiles.firstIndex(where: { $0.id == profile.id }) else { return }
+        profiles[index] = profile
+        store.saveJSON(profiles, for: key)
+    }
+
+    func loadChoices(_ profile: UsbSettingsProfile, failure: @escaping (String) -> Void) {
+        guard profile.choices == nil else { return }
+        request(["inspect": profile.files]) { [self] result in
+            guard let choices = result["choices"] as? [String: [String]] else {
+                failure(result["error"] as? String ?? "Cannot load settings options.")
+                return
+            }
+            var updated = profile
+            updated.choices = choices
+            save(updated)
+        }
+    }
+
     func applyToRekordbox(_ profile: UsbSettingsProfile, completion: @escaping (String) -> Void) {
-        request(["apply": profile.files]) { result in
+        write(profile, drive: nil, completion: completion)
+    }
+
+    func write(_ profile: UsbSettingsProfile, drive: UsbDrive?, completion: @escaping (String) -> Void) {
+        var payload: [String: Any] = ["apply": profile.files,
+                                     "values": profile.player.merging(profile.mixer) { current, _ in current }]
+        if let drive { payload["export"] = drive.url.path }
+        request(payload) { result in
             if let path = result["backup"] as? String {
-                completion("Settings saved for the next rekordbox launch. Backup stored in \(path)")
+                let status = drive.map { "Settings exported to \($0.name)." } ?? "Settings saved for the next rekordbox launch."
+                completion("\(status) Backup stored in \(path)")
             } else {
-                completion(result["error"] as? String ?? "Could not apply My Settings.")
+                completion(result["error"] as? String ?? "Could not apply DJ System.")
             }
         }
     }
@@ -79,17 +114,43 @@ final class UsbSettingsProfiles: ObservableObject {
 
 struct SavedUsbSettings: View {
     @ObservedObject private var settings = UsbSettingsProfiles.shared
-    @State private var selected: UsbSettingsProfile?
+    @ObservedObject private var usb = UsbDrives.shared
+    @ObservedObject private var exporter = RekordboxExport.shared
+    @State private var message: String?
 
     var body: some View {
-        if !settings.profiles.isEmpty {
-            Menu("My Settings") {
-                ForEach(settings.profiles) { profile in
-                    Button(profile.id) { selected = profile }
+        let current = settings.profiles.first { $0.id == settings.selected } ?? settings.profiles.first
+        VStack(spacing: 8) {
+            HStack {
+                if let current {
+                    Picker("Profile", selection: Binding(get: { current.id }, set: { settings.selected = $0 })) {
+                        ForEach(settings.profiles) { Text($0.id).tag($0.id) }
+                    }
                 }
+                Menu {
+                    ForEach(usb.drives.filter { !$0.blank }) { drive in
+                        Button(drive.name) {
+                            settings.read(drive) { _, error in
+                                message = error
+                            }
+                        }
+                        .disabled(drive.loading || exporter.exporting == drive.url)
+                    }
+                } label: {
+                    Label("Import from USB", systemImage: "square.and.arrow.down")
+                }
+                .disabled(!usb.drives.contains { !$0.blank })
             }
-            .sheet(item: $selected) { MySettingsSheet(profile: $0) }
+            .disabled(settings.busy)
+            if let current {
+                UsbSettingsEditor(id: current.id).id(current.id)
+            } else {
+                ContentUnavailableView("No saved profiles", systemImage: "externaldrive",
+                                       description: Text("Import a DJ System profile from a rekordbox USB."))
+            }
         }
+        .padding()
+        .messageAlert("DJ System", message: $message)
     }
 }
 
@@ -97,33 +158,90 @@ struct MySettingsSheet: View {
     let profile: UsbSettingsProfile
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var settings = UsbSettingsProfiles.shared
-    @State private var confirm = false
-    @State private var message: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("My Settings · \(profile.id)").font(.headline)
-            Form {
-                section("Player", profile.player)
-                section("Mixer", profile.mixer)
-            }
-            .formStyle(.grouped)
+        VStack(spacing: 12) {
             HStack {
-                Button("Apply to Modulr") {
-                    profile.applyToModulr()
-                    message = "Supported player and mixer settings applied."
-                }
-                Button("Apply to rekordbox…") { confirm = true }
+                Label("DJ System · \(profile.id)", systemImage: "externaldrive").font(.headline)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                AppButton(title: "Done", systemImage: "checkmark", kind: .primary, size: .small,
+                          shortcut: .defaultAction) { dismiss() }
+                    .disabled(settings.busy)
             }
-            .disabled(settings.busy)
+            UsbSettingsEditor(id: profile.id)
         }
         .padding()
         .frame(width: 540, height: 520)
         .interactiveDismissDisabled(settings.busy)
-        .background(Color.clear.messageAlert("My Settings", message: $message))
-        .alert("Apply My Settings to rekordbox?", isPresented: $confirm) {
+    }
+}
+
+private struct UsbSettingsEditor: View {
+    let id: String
+    @ObservedObject private var settings = UsbSettingsProfiles.shared
+    @ObservedObject private var usb = UsbDrives.shared
+    @ObservedObject private var exporter = RekordboxExport.shared
+    @State private var confirm = false
+    @State private var destination: UsbDrive?
+    @State private var message: String?
+    @State private var mixer = false
+
+    var body: some View {
+        if let profile = settings.profiles.first(where: { $0.id == id }) {
+            editor(profile)
+                .onAppear { settings.loadChoices(profile) { message = $0 } }
+        }
+    }
+
+    private func editor(_ profile: UsbSettingsProfile) -> some View {
+        VStack(spacing: 8) {
+            Picker("Section", selection: $mixer) {
+                Label("Player", systemImage: "opticaldisc").tag(false)
+                Label("Mixer", systemImage: "slider.vertical.3").tag(true)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            Form {
+                section(profile, mixer ? \.mixer : \.player)
+            }
+            .toggleStyle(SlideSwitchToggleStyle())
+            .formStyle(.grouped)
+            SheetNote("Edits save to this Mac. Apply or export to update a destination.")
+            HStack {
+                AppButton(title: "Apply to Modulr", systemImage: "play.circle", size: .small) {
+                    profile.applyToModulr()
+                    message = "Supported player and mixer settings applied."
+                }
+                AppButton(title: "Apply to rekordbox…", systemImage: "arrow.triangle.2.circlepath",
+                          size: .small) { confirm = true }
+                Menu {
+                    ForEach(usb.drives.filter { !$0.blank }) { drive in
+                        Button(drive.name) { destination = drive }
+                            .disabled(drive.loading || exporter.exporting == drive.url)
+                    }
+                } label: {
+                    Label("Export to USB", systemImage: "square.and.arrow.up")
+                }
+                .controlSize(.small)
+                .disabled(!usb.drives.contains { !$0.blank })
+            }
+        }
+        .disabled(settings.busy)
+        .background(Color.clear.messageAlert("DJ System", message: $message))
+        .alert("Export DJ System?", isPresented: Binding(isPresent: $destination), presenting: destination) { drive in
+            Button("Cancel", role: .cancel) {}
+            Button("Export") {
+                guard usb.drives.contains(where: { $0.url == drive.url && !$0.loading && !$0.blank }),
+                      exporter.exporting != drive.url else {
+                    message = "Drive unavailable. Select the destination again."
+                    return
+                }
+                settings.write(profile, drive: drive) { message = $0 }
+            }
+        } message: { drive in
+            Text("Replace matching settings files on \(drive.name) with \(profile.id)? Existing settings will be backed up on this Mac. Quit rekordbox first.")
+        }
+        .alert("Apply DJ System to rekordbox?", isPresented: $confirm) {
             Button("Cancel", role: .cancel) {}
             Button("Apply") { settings.applyToRekordbox(profile) { message = $0 } }
         } message: {
@@ -131,12 +249,37 @@ struct MySettingsSheet: View {
         }
     }
 
-    private func section(_ title: String, _ values: [String: String]) -> some View {
-        Section(title) {
+    private func section(_ profile: UsbSettingsProfile,
+                         _ path: WritableKeyPath<UsbSettingsProfile, [String: String]>) -> some View {
+        let values = profile[keyPath: path]
+        return Section {
             if values.isEmpty { Text("No settings on this drive").foregroundStyle(.secondary) }
             ForEach(values.keys.sorted(), id: \.self) { key in
-                LabeledContent(key.replacingOccurrences(of: "_", with: " ").capitalized,
-                               value: (values[key] ?? "").replacingOccurrences(of: "_", with: " ").capitalized)
+                let options = profile.choices?[key] ?? []
+                let value = Binding<String>(get: { values[key] ?? "" }, set: { newValue in
+                    var updated = profile
+                    updated[keyPath: path][key] = newValue
+                    settings.save(updated)
+                })
+                let title = key.replacingOccurrences(of: "_", with: " ").capitalized
+                    .replacingOccurrences(of: "Hotcue", with: "Hot Cue")
+                    .replacingOccurrences(of: "Lcd", with: "LCD")
+                    .replacingOccurrences(of: "Midi", with: "MIDI")
+                    .replacingOccurrences(of: "Color", with: "Colour")
+                if !options.contains(value.wrappedValue) {
+                    LabeledContent(title, value: value.wrappedValue.capitalized)
+                } else if Set(options) == ["on", "off"] || Set(options) == ["lock", "unlock"] {
+                    let enabled = options.contains("on") ? "on" : "lock"
+                    let disabled = enabled == "on" ? "off" : "unlock"
+                    Toggle(title, isOn: Binding(get: { value.wrappedValue == enabled },
+                                                set: { value.wrappedValue = $0 ? enabled : disabled }))
+                } else {
+                    Picker(title, selection: value) {
+                        ForEach(options, id: \.self) { option in
+                            Text(option.replacingOccurrences(of: "_", with: " ").capitalized).tag(option)
+                        }
+                    }
+                }
             }
         }
     }

@@ -33,7 +33,9 @@ struct TrackListView: View {
     @State private var applyProgress: (done: Int, total: Int) = (0, 0)
     @State private var artCache: [URL: NSImage] = [:]
 
-    private var sorted: [Track] { library.tracks.sorted(using: sortOrder) }
+    private var sorted: [Track] {
+        Track.sortedForList(library.tracks, using: sortOrder)
+    }
 
     @State private var visible: [Track] = []
     @State private var filterCounts: [TrackFilter: Int] = [:]
@@ -41,7 +43,6 @@ struct TrackListView: View {
     private func count(_ filter: TrackFilter) -> Int { filterCounts[filter, default: 0] }
 
     private func refreshRows() {
-        if Track.sortsByQuality(sortOrder) { quality.requestVerdicts(library.tracks.map(\.url)) }
         visible = library.show(sortedBy: sortOrder, filters: filters, search: search)
     }
 
@@ -85,6 +86,7 @@ struct TrackListView: View {
         .onChange(of: library.tracks, initial: true) { _, _ in
             refreshCounts()
             refreshRows()
+            quality.requestVerdicts(library.tracks.map(\.url))
         }
         .onChange(of: sortOrder) { _, _ in refreshRows() }
         .onChange(of: quality.verdicts.count) { _, _ in
