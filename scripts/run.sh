@@ -72,19 +72,25 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
-# Strip quarantine + sign so Gatekeeper trusts the app for handling files.
-# Ad-hoc by default; set MODULR_SIGN_IDENTITY to a local code-signing
-# certificate so Keychain access survives rebuilds.
-SIGN_ID="${MODULR_SIGN_IDENTITY:--}"
+# Keep local installs on the same signing identity across rebuilds.
+SIGN_ID="${MODULR_SIGN_IDENTITY:-}"
+if [ -z "$SIGN_ID" ] && [ "${1:-}" != --package ]; then
+  if security find-identity -p codesigning | grep -Fq '"Modulr Local Signing"'; then
+    SIGN_ID="Modulr Local Signing"
+  else
+    echo "Modulr Local Signing unavailable. macOS may ask for access again after rebuilds." >&2
+  fi
+fi
 xattr -cr "$APP" 2>/dev/null || true
-codesign --force --deep --sign "$SIGN_ID" "$APP" 2>/dev/null || true
+codesign --force --deep --sign "${SIGN_ID:--}" "$APP"
+codesign --verify --deep --strict "$APP"
 
 case "${1:-}" in
   --install)
     rm -rf /Applications/Modulr.app
     cp -R "$APP" /Applications/Modulr.app
     xattr -cr /Applications/Modulr.app 2>/dev/null || true
-    codesign --force --deep --sign "$SIGN_ID" /Applications/Modulr.app 2>/dev/null || true
+    codesign --verify --deep --strict /Applications/Modulr.app
     open /Applications/Modulr.app
     ;;
   --package)
