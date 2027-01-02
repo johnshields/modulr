@@ -58,6 +58,7 @@ struct SpectrumSheet: View {
         .padding(16)
         .frame(minWidth: 880, minHeight: 540)
         .background(Color.black)
+        .environment(\.colorScheme, .dark)
         .sheetCloseButton { dismiss() }
         .task { await analyze() }
     }

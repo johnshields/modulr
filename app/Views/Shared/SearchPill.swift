@@ -29,9 +29,9 @@ struct SearchPill<Leading: View>: View {
                 .buttonStyle(.borderless)
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(Theme.fieldFill)
-        .cornerRadius(5)
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(Theme.fieldFill, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.fieldEdge))
     }
 
     @ViewBuilder private var field: some View {
