@@ -8,7 +8,7 @@ Audio analysis runs through a Python toolkit invoked as a subprocess; playlists,
 
 ![Modulr playing unlocked love from glossy_rototom with Echo and recording active](assets/img/modulr_v1.0.35.png)
 
-Latest release: [Modulr 1.0.34](https://github.com/johnshields/modulr/releases/tag/v1.0.34)
+Latest release: [Modulr 1.0.35](https://github.com/johnshields/modulr/releases/tag/v1.0.35)
 
 ## Features
 
