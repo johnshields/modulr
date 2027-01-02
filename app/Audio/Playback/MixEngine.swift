@@ -199,10 +199,12 @@ final class MixEngine: ObservableObject {
         if let matrix { engine.disconnectNodeOutput(matrix) }
         let hardware = engine.outputNode.outputFormat(forBus: 0)
         let layoutTag = kAudioChannelLayoutTag_DiscreteInOrder | outputChannels
+        // Every bus keeps the deck rate: a second rate converter after the cue split pulls the deck twice.
+        let rate = DeckSource.format.sampleRate
         if wantsMatrix, let matrix,
-           let stereo = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channels: Self.pair),
+           let stereo = AVAudioFormat(standardFormatWithSampleRate: rate, channels: Self.pair),
            let layout = AVAudioChannelLayout(layoutTag: layoutTag) {
-            let all = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channelLayout: layout)
+            let all = AVAudioFormat(standardFormatWithSampleRate: rate, channelLayout: layout)
             outputLevel.outputVolume = 1
             cueBus.outputVolume = headphones ? Self.headphoneHeadroom : AppFeatures.shared.headphoneCue ? 1 : 0
             connect(masterBus, through: masterLimiter, to: outputLevel, bus: Self.masterLevelInput, format: stereo)
@@ -213,10 +215,12 @@ final class MixEngine: ObservableObject {
             matrixRouted = true
         } else {
             cueBus.outputVolume = AppFeatures.shared.headphoneCue ? 1 : 0
-            let line = masterBus.outputFormat(forBus: 0)
+            let line = DeckSource.format
             connect(masterBus, through: masterLimiter, to: outputLevel, bus: Self.masterLevelInput, format: line)
             connect(cueBus, through: cueLimiter, to: outputLevel, bus: Self.cueLevelInput, format: line)
-            engine.connect(outputLevel, to: engine.outputNode, format: nil)
+            let output = hardware.channelLayout.map { AVAudioFormat(standardFormatWithSampleRate: rate, channelLayout: $0) }
+                ?? AVAudioFormat(standardFormatWithSampleRate: rate, channels: hardware.channelCount)
+            engine.connect(outputLevel, to: engine.outputNode, format: output)
             headphonesRouted = false
             matrixRouted = false
         }
