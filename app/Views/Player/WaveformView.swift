@@ -176,7 +176,7 @@ struct WaveformView: View {
     private var waveformArea: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                PlayheadTimeline(player: player, monitor: monitor) { now in
+                PlayheadTimeline(player: player) { now in
                     waveformCanvas(viewWidth: geo.size.width, height: geo.size.height,
                                    progress: player.duration > 0 ? CGFloat(now / player.duration) : 0)
                 }
@@ -504,9 +504,8 @@ private struct FollowingTempo<Content: View>: View {
     var body: some View { content() }
 }
 
-private struct PlayheadTimeline<Content: View>: View {
+struct PlayheadTimeline<Content: View>: View {
     @ObservedObject var player: AudioPlayer
-    @ObservedObject var monitor: PlaybackMonitor
     @ObservedObject private var features = AppFeatures.shared
     @ViewBuilder let content: (TimeInterval) -> Content
 
@@ -517,8 +516,12 @@ private struct PlayheadTimeline<Content: View>: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: frameInterval, paused: !player.isPlaying)) { _ in
-            content(player.isPlaying ? player.playheadNow() : monitor.currentTime)
+        if player.isPlaying {
+            TimelineView(.animation(minimumInterval: frameInterval)) { _ in
+                content(player.playheadNow())
+            }
+        } else {
+            FollowingTempo(monitor: player.monitor) { content(player.currentTime) }
         }
     }
 }
