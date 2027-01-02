@@ -20,6 +20,8 @@ final class MixEngine: ObservableObject {
     private let masterBus = AVAudioMixerNode()
     private let cueBus = AVAudioMixerNode()
     private let outputLevel = AVAudioMixerNode()
+    private let masterLimiter = MixEngine.peakLimiter()
+    private let cueLimiter = MixEngine.peakLimiter()
     private static let recordTapFrames: AVAudioFrameCount = 4096
     private static let fallbackBeat: TimeInterval = 0.5
     private static let masterLevelInput: AVAudioNodeBus = 0
@@ -50,6 +52,8 @@ final class MixEngine: ObservableObject {
         engine.attach(masterBus)
         engine.attach(cueBus)
         engine.attach(outputLevel)
+        engine.attach(masterLimiter)
+        engine.attach(cueLimiter)
         players.forEach(add)
         bindOutputToDefaultDevice()
         connectOutput()
@@ -188,6 +192,8 @@ final class MixEngine: ObservableObject {
         engine.disconnectNodeOutput(masterBus)
         engine.disconnectNodeOutput(cueBus)
         engine.disconnectNodeOutput(outputLevel)
+        engine.disconnectNodeOutput(masterLimiter)
+        engine.disconnectNodeOutput(cueLimiter)
         masterBus.outputVolume = 1
         if let matrix { engine.disconnectNodeOutput(matrix) }
         let hardware = engine.outputNode.outputFormat(forBus: 0)
@@ -198,20 +204,33 @@ final class MixEngine: ObservableObject {
             let all = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channelLayout: layout)
             outputLevel.outputVolume = 1
             cueBus.outputVolume = headphones || AppFeatures.shared.headphoneCue ? 1 : 0
-            engine.connect(masterBus, to: outputLevel, format: stereo)
+            connect(masterBus, through: masterLimiter, to: outputLevel, bus: Self.masterLevelInput, format: stereo)
             engine.connect(outputLevel, to: matrix, fromBus: 0, toBus: 0, format: stereo)
-            engine.connect(cueBus, to: matrix, fromBus: 0, toBus: 1, format: stereo)
+            connect(cueBus, through: cueLimiter, to: matrix, bus: 1, format: stereo)
             engine.connect(matrix, to: engine.outputNode, format: all)
             headphonesRouted = headphones
             matrixRouted = true
         } else {
             cueBus.outputVolume = AppFeatures.shared.headphoneCue ? 1 : 0
-            engine.connect(masterBus, to: outputLevel, fromBus: 0, toBus: Self.masterLevelInput, format: nil)
-            engine.connect(cueBus, to: outputLevel, fromBus: 0, toBus: Self.cueLevelInput, format: nil)
+            let line = masterBus.outputFormat(forBus: 0)
+            connect(masterBus, through: masterLimiter, to: outputLevel, bus: Self.masterLevelInput, format: line)
+            connect(cueBus, through: cueLimiter, to: outputLevel, bus: Self.cueLevelInput, format: line)
             engine.connect(outputLevel, to: engine.outputNode, format: nil)
             headphonesRouted = false
             matrixRouted = false
         }
+    }
+
+    private func connect(_ bus: AVAudioMixerNode, through limiter: AVAudioUnitEffect, to node: AVAudioNode,
+                         bus input: AVAudioNodeBus, format: AVAudioFormat) {
+        engine.connect(bus, to: limiter, format: format)
+        engine.connect(limiter, to: node, fromBus: 0, toBus: input, format: format)
+    }
+
+    private static func peakLimiter() -> AVAudioUnitEffect {
+        AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+            componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
+            componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
     }
 
     private func reconnect() {
