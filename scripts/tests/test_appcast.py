@@ -18,6 +18,7 @@ import appcast
 
 PUBLISHED = (Path(__file__).with_name("fixtures") / "appcast_1_0_29.xml").read_bytes()
 BODY = PUBLISHED[:PUBLISHED.index(b"<!-- sparkle-signatures:")]
+MARKDOWN = BODY.replace(b'sparkle:format="plain-text"', b'sparkle:format="markdown"')
 NOTES = re.search(rb"<!\[CDATA\[(.*)\]\]>", BODY, re.DOTALL).group(1).decode()
 URL = "https://github.com/johnshields/modulr/releases/download/v1.0.29/Modulr-1.0.29.dmg"
 LENGTH, SIGNATURE = 253946368, re.search(rb'edSignature="([^"]+)"', BODY).group(1).decode()
@@ -32,11 +33,11 @@ def item(**changes):
 
 
 class ItemTests(unittest.TestCase):
-    def test_the_feed_matches_sparkles_byte_for_byte(self):
-        self.assertEqual(item(), BODY)
+    def test_the_feed_matches_sparkles_apart_from_the_notes_format(self):
+        self.assertEqual(item(), MARKDOWN)
 
     def test_a_whole_number_macos_version_gains_a_minor(self):
-        self.assertEqual(item(minimum="14"), BODY)
+        self.assertEqual(item(minimum="14"), MARKDOWN)
 
     def test_a_universal_build_has_no_hardware_requirement(self):
         self.assertNotIn(b"hardwareRequirements", item(archs="x86_64 arm64"))

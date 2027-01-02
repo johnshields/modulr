@@ -6,6 +6,8 @@ import Sparkle
 final class UpdateController: NSObject, ObservableObject, SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate {
     @Published private(set) var canCheck = false
     @Published private(set) var availableVersion: String?
+    @Published private(set) var installedVersion: String?
+    private static let lastVersionKey = "modulr.lastVersion"
     private let mixer = MixEngine.shared
     private lazy var controller = SPUStandardUpdaterController(
         startingUpdater: true, updaterDelegate: self, userDriverDelegate: self
@@ -22,6 +24,21 @@ final class UpdateController: NSObject, ObservableObject, SPUUpdaterDelegate, @p
         .map { ready, a, b, recording in ready && !a && !b && recording == nil }
         .removeDuplicates()
         .assign(to: &$canCheck)
+        noteInstalledVersion()
+    }
+
+    func dismissInstalled() {
+        installedVersion = nil
+    }
+
+    private func noteInstalledVersion() {
+        guard let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return }
+        let defaults = UserDefaults.standard
+        if let previous = defaults.string(forKey: Self.lastVersionKey),
+           SUStandardVersionComparator.default.compareVersion(previous, toVersion: current) == .orderedAscending {
+            installedVersion = current
+        }
+        defaults.set(current, forKey: Self.lastVersionKey)
     }
 
     func check() {
@@ -66,21 +83,47 @@ struct UpdateNotice: View {
     let update: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Update Available").font(.headline)
-                Spacer()
-                Button("Close", systemImage: "xmark", action: dismiss)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .help("Dismiss update")
-            }
+        NoticeCard(title: "Update Available", dismissHelp: "Dismiss update", dismiss: dismiss) {
             Text("Modulr v\(version) is ready.").foregroundStyle(.secondary)
             Text("Modulr will restart to finish the update.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Link("Release notes", destination: notes).underline()
             AppButton(title: "Update", kind: .primary, fullWidth: true, action: update)
+        }
+    }
+}
+
+struct UpdatedNotice: View {
+    let version: String
+    let notes: URL
+    let dismiss: () -> Void
+
+    var body: some View {
+        NoticeCard(title: "Modulr Updated", dismissHelp: "Dismiss", dismiss: dismiss) {
+            Text("You’re now on v\(version).").foregroundStyle(.secondary)
+            Link("Release notes", destination: notes).underline()
+        }
+    }
+}
+
+private struct NoticeCard<Content: View>: View {
+    let title: String
+    let dismissHelp: String
+    let dismiss: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                Button("Close", systemImage: "xmark", action: dismiss)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .help(dismissHelp)
+            }
+            content
         }
         .padding(16)
         .frame(width: 340)

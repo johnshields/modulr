@@ -126,7 +126,7 @@ private extension QualityVerdict.BrightenAdvice {
         case .replace:          return "Recommended: Replace Original"
         case .discard:          return "Recommended: Discard Brightened"
         case .neutral:          return "No clear improvement"
-        case .harshnessWarning: return "Top-end intact — preview first"
+        case .harshnessWarning: return "Top-end intact, preview first"
         }
     }
     var icon: String {

@@ -76,7 +76,7 @@ struct LoudnessSheet: View {
                       process: analyzer.boostFileSibling,
                       failure: {
                           analyzer.foundAlreadyLoud
-                              ? "Track is already near peak — no boost applied."
+                              ? "Track is already near peak. No boost applied."
                               : "Boost failed. Check Console for ffmpeg output."
                       },
                       onSuccess: {
