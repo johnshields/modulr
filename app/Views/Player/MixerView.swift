@@ -82,8 +82,8 @@ struct MixerView: View {
                 .opacity(engine.headphonesRouted ? 1 : 0.6)
                 .help(headphoneNote)
             HStack(alignment: .bottom, spacing: Self.outputMenuGap) {
-                knob("MASTER", value: $mixer.master, arcFrom: 0, rest: 1,
-                     help: "Master level: drag up or down, double-click for full")
+                knob("MASTER", value: $mixer.master, arcFrom: 0,
+                     help: "Master level: drag up or down, double-click to center")
                 OutputDeviceMenu(muted: mixer.master == 0)
                     .frame(height: Self.outputMenuHeight)
             }

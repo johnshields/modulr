@@ -248,8 +248,8 @@ final class MixEngine: ObservableObject {
             return
         }
         monitor.meter(outputLevel)
-        masterBus.removeTap(onBus: 0)
-        masterBus.installTap(onBus: 0, bufferSize: Self.recordTapFrames, format: nil) { [recorder] buffer, _ in
+        masterLimiter.removeTap(onBus: 0)
+        masterLimiter.installTap(onBus: 0, bufferSize: Self.recordTapFrames, format: nil) { [recorder] buffer, _ in
             recorder.write(buffer)
         }
         outputIsController = OutputDeviceList.currentName.map(DDJMap.Model.names) ?? false
