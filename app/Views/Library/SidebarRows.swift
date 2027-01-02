@@ -56,14 +56,17 @@ struct UsbPlaylistRows: View {
                     SidebarRowLabel(icon: "folder", name: playlist.name).treeGuide(nested, last: last)
                 }
             } else {
-                row(playlist).treeGuide(nested, last: last, selected: library.source == .usb
-                    && library.currentUsbPlaylist?.id == playlist.id && !library.showingSoulseek)
+                row(playlist).treeGuide(nested, last: last, selected: isOpen(playlist))
             }
         }
     }
 
+    private func isOpen(_ playlist: UsbPlaylist) -> Bool {
+        library.source == .usb && library.currentUsbPlaylist?.id == playlist.id && !library.showingSoulseek
+    }
+
     private func row(_ playlist: UsbPlaylist) -> some View {
-        let active = library.source == .usb && library.currentUsbPlaylist?.id == playlist.id
+        let active = isOpen(playlist)
         return Button {
             library.openUsbPlaylist(playlist)
         } label: {
@@ -71,7 +74,7 @@ struct UsbPlaylistRows: View {
                 .foregroundStyle(active ? Theme.usb : .primary)
         }
         .buttonStyle(.plain)
-        .sidebarSelected(active && !nested && !library.showingSoulseek)
+        .sidebarSelected(active && !nested)
         .help("\(playlist.urls.count) tracks")
         .contextMenu {
             Section("Import to Crate") {

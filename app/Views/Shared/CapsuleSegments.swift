@@ -14,21 +14,25 @@ struct CapsuleSegments<Choice: Hashable & Identifiable, Label: View>: View {
     @Namespace private var pill
 
     private static var inset: CGFloat { 3 }
+    private static var slide: Animation { .snappy(duration: 0.2) }
+    private var textSize: CGFloat { quiet ? 11 : 13 }
+    private var sidePadding: CGFloat { quiet ? 8 : 10 }
+    private var pillOpacity: Double { quiet ? 0.6 : 1 }
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(choices) { choice in
                 let selected = choice == selection
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) { selection = choice }
+                    withAnimation(Self.slide) { selection = choice }
                 } label: {
                     label(choice)
-                        .font(.system(size: quiet ? 11 : 13, weight: .medium))
+                        .font(.system(size: textSize, weight: .medium))
                         .foregroundStyle(quiet && !selected ? .tertiary : .primary)
-                        .padding(.horizontal, quiet ? 8 : 10).padding(.vertical, Self.inset)
+                        .padding(.horizontal, sidePadding).padding(.vertical, Self.inset)
                         .background {
                             if selected {
-                                Capsule().fill(Theme.fieldFill.opacity(quiet ? 0.6 : 1)).matchedGeometryEffect(id: "pill", in: pill)
+                                Capsule().fill(Theme.fieldFill.opacity(pillOpacity)).matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
                         .contentShape(Capsule())

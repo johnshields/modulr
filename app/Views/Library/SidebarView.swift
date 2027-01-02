@@ -284,8 +284,7 @@ struct SidebarView: View {
                     }
                 case .playlist(let playlist):
                     playlistRow(playlist, nested: folder != nil)
-                        .treeGuide(folder != nil, last: last, selected: library.source == .playlist
-                            && library.currentPlaylist?.id == playlist.id && !library.showingSoulseek)
+                        .treeGuide(folder != nil, last: last, selected: isOpen(playlist))
                 }
             }
         })
@@ -533,8 +532,11 @@ struct SidebarView: View {
             library.addToPlaylist(playlist.id, trackURLs: tracks)
             return !tracks.isEmpty
         }, drop: { .onPlaylist(playlist.id, atY: $0, ofHeight: rowHeight) })
-        .sidebarSelected(!nested && library.source == .playlist && library.currentPlaylist?.id == playlist.id
-                         && !library.showingSoulseek)
+        .sidebarSelected(!nested && isOpen(playlist))
+    }
+
+    private func isOpen(_ playlist: Playlist) -> Bool {
+        library.source == .playlist && library.currentPlaylist?.id == playlist.id && !library.showingSoulseek
     }
 
     @ViewBuilder

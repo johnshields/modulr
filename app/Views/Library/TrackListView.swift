@@ -218,7 +218,7 @@ struct TrackListView: View {
                     if library.source == .playlist { playlistControls }
                 }
                 .iconOnlyLabels(features.showInspector)
-                .animation(.snappy(duration: 0.25), value: features.showInspector)
+                .animation(.snappy(duration: Theme.disclosureDuration), value: features.showInspector)
                 Toggle(isOn: $features.showInspector) {
                     Image(systemName: "sidebar.right")
                 }
