@@ -22,6 +22,7 @@ struct TrackInfoEditor: View {
     @State private var showFinder = false
 
     private static let artworkSize: CGFloat = 120
+    private static let settleDelay: Duration = .milliseconds(150)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -46,7 +47,13 @@ struct TrackInfoEditor: View {
                 if let img = NSImage(data: data) { artwork = img }
             }
         }
-        .task(id: track.url) { await load() }
+        .task(id: track.url) {
+            if stacked {
+                try? await Task.sleep(for: Self.settleDelay)
+                guard !Task.isCancelled else { return }
+            }
+            await load()
+        }
     }
 
     private var artworkColumn: some View {

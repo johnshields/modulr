@@ -969,11 +969,13 @@ final class Library: ObservableObject {
     private func beginLoad() -> UUID {
         usbScan?.cancel()
         usbScan = nil
+        loading = false
         loadID = UUID()
         return loadID
     }
 
     private var listCache: [String: [Track]] = [:]
+    @Published private(set) var loading = false
 
     private var listCacheKey: String {
         switch source {
@@ -991,6 +993,7 @@ final class Library: ObservableObject {
         let cached = listCache[key]
         tracks = cached ?? []
         if cached != nil { revealPlaylistTrack = url }
+        loading = cached == nil
         NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
         let load = beginLoad()
         Task { [weak self] in
@@ -999,6 +1002,7 @@ final class Library: ObservableObject {
                 guard let self else { return }
                 self.listCache[key] = scanned
                 guard self.loadID == load else { return }
+                self.loading = false
                 if scanned != self.tracks { self.tracks = scanned }
                 if cached == nil { self.revealPlaylistTrack = url }
             }

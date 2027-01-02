@@ -11,6 +11,9 @@ struct TrackInspector: View {
     @ObservedObject private var cues = CueStore.shared
 
     static let width: CGFloat = 300
+    private static let padSize = CGSize(width: 34, height: 20)
+    private static let padRadius: CGFloat = 4
+    private static let memoryPadName = "M"
 
     private var track: Track? {
         guard library.selection.count == 1, let id = library.selection.first else { return nil }
@@ -60,8 +63,17 @@ struct TrackInspector: View {
                 Text("No cues yet").font(.callout).foregroundStyle(.secondary)
             }
             ForEach(marks, id: \.self) { mark in
-                LabeledContent(mark.pad.map { "Hot cue \($0)" } ?? "Memory cue",
-                               value: Formatters.mmss(Double(mark.ms) / 1000))
+                HStack(spacing: 10) {
+                    Text(mark.pad ?? Self.memoryPadName)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.black)
+                        .frame(width: Self.padSize.width, height: Self.padSize.height)
+                        .background(WaveformRenderer.markColor(mark), in: RoundedRectangle(cornerRadius: Self.padRadius))
+                    Text(Formatters.mmss(Double(mark.ms) / 1000)).monospacedDigit()
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel((mark.pad.map { "Hot cue \($0)" } ?? "Memory cue")
+                    + " at " + Formatters.mmss(Double(mark.ms) / 1000))
             }
         }
     }

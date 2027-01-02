@@ -310,8 +310,9 @@ struct SidebarView: View {
     }
 
     private func dropHighlight(_ key: String) -> some View {
-        RoundedRectangle(cornerRadius: 4)
+        RoundedRectangle(cornerRadius: Theme.selectionRadius)
             .fill(Theme.playlist.opacity(dropTarget == key ? 0.25 : 0))
+            .padding(-Theme.treeSelectionOutset)
     }
 
     private func hover(_ key: String, _ over: Bool) {
@@ -547,6 +548,13 @@ struct SidebarView: View {
             Image(systemName: "music.note.list")
             Text(playlist.name)
             Spacer(minLength: 0)
+            if dropTarget == playlist.id, TrackDrag.urls.count > 1 {
+                Text("+\(TrackDrag.urls.count)")
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.playlist)
+            } else if !playlist.trackURLs.isEmpty {
+                Text("\(playlist.trackURLs.count)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .foregroundStyle(active ? Theme.playlist : .primary)
         .frame(maxWidth: .infinity, alignment: .leading)

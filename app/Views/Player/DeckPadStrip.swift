@@ -96,8 +96,7 @@ struct DeckPadStrip: View {
     private func hotCue(_ index: Int) -> some View {
         let url = player.currentURL
         let mark = cues.hotCue(index, for: url)
-        let color = mark.flatMap { RekordboxCues.shared.color(of: $0) }.map(RekordboxPalette.color)
-            ?? WaveformRenderer.hotCueColor
+        let color = mark.map(WaveformRenderer.markColor) ?? WaveformRenderer.hotCueColor
         let name = RekordboxLibrary.Mark.padNames[index]
         return Button {
             guard let url else { return }

@@ -416,8 +416,9 @@ struct SoulseekView: View {
     @ViewBuilder
     private func statusCell(_ r: DownloadsRow) -> some View {
         if let d = r.download {
+            let measured = d.state == .downloading && d.batch == nil
             HStack(spacing: 6) {
-                statusGlyph(d)
+                if !measured { statusGlyph(d) }
                 Text(r.status).lineLimit(1)
                     .foregroundStyle(.secondary)
                     .help([r.status, d.detail].compactMap { $0 }.joined(separator: "\n\n"))
@@ -434,6 +435,10 @@ struct SoulseekView: View {
                     .buttonStyle(.borderless)
                     .help("Retry")
                 }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) {
+                if measured { ProgressBar(progress: d.progress).offset(y: Theme.progressBarDrop) }
             }
         } else if let id = r.history?.id, let copies = client.duplicates[id] {
             HStack(spacing: 6) {

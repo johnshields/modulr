@@ -10,6 +10,7 @@ struct CapsuleSegments<Choice: Hashable & Identifiable, Label: View>: View {
     let choices: [Choice]
     @Binding var selection: Choice
     var quiet = false
+    var glass = false
     @ViewBuilder let label: (Choice) -> Label
     @Namespace private var pill
 
@@ -18,6 +19,14 @@ struct CapsuleSegments<Choice: Hashable & Identifiable, Label: View>: View {
     private var textSize: CGFloat { quiet ? 11 : 13 }
     private var sidePadding: CGFloat { quiet ? 8 : 10 }
     private var pillOpacity: Double { quiet ? 0.6 : 1 }
+
+    @ViewBuilder private var track: some View {
+        if glass, #available(macOS 26.0, *) {
+            Color.clear.glassEffect(.regular, in: Capsule())
+        } else if !quiet {
+            Capsule().fill(Theme.fieldFill).overlay(Capsule().strokeBorder(Theme.fieldEdge))
+        }
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -42,8 +51,7 @@ struct CapsuleSegments<Choice: Hashable & Identifiable, Label: View>: View {
             }
         }
         .padding(Self.inset)
-        .background(quiet ? Color.clear : Theme.fieldFill, in: Capsule())
-        .overlay(Capsule().strokeBorder(quiet ? Color.clear : Theme.fieldEdge))
+        .background { track }
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)

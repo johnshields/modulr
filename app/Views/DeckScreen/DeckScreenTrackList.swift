@@ -55,7 +55,7 @@ struct DeckScreenTrackList: View {
                 }
                 .onChange(of: library.selection, initial: true) { _, _ in
                     guard let id = library.selectedTrack?.id else { return }
-                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
+                    proxy.scrollTo(id, anchor: .center)
                 }
             }
             footer

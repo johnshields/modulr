@@ -43,7 +43,49 @@ extension LibrarySource {
     }
 }
 
+enum ListMatch: Identifiable, Hashable {
+    case playlist(Playlist)
+    case crate(URL)
+
+    var id: String {
+        switch self {
+        case .playlist(let playlist): return "playlist:" + playlist.id
+        case .crate(let url): return "crate:" + url.path
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .playlist(let playlist): return playlist.name
+        case .crate(let url): return url.lastPathComponent
+        }
+    }
+
+    var source: LibrarySource {
+        switch self {
+        case .playlist: return .playlist
+        case .crate: return .folder
+        }
+    }
+}
+
 extension Library {
+    static let listMatchLimit = 6
+
+    func lists(matching text: String) -> [ListMatch] {
+        let wanted = text.trimmingCharacters(in: .whitespaces)
+        guard !wanted.isEmpty else { return [] }
+        let named = playlists.map(ListMatch.playlist) + crates.map(ListMatch.crate)
+        return Array(named.filter { $0.name.localizedCaseInsensitiveContains(wanted) }.prefix(Self.listMatchLimit))
+    }
+
+    func open(_ match: ListMatch) {
+        switch match {
+        case .playlist(let playlist): openPlaylist(playlist)
+        case .crate(let url): openFolder(url)
+        }
+    }
+
     var listName: String {
         switch source {
         case .folder: return currentFolder?.lastPathComponent ?? source.listName

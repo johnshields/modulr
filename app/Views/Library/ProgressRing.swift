@@ -21,3 +21,20 @@ struct ProgressRing: View {
         .padding(1)
     }
 }
+
+struct ProgressBar: View {
+    let progress: Double
+    private static let height: CGFloat = 2
+
+    var body: some View {
+        GeometryReader { space in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.3))
+                Capsule().fill(Theme.soulseek)
+                    .frame(width: space.size.width * min(1, max(0, progress)))
+                    .animation(.easeOut(duration: 0.2), value: progress)
+            }
+        }
+        .frame(height: Self.height)
+    }
+}

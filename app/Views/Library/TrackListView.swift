@@ -31,6 +31,7 @@ struct TrackListView: View {
     @ObservedObject private var rekordboxSync = RekordboxSync.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var deckScreens = DeckScreenState.shared
+    @ObservedObject private var columns = TrackColumns.shared
 
     @State private var editItems: [Track] = []
     @State private var dragID: UUID?
@@ -77,6 +78,9 @@ struct TrackListView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if !editingOrder {
+                ListMatches(library: library, search: search) { search = "" }
+            }
             if editingOrder {
                 editBody
             } else {
@@ -232,11 +236,18 @@ struct TrackListView: View {
     }
 
     private var statsLine: some View {
-        HStack(spacing: 6) {
-            Text("\(library.tracks.count) tracks")
-            if library.source == .playlist && !library.tracks.isEmpty {
+        let picked = library.selection.count > 1 ? visible.filter { library.selection.contains($0.id) } : []
+        return HStack(spacing: 6) {
+            if picked.count > 1 {
+                Text("\(picked.count) selected")
                 CaptionSeparator()
-                Text(totalDurationDisplay)
+                Text(Formatters.hms(picked.reduce(0) { $0 + $1.duration }))
+            } else {
+                Text("\(library.tracks.count) tracks")
+                if library.source == .playlist && !library.tracks.isEmpty {
+                    CaptionSeparator()
+                    Text(totalDurationDisplay)
+                }
             }
         }
         .font(.caption).foregroundStyle(.secondary)
@@ -383,6 +394,13 @@ struct TrackListView: View {
         case .extraLarge: return .title
         }
     }
+    private var thumbSize: CGFloat {
+        switch rowTextSize {
+        case .standard: return 18
+        case .large: return 24
+        case .extraLarge: return 30
+        }
+    }
     private var smallRowFont: Font {
         switch rowTextSize {
         case .standard: return .caption
@@ -415,7 +433,8 @@ struct TrackListView: View {
     private var tableBody: some View {
         let compatible = compatKeys
         let hasRows = !library.selection.isEmpty && visible.contains { library.selection.contains($0.id) }
-        return Table(of: Track.self, selection: $library.selection, sortOrder: $sortOrder) {
+        return Table(of: Track.self, selection: $library.selection, sortOrder: $sortOrder,
+                     columnCustomization: columns.layout(for: library.source)) {
             TableColumn("#", value: \.trackNumberSort) { t in
                 Text(t.trackNumberDisplay)
                     .font(smallRowFont.monospaced())
@@ -423,9 +442,11 @@ struct TrackListView: View {
             }
             .width(min: 32, ideal: 40, max: 56)
             .defaultVisibility(library.source.numbersTracks ? .visible : .hidden)
+            .customizationID("number")
 
             TableColumn("Name", value: \.title) { t in
                 HStack {
+                    TrackArtCell(url: t.url, size: thumbSize)
                     Button {
                         library.toggleFavoriteTrack(t.url)
                     } label: {
@@ -437,6 +458,8 @@ struct TrackListView: View {
                 }
             }
             .width(min: 220, ideal: 320)
+            .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
 
             TableColumn("Artist", value: \.artistSort) { t in
                 Text(t.artistDisplay)
@@ -444,28 +467,34 @@ struct TrackListView: View {
                     .foregroundStyle(t.artist == nil ? .secondary : .primary)
             }
             .width(min: 140, ideal: 200)
+            .customizationID("artist")
 
             TableColumn("Genre", value: \.genreSort) { t in
                 Text(t.genreSort).lineLimit(1).foregroundStyle(.secondary)
             }
             .width(min: 80, ideal: 120)
+            .customizationID("genre")
 
             TableColumn("BPM", value: \.bpmSort) { t in Text(t.bpmDisplay) }
                 .width(min: 50, ideal: 60, max: 80)
+                .customizationID("bpm")
 
             TableColumn("Key", value: \.keySort) { t in
                 let key = t.keyDisplay
                 keyText(Text(key), key: key, compatible: compatible, base: .primary)
             }
             .width(min: 50, ideal: 60, max: 80)
+            .customizationID("key")
 
             TableColumn("Duration", value: \.duration) { t in Text(Formatters.mmss(t.duration)) }
                 .width(min: 70, ideal: 80, max: 100)
+                .customizationID("duration")
 
             TableColumn("Type", value: \.qualitySort) { t in
                 TypeQualityCell(track: t, quality: quality)
             }
             .width(min: 130, ideal: 170, max: 220)
+            .customizationID("type")
 
             TableColumn("Added", value: \.dateAddedSort) { t in
                 Text(t.dateAddedDisplay)
@@ -473,6 +502,7 @@ struct TrackListView: View {
                     .foregroundStyle(.secondary)
             }
             .width(min: 100, ideal: 120, max: 150)
+            .customizationID("added")
         } rows: {
             if canReorder {
                 ForEach(visible) { t in
@@ -498,7 +528,9 @@ struct TrackListView: View {
         .focused($listFocused)
         .overlay {
             if visible.isEmpty {
-                if library.tracks.isEmpty {
+                if library.loading {
+                    ProgressView().controlSize(.small)
+                } else if library.tracks.isEmpty {
                     EmptyState(library.source, folderOpen: library.currentFolder != nil)
                 } else {
                     EmptyState(noResultsFor: search)

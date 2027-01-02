@@ -39,6 +39,7 @@ enum Theme {
     static let disclosureSpacing: CGFloat = 2
     static let disclosureHitSize: CGFloat = 16
     static let disclosureIndent: CGFloat = 12
+    static let progressBarDrop: CGFloat = 3
     static let treeIndent: CGFloat = 10
     static let treeGuideOffset: CGFloat = -5
     static let treeSelectionOutset: CGFloat = 5
@@ -51,7 +52,8 @@ enum Theme {
     static let selectionRadius: CGFloat = 8
     static let selectionInset: CGFloat = 10
 
-    static let sockseekIcon = Image(systemName: "dot.radiowaves.left.and.right")
+    static let sockseekSymbol = "dot.radiowaves.left.and.right"
+    static let sockseekIcon = Image(systemName: sockseekSymbol)
 
     static func color(for section: AppFeatures.SidebarSection) -> Color {
         switch section {

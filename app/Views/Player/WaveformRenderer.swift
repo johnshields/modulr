@@ -26,6 +26,14 @@ struct WaveformRenderer {
 
     static let hotCueColor = Color(red: 0.16, green: 0.82, blue: 0.36)
     private static let memoryCueColor = Color(red: 0.95, green: 0.22, blue: 0.2)
+
+    static func fallbackColor(for mark: RekordboxLibrary.Mark) -> Color {
+        mark.isMemory ? memoryCueColor : hotCueColor
+    }
+
+    static func markColor(_ mark: RekordboxLibrary.Mark) -> Color {
+        RekordboxCues.shared.color(of: mark).map(RekordboxPalette.color) ?? fallbackColor(for: mark)
+    }
     private static let loopColor = Color(red: 1.0, green: 0.6, blue: 0.1)
     private static let activeLoopFill = 0.3
     private static let activeLoopEdge: CGFloat = 2
@@ -194,7 +202,7 @@ struct WaveformRenderer {
                 ctx.fill(Path(CGRect(x: x, y: 0, width: max(1, endX - x), height: size.height)),
                          with: .color(Self.loopColor.opacity(0.18)))
             }
-            let color = cueColor(mark) ?? (mark.isMemory ? Self.memoryCueColor : Self.hotCueColor)
+            let color = cueColor(mark) ?? Self.fallbackColor(for: mark)
             var line = Path()
             line.move(to: CGPoint(x: x, y: 0))
             line.addLine(to: CGPoint(x: x, y: size.height))

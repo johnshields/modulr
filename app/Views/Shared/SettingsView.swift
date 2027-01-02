@@ -11,6 +11,8 @@ struct SettingsView: View {
     @StateObject private var outputs = OutputDeviceList()
     @AppStorage(MixRecorder.Format.key) private var recordingFormat = MixRecorder.Format.wav
 
+    fileprivate static let tabWidth: CGFloat = 480
+
     var body: some View {
         TabView {
             tab("Analysis", systemImage: "waveform") {
@@ -104,8 +106,7 @@ struct SettingsView: View {
             }
 
             tab("Screens", systemImage: "display.2") {
-                AppearanceSwitch()
-                SheetNote("The decks, mixer and Deck Screen stay dark.")
+                LabeledContent("Theme") { AppearanceSwitch() }
                 DeckScreenPickers(inMenu: false)
                 Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
                 Toggle("Keep the display awake", isOn: $features.deckScreenKeepsAwake)
@@ -144,12 +145,12 @@ struct SettingsView: View {
                 }
             }
 
-            tab("Seek", systemImage: "arrow.down.circle") {
+            tab("Seek", systemImage: Theme.sockseekSymbol) {
                 Toggle("Seek screen and Soulseek downloads", isOn: $features.sockseekEnabled)
                 SheetNote(SockseekRunner.binaryPath.map { "Using \($0)" } ?? "Sockseek is not installed. Run just install to add it.")
             }
             DJSystemSettings()
-                .frame(width: 760, height: 520)
+                .frame(width: Self.tabWidth, height: 520)
                 .tabItem { Label("DJ System", systemImage: "externaldrive") }
         }
     }
@@ -164,7 +165,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
+        .frame(width: Self.tabWidth)
         .fixedSize(horizontal: false, vertical: true)
         .tabItem { Label(title, systemImage: systemImage) }
     }
@@ -195,7 +196,9 @@ struct SettingsView: View {
 }
 
 private struct DJSystemSettings: View {
-    private enum Page: String, CaseIterable {
+    private enum Page: String, CaseIterable, Identifiable {
+        var id: Self { self }
+
         case general = "General", browse = "Browse"
         case profile = "My Settings", device = "Device"
 
@@ -209,8 +212,16 @@ private struct DJSystemSettings: View {
         }
     }
 
-    @State private var selected: Page? = .general
-    @State private var sorting = false
+    private enum BrowseList: String, CaseIterable, Identifiable {
+        var id: Self { self }
+
+        case category = "Category", sort = "Sort"
+
+        var icon: String { self == .category ? "square.grid.2x2" : "arrow.up.arrow.down" }
+    }
+
+    @State private var page = Page.general
+    @State private var browseList = BrowseList.category
     @ObservedObject private var usb = UsbDrives.shared
     @ObservedObject private var profiles = UsbSettingsProfiles.shared
     @AppStorage("dj.showNickname") private var nickname = false
@@ -226,28 +237,21 @@ private struct DJSystemSettings: View {
     private let fields = ["Genre", "Year", "Remixer", "Label", "Original Artist", "Colour", "Time", "Bitrate", "File Name"]
 
     var body: some View {
-        HStack(spacing: 0) {
-            List(Page.allCases, id: \.self, selection: $selected) { page in
-                Label(page.rawValue, systemImage: page.icon).tag(page)
+        VStack(spacing: 0) {
+            CapsuleSegments(title: "DJ System", choices: Page.allCases, selection: $page, glass: true) {
+                Label($0.rawValue, systemImage: $0.icon)
             }
-            .listStyle(.sidebar)
-            .frame(width: 158)
-            Divider()
+            .padding(.vertical, 10)
             VStack(alignment: .leading, spacing: 0) {
-                let page = selected ?? .general
-                Text(page.rawValue).font(.title2.bold()).padding()
-                Divider()
                 if page == .profile {
-                    SavedUsbSettings()
+                    SavedUsbSettings().frame(maxWidth: .infinity)
                 } else {
                     if page == .browse {
-                        Picker("Browse", selection: $sorting) {
-                            Label("Category", systemImage: "square.grid.2x2").tag(false)
-                            Label("Sort", systemImage: "arrow.up.arrow.down").tag(true)
+                        CapsuleSegments(title: "Browse", choices: BrowseList.allCases, selection: $browseList,
+                                        glass: true) {
+                            Label($0.rawValue, systemImage: $0.icon)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .padding([.horizontal, .top])
+                        .frame(maxWidth: .infinity)
                     }
                     Form {
                         content(page)
@@ -293,7 +297,7 @@ private struct DJSystemSettings: View {
                 }
             }
         case .browse:
-            if sorting {
+            if browseList == .sort {
                 DJMenuOrder(key: "dj.sort", defaults: sorts,
                             extra: fields + ["Comments", "DJ Play Count", "Date Added"])
             } else {
@@ -335,6 +339,8 @@ private struct DJMenuOrder: View {
     let extra: [String]
     @State private var enabled: [String]
 
+    private static var reorder: Animation { .snappy(duration: Theme.disclosureDuration) }
+
     init(key: String, defaults: [String], extra: [String]) {
         self.key = key
         self.defaults = defaults
@@ -342,37 +348,90 @@ private struct DJMenuOrder: View {
         _enabled = State(initialValue: SettingsStore().readJSON([String].self, key) ?? defaults)
     }
 
+    @State private var frames: [String: CGRect] = [:]
+    @State private var dragged: String?
+    @State private var dragDistance: CGFloat = 0
+    @State private var dragStart = 0
+    @State private var rowPitch: CGFloat = 0
+
+    private var hidden: [String] { (defaults + extra).filter { !enabled.contains($0) } }
+
     var body: some View {
         Section("Display order") {
-            ForEach(enabled, id: \.self) { item in
-                HStack {
-                    Text(item)
-                    Spacer()
-                    Button { move(item, by: -1) } label: { Image(systemName: "chevron.up") }
-                        .disabled(item == enabled.first).help("Move up")
-                    Button { move(item, by: 1) } label: { Image(systemName: "chevron.down") }
-                        .disabled(item == enabled.last).help("Move down")
-                    Button { enabled.removeAll { $0 == item } } label: { Image(systemName: "minus.circle") }
-                        .disabled(enabled.count == 1).help("Hide")
-                }
-                .buttonStyle(.borderless)
-            }
+            ForEach(enabled + hidden, id: \.self) { row($0) }
             HStack {
-                Menu("Add item") {
-                    ForEach((defaults + extra).filter { !enabled.contains($0) }, id: \.self) { item in
-                        Button(item) { enabled.append(item) }
-                    }
-                }
-                .disabled(enabled.count == defaults.count + extra.count)
                 Spacer()
-                Button("Restore Defaults") { enabled = defaults }
+                Button("Restore Defaults") { withAnimation(Self.reorder) { enabled = defaults } }
             }
         }
         .onChange(of: enabled) { _, items in SettingsStore().saveJSON(items, for: key) }
     }
 
-    private func move(_ item: String, by step: Int) {
-        guard let index = enabled.firstIndex(of: item), enabled.indices.contains(index + step) else { return }
-        enabled.swapAt(index, index + step)
+    private func row(_ item: String) -> some View {
+        let shown = enabled.contains(item)
+        let lifted = dragged == item
+        return HStack {
+            Toggle(item, isOn: shownBinding(item))
+                .toggleStyle(.checkbox)
+                .disabled(shown && enabled.count == 1)
+            Spacer()
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.secondary)
+                .opacity(shown ? 1 : 0)
+                .contentShape(Rectangle())
+                .gesture(reorderGesture(item))
+                .allowsHitTesting(shown)
+                .help("Drag to reorder")
+        }
+        .foregroundStyle(shown ? .primary : .secondary)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames[item] = $0 }
+        .offset(y: lifted ? liftedOffset(item) : 0)
+        .zIndex(lifted ? 1 : 0)
+        .transaction { if lifted { $0.animation = nil } }
+    }
+
+    private func shownBinding(_ item: String) -> Binding<Bool> {
+        Binding {
+            enabled.contains(item)
+        } set: { show in
+            withAnimation(Self.reorder) {
+                if show { enabled.append(item) } else { enabled.removeAll { $0 == item } }
+            }
+        }
+    }
+
+    private func liftedOffset(_ item: String) -> CGFloat {
+        let moved = (enabled.firstIndex(of: item) ?? dragStart) - dragStart
+        return dragDistance - CGFloat(moved) * rowPitch
+    }
+
+    private func measuredPitch() -> CGFloat {
+        guard enabled.count > 1, let first = frames[enabled[0]], let second = frames[enabled[1]] else { return 0 }
+        return second.minY - first.minY
+    }
+
+    private func reorderGesture(_ item: String) -> some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { value in
+                if dragged != item {
+                    rowPitch = measuredPitch()
+                    dragStart = enabled.firstIndex(of: item) ?? 0
+                    dragged = item
+                }
+                guard rowPitch > 0, let from = enabled.firstIndex(of: item) else { return }
+                let reach = CGFloat(enabled.count - 1 - dragStart) * rowPitch
+                dragDistance = min(max(value.translation.height, -CGFloat(dragStart) * rowPitch), reach)
+                let to = dragStart + Int((dragDistance / rowPitch).rounded())
+                guard to != from else { return }
+                withAnimation(Self.reorder) {
+                    enabled.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+                }
+            }
+            .onEnded { _ in
+                withAnimation(Self.reorder) {
+                    dragged = nil
+                    dragDistance = 0
+                }
+            }
     }
 }
