@@ -102,6 +102,8 @@ Modulr features are free. The optional **Buy Me a Coffee** link belongs in the d
 
 `scripts/release_notes.py` reads `## Release notes` from merged pull requests. Each bullet describes one visible change in plain English. The parser recognises `New:`, `Fixed:` and `Changed:` and flags lines over 90 characters.
 
+A release with no visible changes still carries a note. One of its pull requests has a `Changed:` bullet in this form: `Housekeeping release: library and update tooling tidied, nothing changes in use.`
+
 `just release` switches to `main` and fast-forwards it. A resumed upload uses the original DMG for its tag. New code needs a new tag. `scripts/release.sh` updates the cask, README and download page together.
 
 The Mac app can be signed ad hoc. Sparkle signs updates separately with the existing key. `just release` uploads the DMG to a draft, then the `sign-release` workflow builds and signs the update feed with `scripts/appcast.py` and the `SPARKLE_PRIVATE_KEY` secret. Its tests hold the feed to the bytes Sparkle's own tool produced. The release is published once the signed feed is attached.
