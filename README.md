@@ -7,7 +7,7 @@ Audio analysis runs through a Python toolkit invoked as a subprocess; playlists,
 
 ![Modulr playing The Shape of Things to Come from glossy_rototom with Echo and recording active](assets/img/modulr_v1.0.26.png)
 
-Latest release: [Modulr 1.0.29](https://github.com/johnshields/modulr/releases/tag/v1.0.29)
+Latest release: [Modulr 1.0.30](https://github.com/johnshields/modulr/releases/tag/v1.0.30)
 
 ## Features
 
