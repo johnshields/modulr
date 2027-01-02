@@ -63,16 +63,10 @@ struct DeckPadStrip: View {
                 Image(systemName: "arrow.left.and.right").opacity(0.6).help("Beat jump")
                 pad("◀", lit: false, tint: Theme.accent) { player.beatJump(-jumpBeats) }
                     .help("Back \(Self.label(jumpBeats)) beats")
-                Menu {
-                    ForEach(AppFeatures.beatJumpSizes, id: \.self) { beats in
-                        Button("\(Self.label(beats)) beats") { features.beatJumpSize = beats }
-                    }
-                } label: {
-                    Text(Self.label(jumpBeats)).frame(minWidth: padWidth)
+                ZStack {
+                    jumpMenu(Self.widestJumpLabel).hidden().accessibilityHidden(true)
+                    jumpMenu(Self.label(jumpBeats)).help("Beats in a jump")
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("Beats in a jump")
                 pad("▶", lit: false, tint: Theme.accent) { player.beatJump(jumpBeats) }
                     .help("Forward \(Self.label(jumpBeats)) beats")
             }
@@ -80,6 +74,22 @@ struct DeckPadStrip: View {
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(.white)
         .disabled(player.currentURL == nil)
+    }
+
+    private static var widestJumpLabel: String {
+        AppFeatures.beatJumpSizes.map(label).max { $0.count < $1.count } ?? ""
+    }
+
+    private func jumpMenu(_ title: String) -> some View {
+        Menu {
+            ForEach(AppFeatures.beatJumpSizes, id: \.self) { beats in
+                Button("\(Self.label(beats)) beats") { features.beatJumpSize = beats }
+            }
+        } label: {
+            Text(title).frame(minWidth: padWidth)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
     }
 
     private var loopAction: (title: String, icon: String, help: String) {
