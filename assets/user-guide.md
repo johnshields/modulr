@@ -201,6 +201,7 @@ To review a profile before applying it, turn off **Apply supported settings to M
 - Drag knobs up or down. Double-click to reset. Hover over a shortened tempo label to see the full value.
 - In **Settings > Mixer**, choose a **Recording format** (WAV, AIFF, FLAC, M4A or MP3) and a **Recordings folder**.
 - Click **Record** or press ⇧⌘R to start or stop recording the master mix. Find the recording under **Recordings > All Mixes**.
+- If a saved recording starts or ends with silence, Modulr offers to trim it. **Keep Original** leaves the file as it is. Turn the prompt off in **Settings > Mixer**.
 
 When you’re not typing, **Space** plays or pauses Deck A. The number keys **1** to **8** set or trigger its hot cues **A** to **H**. Hold **Shift** and press the same key to clear a cue.
 
@@ -261,6 +262,8 @@ Hold the browse knob for a second to enter or leave grid adjustment. In this mod
 ![Deck screen](img/modulr-deck-screen.png)
 
 Choose a display in **Settings > Screens**, then **View > Show Deck Screen** (⇧⌘D). The display stays awake by default.
+
+A touchscreen monitor controls Deck Screen only: tap, drag and swipe. Tap a track to pick it and again to load it. Turn it off in **Settings > Screens**.
 
 - Press ⇧⌘L to switch between decks and the track list, or ⇧⌘B to browse crates and playlists.
 - Use **↑** and **↓** to select a crate, playlist or track. **→** or **Return** opens a crate or playlist. **←** goes back.

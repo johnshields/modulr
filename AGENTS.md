@@ -51,6 +51,7 @@ The main window is mixer view. Deck view means the Deck Screen windows. A change
 - Menus use `MenuTitle`, `MenuButton` and `MenuToggle` from `MenuItems.swift`. The icon sits left of the title and a toggle's tick sits right.
 - Name prompts use `NameSheet`.
 - A click area in a spec is a click in the stated place. A touch counts as a click.
+- An external touchscreen monitor acts on Deck Screen only, with taps, drags and swipes to scroll. `TouchPanels` takes the panel from macOS while Modulr runs, whatever its make, and needs Input Monitoring. Any touch switches single deck to mixer view. A Mac's built-in touchscreen is left to macOS.
 - `SlideSwitch` and `ChoiceSwitch` are for deck and mixer controls. Other settings and sheets keep system toggles, checkboxes and menus.
 - Stacked waveform rows are never taller than the deck waves above them. The 1280x480 bar screen sets the proportions.
 - Single deck shares mixer view behaviour. It keeps its own default waveform zoom and its own transport row with AutoPlay and Shuffle.

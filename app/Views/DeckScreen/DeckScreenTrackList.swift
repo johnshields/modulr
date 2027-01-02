@@ -49,7 +49,7 @@ struct DeckScreenTrackList: View {
                             row(track, references: references)
                                 .id(track.id)
                                 .contentShape(Rectangle())
-                                .onTapGesture { library.selection = [track.id] }
+                                .onTapGesture { screens.pick(track) }
                         }
                     }
                 }
@@ -119,7 +119,7 @@ struct DeckScreenTrackList: View {
     private var footer: some View {
         HStack {
             Text("\(library.browseOrder.count) tracks")
-            Text("Browse to pick, LOAD to put it on a deck")
+            Text("Browse to pick, LOAD or tap again to put it on a deck")
             Spacer()
         }
         .font(metrics.font(3.8, weight: .semibold))

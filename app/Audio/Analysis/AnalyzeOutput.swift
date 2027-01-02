@@ -18,6 +18,7 @@ enum AnalyzeOutput {
     static let rekordboxExport = "REKORDBOX_EXPORT: "
     static let rekordboxExportProgress = "REKORDBOX_EXPORT_PROGRESS: "
     static let playlistName = "PLAYLIST_NAME: "
+    static let silentEdges = "SILENT_EDGES: "
 
     enum Tag: String {
         case result = "RESULT", skip = "SKIP", error = "ERROR", renamed = "RENAMED"

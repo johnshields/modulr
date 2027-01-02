@@ -53,6 +53,7 @@ final class RekordboxSync: ObservableObject {
     private var cancellables: Set<AnyCancellable> = []
     private var running = false
     private var rerun = false
+    private var awaitingRerun: [([String: Result], String?) -> Void] = []
     private let settings = SettingsStore()
     private let relocations = RekordboxRelocations.shared
     private let edits = RekordboxEdits.shared
@@ -142,7 +143,7 @@ final class RekordboxSync: ObservableObject {
         }
         if running {
             rerun = true
-            completion?([:], "a sync is already running")
+            if let completion { awaitingRerun.append(completion) }
             return
         }
         let moves = relocations.pending
@@ -223,7 +224,9 @@ final class RekordboxSync: ObservableObject {
             completion?(results, error)
             if self.rerun {
                 self.rerun = false
-                self.sync()
+                let waiting = self.awaitingRerun
+                self.awaitingRerun = []
+                self.sync { results, error in waiting.forEach { $0(results, error) } }
             } else if error == nil && self.features.analysisSource == .rekordbox {
                 self.adopt()
             }

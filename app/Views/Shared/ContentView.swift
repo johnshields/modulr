@@ -23,6 +23,7 @@ struct ContentView: View {
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var deckB = MixEngine.shared.deck(.b)
     @ObservedObject private var deckTracks = DeckTracks.shared
+    @ObservedObject private var recordingTrim = MixEngine.shared.recordingTrim
     @State private var showAnalyze = false
     @State private var editingOrder = false
     @State private var deckChoice: URL?
@@ -32,6 +33,17 @@ struct ContentView: View {
     @AppStorage("modulr.sidebar.hidden") private var sidebarHidden = false
 
     private var showsDeckB: Bool { MixEngine.twoDecks }
+
+    private var recordingTrimAlertAnchor: some View {
+        Color.clear
+            .alert("Trim silence from this recording?", isPresented: Binding(isPresent: $recordingTrim.offer),
+                   presenting: recordingTrim.offer) { offer in
+                Button("Trim") { recordingTrim.trim(offer) }
+                Button("Keep Original", role: .cancel) {}
+            } message: { offer in
+                Text(offer.summary)
+            }
+    }
 
     var windowTitle: String {
         guard showsDeckB else { return nameA.map { "Now Playing: \($0)" } ?? "Modulr" }
@@ -133,6 +145,9 @@ struct ContentView: View {
             }
         }
         .messageAlert("Couldn’t move track", message: $library.playlistEditError)
+        .background(recordingTrimAlertAnchor)
+        .background(Color.clear.messageAlert("Couldn’t trim recording", message: $recordingTrim.failure))
+        .onReceive(recordingTrim.trimmed) { library.recordingsChanged() }
         .sheet(item: $library.playlistDuplicate, onDismiss: library.finishDuplicateReview) { duplicate in
             PlaylistDuplicateSheet(duplicate: duplicate)
                 .environmentObject(library)

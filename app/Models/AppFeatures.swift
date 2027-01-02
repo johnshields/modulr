@@ -186,6 +186,10 @@ final class AppFeatures: ObservableObject {
     }
     @Published var mixerMode: Bool { didSet { defaults.set(mixerMode, forKey: Keys.mixerMode) } }
     @Published var headphoneCue: Bool { didSet { defaults.set(headphoneCue, forKey: Keys.headphoneCue) } }
+    @Published var deckScreenTouch: Bool { didSet { defaults.set(deckScreenTouch, forKey: Keys.deckScreenTouch) } }
+    @Published var offerRecordingTrim: Bool {
+        didSet { defaults.set(offerRecordingTrim, forKey: Keys.offerRecordingTrim) }
+    }
     @Published var secondOutput: String { didSet { defaults.set(secondOutput, forKey: Keys.secondOutput) } }
     @Published var tempoRange: TempoRange { didSet { defaults.set(tempoRange.rawValue, forKey: Keys.tempoRange) } }
     @Published var masterTempo: Bool { didSet { defaults.set(masterTempo, forKey: Keys.masterTempo) } }
@@ -242,6 +246,8 @@ final class AppFeatures: ObservableObject {
         static let hotCuesPlay = "modulr.hotCuesPlay"
         static let memoryCuesWhilePlaying = "modulr.memoryCuesWhilePlaying"
         static let headphoneCue = "modulr.headphoneCue"
+        static let offerRecordingTrim = "modulr.offerRecordingTrim"
+        static let deckScreenTouch = "modulr.deckScreenTouch"
         static let secondOutput = "modulr.secondOutput"
         static let mixerMode = "modulr.mixerMode"
         static let deckScreenLayout = "modulr.deckScreenLayout"
@@ -281,6 +287,8 @@ final class AppFeatures: ObservableObject {
         hotCuesPlay = d.object(forKey: Keys.hotCuesPlay) as? Bool ?? true
         memoryCuesWhilePlaying = d.bool(forKey: Keys.memoryCuesWhilePlaying)
         headphoneCue = d.object(forKey: Keys.headphoneCue) as? Bool ?? true
+        offerRecordingTrim = d.object(forKey: Keys.offerRecordingTrim) as? Bool ?? true
+        deckScreenTouch = d.object(forKey: Keys.deckScreenTouch) as? Bool ?? true
         secondOutput = d.string(forKey: Keys.secondOutput) ?? ""
         mixerMode = d.bool(forKey: Keys.mixerMode)
         deckScreenLayout = d.string(forKey: Keys.deckScreenLayout).flatMap(DeckScreenLayout.init) ?? .oneScreen

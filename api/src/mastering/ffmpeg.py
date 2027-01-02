@@ -91,8 +91,12 @@ class FfmpegRunner:
         return tmp, None
 
     def trim_tail(self, src, end_seconds):
+        return self.trim_span(src, 0.0, end_seconds)
+
+    def trim_span(self, src, start_seconds, end_seconds, codec="copy"):
         tmp = self._temp_like(src)
-        cmd = self.command("-i", src, "-t", f"{end_seconds:.3f}", "-c", "copy",
+        seek = ["-ss", f"{start_seconds:.3f}"] if start_seconds > 0 else []
+        cmd = self.command(*seek, "-i", src, "-t", f"{end_seconds - start_seconds:.3f}", "-c", codec,
                            "-map_metadata", "0", tmp)
         err = self._run_to(cmd, tmp)
         if err is not None:
