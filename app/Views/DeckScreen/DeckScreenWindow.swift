@@ -108,12 +108,21 @@ final class DeckScreens: ObservableObject {
         }
     }
 
+    private static var macDisplay: NSScreen? {
+        let builtIn = NSScreen.screens.first { screen in
+            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID)
+                .map { CGDisplayIsBuiltin($0) != 0 } ?? false
+        }
+        return builtIn ?? NSScreen.main
+    }
+
     private func rebuild() {
         guard let library else { return }
         let features = AppFeatures.shared
         var wanted: [(screen: NSScreen, placement: Placement)] = []
         func place(_ role: DeckScreenRole, on name: String) {
-            guard !name.isEmpty, let screen = NSScreen.screens.first(where: { $0.localizedName == name }) else { return }
+            guard !name.isEmpty,
+                  let screen = NSScreen.screens.first(where: { $0.localizedName == name }) ?? Self.macDisplay else { return }
             if let i = wanted.firstIndex(where: { $0.screen == screen }) {
                 wanted[i].placement.roles.append(role)
             } else {

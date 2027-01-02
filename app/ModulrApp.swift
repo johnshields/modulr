@@ -40,7 +40,6 @@ struct ModulrApp: App {
             alert.runModal()
             exit(EXIT_FAILURE)
         }
-        // AppleShowScrollBars is the system's scroll bar setting; WhenScrolling gives thin overlay bars with a mouse attached.
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": Self.tooltipDelay,
                                                   "AppleShowScrollBars": "WhenScrolling"])
     }
