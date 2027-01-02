@@ -8,7 +8,7 @@ import SwiftUI
 struct MixerView: View {
     var single = false
     var decks = Deck.allCases
-    @ObservedObject private var mixer = Mixer.shared
+    private let mixer = Mixer.shared
     @ObservedObject private var engine = MixEngine.shared
     @ObservedObject private var features = AppFeatures.shared
 
@@ -57,34 +57,35 @@ struct MixerView: View {
         HStack(alignment: .bottom, spacing: Self.channelSpacing) {
             WeightedRow(weights: Self.faderTravel, spacing: Self.channelSpacing) {
                 TempoFader(player: MixEngine.shared.deck(deck))
-                fader("VOL \(deck.label)", value: binding(deck, \.fader), width: .infinity, showsLevel: true)
+                fader("VOL \(deck.label)", value: level(deck, \.fader), width: .infinity, showsLevel: true)
             }
             cueButton(deck)
             color(deck)
             ForEach(EQBand.allCases.reversed(), id: \.self) { band in
-                knob(band.label, value: binding(deck, \.[band]), width: knobWidth)
+                knob(band.label, value: level(deck, \.[band]), width: knobWidth)
             }
-            knob("TRIM", value: binding(deck, \.trim), width: knobWidth)
+            knob("TRIM", value: level(deck, \.trim), width: knobWidth)
         }
     }
 
     private var center: some View {
         HStack(alignment: .bottom, spacing: 10) {
             if !single, features.crossfaderCurve != .off {
-                fader("A  X-FADER  B", value: Self.snappingToCenter($mixer.crossfader), width: Self.crossfaderWidth)
+                fader("A  X-FADER  B", value: Level(read: \.crossfader) { mixer.crossfader = Self.snapped($0) },
+                      width: Self.crossfaderWidth)
             }
             beatFX
             sectionLine
-            knob("CUE  MST", value: $mixer.headMix,
+            knob("CUE  MST", value: Level(read: \.headMix) { mixer.headMix = $0 },
                  help: "Headphones: the cued decks to the left, the master to the right; double-click for an even mix")
             Image(systemName: engine.headphonesRouted ? "headphones" : "headphones.slash")
                 .font(.system(size: 12))
                 .opacity(engine.headphonesRouted ? 1 : 0.6)
                 .help(headphoneNote)
             HStack(alignment: .bottom, spacing: Self.outputMenuGap) {
-                knob("MASTER", value: $mixer.master, arcFrom: 0,
+                knob("MASTER", value: Level(read: \.master) { mixer.master = $0 }, arcFrom: 0,
                      help: "Master level: drag up or down, double-click to center")
-                OutputDeviceMenu(muted: mixer.master == 0)
+                Following(mixer, { $0.master == 0 }) { OutputDeviceMenu(muted: $0) }
                     .frame(height: Self.outputMenuHeight)
             }
         }
@@ -102,21 +103,28 @@ struct MixerView: View {
 
     private var beatFX: some View {
         HStack(alignment: .bottom, spacing: 6) {
-            VStack(spacing: 4) {
-                ArrowStepper(label: mixer.beatFX.beatsLabel) { mixer.beatFX.stepLength(by: $0) }
-                    .help("Beat FX length in beats of the deck it is on")
-                HStack(spacing: 4) {
-                    beatFXDeckLabel(.a)
-                    ChoiceSwitch(selection: beatFXDecks, choices: Self.beatFXDeckChoices)
-                        .disabled(single && mixer.beatFX.decks == [.a])
-                    beatFXDeckLabel(.b)
+            Following(mixer, \.beatFX.withoutDepth) { fx in
+                VStack(spacing: 4) {
+                    ArrowStepper(label: fx.beatsLabel) { mixer.beatFX.stepLength(by: $0) }
+                        .help("Beat FX length in beats of the deck it is on")
+                    HStack(spacing: 4) {
+                        beatFXDeckLabel(.a, lit: fx.decks.contains(.a))
+                        ChoiceSwitch(selection: beatFXDecks(fx.decks), choices: Self.beatFXDeckChoices)
+                            .disabled(single && fx.decks == [.a])
+                        beatFXDeckLabel(.b, lit: fx.decks.contains(.b))
+                    }
+                    .help("Beat FX on deck A, deck B or both")
                 }
-                .help("Beat FX on deck A, deck B or both")
             }
             VStack(spacing: 2) {
-                nameMenu(mixer.beatFX.effect, lit: mixer.beatFX.on) { mixer.beatFX.effect = $0 }
-                .flashing(mixer.beatFX.on)
-                Knob(value: beatFXDepth, arcFrom: 0, rest: 0, arcColor: Theme.beatFX).frame(width: Self.knobSize, height: Self.knobSize)
+                Following(mixer, \.beatFX.withoutDepth) { fx in
+                    nameMenu(fx.effect, lit: fx.on) { mixer.beatFX.effect = $0 }
+                        .flashing(fx.on)
+                }
+                Following(mixer, \.beatFX.depth) { depth in
+                    Knob(value: Binding(get: { depth }, set: { mixer.beatFX.dial($0) }), arcFrom: 0, rest: 0, arcColor: Theme.beatFX)
+                        .frame(width: Self.knobSize, height: Self.knobSize)
+                }
             }
             .frame(minWidth: Self.knobWidth)
             .help("Beat FX level and depth: drag up to turn it on, double-click for off")
@@ -125,23 +133,21 @@ struct MixerView: View {
 
     private static let beatFXDeckChoices: [Set<Deck>] = [[.a], [.b], [.a, .b]]
 
-    private var beatFXDecks: Binding<Set<Deck>> {
-        Binding(get: { mixer.beatFX.decks }, set: { if !single || $0 == [.a] { mixer.beatFX.decks = $0 } })
+    private func beatFXDecks(_ decks: Set<Deck>) -> Binding<Set<Deck>> {
+        Binding(get: { decks }, set: { if !single || $0 == [.a] { mixer.beatFX.decks = $0 } })
     }
 
-    private func beatFXDeckLabel(_ deck: Deck) -> some View {
+    private func beatFXDeckLabel(_ deck: Deck, lit: Bool) -> some View {
         Text(deck.label)
-            .foregroundStyle(mixer.beatFX.decks.contains(deck) ? deck.color : .white.opacity(0.5))
-    }
-
-    private var beatFXDepth: Binding<Float> {
-        Binding(get: { mixer.beatFX.depth }, set: { mixer.beatFX.dial($0) })
+            .foregroundStyle(lit ? deck.color : .white.opacity(0.5))
     }
 
     private func color(_ deck: Deck) -> some View {
         VStack(spacing: 2) {
-            nameMenu(mixer.channel(deck).colorEffect) { effect in mixer.update(deck) { $0.colorEffect = effect } }
-            Knob(value: binding(deck, \.color)).frame(width: Self.knobSize, height: Self.knobSize)
+            Following(mixer, { $0.channel(deck).colorEffect }) { chosen in
+                nameMenu(chosen) { effect in mixer.update(deck) { $0.colorEffect = effect } }
+            }
+            dial(level(deck, \.color))
         }
         .help("Color effect on deck \(deck.label): off at the center; drag up or down, double-click to center")
     }
@@ -166,51 +172,64 @@ struct MixerView: View {
         .plainMenu()
     }
 
-    private func knob(_ title: String, value: Binding<Float>, arcFrom: Float = Knob.center, rest: Float = Knob.center,
+    private struct Level {
+        let read: (Mixer) -> Float
+        let write: (Float) -> Void
+    }
+
+    private func following<Control: View>(_ level: Level, @ViewBuilder control: @escaping (Binding<Float>) -> Control) -> some View {
+        Following(mixer, level.read) { value in control(Binding(get: { value }, set: level.write)) }
+    }
+
+    private func dial(_ level: Level, arcFrom: Float = Knob.center, rest: Float = Knob.center) -> some View {
+        following(level) { Knob(value: $0, arcFrom: arcFrom, rest: rest) }
+            .frame(width: Self.knobSize, height: Self.knobSize)
+    }
+
+    private func knob(_ title: String, value: Level, arcFrom: Float = Knob.center, rest: Float = Knob.center,
                       width: CGFloat = knobWidth, help: String? = nil) -> some View {
         VStack(spacing: 2) {
             Text(title).lineLimit(1).fixedSize()
-            Knob(value: value, arcFrom: arcFrom, rest: rest).frame(width: Self.knobSize, height: Self.knobSize)
+            dial(value, arcFrom: arcFrom, rest: rest)
         }
         .frame(minWidth: width)
         .help(help ?? "\(title): drag up or down, double-click to center")
     }
 
-    private func fader(_ title: String, value: Binding<Float>, width: CGFloat, showsLevel: Bool = false) -> some View {
+    private func fader(_ title: String, value: Level, width: CGFloat, showsLevel: Bool = false) -> some View {
         VStack(spacing: 2) {
             Text(title).lineLimit(1).fixedSize()
-            Fader(value: value, showsLevel: showsLevel).frame(minWidth: Self.minimumFader, maxWidth: width)
+            following(value) { Fader(value: $0, showsLevel: showsLevel) }.frame(minWidth: Self.minimumFader, maxWidth: width)
                 .frame(height: Self.knobSize)
         }
     }
 
     private func cueButton(_ deck: Deck) -> some View {
-        let on = mixer.channel(deck).cue
-        return Button {
-            mixer.update(deck) { $0.cue.toggle() }
-        } label: {
-            Text("CUE")
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(on ? .black : .white.opacity(0.7))
-                .pillBacked(on ? Theme.meter[1] : Theme.pillFill)
+        Following(mixer, { $0.channel(deck).cue }) { on in
+            Button {
+                mixer.update(deck) { $0.cue.toggle() }
+            } label: {
+                Text("CUE")
+                    .lineLimit(1)
+                    .fixedSize()
+                    .foregroundStyle(on ? .black : .white.opacity(0.7))
+                    .pillBacked(on ? Theme.meter[1] : Theme.pillFill)
+            }
+            .buttonStyle(.borderless)
         }
-        .buttonStyle(.borderless)
         .help(engine.headphonesRouted || !features.headphoneCue ? "Send deck \(deck.label) to the headphones" : "Hear deck \(deck.label) whatever its fader")
     }
 
-    static func snappingToCenter(_ position: Binding<Float>) -> Binding<Float> {
-        Binding(
-            get: { position.wrappedValue },
-            set: { position.wrappedValue = abs($0 - ChannelState.center) < centerSnap ? ChannelState.center : $0 }
-        )
+    static func snapped(_ position: Float) -> Float {
+        abs(position - ChannelState.center) < centerSnap ? ChannelState.center : position
     }
 
-    private func binding(_ deck: Deck, _ keyPath: WritableKeyPath<ChannelState, Float>) -> Binding<Float> {
-        Binding(
-            get: { mixer.channel(deck)[keyPath: keyPath] },
-            set: { value in mixer.update(deck) { $0[keyPath: keyPath] = value } }
-        )
+    static func snappingToCenter(_ position: Binding<Float>) -> Binding<Float> {
+        Binding(get: { position.wrappedValue }, set: { position.wrappedValue = snapped($0) })
+    }
+
+    private func level(_ deck: Deck, _ keyPath: WritableKeyPath<ChannelState, Float>) -> Level {
+        Level(read: { $0.channel(deck)[keyPath: keyPath] }) { value in mixer.update(deck) { $0[keyPath: keyPath] = value } }
     }
 }
 

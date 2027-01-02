@@ -4,6 +4,7 @@
  */
 
 import Foundation
+import Combine
 
 enum Deck: Int, CaseIterable, Identifiable {
     case a, b
@@ -92,6 +93,12 @@ struct BeatFXState: Equatable {
     var beats: Double { Self.lengths[length].beats }
     var beatsLabel: String { Self.lengths[length].label }
 
+    var withoutDepth: BeatFXState {
+        var copy = self
+        copy.depth = 0
+        return copy
+    }
+
     mutating func stepEffect(by steps: Int) {
         let all = BeatEffect.allCases
         guard let index = all.firstIndex(of: effect) else { return }
@@ -144,12 +151,8 @@ final class Mixer: ObservableObject {
     @Published private(set) var channels: [Deck: ChannelState] =
         Dictionary(uniqueKeysWithValues: Deck.allCases.map { ($0, ChannelState()) })
     @Published var crossfader = ChannelState.center
-    @Published var master = Mixer.saved(Keys.master, or: ChannelState.center) {
-        didSet { UserDefaults.standard.set(master, forKey: Keys.master) }
-    }
-    @Published var headMix = Mixer.saved(Keys.headMix, or: 0) {
-        didSet { UserDefaults.standard.set(headMix, forKey: Keys.headMix) }
-    }
+    @Published var master = Mixer.saved(Keys.master, or: ChannelState.center)
+    @Published var headMix = Mixer.saved(Keys.headMix, or: 0)
     @Published var beatFX = BeatFXState()
 
     private enum Keys {
@@ -157,7 +160,17 @@ final class Mixer: ObservableObject {
         static let headMix = "modulr.headMix"
     }
 
-    private init() {}
+    private static let saveDelay: TimeInterval = 0.5
+    private var saving: Set<AnyCancellable> = []
+
+    private init() {
+        for (key, level) in [(Keys.master, $master), (Keys.headMix, $headMix)] {
+            level.dropFirst()
+                .debounce(for: .seconds(Self.saveDelay), scheduler: DispatchQueue.main)
+                .sink { UserDefaults.standard.set($0, forKey: key) }
+                .store(in: &saving)
+        }
+    }
 
     private static func saved(_ key: String, or fallback: Float) -> Float {
         (UserDefaults.standard.object(forKey: key) as? NSNumber)?.floatValue ?? fallback
