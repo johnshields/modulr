@@ -144,8 +144,8 @@ final class Mixer: ObservableObject {
     @Published private(set) var channels: [Deck: ChannelState] =
         Dictionary(uniqueKeysWithValues: Deck.allCases.map { ($0, ChannelState()) })
     @Published var crossfader = ChannelState.center
-    @Published var master: Float = 1
-    @Published var headMix: Float = 0
+    @Published var master = ChannelState.center
+    @Published var headMix = ChannelState.center
     @Published var beatFX = BeatFXState()
 
     private init() {}
