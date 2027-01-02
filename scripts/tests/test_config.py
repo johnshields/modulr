@@ -27,13 +27,14 @@ class ProductConfigTests(unittest.TestCase):
         template = (config.ROOT / "assets/web/index.html").read_text()
         html = config.render_html(self.product, template)
         self.assertIn("<h1>A &amp; B</h1>", html)
-        self.assertEqual(html.count("Mix. Record &quot;live&quot; &amp; share."), 2)
+        self.assertIn('content="Mix. Record &quot;live&quot; &amp; share."', html)
+        self.assertIn("<p>Mix.<br>Record &quot;live&quot; &amp; share.</p>", html)
 
     def test_new_release_updates_copy_and_keeps_cask_interpolation(self):
-        self.product.update(name="Example", description="New summary.", shortDescription='DJ "sets" #{test}')
+        self.product.update(name="Example", description="New summary. More.", shortDescription='DJ "sets" #{test}')
         files = {path.name: text for path, text in config.generated_files(self.product, "v2.3.4").items()}
-        self.assertTrue(files["README.md"].startswith("# Example\n\nNew summary.\n"))
-        self.assertTrue(files["user-guide.md"].startswith("# Example User Guide\n\nNew summary.\n"))
+        self.assertTrue(files["README.md"].startswith("# Example\n\nNew summary.\\\nMore.\n\n"))
+        self.assertTrue(files["user-guide.md"].startswith("# Example User Guide\n\nNew summary.\\\nMore.\n\n"))
         self.assertIn("[Example 2.3.4](" + self.product["urls"]["releaseNotes"] + "v2.3.4)", files["README.md"])
         self.assertIn(r'desc "DJ \"sets\" \#{test}"', files["modulr.rb"])
         self.assertIn('/download/v#{version}/Modulr-#{version}.dmg"', files["modulr.rb"])
