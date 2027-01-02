@@ -35,6 +35,16 @@ enum Theme {
     static let wellFill = Color.black.opacity(0.2)
     static let panelRadius: CGFloat = 6
     static let selectionFill = Color.primary.opacity(0.1)
+    static let disclosureDuration: Double = 0.25
+    static let disclosureSpacing: CGFloat = 2
+    static let disclosureHitSize: CGFloat = 16
+    static let disclosureIndent: CGFloat = 12
+    static let treeIndent: CGFloat = 10
+    static let treeGuideOffset: CGFloat = -5
+    static let treeSelectionOutset: CGFloat = 5
+    static let treeTick: CGFloat = 8
+    static let treeGuideOverrun: CGFloat = 8
+    static let treeGuide = Color.primary.opacity(0.18)
     static let sidebarMinWidth: CGFloat = 200
     static let sidebarIdealWidth: CGFloat = 250
     static let sidebarMaxWidth: CGFloat = 380

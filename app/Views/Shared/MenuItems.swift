@@ -61,6 +61,7 @@ struct MenuToggle: View {
 }
 
 struct IconMenu<Content: View>: View {
+    var title: String?
     let systemImage: String
     @ViewBuilder let content: Content
 
@@ -71,8 +72,12 @@ struct IconMenu<Content: View>: View {
             content
         } label: {
             Button {} label: {
-                Image(systemName: Self.sizingSymbol).hidden()
-                    .overlay(Image(systemName: systemImage))
+                if let title {
+                    Label(title, systemImage: systemImage)
+                } else {
+                    Image(systemName: Self.sizingSymbol).hidden()
+                        .overlay(Image(systemName: systemImage))
+                }
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)

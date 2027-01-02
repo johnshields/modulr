@@ -303,7 +303,7 @@ final class AppFeatures: ObservableObject {
         showPads = d.object(forKey: Keys.showPads) as? Bool ?? true
         showInspector = d.bool(forKey: Keys.showInspector)
         beatJumpSize = d.object(forKey: Keys.beatJumpSize) as? Double ?? 32
-        renameAfter = d.bool(forKey: Keys.renameAfter)
+        renameAfter = d.object(forKey: Keys.renameAfter) as? Bool ?? true
         jogAdjust = (d.object(forKey: Keys.jogAdjust) as? NSNumber)?.floatValue ?? Self.jogAdjustMiddle
         mixerListTextSize = d.string(forKey: Keys.mixerListTextSize).flatMap(ListTextSize.init) ?? .large
         appearance = d.string(forKey: Keys.appearance).flatMap(Appearance.init) ?? .dark

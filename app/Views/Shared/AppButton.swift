@@ -95,3 +95,21 @@ private struct AppButtonLabel: View {
         }
     }
 }
+
+private struct CollapsingLabelStyle: LabelStyle {
+    let iconOnly: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        if iconOnly {
+            configuration.icon
+        } else {
+            Label { configuration.title } icon: { configuration.icon }.labelStyle(.titleAndIcon)
+        }
+    }
+}
+
+extension View {
+    func iconOnlyLabels(_ iconOnly: Bool) -> some View {
+        labelStyle(CollapsingLabelStyle(iconOnly: iconOnly))
+    }
+}

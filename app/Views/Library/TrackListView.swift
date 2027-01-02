@@ -146,53 +146,7 @@ struct TrackListView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            if !editingOrder {
-                SearchPill(placeholder: "Search title, key, BPM…", text: $search, onSubmit: leaveSearch, focus: $searching) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                        .font(.system(size: 13))
-                }
-                .onExitCommand(perform: leaveSearch)
-                SearchScopePicker(library: library, carrying: search)
-            }
-
-            statsLine
-
-            if editingOrder {
-                editSortMenu
-            }
-
-            Spacer()
-
-            if editingOrder {
-                editControls
-            } else {
-                if !library.tracks.isEmpty {
-                    AppButton(title: SmartCues.title + "…", systemImage: SmartCues.systemImage, size: .small) {
-                        actions.smartCues = SmartCuesRequest(tracks: sorted, picked: false)
-                    }
-                    .help("Set hot cues at the usual places on tracks that have no cues yet")
-                    if !hasListActions {
-                        AppButton(title: "Re-analyze…", systemImage: "arrow.clockwise", size: .small) {
-                            showReanalyze = true
-                        }
-                        .help("Pick tracks to force fresh BPM and key detection, ignoring existing tags")
-                    }
-                }
-                if library.source == .folder { activeFilters }
-                if library.source == .playlist { pinnedPlaylistActions }
-                if hasListActions { actionsMenu }
-                Toggle(isOn: $features.showInspector) {
-                    Image(systemName: "sidebar.right")
-                }
-                .toggleStyle(.button)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-                .help(features.showInspector ? "Hide track info" : "Show track info")
-            }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 6)
+        headerRow
         .sheet(isPresented: $showReanalyze) {
             ReanalyzeSheet(tracks: sorted) { picked in
                 analyzer.reanalyzeFiles(picked.map(\.url)) { library.reloadCurrent() }
@@ -220,6 +174,61 @@ struct TrackListView: View {
                 .environmentObject(library)
                 .environmentObject(quality)
         }
+    }
+
+    private var headerRow: some View {
+        HStack(spacing: 10) {
+            if !editingOrder {
+                SearchPill(placeholder: "Search title, key, BPM…", text: $search, onSubmit: leaveSearch, focus: $searching) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13))
+                }
+                .onExitCommand(perform: leaveSearch)
+                SearchScopePicker(library: library, carrying: search)
+            }
+
+            statsLine
+
+            if editingOrder {
+                editSortMenu
+            }
+
+            Spacer()
+
+            if editingOrder {
+                editControls
+            } else {
+                Group {
+                    if !library.tracks.isEmpty {
+                        AppButton(title: SmartCues.title + "…", systemImage: SmartCues.systemImage, size: .small) {
+                            actions.smartCues = SmartCuesRequest(tracks: sorted, picked: false)
+                        }
+                        .help(barHelp(SmartCues.title, "Set hot cues at the usual places on tracks that have no cues yet"))
+                        if library.source == .folder {
+                            analyzeMenu
+                        } else {
+                            AppButton(title: "Re-analyze…", systemImage: "arrow.clockwise", size: .small) {
+                                showReanalyze = true
+                            }
+                            .help(barHelp("Re-analyze", "Pick tracks to force fresh BPM and key detection, ignoring existing tags"))
+                        }
+                    }
+                    if library.source == .folder { folderControls }
+                    if library.source == .playlist { playlistControls }
+                }
+                .iconOnlyLabels(features.showInspector)
+                .animation(.snappy(duration: 0.25), value: features.showInspector)
+                Toggle(isOn: $features.showInspector) {
+                    Image(systemName: "sidebar.right")
+                }
+                .toggleStyle(.button)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .help(features.showInspector ? "Hide track info" : "Show track info")
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
     }
 
     private var statsLine: some View {
@@ -250,66 +259,60 @@ struct TrackListView: View {
             .disabled(editItems.isEmpty || applying)
     }
 
-    private static let menuFilter = TrackFilter.noGenre
-
-    private var hasListActions: Bool {
-        !library.tracks.isEmpty && (library.source == .playlist || library.source == .folder)
-    }
-
-    private var actionsMenu: some View {
-        IconMenu(systemImage: "ellipsis") {
-            MenuButton("Re-analyze…", systemImage: "arrow.clockwise") { showReanalyze = true }
-            if library.source == .playlist { playlistActions }
-            if library.source == .folder { folderActions }
-        }
-        .help("List actions")
-    }
-
     @ViewBuilder
-    private var playlistActions: some View {
-        MenuButton("Add Tracks…", systemImage: "text.badge.plus") { showAddTracks = true }
-        MenuButton("Move…", systemImage: "folder.badge.gearshape") { showMove = true }
-    }
-
-    @ViewBuilder
-    private var pinnedPlaylistActions: some View {
+    private var playlistControls: some View {
         if let playlist = library.currentPlaylist {
             if library.tracks.isEmpty {
                 AppButton(title: "Add Tracks…", systemImage: "text.badge.plus", size: .small,
                           iconColor: Theme.playlist) { showAddTracks = true }
-                .help("Choose a folder and add tracks to this playlist")
+                .help(barHelp("Add Tracks", "Choose a folder and add tracks to this playlist"))
             } else {
-                AppButton(title: "Edit Order", systemImage: "arrow.up.arrow.down", size: .small) {
-                    editItems = sorted
-                    editingOrder = true
+                IconMenu(title: "Tracks", systemImage: "text.badge.plus") {
+                    MenuButton("Add Tracks…", systemImage: "text.badge.plus") { showAddTracks = true }
+                    MenuButton("Edit Order", systemImage: "arrow.up.arrow.down") {
+                        editItems = sorted
+                        editingOrder = true
+                    }
+                    MenuButton("Move…", systemImage: "folder.badge.gearshape") { showMove = true }
                 }
-                .help("Drag to reorder. Apply writes track numbers.")
+                .help(barHelp("Tracks", "Add, reorder or move this playlist's tracks"))
             }
 
             if !library.tracks.isEmpty, features.rekordboxEnabled {
-                AppButton(title: rekordbox.sending ? "Syncing…" : "Sync rekordbox",
+                AppButton(title: rekordbox.sending ? "Syncing…" : "rekordbox",
                           systemImage: "arrow.triangle.2.circlepath", size: .small) { rekordbox.request(playlist) }
                 .disabled(rekordbox.sending)
-                .help(rekordboxSync.status.label.isEmpty
+                .help(barHelp("Sync rekordbox", rekordboxSync.status.label.isEmpty
                       ? "Playlists sync with rekordbox by themselves while it is closed. This syncs now, quitting rekordbox first if it is open."
-                      : rekordboxSync.status.label + ". Click to sync now, quitting rekordbox first if it is open.")
+                      : rekordboxSync.status.label + ". Click to sync now, quitting rekordbox first if it is open."))
             }
         }
     }
 
-    @ViewBuilder
-    private var folderActions: some View {
-        MenuButton("Duplicates…", systemImage: "square.on.square") { showDuplicates = true }
-        MenuToggle(filterTitle(Self.menuFilter), systemImage: Self.menuFilter.systemImage,
-                   isOn: filterBinding(Self.menuFilter))
+    private func barHelp(_ title: String, _ detail: String) -> String {
+        features.showInspector ? title : detail
+    }
+
+    private var analyzeMenu: some View {
+        IconMenu(title: "Analyze", systemImage: "waveform.badge.magnifyingglass") {
+            MenuToggle(filterTitle(.unanalyzed), systemImage: TrackFilter.unanalyzed.systemImage,
+                       isOn: filterBinding(.unanalyzed))
+            MenuButton("Re-analyze…", systemImage: "arrow.clockwise") { showReanalyze = true }
+        }
+        .help(barHelp("Analyze", "Show tracks missing BPM or key, or force fresh detection on picked tracks"))
     }
 
     @ViewBuilder
-    private var activeFilters: some View {
-        ForEach(TrackFilter.allCases.filter { $0 != Self.menuFilter || filters.contains($0) }, id: \.self) { filter in
+    private var folderControls: some View {
+        if !library.tracks.isEmpty {
+            AppButton(title: "Duplicates…", systemImage: "square.on.square", size: .small) { showDuplicates = true }
+            .help(barHelp("Duplicates", "Find duplicate tracks in this crate without touching files rekordbox uses"))
+        }
+
+        ForEach(TrackFilter.allCases.filter { $0 != .unanalyzed }, id: \.self) { filter in
             AppToggle(title: filterTitle(filter), systemImage: filter.systemImage, size: .small,
                       isOn: filterBinding(filter))
-                .help(filter.help)
+                .help(barHelp(filterTitle(filter), filter.help))
         }
 
         if filters.contains(.unanalyzed) && count(.unanalyzed) > 0 {
@@ -344,6 +347,7 @@ struct TrackListView: View {
             }
         }
         .disabled(genreProgress != nil)
+        .iconOnlyLabels(false)
         .help("Look up a genre online for each track without one. Existing genres are never changed.")
     }
 
@@ -367,6 +371,7 @@ struct TrackListView: View {
             analyzer.prepareFiles(library.tracks.filter(filter.matches).map(\.url)) { library.reloadCurrent() }
             showAnalyze = true
         }
+        .iconOnlyLabels(false)
         .help(help)
     }
 

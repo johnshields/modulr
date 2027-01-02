@@ -272,16 +272,20 @@ struct SidebarView: View {
 
     private func playlistTree(in folder: String?) -> AnyView {
         AnyView(Group {
-            ForEach(library.nodes(in: folder)) { node in
+            let nodes = library.nodes(in: folder)
+            ForEach(nodes) { node in
+                let last = node.id == nodes.last?.id
                 switch node {
                 case .folder(let child):
                     SidebarFolder(key: "modulr.sidebar.playlist.\(child.id)") {
                         playlistTree(in: child.id)
                     } label: {
-                        playlistFolderLabel(child)
+                        playlistFolderLabel(child).treeGuide(folder != nil, last: last)
                     }
                 case .playlist(let playlist):
-                    playlistRow(playlist)
+                    playlistRow(playlist, nested: folder != nil)
+                        .treeGuide(folder != nil, last: last, selected: library.source == .playlist
+                            && library.currentPlaylist?.id == playlist.id && !library.showingSoulseek)
                 }
             }
         })
@@ -523,13 +527,13 @@ struct SidebarView: View {
         }
     }
 
-    private func playlistRow(_ playlist: Playlist) -> some View {
+    private func playlistRow(_ playlist: Playlist, nested: Bool = false) -> some View {
         takingPlaylists(playlistRowBody(playlist), key: playlist.id, tracks: { urls in
             let tracks = TrackDrag.take(urls)
             library.addToPlaylist(playlist.id, trackURLs: tracks)
             return !tracks.isEmpty
         }, drop: { .onPlaylist(playlist.id, atY: $0, ofHeight: rowHeight) })
-        .sidebarSelected(library.source == .playlist && library.currentPlaylist?.id == playlist.id
+        .sidebarSelected(!nested && library.source == .playlist && library.currentPlaylist?.id == playlist.id
                          && !library.showingSoulseek)
     }
 
