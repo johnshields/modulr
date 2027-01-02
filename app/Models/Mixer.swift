@@ -144,11 +144,24 @@ final class Mixer: ObservableObject {
     @Published private(set) var channels: [Deck: ChannelState] =
         Dictionary(uniqueKeysWithValues: Deck.allCases.map { ($0, ChannelState()) })
     @Published var crossfader = ChannelState.center
-    @Published var master = ChannelState.center
-    @Published var headMix = ChannelState.center
+    @Published var master = Mixer.saved(Keys.master, or: ChannelState.center) {
+        didSet { UserDefaults.standard.set(master, forKey: Keys.master) }
+    }
+    @Published var headMix = Mixer.saved(Keys.headMix, or: 0) {
+        didSet { UserDefaults.standard.set(headMix, forKey: Keys.headMix) }
+    }
     @Published var beatFX = BeatFXState()
 
+    private enum Keys {
+        static let master = "modulr.masterLevel"
+        static let headMix = "modulr.headMix"
+    }
+
     private init() {}
+
+    private static func saved(_ key: String, or fallback: Float) -> Float {
+        (UserDefaults.standard.object(forKey: key) as? NSNumber)?.floatValue ?? fallback
+    }
 
     func channel(_ deck: Deck) -> ChannelState {
         channels[deck] ?? ChannelState()
