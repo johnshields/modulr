@@ -138,7 +138,8 @@ if [ "$STATE" != draft ]; then
 fi
 python3 scripts/release_upload.py "$TAG" "$DMG" "$SHA"
 check_source
-RUN="$(gh workflow run "$SIGNING" -f tag="$TAG" | grep -o '[0-9]*$' || true)"
+ARCHS="$(lipo -archs "$APP/Contents/MacOS/Modulr" 2>/dev/null || uname -m)"
+RUN="$(gh workflow run "$SIGNING" -f tag="$TAG" -f macos="$MACOS_MIN" -f archs="$ARCHS" | grep -o '[0-9]*$' || true)"
 [ -n "$RUN" ] || { echo "Could not start $SIGNING for $TAG. Draft retained." >&2; exit 1; }
 gh run watch "$RUN" --exit-status || { echo "Could not sign $TAG. Draft retained." >&2; exit 1; }
 FEED_DIR="$(mktemp -d)"

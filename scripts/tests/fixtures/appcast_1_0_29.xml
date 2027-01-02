@@ -1,0 +1,30 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Modulr</title>
+        <sparkle:bundleIdentifier>com.fromlost.modulr</sparkle:bundleIdentifier>
+        <item>
+            <title>1.0.29</title>
+            <pubDate>Sat, 02 Jan 2027 10:28:52 +1100</pubDate>
+            <sparkle:version>1.0.29</sparkle:version>
+            <sparkle:shortVersionString>1.0.29</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[## New
+- Set and edit loops on either deck and see the loop grow on the waveform.
+
+## Fixed
+- The update notice has a solid black background
+
+## Changed
+- The guide explains artwork, genre clean-up and Sockseek setup.
+- The guide covers keyboard shortcuts and DDJ controller mappings.
+]]></description>
+            <enclosure url="https://github.com/johnshields/modulr/releases/download/v1.0.29/Modulr-1.0.29.dmg" length="253946368" type="application/octet-stream" sparkle:edSignature="jVzyV/GGdkNW2MagXHP/5LeUvPJHR6Vy11qoH87ZGcjcGCtzNDh0Hcd+6Ij1/oZdGFoseYu3P/1kuDIU5W8OCg=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: SzsTd8841VweSDonLoEkkanCJ8x0CuY79WssCgF5P0taWkO/dc19fihXccaYuLr+Cp6Zjkd2nGaxPvLy3o3IAw==
+length: 1574
+-->

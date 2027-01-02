@@ -65,7 +65,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install test dependencies
-        run: pip install pytest mutagen coolname faker faker-music
+        run: pip install pytest mutagen coolname faker faker-music cryptography
 
       - name: Run api tests
         working-directory: api
