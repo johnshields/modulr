@@ -263,7 +263,7 @@ Hold the browse knob for a second to enter or leave grid adjustment. In this mod
 
 Choose a display in **Settings > Screens**, then **View > Show Deck Screen** (⇧⌘D). The display stays awake by default.
 
-With a touchscreen monitor plugged in, tap, drag and swipe on Deck Screen as you would with a mouse. While Modulr is open, its touches act on Deck Screen only. Tap a track to pick it and tap it again to load it. A touch switches single deck to mixer view. The first time, Modulr asks for Input Monitoring. Turn touch off with **Touchscreen controls Deck Screen** in **Settings > Screens**.
+A touchscreen monitor controls Deck Screen only: tap, drag and swipe. Tap a track to pick it and again to load it. Turn it off in **Settings > Screens**.
 
 - Press ⇧⌘L to switch between decks and the track list, or ⇧⌘B to browse crates and playlists.
 - Use **↑** and **↓** to select a crate, playlist or track. **→** or **Return** opens a crate or playlist. **←** goes back.
