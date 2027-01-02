@@ -15,8 +15,13 @@ final class UpdateController: NSObject, ObservableObject, SPUUpdaterDelegate, @p
 
     override init() {
         super.init()
+        let updater = controller.updater
+        if updater.automaticallyChecksForUpdates && updater.canCheckForUpdates {
+            updater.checkForUpdatesInBackground()
+        }
+
         Publishers.CombineLatest4(
-            controller.updater.publisher(for: \.canCheckForUpdates),
+            updater.publisher(for: \.canCheckForUpdates),
             mixer.deck(.a).$isPlaying,
             mixer.deck(.b).$isPlaying,
             mixer.recorder.$startedAt

@@ -50,12 +50,12 @@ private struct BeatAlignRow: View {
     let visibleSeconds: TimeInterval
 
     @ObservedObject private var player: AudioPlayer
-    @ObservedObject private var monitor: PlaybackMonitor
     @ObservedObject private var cueStore = CueStore.shared
     @ObservedObject private var cues = RekordboxCues.shared
     @ObservedObject private var features = AppFeatures.shared
     @AppStorage(WaveformRenderer.Palette.key) private var waveform = WaveformRenderer.Palette.rgb
     @State private var slices: [WaveSlice] = []
+    @State private var colors: [Color] = []
     @State private var platterDrag = PlatterDrag()
 
     private static let badgeSize: CGFloat = 16
@@ -66,7 +66,6 @@ private struct BeatAlignRow: View {
         self.visibleSeconds = visibleSeconds
         let player = MixEngine.shared.deck(deck)
         _player = ObservedObject(wrappedValue: player)
-        _monitor = ObservedObject(wrappedValue: player.monitor)
     }
 
     private func jog(pointsPerSecond: CGFloat) -> some Gesture {
@@ -77,14 +76,16 @@ private struct BeatAlignRow: View {
 
     var body: some View {
         GeometryReader { geo in
-            let progress = player.duration > 0 ? CGFloat(monitor.currentTime / player.duration) : 0
-            let trackSeconds = visibleSeconds * max(Double(player.tempoRate), Self.minimumTempo)
-            Canvas { ctx, size in
-                WaveformRenderer(slices: slices, palette: waveform, player: player, progress: progress)
-                    .drawCentered(in: ctx, size: size, showing: trackSeconds)
+            PlayheadTimeline(player: player) { now in
+                let progress = player.duration > 0 ? CGFloat(now / player.duration) : 0
+                let trackSeconds = visibleSeconds * max(Double(player.tempoRate), Self.minimumTempo)
+                Canvas { ctx, size in
+                    WaveformRenderer(slices: slices, colors: colors, palette: waveform, player: player, progress: progress)
+                        .drawCentered(in: ctx, size: size, showing: trackSeconds)
+                }
+                .contentShape(Rectangle())
+                .gesture(jog(pointsPerSecond: geo.size.width / CGFloat(trackSeconds)))
             }
-            .contentShape(Rectangle())
-            .gesture(jog(pointsPerSecond: geo.size.width / CGFloat(trackSeconds)))
         }
         .background(Color.white.opacity(0.03))
         .overlay(alignment: .topLeading) {
@@ -93,16 +94,21 @@ private struct BeatAlignRow: View {
         }
         .task(id: player.currentURL) {
             slices = []
+            colors = []
             guard let url = player.currentURL else { return }
-            slices = await WaveformLoader.slices(from: url)
+            let loaded = await WaveformLoader.slices(from: url)
+            guard !Task.isCancelled else { return }
+            colors = WaveformRenderer.colors(for: loaded, palette: waveform)
+            slices = loaded
+        }
+        .onChange(of: waveform) { _, palette in
+            colors = WaveformRenderer.colors(for: slices, palette: palette)
         }
     }
 }
 
 struct PhaseMeter: View {
     let deck: Deck
-    @ObservedObject private var monitor: PlaybackMonitor
-    @ObservedObject private var otherMonitor: PlaybackMonitor
     @ObservedObject private var cues = RekordboxCues.shared
 
     private static let barsShown = 2
@@ -111,26 +117,21 @@ struct PhaseMeter: View {
     private static let ownColor = Theme.folder
     private static let offBeatOpacity = 0.45
 
-    init(deck: Deck) {
-        self.deck = deck
-        _monitor = ObservedObject(wrappedValue: MixEngine.shared.deck(deck).monitor)
-        _otherMonitor = ObservedObject(wrappedValue: MixEngine.shared.deck(deck.other).monitor)
-    }
-
-    private func position(_ deck: Deck, at time: TimeInterval) -> BeatPhase.Position? {
-        BeatPhase.position(at: time, in: cues.grid(for: MixEngine.shared.deck(deck).currentURL))
-    }
-
     var body: some View {
-        let own = position(deck, at: monitor.currentTime)
-        let other = position(deck.other, at: otherMonitor.currentTime)
-        Canvas { ctx, size in
-            let rowHeight = (size.height - 2) / 2
-            Self.drawRow(other, color: Self.otherColor, in: ctx,
-                         rect: CGRect(x: 0, y: 0, width: size.width, height: rowHeight))
-            Self.drawRow(own, color: Self.ownColor, in: ctx,
-                         rect: CGRect(x: 0, y: rowHeight + 2, width: size.width, height: rowHeight))
-            ctx.fill(Path(CGRect(x: size.width / 2 - 1, y: 0, width: 2, height: size.height)), with: .color(.white))
+        VStack(spacing: 2) {
+            row(deck.other, color: Self.otherColor)
+            row(deck, color: Self.ownColor)
+        }
+        .overlay { Color.white.frame(width: 2) }
+    }
+
+    private func row(_ deck: Deck, color: Color) -> some View {
+        let player = MixEngine.shared.deck(deck)
+        return PlayheadTimeline(player: player) { now in
+            let position = BeatPhase.position(at: now, in: cues.grid(for: player.currentURL))
+            Canvas { ctx, size in
+                Self.drawRow(position, color: color, in: ctx, rect: CGRect(origin: .zero, size: size))
+            }
         }
     }
 
