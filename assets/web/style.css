@@ -70,6 +70,7 @@ a:hover {
 
 small {
   display: block;
+  white-space: nowrap;
   margin-top: 6px;
   font-variant-numeric: tabular-nums;
 }

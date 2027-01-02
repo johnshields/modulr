@@ -79,7 +79,7 @@ def item(version, minimum, archs, notes, url, length, dmg_signature, date):
         f"            <sparkle:shortVersionString>{version}</sparkle:shortVersionString>\n"
         f"            <sparkle:minimumSystemVersion>{minimum}</sparkle:minimumSystemVersion>\n"
         f"{hardware}"
-        f'            <description sparkle:format="plain-text"><![CDATA[{text.replace("]]>", "]]]]><![CDATA[>")}]]></description>\n'
+        f'            <description sparkle:format="markdown"><![CDATA[{text.replace("]]>", "]]]]><![CDATA[>")}]]></description>\n'
         f'            <enclosure url={quoteattr(url)} length="{length}" type="application/octet-stream" '
         f'sparkle:edSignature="{dmg_signature}"></enclosure>\n'
         "        </item>\n"

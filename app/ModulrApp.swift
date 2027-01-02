@@ -54,6 +54,8 @@ struct ModulrApp: App {
                        let notes = AppLinks.releaseNotes(version) {
                         UpdateNotice(version: version, notes: notes,
                                      dismiss: updates.dismiss, update: updates.check)
+                    } else if let version = updates.installedVersion, let notes = AppLinks.releaseNotes(version) {
+                        UpdatedNotice(version: version, notes: notes, dismiss: updates.dismissInstalled)
                     }
                 }
         }
