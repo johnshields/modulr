@@ -115,7 +115,8 @@ struct RekordboxLibrary {
 
 enum RekordboxApp {
     static let bundleID = "com.pioneerdj.rekordboxdj"
-    private static let quitTimeout: TimeInterval = 20
+    private static let quitTimeout: TimeInterval = 120
+    private static let promptDelay: TimeInterval = 5
     private static let quitPoll: TimeInterval = 0.5
     private static var pendingReopen: AnyCancellable?
 
@@ -132,7 +133,9 @@ enum RekordboxApp {
         guard let app = running else { done(true); return }
         let url = app.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
         guard app.terminate() else { done(false); return }
-        let deadline = Date().addingTimeInterval(quitTimeout)
+        let asked = Date()
+        let deadline = asked.addingTimeInterval(quitTimeout)
+        var broughtForward = false
         func poll() {
             if !isRunning {
                 done(true)
@@ -140,6 +143,11 @@ enum RekordboxApp {
             } else if Date() > deadline {
                 done(false)
             } else {
+                // rekordbox holds a quit behind its My Settings prompt while an export drive is mounted.
+                if !broughtForward, Date().timeIntervalSince(asked) > promptDelay {
+                    broughtForward = true
+                    app.activate()
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + quitPoll, execute: poll)
             }
         }

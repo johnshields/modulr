@@ -37,6 +37,14 @@ final class DeckScreenState: ObservableObject {
         if let track = library?.selectedTrack { MixEngine.shared.loadOnFreeDeck(track.url) }
     }
 
+    func pick(_ track: Track) {
+        if library?.selection == [track.id] {
+            loadSelection()
+        } else {
+            library?.selection = [track.id]
+        }
+    }
+
     func toggle() {
         if mode == .decks { placeList() }
         mode = mode == .decks ? .tracks : .decks

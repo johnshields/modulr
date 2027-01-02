@@ -62,6 +62,10 @@ def _build_parser():
                    help="Run ffmpeg exciter + high-shelf on FILE; writes a _bright sibling")
     p.add_argument("--trim-silence", metavar="FILE",
                    help="Trim trailing silence over 10s from FILE")
+    p.add_argument("--silent-edges", metavar="FILE",
+                   help="Print the silence at the start and end of FILE as JSON (read-only)")
+    p.add_argument("--trim-edges", metavar="FILE",
+                   help="Cut the silence from the start and end of FILE")
     p.add_argument("--boost-file-sibling", metavar="FILE",
                    help="Measure peak + write a _loud sibling lifted to ~ -0.3 dBFS")
     p.add_argument("--rekordbox-sync", metavar="REQUEST",
@@ -171,6 +175,8 @@ ACTIONS = (
     ("brighten", lambda a: BrightenPipeline().brighten(a.brighten)),
     ("boost_file_sibling", lambda a: LoudnessNormalizer().boost_to_sibling(a.boost_file_sibling)),
     ("trim_silence", lambda a: SilenceTrimmer().trim_one(a.trim_silence)),
+    ("silent_edges", lambda a: SilenceTrimmer().report_edges(a.silent_edges)),
+    ("trim_edges", lambda a: SilenceTrimmer().trim_edges(a.trim_edges)),
     ("reset", _reset),
 )
 

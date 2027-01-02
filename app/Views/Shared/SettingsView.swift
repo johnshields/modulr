@@ -10,6 +10,8 @@ struct SettingsView: View {
     @ObservedObject private var sync = RekordboxSync.shared
     @StateObject private var outputs = OutputDeviceList()
     @AppStorage(MixRecorder.Format.key) private var recordingFormat = MixRecorder.Format.wav
+    @ObservedObject private var touchPanels = DeckScreens.shared.touchPanels
+    @State private var showTouchSetup = false
 
     fileprivate static let tabWidth: CGFloat = 480
 
@@ -62,6 +64,8 @@ struct SettingsView: View {
                     }
                 }
                 SheetNote("Record saves the master mix here.")
+                Toggle("Offer to trim silence after recording", isOn: $features.offerRecordingTrim)
+                SheetNote("Asks when a saved recording starts or ends with silence.")
                 Toggle("Headphone cue", isOn: $features.headphoneCue)
                 SheetNote("Plays cued decks on outputs 3-4, a controller's headphone socket.")
                 Picker("Also play the master on", selection: $features.secondOutput) {
@@ -110,6 +114,12 @@ struct SettingsView: View {
                 DeckScreenPickers(inMenu: false)
                 Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
                 Toggle("Keep the display awake", isOn: $features.deckScreenKeepsAwake)
+                Toggle("Touchscreen controls Deck Screen", isOn: $features.deckScreenTouch)
+                if touchPanels.needsPermission {
+                    LabeledContent("Touchscreen permission") {
+                        AppButton(title: "Allow…", systemImage: "hand.tap", size: .small) { showTouchSetup = true }
+                    }
+                }
                 Toggle("Block notifications", isOn: $features.blockNotifications)
                 SheetNote("Runs the shortcuts \"\(DoNotDisturb.onShortcut)\" and \"\(DoNotDisturb.offShortcut)\".")
                 SheetNote("Shift-Command-L or the browse knob press switches to the track list.")
@@ -152,6 +162,10 @@ struct SettingsView: View {
             DJSystemSettings()
                 .frame(width: Self.tabWidth, height: 520)
                 .tabItem { Label("DJ System", systemImage: "externaldrive") }
+        }
+        .sheet(isPresented: $showTouchSetup) { TouchscreenSetupSheet() }
+        .onChange(of: touchPanels.needsPermission) { _, missing in
+            if missing { showTouchSetup = true }
         }
     }
 

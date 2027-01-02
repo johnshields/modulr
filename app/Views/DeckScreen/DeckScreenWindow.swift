@@ -26,6 +26,7 @@ final class DeckScreens: ObservableObject {
     private var library: Library?
     private var subscriptions: Set<AnyCancellable> = []
     private var awake: NSObjectProtocol?
+    let touchPanels = TouchPanels()
 
     private init() {}
 
@@ -67,6 +68,15 @@ final class DeckScreens: ObservableObject {
             guard let self, self.handle(event) else { return event }
             return nil
         }
+        touchPanels.onTouch = { [weak self] phase, point in
+            guard let self, let window = windows.first(where: { $0.screen != Self.macDisplay }) ?? windows.first else { return }
+            if !features.mixerMode { features.mixerMode = true }
+            window.touch(phase, at: point)
+        }
+        features.$deckScreenTouch.receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.touchPanels.isEnabled = $0 }
+            .store(in: &subscriptions)
+        touchPanels.start()
     }
 
     private func handle(_ event: NSEvent) -> Bool {
@@ -171,6 +181,15 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
     private var opensFullScreen = false
     private var changingFullScreen = false
     private var dismissed = false
+    private var swipe: Swipe?
+    private static let tapSlop: CGFloat = 8
+
+    private struct Swipe {
+        let list: NSScrollView
+        let start: CGPoint
+        var last: CGPoint
+        var scrolling = false
+    }
 
     init<Content: View>(screen: NSScreen, content: Content) {
         let primary = screen == NSScreen.screens.first
@@ -196,6 +215,60 @@ final class DeckScreenWindow: NSWindow, NSWindowDelegate {
             opensFullScreen = true
             DispatchQueue.main.async { [weak self] in self?.enterFullScreen() }
         }
+    }
+
+    func touch(_ phase: TouchPanels.Phase, at point: CGPoint) {
+        guard let screen else { return }
+        let place = convertPoint(fromScreen: CGPoint(x: screen.frame.minX + point.x * screen.frame.width,
+                                                     y: screen.frame.maxY - point.y * screen.frame.height))
+        switch phase {
+        case .down:
+            if let list = contentView.flatMap({ Self.scrollView(at: place, in: $0) }) {
+                swipe = Swipe(list: list, start: place, last: place)
+            } else {
+                post(.leftMouseDown, at: place)
+            }
+        case .moved:
+            guard var current = swipe else { post(.leftMouseDragged, at: place); return }
+            guard current.scrolling || abs(place.y - current.start.y) > Self.tapSlop else { return }
+            current.scrolling = true
+            Self.scroll(current.list, by: place.y - current.last.y)
+            current.last = place
+            swipe = current
+        case .up:
+            guard let current = swipe else { post(.leftMouseUp, at: place); return }
+            swipe = nil
+            guard !current.scrolling else { return }
+            post(.leftMouseDown, at: current.start)
+            post(.leftMouseUp, at: current.start)
+        }
+    }
+
+    private func post(_ type: NSEvent.EventType, at place: CGPoint) {
+        guard let event = NSEvent.mouseEvent(
+            with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            pressure: type == .leftMouseUp ? 0 : 1) else { return }
+        NSApp.postEvent(event, atStart: false)
+    }
+
+    private static func scrollView(at place: CGPoint, in view: NSView) -> NSScrollView? {
+        guard !view.isHidden else { return nil }
+        for child in view.subviews.reversed() {
+            if let found = scrollView(at: place, in: child) { return found }
+        }
+        guard let list = view as? NSScrollView, list.convert(list.bounds, to: nil).contains(place) else { return nil }
+        return list
+    }
+
+    private static func scroll(_ list: NSScrollView, by distance: CGFloat) {
+        guard let document = list.documentView else { return }
+        let clip = list.contentView
+        let furthest = max(0, document.frame.height - clip.bounds.height)
+        var origin = clip.bounds.origin
+        origin.y = min(max(origin.y + (document.isFlipped ? distance : -distance), 0), furthest)
+        clip.scroll(to: origin)
+        list.reflectScrolledClipView(clip)
     }
 
     override var canBecomeKey: Bool { styleMask.contains(.fullScreen) }

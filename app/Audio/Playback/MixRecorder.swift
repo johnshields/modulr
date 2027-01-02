@@ -140,24 +140,27 @@ final class MixRecorder: ObservableObject {
         let renamed = Self.unused(base.appendingPathExtension(url.pathExtension))
         do {
             try FileManager.default.moveItem(at: url, to: renamed)
-            if format == .mp3 { encodeMP3(renamed) }
+            if format == .mp3 { encodeMP3(renamed) } else { saved.send(renamed) }
         } catch {
             failure = error.localizedDescription
         }
     }
 
     let conversionFinished = PassthroughSubject<Void, Never>()
+    let saved = PassthroughSubject<URL, Never>()
 
     private func encodeMP3(_ wav: URL) {
         let temporary = wav.deletingLastPathComponent().appendingPathComponent(".\(UUID()).\(Format.mp3.rawValue)")
         DispatchQueue.global(qos: .utility).async {
             let manager = FileManager.default
             var problem: String?
+            var kept = wav
             defer {
                 try? manager.removeItem(at: temporary)
-                DispatchQueue.main.async { [problem] in
+                DispatchQueue.main.async { [problem, kept] in
                     if let problem { self.failure = problem }
                     self.conversionFinished.send()
+                    self.saved.send(kept)
                 }
             }
             let paths = (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":")
@@ -179,6 +182,7 @@ final class MixRecorder: ObservableObject {
                 }
                 let target = Self.unused(wav.changingExtension(to: Format.mp3.rawValue))
                 try manager.moveItem(at: temporary, to: target)
+                kept = target
                 try manager.removeItem(at: wav)
             } catch {
                 problem = error.localizedDescription

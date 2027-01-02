@@ -15,6 +15,7 @@ final class MixEngine: ObservableObject {
     @Published private(set) var headphonesRouted = false
     let monitor = PlaybackMonitor()
     let recorder = MixRecorder()
+    private(set) lazy var recordingTrim = RecordingTrim(recorder: recorder)
 
     private let engine = AVAudioEngine()
     private let masterBus = AVAudioMixerNode()
