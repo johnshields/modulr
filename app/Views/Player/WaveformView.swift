@@ -97,7 +97,7 @@ struct WaveformView: View {
                 .frame(width: Self.meterWidth)
                 .padding(.vertical, 6)
                 .padding(.trailing, 6)
-                .background(Theme.playerBackground)
+                .background(Theme.playerBackground, ignoresSafeAreaEdges: [])
         }
         .frame(minHeight: Self.height, maxHeight: onDeckScreen ? .infinity : Self.height)
         .overlay(alignment: .bottom) {
@@ -186,7 +186,7 @@ struct WaveformView: View {
             }
             .cursor(.iBeam)
         }
-        .background(Theme.playerBackground)
+        .background(Theme.playerBackground, ignoresSafeAreaEdges: [])
     }
 
     private func artworkTile(size: CGFloat) -> some View {

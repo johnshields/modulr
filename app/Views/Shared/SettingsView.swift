@@ -104,6 +104,8 @@ struct SettingsView: View {
             }
 
             tab("Screens", systemImage: "display.2") {
+                AppearanceSwitch()
+                SheetNote("The decks, mixer and Deck Screen stay dark.")
                 DeckScreenPickers(inMenu: false)
                 Toggle("Back to the decks after a load", isOn: $features.decksAfterLoad)
                 Toggle("Keep the display awake", isOn: $features.deckScreenKeepsAwake)

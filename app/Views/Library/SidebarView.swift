@@ -15,7 +15,6 @@ struct SidebarView: View {
     @AppStorage("modulr.sidebar.playlists.open")   private var playlistsOpen   = true
     @AppStorage("modulr.sidebar.usb.open")         private var usbOpen         = true
     @AppStorage("modulr.sidebar.recordings.open")  private var recordingsOpen  = true
-    @AppStorage("modulr.sidebar.soulseek.open")    private var soulseekOpen    = true
 
     @State private var newPlaylistName = ""
     @State private var showNewPlaylist = false
@@ -50,6 +49,9 @@ struct SidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            SidebarStatus()
+            AppearanceSwitch(quiet: true)
+                .padding(.vertical, 6)
         }
         .frame(minWidth: 220)
         .sheet(isPresented: $showImport) {
@@ -89,6 +91,7 @@ struct SidebarView: View {
             }
         }
         .buttonStyle(.plain)
+        .sidebarSelected(active)
         .help(MixRecorder.folder.path)
     }
 
@@ -344,31 +347,6 @@ struct SidebarView: View {
             .messageAlert("Move Complete", message: $consolidateSummary)
     }
 
-    private var soulseekRow: some View {
-        Button {
-            library.openSoulseek()
-        } label: {
-            HStack(spacing: 6) {
-                Theme.sockseekIcon
-                    .frame(width: 18, height: 18)
-                    .foregroundStyle(Theme.soulseek)
-                    .accessibilityHidden(true)
-                Text("Sockseek")
-                    .fontWeight(library.showingSoulseek ? .semibold : .regular)
-                    .foregroundStyle(library.showingSoulseek ? Theme.soulseek : .primary)
-                Spacer()
-                let active = soulseek.activeDownloadCount
-                if active > 0 {
-                    Text("\(active)")
-                        .font(.caption2).foregroundStyle(.secondary)
-                } else if soulseek.accountReady {
-                    Circle().fill(Theme.keyMatch).frame(width: 6, height: 6)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
     @ViewBuilder
     private func sidebarSection(_ section: AppFeatures.SidebarSection) -> some View {
         switch section {
@@ -458,11 +436,7 @@ struct SidebarView: View {
                 RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
             } label: { sectionLabel(section).togglesOnTap(open($recordingsOpen)) }
         case .seek:
-            if features.sockseekEnabled {
-                DisclosureGroup(isExpanded: open($soulseekOpen)) {
-                    soulseekRow
-                } label: { sectionLabel(section).togglesOnTap(open($soulseekOpen)) }
-            }
+            EmptyView()
         }
     }
 
@@ -485,7 +459,7 @@ struct SidebarView: View {
                 .frame(width: 16)
                 .accessibilityHidden(true)
             Text(section == .crates ? "Crate" : section.title)
-                .font(.headline)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
             Spacer()
             accessory()
@@ -539,6 +513,7 @@ struct SidebarView: View {
             .help(library.isFavoriteFolder(cur)
                   ? "Remove from favorites" : "Add to favorites")
         }
+        .sidebarSelected(library.source == .folder && !library.showingSoulseek)
         .contextMenu { removeCrateButton(cur) }
     }
 
@@ -554,6 +529,8 @@ struct SidebarView: View {
             library.addToPlaylist(playlist.id, trackURLs: tracks)
             return !tracks.isEmpty
         }, drop: { .onPlaylist(playlist.id, atY: $0, ofHeight: rowHeight) })
+        .sidebarSelected(library.source == .playlist && library.currentPlaylist?.id == playlist.id
+                         && !library.showingSoulseek)
     }
 
     @ViewBuilder
@@ -641,6 +618,7 @@ struct SidebarView: View {
             rowLabel(playlist.name, icon: "star.fill", tint: Theme.favorites, active: active)
         }
         .buttonStyle(.plain)
+        .sidebarSelected(active && !library.showingSoulseek)
         .help("\(playlist.trackURLs.count) tracks")
         .contextMenu { favoriteToggle(playlist) }
     }
@@ -676,6 +654,7 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(library.source == .favorites ? Theme.favorites : .primary)
+        .sidebarSelected(library.source == .favorites && !library.showingSoulseek)
     }
 
     private func rowLabel(_ title: String, icon: String, tint: Color, active: Bool) -> some View {
@@ -693,6 +672,7 @@ struct SidebarView: View {
                      active: library.source == .folder && library.currentFolder == url)
         }
         .buttonStyle(.plain)
+        .sidebarSelected(library.source == .folder && library.currentFolder == url && !library.showingSoulseek)
         .help(url.path)
         .contextMenu {
             favoriteToggle(starred: library.isFavoriteFolder(url)) { library.toggleFavoriteFolder(url) }

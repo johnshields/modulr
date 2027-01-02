@@ -69,7 +69,10 @@ struct ContentView: View {
             SidebarView()
                 .environmentObject(library)
                 .environmentObject(soulseek)
+                .environmentObject(analyzer)
                 .toolbar(removing: .sidebarToggle)
+                .navigationSplitViewColumnWidth(min: Theme.sidebarMinWidth, ideal: Theme.sidebarIdealWidth,
+                                                max: Theme.sidebarMaxWidth)
         } detail: {
             VStack(spacing: 0) {
                 if !editingOrder {
@@ -101,14 +104,20 @@ struct ContentView: View {
                     .environmentObject(library)
                     .environmentObject(analyzer)
                 } else {
-                    TrackListView(
-                        showAnalyze: $showAnalyze,
-                        editingOrder: $editingOrder,
-                        onPlay: open
-                    )
-                        .environmentObject(library)
-                        .environmentObject(analyzer)
-                        .environmentObject(quality)
+                    HStack(spacing: 0) {
+                        TrackListView(
+                            showAnalyze: $showAnalyze,
+                            editingOrder: $editingOrder,
+                            onPlay: open
+                        )
+                        if features.showInspector && !editingOrder {
+                            Divider()
+                            TrackInspector()
+                        }
+                    }
+                    .environmentObject(library)
+                    .environmentObject(analyzer)
+                    .environmentObject(quality)
                 }
             }
             .environmentObject(soulseek)

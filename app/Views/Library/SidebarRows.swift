@@ -68,6 +68,7 @@ struct UsbPlaylistRows: View {
                 .foregroundStyle(active ? Theme.usb : .primary)
         }
         .buttonStyle(.plain)
+        .sidebarSelected(active && !library.showingSoulseek)
         .help("\(playlist.urls.count) tracks")
         .contextMenu {
             Section("Import to Crate") {
@@ -129,6 +130,7 @@ struct RecordingFolderRows: View {
                 .foregroundStyle(active ? Theme.recordings : .primary)
         }
         .buttonStyle(.plain)
+        .sidebarSelected(active)
         .help(folder.path)
         .contextMenu {
             MenuButton("Move to Trash", systemImage: "trash", role: .destructive) {
@@ -136,6 +138,16 @@ struct RecordingFolderRows: View {
             }
             .disabled(recorder.isRecording)
         }
+    }
+}
+
+extension View {
+    func sidebarSelected(_ selected: Bool) -> some View {
+        listRowBackground(
+            RoundedRectangle(cornerRadius: Theme.selectionRadius)
+                .fill(Theme.selectionFill.opacity(selected ? 1 : 0))
+                .padding(.horizontal, Theme.selectionInset)
+        )
     }
 }
 

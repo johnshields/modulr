@@ -60,6 +60,30 @@ struct MenuToggle: View {
     }
 }
 
+struct IconMenu<Content: View>: View {
+    let systemImage: String
+    @ViewBuilder let content: Content
+
+    private static var sizingSymbol: String { "sidebar.right" }
+
+    var body: some View {
+        Menu {
+            content
+        } label: {
+            Button {} label: {
+                Image(systemName: Self.sizingSymbol).hidden()
+                    .overlay(Image(systemName: systemImage))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .allowsHitTesting(false)
+            .background(Color.clear.contentShape(Capsule()))
+        }
+        .plainMenu()
+    }
+}
+
 extension View {
     func plainMenu() -> some View {
         menuStyle(.button)

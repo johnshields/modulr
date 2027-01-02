@@ -3,7 +3,7 @@
  * Manages optional integrations and playback preferences.
  */
 
-import Foundation
+import AppKit
 
 final class AppFeatures: ObservableObject {
     static let shared = AppFeatures()
@@ -47,6 +47,34 @@ final class AppFeatures: ObservableObject {
             case .sharp: return "Full level at the center"
             case .smooth: return "Smooth blend"
             case .off: return "Off"
+            }
+        }
+    }
+
+    enum Appearance: String, CaseIterable, Identifiable {
+        case light, dark, system
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .dark: return "Dark"
+            case .light: return "Light"
+            case .system: return "Match the Mac"
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .dark: return "moon"
+            case .light: return "sun.max"
+            case .system: return "circle.lefthalf.filled"
+            }
+        }
+
+        var appKit: NSAppearance? {
+            switch self {
+            case .dark: return NSAppearance(named: .darkAqua)
+            case .light: return NSAppearance(named: .aqua)
+            case .system: return nil
             }
         }
     }
@@ -168,6 +196,7 @@ final class AppFeatures: ObservableObject {
     @Published var singleDeckZoom: Double { didSet { defaults.set(singleDeckZoom, forKey: Keys.singleDeckZoom) } }
     @Published var mixerZoom: Double { didSet { defaults.set(mixerZoom, forKey: Keys.mixerZoom) } }
     @Published var showPads: Bool { didSet { defaults.set(showPads, forKey: Keys.showPads) } }
+    @Published var showInspector: Bool { didSet { defaults.set(showInspector, forKey: Keys.showInspector) } }
     @Published var beatJumpSize: Double { didSet { defaults.set(beatJumpSize, forKey: Keys.beatJumpSize) } }
     @Published var renameAfter: Bool { didSet { defaults.set(renameAfter, forKey: Keys.renameAfter) } }
 
@@ -182,6 +211,17 @@ final class AppFeatures: ObservableObject {
     @Published var waveformRate: WaveformRate {
         didSet { defaults.set(waveformRate.rawValue, forKey: Keys.waveformRate) }
     }
+    @Published var appearance: Appearance {
+        didSet {
+            defaults.set(appearance.rawValue, forKey: Keys.appearance)
+            applyAppearance()
+        }
+    }
+
+    func applyAppearance() {
+        NSApp?.appearance = appearance.appKit
+    }
+
     @Published var mixerListTextSize: ListTextSize {
         didSet { defaults.set(mixerListTextSize.rawValue, forKey: Keys.mixerListTextSize) }
     }
@@ -218,11 +258,13 @@ final class AppFeatures: ObservableObject {
         static let tempoRange = "modulr.tempoRange"
         static let masterTempo = "modulr.masterTempo"
         static let mixerListTextSize = "modulr.mixerListTextSize"
+        static let appearance = "modulr.appearance"
         static let waveformRate = "modulr.waveformRate"
         static let quantize = "modulr.quantise"
         static let singleDeckZoom = "modulr.singleDeckZoom"
         static let mixerZoom = "modulr.mixerZoom"
         static let showPads = "modulr.showPads"
+        static let showInspector = "modulr.showInspector"
         static let beatJumpSize = "modulr.beatJumpSize"
         static let renameAfter = "modulr.renameAfter"
         static let jogAdjust = "modulr.jogAdjust"
@@ -259,10 +301,12 @@ final class AppFeatures: ObservableObject {
         singleDeckZoom = d.object(forKey: Keys.singleDeckZoom) as? Double ?? 1
         mixerZoom = d.object(forKey: Keys.mixerZoom) as? Double ?? 64
         showPads = d.object(forKey: Keys.showPads) as? Bool ?? true
+        showInspector = d.bool(forKey: Keys.showInspector)
         beatJumpSize = d.object(forKey: Keys.beatJumpSize) as? Double ?? 32
         renameAfter = d.bool(forKey: Keys.renameAfter)
         jogAdjust = (d.object(forKey: Keys.jogAdjust) as? NSNumber)?.floatValue ?? Self.jogAdjustMiddle
         mixerListTextSize = d.string(forKey: Keys.mixerListTextSize).flatMap(ListTextSize.init) ?? .large
+        appearance = d.string(forKey: Keys.appearance).flatMap(Appearance.init) ?? .dark
         waveformRate = d.string(forKey: Keys.waveformRate).flatMap(WaveformRate.init) ?? .sixty
         analysisSource = d.string(forKey: Keys.analysisSource).flatMap(AnalysisSource.init) ?? .modulr
     }

@@ -17,7 +17,6 @@ enum Theme {
     static let recordings = Color(red: 0xff/255, green: 0x45/255, blue: 0x3a/255)
     static let keyMatch   = playlist
     static let soulseek     = Color(red: 0x7c/255, green: 0x88/255, blue: 0xf7/255)
-    static let soulseekDeep = Color(red: 0x1d/255, green: 0x20/255, blue: 0x25/255)
     static let meter: [Color] = [
         Color(red: 0x3e/255, green: 0xc5/255, blue: 0x5f/255),
         Color(red: 0xff/255, green: 0x8a/255, blue: 0x1e/255),
@@ -35,6 +34,12 @@ enum Theme {
     static let panelFill = Color(light: .black.opacity(0.04), dark: .white.opacity(0.05))
     static let wellFill = Color.black.opacity(0.2)
     static let panelRadius: CGFloat = 6
+    static let selectionFill = Color.primary.opacity(0.1)
+    static let sidebarMinWidth: CGFloat = 200
+    static let sidebarIdealWidth: CGFloat = 250
+    static let sidebarMaxWidth: CGFloat = 380
+    static let selectionRadius: CGFloat = 8
+    static let selectionInset: CGFloat = 10
 
     static let sockseekIcon = Image(systemName: "dot.radiowaves.left.and.right")
 
@@ -56,6 +61,7 @@ enum Theme {
         case .favorites: return favorites
         case .usb:        return usb
         case .recordings: return recordings
+        case .library:    return accent
         }
     }
 }

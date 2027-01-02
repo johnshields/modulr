@@ -79,7 +79,7 @@ final class DeckScreenState: ObservableObject {
         case .folder: return library.currentFolder.map(DeckScreenSource.crate)
         case .playlist: return library.currentPlaylist.map(DeckScreenSource.playlist)
         case .usb: return library.currentUsbPlaylist.map(DeckScreenSource.usbPlaylist)
-        case .recordings: return nil
+        case .recordings, .library: return nil
         }
     }
 

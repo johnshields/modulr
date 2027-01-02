@@ -49,6 +49,7 @@ struct ModulrApp: App {
                 .modifier(EditHistory())
                 .environmentObject(player)
                 .frame(minWidth: 900, minHeight: 600)
+                .onAppear(perform: AppFeatures.shared.applyAppearance)
                 .overlay(alignment: .bottomTrailing) {
                     if updates.canCheck, let version = updates.availableVersion,
                        let notes = AppLinks.releaseNotes(version) {

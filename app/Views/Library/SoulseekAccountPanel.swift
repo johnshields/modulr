@@ -8,69 +8,53 @@ import SwiftUI
 struct SoulseekAccountPanel: View {
     @ObservedObject var client: SoulseekClient
     @Binding var password: String
+    @State private var showPassword = false
 
     var body: some View {
-        VStack(spacing: 14) {
-            Spacer()
-            VStack(alignment: .leading, spacing: 10) {
-                panelHeading(client.sockseekPath == nil ? "Sockseek not found" : "Sockseek account")
-                SheetNote(client.sockseekPath == nil
-                          ? "Reinstall Modulr to restore Sockseek."
-                          : "Sockseek logs in with this account for each search and download.")
-                if client.sockseekPath != nil { signInFields }
-            }
-            .padding(16)
-            .frame(width: 320)
-            .overlay(Rectangle().stroke(Theme.soulseek.opacity(0.25), lineWidth: 1))
-
+        VStack(alignment: .leading, spacing: 12) {
+            sheetHeader(icon: "person.crop.circle", tint: Theme.soulseek,
+                        title: client.sockseekPath == nil ? "Sockseek not found" : "Sockseek account",
+                        subtitle: client.sockseekPath == nil
+                            ? "Reinstall Modulr to restore Sockseek."
+                            : "Sockseek logs in with this account for each search and download.",
+                        subtitleLines: 2)
+            if client.sockseekPath != nil { signInFields }
             if let err = client.lastError {
-                SheetErrorText(err, warningIcon: true)
-                    .lineLimit(2)
-                    .frame(maxWidth: 360)
+                SheetErrorText(err, warningIcon: true).lineLimit(2)
             }
-
-            HStack(spacing: 6) {
-                Text(client.downloadFolder == nil
-                     ? "Choose a download folder first."
-                     : "New usernames are registered on first login.")
-                if client.hasSavedPassword {
-                    CaptionSeparator()
-                    Button("Forget Password") {
-                        client.forgetPassword()
-                        password = ""
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-            .font(.caption).foregroundStyle(.secondary)
-            Spacer()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.soulseekDeep)
+        .sheetFrame(width: 420) { client.editingAccount = false }
+        .tint(Theme.soulseek)
     }
 
     private var signInFields: some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             AppTextField("Username", text: $client.username)
-            AppTextField("Password", text: $password, secure: true)
-                .onSubmit(saveAccount)
+            AppTextField("Password", text: $password, secure: !showPassword) {
+                Button(showPassword ? "Hide Password" : "Show Password",
+                       systemImage: showPassword ? "eye.slash" : "eye") { showPassword.toggle() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help(showPassword ? "Hide password" : "Show password")
+            }
+            .onSubmit(saveAccount)
+            Text(client.downloadFolder == nil
+                 ? "Choose a download folder first."
+                 : "New usernames are registered on first login.")
+                .font(.caption).foregroundStyle(.secondary)
             HStack {
-                if client.editingAccount {
-                    AppButton(title: "Cancel") { client.editingAccount = false }
+                AppButton(title: "Cancel") { client.editingAccount = false }
+                if !client.username.isEmpty {
+                    AppButton(title: "Forget", systemImage: "trash", kind: .destructive) {
+                        client.removeAccount()
+                        password = ""
+                    }
+                    .help("Remove this account and its saved password")
                 }
                 AppButton(title: "Save", systemImage: "sdcard", kind: .primary, fullWidth: true,
                           shortcut: .defaultAction, action: saveAccount)
                     .disabled(!canSave)
             }
-        }
-    }
-
-    private func panelHeading(_ title: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.system(size: 15, weight: .bold, design: .serif))
-                .foregroundStyle(.primary)
-            Rectangle().fill(Theme.soulseek.opacity(0.35)).frame(height: 1)
         }
     }
 
