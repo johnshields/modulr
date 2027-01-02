@@ -32,6 +32,14 @@ struct ModulrApp: App {
     @StateObject private var updates = UpdateController()
 
     init() {
+        guard Database.shared.isReady else {
+            let alert = NSAlert()
+            alert.messageText = "Modulr couldn’t open the library"
+            alert.informativeText = "Check available disk space and write access to the Modulr folder in Application Support, then reopen Modulr."
+            alert.addButton(withTitle: "Quit")
+            alert.runModal()
+            exit(EXIT_FAILURE)
+        }
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": Self.tooltipDelay])
     }
 

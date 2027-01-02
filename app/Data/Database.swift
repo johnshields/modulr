@@ -15,25 +15,24 @@ final class Database {
 
     static let modulrPath = AppSupport.directory.appendingPathComponent("modulr.sqlite")
 
-    static let shared: Database = {
-        let db = Database(path: modulrPath)
-        SchemaFiles.schemas.forEach { db.execScript($0) }
-        SchemaFiles.upgrades.forEach { db.execScript($0) }
-        Migrations.run(on: db)
-        return db
-    }()
+    static let shared = Database(path: modulrPath, backup: Migrations.backupPath)
 
     private var handle: OpaquePointer?
+    var isReady: Bool { handle != nil }
     private let lock = NSRecursiveLock()
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-    init(path: URL) {
+    init(path: URL, backup: URL) {
         try? FileManager.default.createDirectory(
             at: path.deletingLastPathComponent(), withIntermediateDirectories: true
         )
-        sqlite3_open(path.path, &handle)
-        exec("PRAGMA journal_mode = WAL;")
-        exec("PRAGMA foreign_keys = ON;")
+        guard sqlite3_open(path.path, &handle) == SQLITE_OK,
+              execScript("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;"),
+              Migrations.run(on: self, backup: backup) else {
+            sqlite3_close(handle)
+            handle = nil
+            return
+        }
     }
 
     deinit { sqlite3_close(handle) }
@@ -51,6 +50,7 @@ final class Database {
     func execScript(_ sql: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
+        guard let handle else { return false }
         return sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK
     }
 
@@ -80,7 +80,7 @@ final class Database {
 
     private func prepare(_ sql: String, _ params: [Value]) -> OpaquePointer? {
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        guard let handle, sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
         for (i, value) in params.enumerated() {
             let idx = Int32(i + 1)
             switch value {
