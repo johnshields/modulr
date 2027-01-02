@@ -19,10 +19,12 @@ final class Database {
 
     private var handle: OpaquePointer?
     var isReady: Bool { handle != nil }
+    let existedAtLaunch: Bool
     private let lock = NSRecursiveLock()
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     init(path: URL, backup: URL) {
+        existedAtLaunch = FileManager.default.fileExists(atPath: path.path)
         try? FileManager.default.createDirectory(
             at: path.deletingLastPathComponent(), withIntermediateDirectories: true
         )
