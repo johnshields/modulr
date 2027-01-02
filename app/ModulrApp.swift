@@ -40,7 +40,8 @@ struct ModulrApp: App {
             alert.runModal()
             exit(EXIT_FAILURE)
         }
-        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": Self.tooltipDelay])
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": Self.tooltipDelay,
+                                                  "AppleShowScrollBars": "WhenScrolling"])
     }
 
     var body: some Scene {

@@ -83,7 +83,7 @@ private struct DeckScreenDisplayPicker: View {
             Text("Off").tag("")
             ForEach(names, id: \.self) { Text($0).tag($0) }
             if !selection.isEmpty && !names.contains(selection) {
-                Text("\(selection) (not connected)").tag(selection)
+                Text("\(selection) (not connected, on this Mac)").tag(selection)
             }
         }
     }
