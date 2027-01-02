@@ -1,6 +1,7 @@
 # Modulr User Guide
 
-Less admin, more mixing. An open-source DJ toolkit for Mac to tidy your library, check audio quality and record your sets.
+Less admin, more mixing.\
+An open-source DJ toolkit for Mac to tidy your library, check audio quality and record your sets.
 
 ![Modulr playing The Shape of Things to Come from glossy_rototom with Echo and recording active](img/modulr_v1.0.26.png)
 

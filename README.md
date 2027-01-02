@@ -1,6 +1,7 @@
 # Modulr
 
-Less admin, more mixing. An open-source DJ toolkit for Mac to tidy your library, check audio quality and record your sets.
+Less admin, more mixing.\
+An open-source DJ toolkit for Mac to tidy your library, check audio quality and record your sets.
 
 Modulr is built with Swift and SwiftUI.
 Audio analysis runs through a Python toolkit invoked as a subprocess; playlists, favorites and recents are persisted to a local SQLite database.

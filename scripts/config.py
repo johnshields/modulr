@@ -35,6 +35,10 @@ def load_config():
     return config
 
 
+def description_lines(config):
+    return config["description"].replace(". ", ".\n", 1)
+
+
 def app_metadata(config):
     urls = config["urls"]
     links = {key: urls[key] for key in ("repository", "coffee", "releaseNotes", "feed")}
@@ -42,7 +46,7 @@ def app_metadata(config):
     return {
         "CFBundleName": config["name"],
         "CFBundleDisplayName": config["name"],
-        "ModulrDescription": config["description"].replace(". ", ".\n", 1),
+        "ModulrDescription": description_lines(config),
         "ModulrLinks": links,
         "SUFeedURL": links["feed"],
     }
@@ -51,15 +55,17 @@ def app_metadata(config):
 def render_html(config, template):
     urls = config["urls"]
     fields = dict(urls, guideId=urls["guide"][1:], name=config["name"], description=config["description"])
-    return Template(template).substitute({key: escape(value) for key, value in fields.items()})
+    escaped = {key: escape(value) for key, value in fields.items()}
+    escaped["descriptionLines"] = escape(description_lines(config)).replace("\n", "<br>")
+    return Template(template).substitute(escaped)
 
 
 def markdown(config, path, tag=None):
     content = path.read_text()
     intro, separator, rest = content.partition("\n\n")
     summary, gap, body = rest.partition("\n\n")
-    if not intro.startswith("# ") or "\n" in intro or not gap or not summary or "\n" in summary:
-        sys.exit(f"Expected a title and one-line description in {path}")
+    if not intro.startswith("# ") or "\n" in intro or not gap or not summary:
+        sys.exit(f"Expected a title and description in {path}")
     suffix = " User Guide" if path.name == "user-guide.md" else ""
     if path.name == "README.md":
         match = re.search(r"^Latest release: .*?/(v[0-9.]+)\)$", body, re.MULTILINE)
@@ -73,7 +79,8 @@ def markdown(config, path, tag=None):
                       body, flags=re.MULTILINE)
         body = re.sub(r"^brew tap fromlost/modulr https://\S+$", lambda _: f"brew tap fromlost/modulr {urls['repository']}",
                       body, flags=re.MULTILINE)
-    return f"# {config['name']}{suffix}{separator}{config['description']}{gap}{body}"
+    summary = description_lines(config).replace("\n", "\\\n")
+    return f"# {config['name']}{suffix}{separator}{summary}{gap}{body}"
 
 
 def cask(config, content):
