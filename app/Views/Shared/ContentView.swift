@@ -247,11 +247,42 @@ private struct WindowSidebarToggle: NSViewRepresentable {
     final class Anchor: NSView {
         var toggle: (() -> Void)?
         private let button = NSButton()
+        private var besideTrafficLights: NSLayoutConstraint?
+        private var atLeadingEdge: NSLayoutConstraint?
+        private var fullScreenWatchers: [NSObjectProtocol] = []
+        private var trafficLightPoll: Timer?
+        private weak var closeButton: NSButton?
+
+        private static let pollInterval: TimeInterval = 0.1
+
+        deinit { stopWatching() }
+
+        private func stopWatching() {
+            fullScreenWatchers.forEach(NotificationCenter.default.removeObserver)
+            fullScreenWatchers = []
+            trafficLightPoll?.invalidate()
+        }
+
+        private func place(fullScreen: Bool) {
+            besideTrafficLights?.isActive = !fullScreen
+            atLeadingEdge?.isActive = fullScreen
+            trafficLightPoll?.invalidate()
+            button.isHidden = false
+            guard fullScreen else { return }
+            // Full screen fades the traffic lights in over the leading edge while the menu bar shows.
+            // Their layer opacity changes without a notification or a key-value change.
+            trafficLightPoll = Timer.scheduledTimer(withTimeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
+                guard let self, let opacity = closeButton?.layer?.opacity else { return }
+                button.isHidden = opacity > 0
+            }
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             button.removeFromSuperview()
-            guard let zoom = window?.standardWindowButton(.zoomButton) else { return }
+            stopWatching()
+            guard let window, let zoom = window.standardWindowButton(.zoomButton),
+                  let close = window.standardWindowButton(.closeButton) else { return }
             let spacing: CGFloat = 40
             let side: CGFloat = 32
             // The traffic lights can sit in a narrow group inside the title bar.
@@ -268,17 +299,27 @@ private struct WindowSidebarToggle: NSViewRepresentable {
             button.isBordered = false
             button.imagePosition = .imageOnly
             button.contentTintColor = .labelColor
-            button.toolTip = label
             button.target = self
             button.action = #selector(toggleSidebar)
             button.translatesAutoresizingMaskIntoConstraints = false
             parent.addSubview(button)
+            besideTrafficLights = button.centerXAnchor.constraint(equalTo: zoom.centerXAnchor, constant: spacing)
+            atLeadingEdge = button.centerXAnchor.constraint(
+                equalTo: parent.leadingAnchor, constant: parent.convert(close.bounds, from: close).midX)
             NSLayoutConstraint.activate([
-                button.centerXAnchor.constraint(equalTo: zoom.centerXAnchor, constant: spacing),
                 button.centerYAnchor.constraint(equalTo: zoom.centerYAnchor),
                 button.widthAnchor.constraint(equalToConstant: side),
                 button.heightAnchor.constraint(equalToConstant: side)
             ])
+            closeButton = close
+            place(fullScreen: window.styleMask.contains(.fullScreen))
+            fullScreenWatchers = [
+                (NSWindow.willEnterFullScreenNotification, true), (NSWindow.willExitFullScreenNotification, false)
+            ].map { name, fullScreen in
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    self?.place(fullScreen: fullScreen)
+                }
+            }
         }
 
         @objc private func toggleSidebar() { toggle?() }
