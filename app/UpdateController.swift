@@ -34,10 +34,10 @@ final class UpdateController: NSObject, ObservableObject, SPUUpdaterDelegate, @p
     private func noteInstalledVersion() {
         guard let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return }
         let defaults = UserDefaults.standard
-        if let previous = defaults.string(forKey: Self.lastVersionKey),
-           SUStandardVersionComparator.default.compareVersion(previous, toVersion: current) == .orderedAscending {
-            installedVersion = current
-        }
+        let updated = defaults.string(forKey: Self.lastVersionKey).map {
+            SUStandardVersionComparator.default.compareVersion($0, toVersion: current) == .orderedAscending
+        } ?? Database.shared.existedAtLaunch
+        if updated { installedVersion = current }
         defaults.set(current, forKey: Self.lastVersionKey)
     }
 
