@@ -127,7 +127,11 @@ final class MixEngine: ObservableObject {
     }
 
     private func observeMixer() {
-        Mixer.shared.objectWillChange.merge(with: AppFeatures.shared.objectWillChange)
+        Mixer.shared.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyLevels() }
+            .store(in: &subscriptions)
+        AppFeatures.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.applyMixer() }
             .store(in: &subscriptions)
@@ -153,6 +157,17 @@ final class MixEngine: ObservableObject {
     }
 
     private func applyMixer() {
+        applyChannels()
+        let routed = wantsHeadphones == headphonesRouted && wantsMatrix == matrixRouted
+        if routed && secondRequest == wantedSecond { applyMasterLevel() } else { reconnect() }
+    }
+
+    private func applyLevels() {
+        applyChannels()
+        applyMasterLevel()
+    }
+
+    private func applyChannels() {
         let mixer = Mixer.shared
         let cueOnMain = !wantsHeadphones
         if cueOnMain { cueBus.outputVolume = AppFeatures.shared.headphoneCue ? 1 : 0 }
@@ -166,8 +181,6 @@ final class MixEngine: ObservableObject {
             player.strip.output.destination(forMixer: cueBus, bus: bus)?.volume = channel.cue ? cued : 0
         }
         applyBeatFX()
-        let routed = wantsHeadphones == headphonesRouted && wantsMatrix == matrixRouted
-        if routed && secondRequest == wantedSecond { applyMasterLevel() } else { reconnect() }
     }
 
     private func applyMasterLevel() {
