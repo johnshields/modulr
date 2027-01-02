@@ -51,7 +51,10 @@ Open this guide from **Help > Modulr Help** or **Modulr > About Modulr > User Gu
 - The sidebar highlights the name of the active folder, playlist or USB source.
 - The **waveform** shows bass in red, mids in green and treble in blue. The red line marks the playhead. The meter sits on the right, beside the artwork, BPM and key.
 - The **mixer row** controls Deck A. Below it are the pads, Quantize, Record, Mixer, AutoPlay, Shuffle, Analyze and Loudness.
-- The **track table** lists the newest tracks first in folders and follows track numbers in playlists.
+- The **track table** lists the newest tracks first in folders and follows track numbers in playlists. Right-click its header to choose the columns.
+- The search box sits above the table. The tabs beside it search the open list, every crate under **Crate** or Soulseek under **Sockseek**.
+- The button at the right of that bar shows or hides the track info panel, with tags, file details and cues.
+- The sun, moon and half-circle at the foot of the sidebar switch between light, dark and system appearance.
 
 ## Getting started
 
@@ -67,12 +70,12 @@ Right-click a crate and choose **Remove from Crates** to hide it. The folder and
 In single-deck view, click the waveform and magnifying glass icon to open **Analyze**.
 
 - Choose **Current Track** or **Whole Folder** to detect BPM and key.
-- Turn on **Rename file after analyze**. For names like `lifetime (remix) [F, 127]`, set **Filename** and **Brackets** in **Settings > Analysis**.
+- **Rename file after analyze** is on by default. For names like `lifetime (remix) [F, 127]`, set **Filename** and **Brackets** in **Settings > Analysis**.
 - **Reset Names (clean)** removes the key and tempo from filenames.
 
 When Modulr renames or moves a track, the next sync updates its file path in rekordbox.
 
-**Un-analyzed** shows only tracks missing BPM or key. The filter clears when none remain.
+In a crate, choose **Analyze > Un-analyzed** above the track list to show only tracks missing BPM or key. The filter clears when none remain.
 
 ## Harmonic mixing
 
@@ -276,7 +279,7 @@ In **Settings > rekordbox**, turn on **Sync playlists, renamed files and convert
 
 ## Sockseek
 
-Open **Sockseek** beside the search box above the track list. If it’s hidden, enable it in **Settings > Seek**. Enter your Soulseek username and password, choose a download folder and click **Save**.
+Open **Sockseek** beside the search box above the track list. If it’s hidden, enable it in **Settings > Seek**. Choose a download folder, click the account icon, enter your Soulseek username and password and click **Save**. **Forget** removes the account and its saved password.
 
 Search for `Artist - Title` and click **Get Best** to download a match from Soulseek.
 
