@@ -104,6 +104,6 @@ Modulr features are free. The optional **Buy Me a Coffee** link belongs in the d
 
 `just release` switches to `main` and fast-forwards it. A resumed upload uses the original DMG for its tag. New code needs a new tag. `scripts/release.sh` updates the cask, README and download page together.
 
-The Mac app can be signed ad hoc. Sparkle signs updates separately with the existing key. `just release` uploads the DMG to a draft, then the `sign-release` workflow signs the update feed on a Mac runner with the `SPARKLE_PRIVATE_KEY` secret. The release is published once the signed feed is attached.
+The Mac app can be signed ad hoc. Sparkle signs updates separately with the existing key. `just release` uploads the DMG to a draft, then the `sign-release` workflow builds and signs the update feed with `scripts/appcast.py` and the `SPARKLE_PRIVATE_KEY` secret. Its tests hold the feed to the bytes Sparkle's own tool produced. The release is published once the signed feed is attached.
 
 The workflow verifies the feed signature before attaching it. After deployment, check the live version, download without signing in and compare the SHA-256 with the cask.
