@@ -4,7 +4,7 @@
 set lazy
 
 sdk := `bash scripts/sdk.sh`
-busy := "/sockseek( |$)|api/main.py"
+busy := "/sockseek( |$)|api/src/main.py"
 running := "Modulr.app/Contents/MacOS/Modulr$"
 app_id := "com.fromlost.modulr"
 built := ".build/local-builds"
@@ -165,7 +165,7 @@ dsp:
 
 # Python unit tests
 test:
-    python3 -m unittest discover -s api/tests
+    python3 -m unittest discover -s api/src/__tests__/unit -t api/src
     python3 -m unittest discover -s scripts/tests
 
 # Follow the Sockseek log

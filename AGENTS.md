@@ -23,15 +23,15 @@ Paths are relative to the repository root. The `justfile` lists build and packag
 | Area | Where it lives |
 | --- | --- |
 | Native controls | `app/Views/Shared` contains common layouts, settings and colours. |
-| Library and playlists | `app/Models` owns state and editing rules. `app/Data` holds the SQLite queries and runs the migrations. `api/db` holds the schema, upgrade and migration SQL and the database diagram. |
+| Library and playlists | `app/Models` owns state and editing rules. `app/Data` holds the SQLite queries and runs the migrations. `api/src/db` holds the schema, upgrade and migration SQL and the database diagram. |
 | Decks and recording | `app/Audio/Playback` handles playback, mixing and recording. `just dsp` regenerates the effects header from `ModulrDSP/beatfx.dsp`. |
 | Controllers | `app/Audio/Midi/DDJMap.swift` maps controls and LEDs. `MidiController.swift` applies those actions to the selected deck and mixer. |
-| Analysis and tags | `api/main.py` dispatches commands to `api/modulr`. Swift sends arguments through `PythonRunner` and reads progress and results through `AnalyzeOutput`. |
-| rekordbox and USB | `app/Audio/Rekordbox` coordinates requests. `api/modulr/rekordbox` reads, backs up and writes libraries. |
+| Analysis and tags | `api/src/main.py` dispatches commands to the packages beside it in `api/src`. Swift sends arguments through `PythonRunner` and reads progress and results through `AnalyzeOutput`. |
+| rekordbox and USB | `app/Audio/Rekordbox` coordinates requests. `api/src/rekordbox` reads, backs up and writes libraries. |
 
-Swift and Python share command flags, preferences and output formats. For example, `app/Models/NamingSettings.swift` recognises the filenames that `api/modulr/metadata/naming.py` builds. Both need to agree on fresh installs and with saved preferences.
+Swift and Python share command flags, preferences and output formats. For example, `app/Models/NamingSettings.swift` recognises the filenames that `api/src/metadata/naming.py` builds. Both need to agree on fresh installs and with saved preferences.
 
-Every table has a `uid`. Each table has one file in `api/db/schemas`, and the app bundle carries `api/db`. A change to an existing table is a numbered step in `app/Data/Migrations.swift` with its SQL in `api/db/migrations`. It runs once on the first launch after an update and saves a copy of the library first. Every schema change comes with `just db-diagram`, which redraws `api/db/database.svg` from the schema files. The Python tests fail while the diagram is out of date.
+Every table has a `uid`. Each table has one file in `api/src/db/schemas`, and the app bundle carries `api/src`. A change to an existing table is a numbered step in `app/Data/Migrations.swift` with its SQL in `api/src/db/migrations`. It runs once on the first launch after an update and saves a copy of the library first. Every schema change comes with `just db-diagram`, which redraws `api/src/db/database.svg` from the schema files. The Python tests fail while the diagram is out of date.
 
 The track table and controller share the selection in `Library`. **Load** leaves a track cued by default. In mixer mode, a playing deck keeps its track. Holding **CUE** at the cue point previews the track. Releasing it returns to that point.
 
@@ -57,12 +57,12 @@ The main window is mixer view. Deck view means the Deck Screen windows. A change
 
 ## Verification
 
-A copied rekordbox database can still reference the original audio files. Genre sync in `api/modulr/rekordbox/writer.py` writes tags to those paths. Before running `sync()` on a copy, stub both `exists` and the tag writer.
+A copied rekordbox database can still reference the original audio files. Genre sync in `api/src/rekordbox/writer.py` writes tags to those paths. Before running `sync()` on a copy, stub both `exists` and the tag writer.
 
 | Change | Check |
 | --- | --- |
 | Mac app | `just build` checks compilation. UI checks use the current app packaged by `scripts/run.sh` with the SDK from `scripts/sdk.sh`. Compare the SDK and minimum macOS version separately with `xcrun vtool -show-build` on both the packaged and installed apps. |
-| Python | Run the affected cases in `api/tests` with the interpreter that has the analysis dependencies. Fixtures and test doubles stay in the test suite. |
+| Python | Run the affected cases in `api/src/__tests__` with the interpreter that has the analysis dependencies. Fixtures and test doubles stay in the test suite. |
 | Rename, sync or USB export | Work on copies. Read back paths, track order, cues and beat grids. For USB, check both device libraries. |
 | USB drive | A drive Modulr writes must read the same in rekordbox and on a CDJ: playlists, folders, order, analysis, cues and artwork. Writes to a real DJ drive wait for its owner's go-ahead, with Modulr and rekordbox closed. |
 | Sockseek | Fixtures and test doubles. A live login with a real Soulseek account signs out that account's other session. |

@@ -69,7 +69,7 @@ jobs:
 
       - name: Run api tests
         working-directory: api
-        run: python -m pytest tests -q
+        run: python -m pytest -q
 
       - name: Run tooling tests
         working-directory: scripts

@@ -1,12 +1,12 @@
 /**
  * SchemaFiles
- * Reads the library's SQL from the bundled api/db folder.
+ * Reads the library's SQL from the bundled api/src/db folder.
  */
 
 import Foundation
 
 enum SchemaFiles {
-    private static let root = Bundle.main.resourceURL?.appendingPathComponent("api/db")
+    private static let root = Bundle.main.resourceURL?.appendingPathComponent("api/src/db")
 
     static var schemas: [String] { all(in: "schemas") }
     static var upgrades: [String] { all(in: "upgrades") }
