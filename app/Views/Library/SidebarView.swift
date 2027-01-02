@@ -26,6 +26,7 @@ struct SidebarView: View {
     @State private var renamingPlaylist: Playlist?
     @State private var genrePlaylist: Playlist?
     @State private var dropTarget: String?
+    @State private var pointerInside = false
     @State private var rowHeight: CGFloat = 0
     @State private var renamingName = ""
     @State private var folderPrompt: FolderPrompt?
@@ -49,11 +50,13 @@ struct SidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            .scrollIndicators(pointerInside ? .automatic : .never)
             SidebarStatus()
             AppearanceSwitch(quiet: true)
                 .padding(.vertical, 6)
         }
         .frame(minWidth: 220)
+        .onHover { pointerInside = $0 }
         .sheet(isPresented: $showImport) {
             ImportPlaylistsSheet().environmentObject(library)
         }
