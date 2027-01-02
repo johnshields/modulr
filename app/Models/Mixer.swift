@@ -163,6 +163,8 @@ final class Mixer: ObservableObject {
         (UserDefaults.standard.object(forKey: key) as? NSNumber)?.floatValue ?? fallback
     }
 
+    var anyCue: Bool { channels.values.contains(where: \.cue) }
+
     func channel(_ deck: Deck) -> ChannelState {
         channels[deck] ?? ChannelState()
     }

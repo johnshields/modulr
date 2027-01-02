@@ -272,7 +272,8 @@ final class MixEngine: ObservableObject {
             crosspoint(from: Self.masterInput + side, to: side, masterGain)
             crosspoint(from: Self.cueInput + side, to: side, headphonesRouted ? 0 : masterGain)
             if mainChannels >= Self.headphoneChannel + Self.pair {
-                crosspoint(from: Self.masterInput + side, to: Self.headphoneChannel + side, headphonesRouted ? mixer.headMix : 0)
+                crosspoint(from: Self.masterInput + side, to: Self.headphoneChannel + side,
+                           headphonesRouted && mixer.anyCue ? mixer.headMix : 0)
                 crosspoint(from: Self.cueInput + side, to: Self.headphoneChannel + side, headphonesRouted ? 1 - mixer.headMix : 0)
             }
             if let secondChannel { crosspoint(from: Self.masterInput + side, to: secondChannel + side, mixer.master) }
