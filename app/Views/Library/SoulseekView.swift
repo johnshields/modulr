@@ -49,18 +49,24 @@ struct SoulseekView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            banner
-            if showAccount {
-                SoulseekAccountPanel(client: client, password: $password)
+            header
+            if needsAccount {
+                EmptyState(icon: "person.crop.circle",
+                           title: client.sockseekPath == nil ? "Sockseek Not Found" : "No Sockseek Account",
+                           note: client.sockseekPath == nil ? "Reinstall Modulr to restore Sockseek."
+                                                            : "Sign in with the account button.")
+            } else if showingResults {
+                VStack(alignment: .leading, spacing: 4) { CautionList(cautions: found.cautions) }
+                    .padding(.horizontal, 12)
+                resultsTable
+                    .overlay {
+                        if sortedHits.isEmpty && !client.isSearching {
+                            EmptyState(icon: "magnifyingglass", title: "No Results",
+                                       note: "Try fewer words or another file type.")
+                        }
+                    }
             } else {
-                header
-                if showingResults {
-                    VStack(alignment: .leading, spacing: 4) { CautionList(cautions: found.cautions) }
-                        .padding(.horizontal, 12)
-                    resultsTable
-                } else {
-                    downloadsTable
-                }
+                downloadsTable
             }
         }
         .tint(Theme.soulseek)
@@ -76,10 +82,19 @@ struct SoulseekView: View {
                 .environmentObject(library)
                 .environmentObject(quality)
         }
+        .sheet(isPresented: $client.editingAccount) {
+            SoulseekAccountPanel(client: client, password: $password)
+        }
         .onAppear {
             if client.downloadFolder == nil { client.downloadFolder = defaultFolder }
             if password.isEmpty { password = client.loadSavedPassword() ?? "" }
             client.reloadHistory()
+            if needsAccount { client.editingAccount = true }
+        }
+        .onChange(of: library.pendingSeekQuery, initial: true) { _, carried in
+            guard let carried else { return }
+            query = carried
+            library.pendingSeekQuery = nil
         }
         .onChange(of: query) { _, new in
             if new.isBlank { client.clearSearch() }
@@ -88,45 +103,12 @@ struct SoulseekView: View {
 
     private var showingResults: Bool { client.searching != nil }
 
-    private var showAccount: Bool {
-        client.sockseekPath == nil || !client.accountReady || client.editingAccount
-    }
-
-    private var banner: some View {
-        HStack(spacing: 10) {
-            Theme.sockseekIcon
-                .resizable()
-                .scaledToFit()
-                .frame(width: 22, height: 22)
-                .foregroundStyle(Theme.soulseek)
-                .accessibilityHidden(true)
-
-            Text("Sockseek")
-                .font(.system(size: 17, weight: .bold, design: .serif))
-                .foregroundStyle(.white)
-                .fixedSize()
-            HStack(spacing: 6) {
-                Circle().fill(statusColor).frame(width: 6, height: 6)
-                Text(statusLine).lineLimit(1).help(statusLine)
-            }
-            .font(.system(.caption, design: .serif))
-            .foregroundStyle(.white.opacity(0.75))
-            Spacer()
-            if client.accountReady && !client.editingAccount {
-                AppButton(title: "Account", systemImage: "person.crop.circle", size: .small) {
-                    client.editingAccount = true
-                }
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 6)
-        .background(Theme.soulseekDeep)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(.black.opacity(0.6)).frame(height: 1)
-        }
+    private var needsAccount: Bool {
+        client.sockseekPath == nil || !client.accountReady
     }
 
     private var optionsMenu: some View {
-        Menu {
+        IconMenu(systemImage: "slider.horizontal.3") {
             MenuButton("Download Folder: \(client.downloadFolder?.lastPathComponent ?? "None")…",
                        systemImage: "folder") { chooseFolder() }
             MenuToggle("Prefer Extended Mixes", systemImage: "arrow.left.and.right", isOn: $client.preferExtended)
@@ -155,13 +137,7 @@ struct SoulseekView: View {
             MenuButton("Show Log", systemImage: "doc.text") {
                 NSWorkspace.shared.activateFileViewerSelecting([SockseekRunner.log.url])
             }
-        } label: {
-            Image(systemName: "slider.horizontal.3")
         }
-        .menuStyle(.borderedButton)
-        .menuIndicator(.hidden)
-        .controlSize(.small)
-        .fixedSize()
         .help(optionsHelp)
     }
 
@@ -180,13 +156,29 @@ struct SoulseekView: View {
         return parts.joined(separator: ", ")
     }
 
+    private var statusDot: some View {
+        Circle().fill(statusColor).frame(width: 6, height: 6)
+    }
+
+    private var accountButton: some View {
+        Button("Account", systemImage: "person.crop.circle") { client.editingAccount = true }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .overlay(alignment: .topTrailing) { statusDot }
+            .help("Sockseek account. \(statusLine)")
+            .accessibilityValue(statusLine)
+    }
+
     private var header: some View {
         HStack(spacing: 10) {
-            if !showingResults { downloadsCaption } else { resultsCaption }
-
             SearchPill(placeholder: "Search Sockseek…", text: $query, onSubmit: { client.search(query) }) {
                 recentSearchesMenu
             }
+            SearchScopePicker(library: library)
+
+            if !showingResults { downloadsCaption } else { resultsCaption }
 
             if let err = client.lastError {
                 SheetErrorText(err, warningIcon: true)
@@ -208,6 +200,8 @@ struct SoulseekView: View {
             optionsMenu
 
             getButton
+
+            accountButton
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
@@ -422,8 +416,9 @@ struct SoulseekView: View {
     @ViewBuilder
     private func statusCell(_ r: DownloadsRow) -> some View {
         if let d = r.download {
+            let measured = d.state == .downloading && d.batch == nil
             HStack(spacing: 6) {
-                statusGlyph(d)
+                if !measured { statusGlyph(d) }
                 Text(r.status).lineLimit(1)
                     .foregroundStyle(.secondary)
                     .help([r.status, d.detail].compactMap { $0 }.joined(separator: "\n\n"))
@@ -440,6 +435,10 @@ struct SoulseekView: View {
                     .buttonStyle(.borderless)
                     .help("Retry")
                 }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) {
+                if measured { ProgressBar(progress: d.progress).offset(y: Theme.progressBarDrop) }
             }
         } else if let id = r.history?.id, let copies = client.duplicates[id] {
             HStack(spacing: 6) {

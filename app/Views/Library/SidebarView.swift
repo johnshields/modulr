@@ -15,7 +15,6 @@ struct SidebarView: View {
     @AppStorage("modulr.sidebar.playlists.open")   private var playlistsOpen   = true
     @AppStorage("modulr.sidebar.usb.open")         private var usbOpen         = true
     @AppStorage("modulr.sidebar.recordings.open")  private var recordingsOpen  = true
-    @AppStorage("modulr.sidebar.soulseek.open")    private var soulseekOpen    = true
 
     @State private var newPlaylistName = ""
     @State private var showNewPlaylist = false
@@ -50,6 +49,9 @@ struct SidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            SidebarStatus()
+            AppearanceSwitch(quiet: true)
+                .padding(.vertical, 6)
         }
         .frame(minWidth: 220)
         .sheet(isPresented: $showImport) {
@@ -89,6 +91,7 @@ struct SidebarView: View {
             }
         }
         .buttonStyle(.plain)
+        .sidebarSelected(active)
         .help(MixRecorder.folder.path)
     }
 
@@ -269,16 +272,19 @@ struct SidebarView: View {
 
     private func playlistTree(in folder: String?) -> AnyView {
         AnyView(Group {
-            ForEach(library.nodes(in: folder)) { node in
+            let nodes = library.nodes(in: folder)
+            ForEach(nodes) { node in
+                let last = node.id == nodes.last?.id
                 switch node {
                 case .folder(let child):
                     SidebarFolder(key: "modulr.sidebar.playlist.\(child.id)") {
                         playlistTree(in: child.id)
                     } label: {
-                        playlistFolderLabel(child)
+                        playlistFolderLabel(child).treeGuide(folder != nil, last: last)
                     }
                 case .playlist(let playlist):
-                    playlistRow(playlist)
+                    playlistRow(playlist, nested: folder != nil)
+                        .treeGuide(folder != nil, last: last, selected: isOpen(playlist))
                 }
             }
         })
@@ -304,8 +310,9 @@ struct SidebarView: View {
     }
 
     private func dropHighlight(_ key: String) -> some View {
-        RoundedRectangle(cornerRadius: 4)
+        RoundedRectangle(cornerRadius: Theme.selectionRadius)
             .fill(Theme.playlist.opacity(dropTarget == key ? 0.25 : 0))
+            .padding(-Theme.treeSelectionOutset)
     }
 
     private func hover(_ key: String, _ over: Bool) {
@@ -342,31 +349,6 @@ struct SidebarView: View {
     private var moveCompleteAlertAnchor: some View {
         Color.clear
             .messageAlert("Move Complete", message: $consolidateSummary)
-    }
-
-    private var soulseekRow: some View {
-        Button {
-            library.openSoulseek()
-        } label: {
-            HStack(spacing: 6) {
-                Theme.sockseekIcon
-                    .frame(width: 18, height: 18)
-                    .foregroundStyle(Theme.soulseek)
-                    .accessibilityHidden(true)
-                Text("Sockseek")
-                    .fontWeight(library.showingSoulseek ? .semibold : .regular)
-                    .foregroundStyle(library.showingSoulseek ? Theme.soulseek : .primary)
-                Spacer()
-                let active = soulseek.activeDownloadCount
-                if active > 0 {
-                    Text("\(active)")
-                        .font(.caption2).foregroundStyle(.secondary)
-                } else if soulseek.accountReady {
-                    Circle().fill(Theme.keyMatch).frame(width: 6, height: 6)
-                }
-            }
-        }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -458,11 +440,7 @@ struct SidebarView: View {
                 RecordingFolderRows(folders: MixRecorder.subfolders()).id(library.recordingsVersion)
             } label: { sectionLabel(section).togglesOnTap(open($recordingsOpen)) }
         case .seek:
-            if features.sockseekEnabled {
-                DisclosureGroup(isExpanded: open($soulseekOpen)) {
-                    soulseekRow
-                } label: { sectionLabel(section).togglesOnTap(open($soulseekOpen)) }
-            }
+            EmptyView()
         }
     }
 
@@ -485,7 +463,7 @@ struct SidebarView: View {
                 .frame(width: 16)
                 .accessibilityHidden(true)
             Text(section == .crates ? "Crate" : section.title)
-                .font(.headline)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
             Spacer()
             accessory()
@@ -539,6 +517,7 @@ struct SidebarView: View {
             .help(library.isFavoriteFolder(cur)
                   ? "Remove from favorites" : "Add to favorites")
         }
+        .sidebarSelected(library.source == .folder && !library.showingSoulseek)
         .contextMenu { removeCrateButton(cur) }
     }
 
@@ -548,12 +527,17 @@ struct SidebarView: View {
         }
     }
 
-    private func playlistRow(_ playlist: Playlist) -> some View {
+    private func playlistRow(_ playlist: Playlist, nested: Bool = false) -> some View {
         takingPlaylists(playlistRowBody(playlist), key: playlist.id, tracks: { urls in
             let tracks = TrackDrag.take(urls)
             library.addToPlaylist(playlist.id, trackURLs: tracks)
             return !tracks.isEmpty
         }, drop: { .onPlaylist(playlist.id, atY: $0, ofHeight: rowHeight) })
+        .sidebarSelected(!nested && isOpen(playlist))
+    }
+
+    private func isOpen(_ playlist: Playlist) -> Bool {
+        library.source == .playlist && library.currentPlaylist?.id == playlist.id && !library.showingSoulseek
     }
 
     @ViewBuilder
@@ -564,6 +548,13 @@ struct SidebarView: View {
             Image(systemName: "music.note.list")
             Text(playlist.name)
             Spacer(minLength: 0)
+            if dropTarget == playlist.id, TrackDrag.urls.count > 1 {
+                Text("+\(TrackDrag.urls.count)")
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.playlist)
+            } else if !playlist.trackURLs.isEmpty {
+                Text("\(playlist.trackURLs.count)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .foregroundStyle(active ? Theme.playlist : .primary)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -641,6 +632,7 @@ struct SidebarView: View {
             rowLabel(playlist.name, icon: "star.fill", tint: Theme.favorites, active: active)
         }
         .buttonStyle(.plain)
+        .sidebarSelected(active && !library.showingSoulseek)
         .help("\(playlist.trackURLs.count) tracks")
         .contextMenu { favoriteToggle(playlist) }
     }
@@ -676,6 +668,7 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(library.source == .favorites ? Theme.favorites : .primary)
+        .sidebarSelected(library.source == .favorites && !library.showingSoulseek)
     }
 
     private func rowLabel(_ title: String, icon: String, tint: Color, active: Bool) -> some View {
@@ -693,6 +686,7 @@ struct SidebarView: View {
                      active: library.source == .folder && library.currentFolder == url)
         }
         .buttonStyle(.plain)
+        .sidebarSelected(library.source == .folder && library.currentFolder == url && !library.showingSoulseek)
         .help(url.path)
         .contextMenu {
             favoriteToggle(starred: library.isFavoriteFolder(url)) { library.toggleFavoriteFolder(url) }

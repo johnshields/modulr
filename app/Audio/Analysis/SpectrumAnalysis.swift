@@ -81,27 +81,27 @@ enum SpectrumAnalysis {
 
         if cutoffHz >= sampleRate / 2 - 500 {
             return build("Crisp",
-                         Color(red: 0.40, green: 0.95, blue: 0.55),
+                         Color(light: Color(red: 0.05, green: 0.58, blue: 0.27), dark: Color(red: 0.40, green: 0.95, blue: 0.55)),
                          "Full bandwidth to Nyquist.")
         }
         let shelf = "Hard shelf at \(Self.kHz(cutoffHz))"
         if cutoffHz >= punchy {
             return build("Punchy",
-                         Color(red: 0.65, green: 0.85, blue: 0.40),
+                         Color(light: Color(red: 0.33, green: 0.54, blue: 0.08), dark: Color(red: 0.65, green: 0.85, blue: 0.40)),
                          "\(shelf). 320 MP3 or transparent AAC.")
         }
         if cutoffHz >= muddy {
             return build("Muddy",
-                         Color(red: 0.95, green: 0.80, blue: 0.25),
+                         Color(light: Color(red: 0.68, green: 0.48, blue: 0.00), dark: Color(red: 0.95, green: 0.80, blue: 0.25)),
                          "\(shelf). Likely 192 to 256 kbps.")
         }
         if cutoffHz >= cooked {
             return build("Cooked",
-                         Color(red: 0.95, green: 0.35, blue: 0.30),
+                         Color(light: Color(red: 0.80, green: 0.16, blue: 0.13), dark: Color(red: 0.95, green: 0.35, blue: 0.30)),
                          "\(shelf). Likely 128 to 192 kbps.")
         }
         return build("Cooked",
-                     Color(red: 0.95, green: 0.35, blue: 0.30),
+                     Color(light: Color(red: 0.80, green: 0.16, blue: 0.13), dark: Color(red: 0.95, green: 0.35, blue: 0.30)),
                      "\(shelf). Likely 128 kbps or below.")
     }
 

@@ -69,21 +69,27 @@ struct ContentView: View {
             SidebarView()
                 .environmentObject(library)
                 .environmentObject(soulseek)
+                .environmentObject(analyzer)
                 .toolbar(removing: .sidebarToggle)
+                .navigationSplitViewColumnWidth(min: Theme.sidebarMinWidth, ideal: Theme.sidebarIdealWidth,
+                                                max: Theme.sidebarMaxWidth)
         } detail: {
             VStack(spacing: 0) {
                 if !editingOrder {
-                    if showsDeckB {
-                        MixerDecks(library: library)
-                    } else {
-                        WaveformView(monitor: player.monitor)
+                    Group {
+                        if showsDeckB {
+                            MixerDecks(library: library)
+                        } else {
+                            WaveformView(monitor: player.monitor)
+                                .environmentObject(library)
+                                .takesDroppedTrack(player)
+                            MixerView(single: true)
+                        }
+                        TransportView(showAnalyze: $showAnalyze)
                             .environmentObject(library)
-                            .takesDroppedTrack(player)
-                        MixerView(single: true)
+                            .environmentObject(analyzer)
                     }
-                    TransportView(showAnalyze: $showAnalyze)
-                        .environmentObject(library)
-                        .environmentObject(analyzer)
+                    .environment(\.colorScheme, .dark)
                     Divider()
                 }
                 if library.showingSoulseek && features.sockseekEnabled {
@@ -98,14 +104,20 @@ struct ContentView: View {
                     .environmentObject(library)
                     .environmentObject(analyzer)
                 } else {
-                    TrackListView(
-                        showAnalyze: $showAnalyze,
-                        editingOrder: $editingOrder,
-                        onPlay: open
-                    )
-                        .environmentObject(library)
-                        .environmentObject(analyzer)
-                        .environmentObject(quality)
+                    HStack(spacing: 0) {
+                        TrackListView(
+                            showAnalyze: $showAnalyze,
+                            editingOrder: $editingOrder,
+                            onPlay: open
+                        )
+                        if features.showInspector && !editingOrder {
+                            Divider()
+                            TrackInspector()
+                        }
+                    }
+                    .environmentObject(library)
+                    .environmentObject(analyzer)
+                    .environmentObject(quality)
                 }
             }
             .environmentObject(soulseek)

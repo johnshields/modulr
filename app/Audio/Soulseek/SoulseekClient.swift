@@ -173,6 +173,11 @@ final class SoulseekClient: ObservableObject {
         hasSavedPassword = false
     }
 
+    func removeAccount() {
+        forgetPassword()
+        username = ""
+    }
+
     private func resetPasswordCache() {
         account.reset()
         hasSavedPassword = false

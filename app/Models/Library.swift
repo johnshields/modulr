@@ -18,7 +18,7 @@ private extension PlaylistNode {
 }
 
 enum LibrarySource: Equatable {
-    case folder, playlist, favorites, usb, recordings
+    case folder, playlist, favorites, usb, recordings, library
 
     var numbersTracks: Bool { self == .playlist || self == .usb }
 
@@ -63,6 +63,12 @@ final class Library: ObservableObject {
     @Published private(set) var recordingsVersion = 0
     @Published var source: LibrarySource = .folder
     @Published var showingSoulseek = false
+    @Published var pendingSeekQuery: String?
+    private var listBeforeLibrary: (() -> Void)?
+    private var sourceBeforeLibrary = LibrarySource.folder
+    private(set) var listNameBeforeLibrary: String?
+
+    var listSource: LibrarySource { source == .library ? sourceBeforeLibrary : source }
 
     @Published var selection: Set<Track.ID> = []
     @Published private(set) var browseOrder: [Track] = []
@@ -915,6 +921,8 @@ final class Library: ObservableObject {
             if let p = currentUsbPlaylist { openUsbPlaylist(p, refresh: true) }
         case .recordings:
             openRecordings(in: currentRecordingsFolder)
+        case .library:
+            openLibrary()
         }
     }
 
@@ -961,20 +969,42 @@ final class Library: ObservableObject {
     private func beginLoad() -> UUID {
         usbScan?.cancel()
         usbScan = nil
+        loading = false
         loadID = UUID()
         return loadID
     }
 
+    private var listCache: [String: [Track]] = [:]
+    @Published private(set) var loading = false
+
+    private var listCacheKey: String {
+        switch source {
+        case .folder: return "folder:" + (currentFolder?.path ?? "")
+        case .playlist: return "playlist:" + (currentPlaylist?.id ?? "")
+        case .usb: return "usb:" + (currentUsbPlaylist?.id ?? "")
+        case .recordings: return "recordings:" + (currentRecordingsFolder?.path ?? "")
+        case .favorites: return "favorites"
+        case .library: return "library"
+        }
+    }
+
     private func loadTracks(revealing url: URL? = nil, _ scan: @escaping () async -> [Track]) {
-        tracks = []
+        let key = listCacheKey
+        let cached = listCache[key]
+        tracks = cached ?? []
+        if cached != nil { revealPlaylistTrack = url }
+        loading = cached == nil
         NotificationCenter.default.post(name: .libraryFolderReloaded, object: nil)
         let load = beginLoad()
         Task { [weak self] in
             let scanned = await scan()
             await MainActor.run { [weak self] in
-                guard self?.loadID == load else { return }
-                self?.tracks = scanned
-                self?.revealPlaylistTrack = url
+                guard let self else { return }
+                self.listCache[key] = scanned
+                guard self.loadID == load else { return }
+                self.loading = false
+                if scanned != self.tracks { self.tracks = scanned }
+                if cached == nil { self.revealPlaylistTrack = url }
             }
         }
     }
@@ -1242,6 +1272,44 @@ final class Library: ObservableObject {
             currentRecordingsFolder = nil
         }
         recordingsChanged()
+    }
+
+    func openLibrary() {
+        if source != .library {
+            listBeforeLibrary = reopenList
+            listNameBeforeLibrary = listName
+            sourceBeforeLibrary = source
+        }
+        showingSoulseek = false
+        source = .library
+        currentPlaylist = nil
+        let folders = crates
+        let listed = playlists.flatMap(\.trackURLs)
+        loadTracks {
+            var found: [Track] = []
+            for folder in folders { found += await LibraryScanner.scan(folder) }
+            found += await LibraryScanner.scanURLs(listed)
+            var seen = Set<URL>()
+            return found.filter { seen.insert($0.url).inserted }
+        }
+    }
+
+    func returnToList() {
+        showingSoulseek = false
+        if source == .library { listBeforeLibrary?() }
+    }
+
+    private var reopenList: (() -> Void)? {
+        switch source {
+        case .folder: return currentFolder.map { folder in { [weak self] in self?.openFolder(folder) } }
+        case .playlist: return currentPlaylist.map { playlist in { [weak self] in self?.openPlaylist(playlist) } }
+        case .favorites: return { [weak self] in self?.openFavorites() }
+        case .usb: return currentUsbPlaylist.map { playlist in { [weak self] in self?.openUsbPlaylist(playlist) } }
+        case .recordings:
+            let folder = currentRecordingsFolder
+            return { [weak self] in self?.openRecordings(in: folder) }
+        case .library: return nil
+        }
     }
 
     func openFavorites() {

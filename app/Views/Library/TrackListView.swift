@@ -31,6 +31,7 @@ struct TrackListView: View {
     @ObservedObject private var rekordboxSync = RekordboxSync.shared
     @ObservedObject private var features = AppFeatures.shared
     @ObservedObject private var deckScreens = DeckScreenState.shared
+    @ObservedObject private var columns = TrackColumns.shared
 
     @State private var editItems: [Track] = []
     @State private var dragID: UUID?
@@ -77,6 +78,9 @@ struct TrackListView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if !editingOrder {
+                ListMatches(library: library, search: search) { search = "" }
+            }
             if editingOrder {
                 editBody
             } else {
@@ -146,17 +150,49 @@ struct TrackListView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            statsLine
+        headerRow
+        .sheet(isPresented: $showReanalyze) {
+            ReanalyzeSheet(tracks: sorted) { picked in
+                analyzer.reanalyzeFiles(picked.map(\.url)) { library.reloadCurrent() }
+                showAnalyze = true
+            }
+        }
+        .sheet(isPresented: $showAddTracks) {
+            if let playlist = library.currentPlaylist {
+                AddToPlaylistSheet(
+                    playlistID: playlist.id,
+                    playlistName: playlist.name,
+                    existingURLs: Set(playlist.trackURLs)
+                )
+                .environmentObject(library)
+            }
+        }
+        .sheet(isPresented: $showMove) {
+            if let p = library.currentPlaylist {
+                MoveSheet(playlistID: p.id, playlistName: p.name, tracks: sorted)
+                    .environmentObject(library)
+            }
+        }
+        .sheet(isPresented: $showDuplicates) {
+            DuplicatesSheet()
+                .environmentObject(library)
+                .environmentObject(quality)
+        }
+    }
 
+    private var headerRow: some View {
+        HStack(spacing: 10) {
             if !editingOrder {
                 SearchPill(placeholder: "Search title, key, BPM…", text: $search, onSubmit: leaveSearch, focus: $searching) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                        .font(.system(size: 10))
+                        .font(.system(size: 13))
                 }
                 .onExitCommand(perform: leaveSearch)
+                SearchScopePicker(library: library, carrying: search)
             }
+
+            statsLine
 
             if editingOrder {
                 editSortMenu
@@ -164,35 +200,54 @@ struct TrackListView: View {
 
             Spacer()
 
-            if !editingOrder && !library.tracks.isEmpty {
-                reanalyzeButton
-                AppButton(title: SmartCues.title + "…", systemImage: SmartCues.systemImage, size: .small) {
-                    actions.smartCues = SmartCuesRequest(tracks: sorted, picked: false)
-                }
-                .help("Set hot cues at the usual places on tracks that have no cues yet")
-            }
-
-            if !editingOrder && library.source == .playlist {
-                playlistActions
-            }
-
-            if !editingOrder && library.source == .folder {
-                folderActions
-            }
-
             if editingOrder {
                 editControls
+            } else {
+                Group {
+                    if !library.tracks.isEmpty {
+                        AppButton(title: SmartCues.title + "…", systemImage: SmartCues.systemImage, size: .small) {
+                            actions.smartCues = SmartCuesRequest(tracks: sorted, picked: false)
+                        }
+                        .help(barHelp(SmartCues.title, "Set hot cues at the usual places on tracks that have no cues yet"))
+                        if library.source == .folder {
+                            analyzeMenu
+                        } else {
+                            AppButton(title: "Re-analyze…", systemImage: "arrow.clockwise", size: .small) {
+                                showReanalyze = true
+                            }
+                            .help(barHelp("Re-analyze", "Pick tracks to force fresh BPM and key detection, ignoring existing tags"))
+                        }
+                    }
+                    if library.source == .folder { folderControls }
+                    if library.source == .playlist { playlistControls }
+                }
+                .iconOnlyLabels(features.showInspector)
+                .animation(.snappy(duration: Theme.disclosureDuration), value: features.showInspector)
+                Toggle(isOn: $features.showInspector) {
+                    Image(systemName: "sidebar.right")
+                }
+                .toggleStyle(.button)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .help(features.showInspector ? "Hide track info" : "Show track info")
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
 
     private var statsLine: some View {
-        HStack(spacing: 6) {
-            Text("\(library.tracks.count) tracks")
-            if library.source == .playlist && !library.tracks.isEmpty {
+        let picked = library.selection.count > 1 ? visible.filter { library.selection.contains($0.id) } : []
+        return HStack(spacing: 6) {
+            if picked.count > 1 {
+                Text("\(picked.count) selected")
                 CaptionSeparator()
-                Text(totalDurationDisplay)
+                Text(Formatters.hms(picked.reduce(0) { $0 + $1.duration }))
+            } else {
+                Text("\(library.tracks.count) tracks")
+                if library.source == .playlist && !library.tracks.isEmpty {
+                    CaptionSeparator()
+                    Text(totalDurationDisplay)
+                }
             }
         }
         .font(.caption).foregroundStyle(.secondary)
@@ -215,74 +270,61 @@ struct TrackListView: View {
             .disabled(editItems.isEmpty || applying)
     }
 
-    private var reanalyzeButton: some View {
-        AppButton(title: "Re-analyze…", systemImage: "arrow.clockwise", size: .small) { showReanalyze = true }
-        .help("Pick tracks to force fresh BPM and key detection, ignoring existing tags")
-        .sheet(isPresented: $showReanalyze) {
-            ReanalyzeSheet(tracks: sorted) { picked in
-                analyzer.reanalyzeFiles(picked.map(\.url)) { library.reloadCurrent() }
-                showAnalyze = true
-            }
-        }
-    }
-
     @ViewBuilder
-    private var playlistActions: some View {
+    private var playlistControls: some View {
         if let playlist = library.currentPlaylist {
-            AppButton(title: "Add Tracks…", systemImage: "text.badge.plus", size: .small,
-                      iconColor: Theme.playlist) { showAddTracks = true }
-            .help("Choose a folder and add tracks to this playlist")
-            .sheet(isPresented: $showAddTracks) {
-                AddToPlaylistSheet(
-                    playlistID: playlist.id,
-                    playlistName: playlist.name,
-                    existingURLs: Set(playlist.trackURLs)
-                )
-                .environmentObject(library)
-            }
-        }
-
-        if !library.tracks.isEmpty {
-            AppButton(title: "Edit Order", systemImage: "arrow.up.arrow.down", size: .small) {
-                editItems = sorted
-                editingOrder = true
-            }
-            .help("Drag to reorder. Apply writes track numbers.")
-
-            AppButton(title: "Move…", systemImage: "folder.badge.gearshape", size: .small,
-                      iconColor: Theme.folder) { showMove = true }
-            .help("Move selected playlist tracks into one folder")
-            .sheet(isPresented: $showMove) {
-                if let p = library.currentPlaylist {
-                    MoveSheet(playlistID: p.id, playlistName: p.name, tracks: sorted)
-                        .environmentObject(library)
+            if library.tracks.isEmpty {
+                AppButton(title: "Add Tracks…", systemImage: "text.badge.plus", size: .small,
+                          iconColor: Theme.playlist) { showAddTracks = true }
+                .help(barHelp("Add Tracks", "Choose a folder and add tracks to this playlist"))
+            } else {
+                IconMenu(title: "Tracks", systemImage: "text.badge.plus") {
+                    MenuButton("Add Tracks…", systemImage: "text.badge.plus") { showAddTracks = true }
+                    MenuButton("Edit Order", systemImage: "arrow.up.arrow.down") {
+                        editItems = sorted
+                        editingOrder = true
+                    }
+                    MenuButton("Move…", systemImage: "folder.badge.gearshape") { showMove = true }
                 }
+                .help(barHelp("Tracks", "Add, reorder or move this playlist's tracks"))
             }
 
-            if let playlist = library.currentPlaylist, features.rekordboxEnabled {
-                AppButton(title: rekordbox.sending ? "Syncing…" : "Sync rekordbox",
+            if !library.tracks.isEmpty, features.rekordboxEnabled {
+                AppButton(title: rekordbox.sending ? "Syncing…" : "rekordbox",
                           systemImage: "arrow.triangle.2.circlepath", size: .small) { rekordbox.request(playlist) }
                 .disabled(rekordbox.sending)
-                .help(rekordboxSync.status.label.isEmpty
+                .help(barHelp("Sync rekordbox", rekordboxSync.status.label.isEmpty
                       ? "Playlists sync with rekordbox by themselves while it is closed. This syncs now, quitting rekordbox first if it is open."
-                      : rekordboxSync.status.label + ". Click to sync now, quitting rekordbox first if it is open.")
+                      : rekordboxSync.status.label + ". Click to sync now, quitting rekordbox first if it is open."))
             }
         }
     }
 
+    private func barHelp(_ title: String, _ detail: String) -> String {
+        features.showInspector ? title : detail
+    }
+
+    private var analyzeMenu: some View {
+        IconMenu(title: "Analyze", systemImage: "waveform.badge.magnifyingglass") {
+            MenuToggle(filterTitle(.unanalyzed), systemImage: TrackFilter.unanalyzed.systemImage,
+                       isOn: filterBinding(.unanalyzed))
+            MenuButton("Re-analyze…", systemImage: "arrow.clockwise") { showReanalyze = true }
+        }
+        .help(barHelp("Analyze", "Show tracks missing BPM or key, or force fresh detection on picked tracks"))
+    }
+
     @ViewBuilder
-    private var folderActions: some View {
+    private var folderControls: some View {
         if !library.tracks.isEmpty {
             AppButton(title: "Duplicates…", systemImage: "square.on.square", size: .small) { showDuplicates = true }
-            .help("Find duplicate tracks in this crate without touching files rekordbox uses")
-            .sheet(isPresented: $showDuplicates) {
-                DuplicatesSheet()
-                    .environmentObject(library)
-                    .environmentObject(quality)
-            }
+            .help(barHelp("Duplicates", "Find duplicate tracks in this crate without touching files rekordbox uses"))
         }
 
-        filterToggle(.unanalyzed)
+        ForEach(TrackFilter.allCases.filter { $0 != .unanalyzed }, id: \.self) { filter in
+            AppToggle(title: filterTitle(filter), systemImage: filter.systemImage, size: .small,
+                      isOn: filterBinding(filter))
+                .help(barHelp(filterTitle(filter), filter.help))
+        }
 
         if filters.contains(.unanalyzed) && count(.unanalyzed) > 0 {
             filterAction("Analyze \(count(.unanalyzed))", systemImage: "waveform.badge.magnifyingglass",
@@ -290,15 +332,11 @@ struct TrackListView: View {
                          for: .unanalyzed)
         }
 
-        filterToggle(.unformatted)
-
         if filters.contains(.unformatted) && count(.unformatted) > 0 {
             filterAction("Format \(count(.unformatted))", systemImage: "wand.and.stars",
                          help: "Rename to DJ format. Untagged tracks are analyzed first; existing BPM and key are kept.",
                          for: .unformatted)
         }
-
-        filterToggle(.noGenre)
 
         if filters.contains(.noGenre) && (count(.noGenre) > 0 || genreProgress != nil) {
             findGenresButton
@@ -320,19 +358,21 @@ struct TrackListView: View {
             }
         }
         .disabled(genreProgress != nil)
+        .iconOnlyLabels(false)
         .help("Look up a genre online for each track without one. Existing genres are never changed.")
     }
 
-    private func filterToggle(_ filter: TrackFilter) -> some View {
+    private func filterTitle(_ filter: TrackFilter) -> String {
         let matching = count(filter)
-        let isOn = Binding(
+        return "\(filter.title)\(matching > 0 ? " (\(matching))" : "")"
+    }
+
+    private func filterBinding(_ filter: TrackFilter) -> Binding<Bool> {
+        Binding(
             get: { filters.contains(filter) },
             set: { on in
                 if on { filters.insert(filter) } else { filters.remove(filter) }
             })
-        return AppToggle(title: "\(filter.title)\(matching > 0 ? " (\(matching))" : "")", systemImage: filter.systemImage,
-                         size: .small, isOn: isOn)
-            .help(filter.help)
     }
 
     private func filterAction(_ title: String, systemImage: String, help: String,
@@ -342,6 +382,7 @@ struct TrackListView: View {
             analyzer.prepareFiles(library.tracks.filter(filter.matches).map(\.url)) { library.reloadCurrent() }
             showAnalyze = true
         }
+        .iconOnlyLabels(false)
         .help(help)
     }
 
@@ -351,6 +392,13 @@ struct TrackListView: View {
         case .standard: return .body
         case .large: return .title2
         case .extraLarge: return .title
+        }
+    }
+    private var thumbSize: CGFloat {
+        switch rowTextSize {
+        case .standard: return 18
+        case .large: return 24
+        case .extraLarge: return 30
         }
     }
     private var smallRowFont: Font {
@@ -385,7 +433,8 @@ struct TrackListView: View {
     private var tableBody: some View {
         let compatible = compatKeys
         let hasRows = !library.selection.isEmpty && visible.contains { library.selection.contains($0.id) }
-        return Table(of: Track.self, selection: $library.selection, sortOrder: $sortOrder) {
+        return Table(of: Track.self, selection: $library.selection, sortOrder: $sortOrder,
+                     columnCustomization: columns.layout(for: library.source)) {
             TableColumn("#", value: \.trackNumberSort) { t in
                 Text(t.trackNumberDisplay)
                     .font(smallRowFont.monospaced())
@@ -393,9 +442,11 @@ struct TrackListView: View {
             }
             .width(min: 32, ideal: 40, max: 56)
             .defaultVisibility(library.source.numbersTracks ? .visible : .hidden)
+            .customizationID("number")
 
             TableColumn("Name", value: \.title) { t in
                 HStack {
+                    TrackArtCell(url: t.url, size: thumbSize)
                     Button {
                         library.toggleFavoriteTrack(t.url)
                     } label: {
@@ -407,6 +458,8 @@ struct TrackListView: View {
                 }
             }
             .width(min: 220, ideal: 320)
+            .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
 
             TableColumn("Artist", value: \.artistSort) { t in
                 Text(t.artistDisplay)
@@ -414,28 +467,34 @@ struct TrackListView: View {
                     .foregroundStyle(t.artist == nil ? .secondary : .primary)
             }
             .width(min: 140, ideal: 200)
+            .customizationID("artist")
 
             TableColumn("Genre", value: \.genreSort) { t in
                 Text(t.genreSort).lineLimit(1).foregroundStyle(.secondary)
             }
             .width(min: 80, ideal: 120)
+            .customizationID("genre")
 
             TableColumn("BPM", value: \.bpmSort) { t in Text(t.bpmDisplay) }
                 .width(min: 50, ideal: 60, max: 80)
+                .customizationID("bpm")
 
             TableColumn("Key", value: \.keySort) { t in
                 let key = t.keyDisplay
                 keyText(Text(key), key: key, compatible: compatible, base: .primary)
             }
             .width(min: 50, ideal: 60, max: 80)
+            .customizationID("key")
 
             TableColumn("Duration", value: \.duration) { t in Text(Formatters.mmss(t.duration)) }
                 .width(min: 70, ideal: 80, max: 100)
+                .customizationID("duration")
 
             TableColumn("Type", value: \.qualitySort) { t in
                 TypeQualityCell(track: t, quality: quality)
             }
             .width(min: 130, ideal: 170, max: 220)
+            .customizationID("type")
 
             TableColumn("Added", value: \.dateAddedSort) { t in
                 Text(t.dateAddedDisplay)
@@ -443,6 +502,7 @@ struct TrackListView: View {
                     .foregroundStyle(.secondary)
             }
             .width(min: 100, ideal: 120, max: 150)
+            .customizationID("added")
         } rows: {
             if canReorder {
                 ForEach(visible) { t in
@@ -466,6 +526,17 @@ struct TrackListView: View {
         .font(rowFont)
         .id(rowTextSize)
         .focused($listFocused)
+        .overlay {
+            if visible.isEmpty {
+                if library.loading {
+                    ProgressView().controlSize(.small)
+                } else if library.tracks.isEmpty {
+                    EmptyState(library.source, folderOpen: library.currentFolder != nil)
+                } else {
+                    EmptyState(noResultsFor: search)
+                }
+            }
+        }
         .onCopyCommand(perform: hasRows ? { clipboardItems(cut: false) } : nil)
         .onCutCommand(perform: hasRows && localPlaylistID != nil ? { clipboardItems(cut: true) } : nil)
         .onPasteCommand(of: [.fileURL], validator: { _ in localPlaylistID }, perform: pasteTracks)

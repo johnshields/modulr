@@ -44,23 +44,29 @@ struct UsbPlaylistRows: View {
     @EnvironmentObject var library: Library
     @ObservedObject private var exporter = RekordboxExport.shared
     let playlists: [UsbPlaylist]
+    var nested = false
 
     var body: some View {
         ForEach(playlists) { playlist in
+            let last = playlist.id == playlists.last?.id
             if playlist.isFolder {
                 TapDisclosure(remembered: "modulr.sidebar.usb.folder.\(playlist.id)") {
-                    UsbPlaylistRows(playlists: playlist.children)
+                    UsbPlaylistRows(playlists: playlist.children, nested: true)
                 } label: {
-                    SidebarRowLabel(icon: "folder", name: playlist.name)
+                    SidebarRowLabel(icon: "folder", name: playlist.name).treeGuide(nested, last: last)
                 }
             } else {
-                row(playlist)
+                row(playlist).treeGuide(nested, last: last, selected: isOpen(playlist))
             }
         }
     }
 
+    private func isOpen(_ playlist: UsbPlaylist) -> Bool {
+        library.source == .usb && library.currentUsbPlaylist?.id == playlist.id && !library.showingSoulseek
+    }
+
     private func row(_ playlist: UsbPlaylist) -> some View {
-        let active = library.source == .usb && library.currentUsbPlaylist?.id == playlist.id
+        let active = isOpen(playlist)
         return Button {
             library.openUsbPlaylist(playlist)
         } label: {
@@ -68,6 +74,7 @@ struct UsbPlaylistRows: View {
                 .foregroundStyle(active ? Theme.usb : .primary)
         }
         .buttonStyle(.plain)
+        .sidebarSelected(active && !nested)
         .help("\(playlist.urls.count) tracks")
         .contextMenu {
             Section("Import to Crate") {
@@ -95,7 +102,23 @@ struct SidebarFolder<Content: View, Label: View>: View {
     }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded, content: content, label: label)
+        HStack(spacing: Theme.disclosureSpacing) {
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(expanded ? 90 : 0))
+                .frame(width: Theme.disclosureHitSize, height: Theme.disclosureHitSize)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    withAnimation(.snappy(duration: Theme.disclosureDuration)) { expanded.toggle() }
+                }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(expanded ? "Collapse" : "Expand")
+            label()
+        }
+        if expanded {
+            content().padding(.leading, Theme.disclosureIndent)
+        }
     }
 }
 
@@ -103,25 +126,30 @@ struct RecordingFolderRows: View {
     @EnvironmentObject var library: Library
     @ObservedObject private var recorder = MixEngine.shared.recorder
     let folders: [URL]
+    var nested = false
 
     var body: some View {
         ForEach(folders, id: \.self) { folder in
             let inside = MixRecorder.subfolders(of: folder)
+            let last = folder == folders.last
             if inside.isEmpty {
-                row(folder)
+                row(folder).treeGuide(nested, last: last, selected: isOpen(folder))
             } else {
                 SidebarFolder(key: "modulr.sidebar.recordings.\(folder.path)") {
-                    RecordingFolderRows(folders: inside)
+                    RecordingFolderRows(folders: inside, nested: true)
                 } label: {
-                    row(folder)
+                    row(folder).treeGuide(nested, last: last, selected: isOpen(folder))
                 }
             }
         }
     }
 
+    private func isOpen(_ folder: URL) -> Bool {
+        library.source == .recordings && library.currentRecordingsFolder == folder && !library.showingSoulseek
+    }
+
     private func row(_ folder: URL) -> some View {
-        let active = library.source == .recordings && library.currentRecordingsFolder == folder
-            && !library.showingSoulseek
+        let active = isOpen(folder)
         return Button {
             library.openRecordings(in: folder)
         } label: {
@@ -129,6 +157,7 @@ struct RecordingFolderRows: View {
                 .foregroundStyle(active ? Theme.recordings : .primary)
         }
         .buttonStyle(.plain)
+        .sidebarSelected(active && !nested)
         .help(folder.path)
         .contextMenu {
             MenuButton("Move to Trash", systemImage: "trash", role: .destructive) {
@@ -136,6 +165,52 @@ struct RecordingFolderRows: View {
             }
             .disabled(recorder.isRecording)
         }
+    }
+}
+
+private struct TreeBranch: Shape {
+    let last: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX, y: last ? rect.midY : rect.maxY))
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return path
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func treeGuide(_ nested: Bool, last: Bool, selected: Bool = false) -> some View {
+        if nested {
+            frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.selectionRadius)
+                        .fill(Theme.selectionFill.opacity(selected ? 1 : 0))
+                        .padding(.horizontal, -Theme.treeSelectionOutset)
+                        .padding(.vertical, -Theme.treeSelectionOutset)
+                )
+                .padding(.leading, Theme.treeIndent)
+                .overlay(alignment: .leading) {
+                    TreeBranch(last: last)
+                        .stroke(Theme.treeGuide, lineWidth: 1)
+                        .frame(width: Theme.treeTick)
+                        .padding(.vertical, -Theme.treeGuideOverrun)
+                        .offset(x: Theme.treeGuideOffset)
+                }
+        } else {
+            self
+        }
+    }
+
+    func sidebarSelected(_ selected: Bool) -> some View {
+        listRowBackground(
+            RoundedRectangle(cornerRadius: Theme.selectionRadius)
+                .fill(Theme.selectionFill.opacity(selected ? 1 : 0))
+                .padding(.horizontal, Theme.selectionInset)
+        )
     }
 }
 
