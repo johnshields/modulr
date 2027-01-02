@@ -10,19 +10,32 @@ enum Migrations {
 
     private static let steps: [(Database) -> Bool] = [americanNamesAndGridUIDs]
 
-    static func run(on db: Database, backup: URL = backupPath) {
-        let current = db.fetchOne("PRAGMA user_version")?["user_version"] as? Int ?? 0
-        guard current < steps.count else { return }
-        try? FileManager.default.removeItem(at: backup)
-        guard db.exec("VACUUM INTO ?", [.text(backup.path)]) else { return }
+    static func run(on db: Database, backup: URL) -> Bool {
+        guard let current = db.fetchOne("PRAGMA user_version")?["user_version"] as? Int,
+              (0...steps.count).contains(current) else { return false }
+        if current < steps.count, !saveBackup(of: db, to: backup) { return false }
+
+        let schemas = SchemaFiles.schemas
+        guard !schemas.isEmpty, db.execScript("BEGIN IMMEDIATE;") else { return false }
+        var committed = false
+        defer { if !committed { db.execScript("ROLLBACK;") } }
+        guard schemas.allSatisfy({ db.execScript($0) }) else { return false }
+        SchemaFiles.upgrades.forEach { db.execScript($0) }
         for version in current..<steps.count {
-            db.execScript("BEGIN IMMEDIATE;")
-            guard steps[version](db), db.exec("PRAGMA user_version = \(version + 1)") else {
-                db.execScript("ROLLBACK;")
-                return
-            }
-            db.execScript("COMMIT;")
+            guard steps[version](db), db.exec("PRAGMA user_version = \(version + 1)") else { return false }
         }
+        guard columns(of: "grids", in: db).isSuperset(of: ["uid", "moved"]),
+              columns(of: "cues", in: db).contains("color"),
+              columns(of: "playlist_folders", in: db).contains("sort_order"),
+              hasTable("favorites", in: db) else { return false }
+        committed = db.execScript("COMMIT;")
+        return committed
+    }
+
+    private static func saveBackup(of db: Database, to backup: URL) -> Bool {
+        let temporary = backup.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        return db.exec("VACUUM INTO ?", [.text(temporary.path)]) && rename(temporary.path, backup.path) == 0
     }
 
     private static func americanNamesAndGridUIDs(_ db: Database) -> Bool {
