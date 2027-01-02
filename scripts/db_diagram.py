@@ -10,7 +10,7 @@ from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATABASE = ROOT / "api" / "db"
+DATABASE = ROOT / "api" / "src" / "db"
 DIAGRAM = DATABASE / "database.svg"
 ICONS = Path(__file__).with_name("db_diagram_icons.json")
 

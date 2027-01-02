@@ -92,7 +92,7 @@ Deck screen track list:
 ## Components
 
 - **Modulr.app**: entry point to the system. SwiftUI interface for browsing folders, playlists and favorites, tagging tracks and playback. Calls the Python toolkit for analysis and SQLite for persistence.
-- **api/main.py**: detects BPM and key (Essentia, madmom, librosa fallback) and measures loudness (ffmpeg `volumedetect`).
+- **api/src/main.py**: detects BPM and key (Essentia, madmom, librosa fallback) and measures loudness (ffmpeg `volumedetect`).
 - **TagService**: reads and writes tags, renames files to the chosen naming format, fetches artwork and genres via the iTunes API.
 - **PlaylistStore / RecentsStore**: SQLite persistence for playlists, favorites and recents.
 - **SockseekRunner / SoulseekClient**: drives the [`sockseek`](https://github.com/fiso64/sockseek) CLI to find and download tracks from Soulseek, one job at a time, with the password kept in an owner-only file.

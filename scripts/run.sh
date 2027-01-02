@@ -25,16 +25,14 @@ fi
 cp "$ICON_SRC" "$APP/Contents/Resources/Modulr.icns"
 
 mkdir -p "$APP/Contents/Resources/api"
-cp api/main.py "$APP/Contents/Resources/api/main.py"
-rsync -a --exclude '__pycache__' api/modulr/ "$APP/Contents/Resources/api/modulr/"
-rsync -a --include '*/' --include '*.sql' --exclude '*' api/db/ "$APP/Contents/Resources/api/db/"
+rsync -a --exclude '__pycache__' --exclude '__tests__' --exclude '*.svg' api/src/ "$APP/Contents/Resources/api/src/"
 
 if [ "${1:-}" = --package ]; then
   python3 scripts/bundle_runtime.py "$APP"
 else
   MUTAGEN_DIR="$(python3 -c 'import mutagen, os; print(os.path.dirname(mutagen.__file__))' 2>/dev/null || true)"
   if [ -n "$MUTAGEN_DIR" ] && [ -d "$MUTAGEN_DIR" ]; then
-    rsync -a --exclude '__pycache__' "$MUTAGEN_DIR" "$APP/Contents/Resources/api/"
+    rsync -a --exclude '__pycache__' "$MUTAGEN_DIR" "$APP/Contents/Resources/api/src/"
   fi
 fi
 VERSION="${MODULR_VERSION:-$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//')}"

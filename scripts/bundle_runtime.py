@@ -81,7 +81,7 @@ def verify(runtime):
     subprocess.run([runtime / "bin/python3", "-I", "-B", "-c",
                     "import essentia.standard, librosa, madmom, mutagen, pyrekordbox, sqlcipher3, coolname, faker_music"],
                    env=env, check=True)
-    subprocess.run([runtime / "bin/python3", "-EsB", runtime.parent / "api/main.py", "--help"],
+    subprocess.run([runtime / "bin/python3", "-EsB", runtime.parent / "api/src/main.py", "--help"],
                    env=env, check=True, stdout=subprocess.DEVNULL)
 
 
