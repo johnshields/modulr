@@ -16,9 +16,13 @@ struct DeckBadge: View {
     private static let fontShare: CGFloat = 0.6
     private static let cornerShare: CGFloat = 0.23
 
+    static func font(height: CGFloat) -> Font {
+        .system(size: height * fontShare, weight: .heavy, design: .rounded)
+    }
+
     var body: some View {
         Text(deck.label)
-            .font(.system(size: size * Self.fontShare, weight: .heavy, design: .rounded))
+            .font(Self.font(height: size))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(deck.color, in: RoundedRectangle(cornerRadius: size * Self.cornerShare))

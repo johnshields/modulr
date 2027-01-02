@@ -6,7 +6,7 @@ An open-source DJ toolkit for Mac to tidy your library, check audio quality and 
 Modulr is built with Swift and SwiftUI.
 Audio analysis runs through a Python toolkit invoked as a subprocess; playlists, favorites and recents are persisted to a local SQLite database.
 
-![Modulr playing The Shape of Things to Come from glossy_rototom with Echo and recording active](assets/img/modulr_v1.0.26.png)
+![Modulr playing unlocked love from glossy_rototom with Echo and recording active](assets/img/modulr_v1.0.35.png)
 
 Latest release: [Modulr 1.0.34](https://github.com/johnshields/modulr/releases/tag/v1.0.34)
 

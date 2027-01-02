@@ -11,11 +11,11 @@ private enum AppLinks {
         .compactMapValues { URL(string: $0) }
 
     static let guide = links["guide"]
-    static let about: [(String, URL)] = [
-        ("User Guide", guide),
-        ("View on GitHub", links["repository"]),
-        ("Buy Me a Coffee", links["coffee"])
-    ].compactMap { title, url in url.map { (title, $0) } }
+    static let about: [(title: String, symbol: String, url: URL)] = [
+        ("User Guide", "book", guide),
+        ("View on GitHub", "chevron.left.forwardslash.chevron.right", links["repository"]),
+        ("Buy Me a Coffee", "cup.and.saucer", links["coffee"])
+    ].compactMap { title, symbol, url in url.map { (title, symbol, $0) } }
 
     static func releaseNotes(_ version: String) -> URL? {
         links["releaseNotes"]?.appendingPathComponent("v\(version)")
@@ -25,6 +25,7 @@ private enum AppLinks {
 @main
 struct ModulrApp: App {
     private static let tooltipDelay = 300
+    private static let aboutLinkSpacing: CGFloat = 6
     private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
         ?? ProcessInfo.processInfo.processName
 
@@ -40,8 +41,18 @@ struct ModulrApp: App {
             alert.runModal()
             exit(EXIT_FAILURE)
         }
-        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": Self.tooltipDelay,
-                                                  "AppleShowScrollBars": "WhenScrolling"])
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": Self.tooltipDelay])
+        Self.preferOverlayScrollBars()
+    }
+
+    private static func preferOverlayScrollBars() {
+        let key = "AppleShowScrollBars"
+        let ownerChoice = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?[key]
+        if ownerChoice == nil {
+            UserDefaults.standard.set("WhenScrolling", forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
     }
 
     var body: some Scene {
@@ -87,12 +98,32 @@ struct ModulrApp: App {
             string: description.map { $0 + "\n\n" } ?? "",
             attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
         )
+        let linksStart = credits.length
         for (index, link) in AppLinks.about.enumerated() {
-            let (title, url) = link
             if index > 0 { credits.append(NSAttributedString(string: "\n", attributes: [.font: font])) }
-            credits.append(NSAttributedString(string: title, attributes: [.font: font, .link: url]))
+            if let icon = Self.aboutIcon(link.symbol, font: font) {
+                credits.append(NSAttributedString(attachment: icon))
+                credits.append(NSAttributedString(string: " ", attributes: [.font: font]))
+            }
+            credits.append(NSAttributedString(string: link.title, attributes: [.font: font, .link: link.url]))
         }
         credits.setAlignment(.center, range: NSRange(location: 0, length: credits.length))
+        let spaced = NSMutableParagraphStyle()
+        spaced.alignment = .center
+        spaced.paragraphSpacing = Self.aboutLinkSpacing
+        credits.addAttribute(.paragraphStyle, value: spaced,
+                             range: NSRange(location: linksStart, length: credits.length - linksStart))
         NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+
+    private static func aboutIcon(_ symbol: String, font: NSFont) -> NSTextAttachment? {
+        let style = NSImage.SymbolConfiguration(pointSize: font.pointSize, weight: .regular)
+            .applying(.init(paletteColors: [.linkColor]))
+        guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(style) else { return nil }
+        let icon = NSTextAttachment()
+        icon.image = image
+        icon.bounds = CGRect(x: 0, y: font.descender, width: image.size.width, height: image.size.height)
+        return icon
     }
 }

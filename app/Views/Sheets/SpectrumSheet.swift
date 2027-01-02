@@ -51,12 +51,12 @@ struct SpectrumSheet: View {
                     rerender()
                 }
             }
-            .frame(minHeight: 360)
+            .frame(minHeight: 430)
 
             footer
         }
         .padding(16)
-        .frame(minWidth: 880, minHeight: 540)
+        .frame(minWidth: 1000, minHeight: 620)
         .background(Color.black)
         .environment(\.colorScheme, .dark)
         .sheetCloseButton { dismiss() }

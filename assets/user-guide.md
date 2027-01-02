@@ -3,7 +3,7 @@
 Less admin, more mixing.\
 An open-source DJ toolkit for Mac to tidy your library, check audio quality and record your sets.
 
-![Modulr playing The Shape of Things to Come from glossy_rototom with Echo and recording active](img/modulr_v1.0.26.png)
+![Modulr playing unlocked love from glossy_rototom with Echo and recording active](img/modulr_v1.0.35.png)
 
 ## Installation
 
@@ -131,13 +131,13 @@ Choose **Show Spectrum** to see the spectrogram. Black marks silence and red mar
 
 With sync on, changes to playlist names, folders, tracks and their order carry over to rekordbox and back. **Deleting a linked playlist in either app removes it from both.**
 
-Click **+** beside **Playlists**. Drag tracks onto the new playlist or use **Add Tracks…** to select several from a crate or folder.
+Click **+** beside **Playlists**. Drag tracks onto the new playlist or use **Add Tracks…** to select several from a crate or folder. Once a playlist has tracks, **Add Tracks…**, **Edit Order** and **Move…** sit under **Tracks** above the list.
 
 - **Already in playlist** means the same file is there. Click **Show Existing** to select it.
 - **Possible duplicate** means a different file looks like the same track. **Add Anyway** renames the incoming file on disk, for example to `Track (Edit) [F, 127].mp3`. Type a different label or clear the field to keep the filename. **Skip** leaves the file and playlist alone.
 - Drag playlists and folders in the sidebar. Drop on the top or bottom half of a playlist to place an item before or after it. Drop on a folder to move it inside, or on **Playlists** to return it to the top level.
 - Star a track to add it to **Favorites > Tracks**. Star a folder to pin it. Favourites and recents stay in Modulr.
-- In **Edit Order > Sort**, choose **Key** to follow the Camelot wheel. **BPM up, keys matched** and **BPM down, keys matched** group compatible keys as the tempo rises or falls.
+- In **Tracks > Edit Order > Sort**, choose **Key** to follow the Camelot wheel. **BPM up, keys matched** and **BPM down, keys matched** group compatible keys as the tempo rises or falls.
 - **Move…** gathers the playlist’s files in one folder. **Re-analyze…** backs up filenames before checking BPM and key again.
 
 Right-click a track and choose **Find Clean Version…** to search Soulseek for a lossless or 320 kbps copy. Modulr warns if only different lengths are available. Compare both tracks, then choose **Replace**. Cues, beat grids and playlists carry over. Select **Keep tags** to copy tags and artwork too.
@@ -179,7 +179,7 @@ The first export sets up a blank FAT32, exFAT or Mac-formatted drive. If rekordb
 
 ## DJ System
 
-![DJ System preferences](img/modulr-dj-system.png)
+![DJ System showing the Player profile and USB export controls](img/modulr-dj-system.png)
 
 To review a profile before applying it, turn off **Apply supported settings to Modulr on import** in **Settings > DJ System > Device**.
 
@@ -270,13 +270,13 @@ Choose a display in **Settings > Screens**, then **View > Show Deck Screen** (�
 In **Settings > rekordbox**, turn on **Sync playlists, renamed files and converted cues**. Modulr applies pending edits when you enable sync. Leave Modulr running and quit rekordbox to let it sync automatically.
 
 - Check the sync status in **Settings > rekordbox** or choose **Sync Now** with rekordbox closed.
-- To sync from a playlist, click **Sync rekordbox**. If Modulr asks to quit rekordbox for a sync, USB export or DJ System update, it reopens it in the background afterwards. If rekordbox was closed, it stays closed.
+- To sync from a playlist, click **rekordbox** above the track list. If Modulr asks to quit rekordbox for a sync, USB export or DJ System update, it reopens it in the background afterwards. If rekordbox was closed, it stays closed.
 - See [Genres](#genres) for how sync handles missing and conflicting tags.
 - Modulr backs up the library before writing to it. Choose **Show Backups** in **Settings > rekordbox** to find a copy.
 
 ## Sockseek
 
-Open **Sockseek** in the sidebar. If it’s hidden, enable it in **Settings > Seek**. Enter your Soulseek username and password, choose a download folder and click **Save**.
+Open **Sockseek** beside the search box above the track list. If it’s hidden, enable it in **Settings > Seek**. Enter your Soulseek username and password, choose a download folder and click **Save**.
 
 Search for `Artist - Title` and click **Get Best** to download a match from Soulseek.
 

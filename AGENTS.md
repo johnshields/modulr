@@ -47,7 +47,7 @@ The main window is mixer view. Deck view means the Deck Screen windows. A change
 
 - Mixer view text is never cut short with an ellipsis.
 - A note under a Settings control fits on one line, about 80 characters.
-- Icon-only controls are named with `.help`.
+- Icon-only controls are named with `.help`. The sidebar toggle in the title bar has none.
 - Menus use `MenuTitle`, `MenuButton` and `MenuToggle` from `MenuItems.swift`. The icon sits left of the title and a toggle's tick sits right.
 - Name prompts use `NameSheet`.
 - A click area in a spec is a click in the stated place. A touch counts as a click.
@@ -75,7 +75,7 @@ A copied rekordbox database can still reference the original audio files. Genre 
 
 Labels like **Analyze** and **Favorites** match the app. Bold marks controls, backticks mark filenames and tables pair shortcuts or pads with actions. Native accent colours vary, so descriptions use the control’s name and state.
 
-Screenshots in `assets/img` show the packaged app with descriptive alt text and no personal details. Performance shots use different tracks from `glossy_rototom`, with playback, meters, FX and recording active at low volume. After capture, stop recording and playback and restore FX and display settings.
+Screenshots in `assets/img` show the packaged app with descriptive alt text and no personal details. They are taken in a second copy opened from `.build/Modulr.app`, and the copy in the Dock is left as it is. Performance shots use different tracks from `glossy_rototom`, with playback, meters, FX and recording active at low volume. After capture, stop recording and playback and restore FX and display settings.
 
 Each performance shot shows:
 
@@ -96,7 +96,7 @@ In `assets/web`, `index.html` holds the markup, `style.css` sets the layout and 
 
 `just web` builds `.build/pages`. Local previews use a free port and stop after the check. Desktop and phone checks in Orca cover the guide anchor, contents links, images, table wrapping and horizontal scrolling. Reused filenames may need a hard refresh after deployment.
 
-Modulr features are free. The optional **Buy Me a Coffee** link belongs in the download footer and Mac About panel.
+Modulr features are free. The optional **Buy Me a Coffee** link belongs in the download page links and Mac About panel.
 
 ## Releases
 
