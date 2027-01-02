@@ -24,6 +24,7 @@ final class MixEngine: ObservableObject {
     private let cueLimiter = MixEngine.peakLimiter()
     private static let recordTapFrames: AVAudioFrameCount = 4096
     private static let fallbackBeat: TimeInterval = 0.5
+    private static let headphoneHeadroom: Float = 0.5
     private static let masterLevelInput: AVAudioNodeBus = 0
     private static let cueLevelInput: AVAudioNodeBus = 1
     private let players: [AudioPlayer]
@@ -203,7 +204,7 @@ final class MixEngine: ObservableObject {
            let layout = AVAudioChannelLayout(layoutTag: layoutTag) {
             let all = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channelLayout: layout)
             outputLevel.outputVolume = 1
-            cueBus.outputVolume = headphones || AppFeatures.shared.headphoneCue ? 1 : 0
+            cueBus.outputVolume = headphones ? Self.headphoneHeadroom : AppFeatures.shared.headphoneCue ? 1 : 0
             connect(masterBus, through: masterLimiter, to: outputLevel, bus: Self.masterLevelInput, format: stereo)
             engine.connect(outputLevel, to: matrix, fromBus: 0, toBus: 0, format: stereo)
             connect(cueBus, through: cueLimiter, to: matrix, bus: 1, format: stereo)
@@ -273,7 +274,7 @@ final class MixEngine: ObservableObject {
             crosspoint(from: Self.cueInput + side, to: side, headphonesRouted ? 0 : masterGain)
             if mainChannels >= Self.headphoneChannel + Self.pair {
                 crosspoint(from: Self.masterInput + side, to: Self.headphoneChannel + side,
-                           headphonesRouted && mixer.anyCue ? mixer.headMix : 0)
+                           headphonesRouted && mixer.anyCue ? mixer.headMix * Self.headphoneHeadroom : 0)
                 crosspoint(from: Self.cueInput + side, to: Self.headphoneChannel + side, headphonesRouted ? 1 - mixer.headMix : 0)
             }
             if let secondChannel { crosspoint(from: Self.masterInput + side, to: secondChannel + side, mixer.master) }
